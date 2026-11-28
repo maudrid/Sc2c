@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-11-28. Stage 3c items 1 to 8 built, reviewed and reported; item 9 (QuasiSpace) built at the owner's go-ahead ("do the next step", 2026-11-28): `699d103`..`0e1a448`; review rounds 1 to 3 fixed (`d9dd490`..`6bbc321`, `7ceae49`..`9bdff0d`, `a50031c`..`9da5b38`), round 4 running.
+**Last updated:** 2026-11-28. Stage 3c items 1 to 8 built, reviewed and reported; item 9 (QuasiSpace) built at the owner's go-ahead ("do the next step", 2026-11-28): `699d103`..`0e1a448`; review rounds 1 to 3 fixed (`d9dd490`..`6bbc321`, `7ceae49`..`9bdff0d`, `a50031c`..`9da5b38`, b3af5ff), round 5 running.
 
 ## Where things are
 
