@@ -1408,8 +1408,9 @@ public sealed class PlayerSession
             // Only a fresh Esc opens it, and not over the battle-won screen, whose Esc ends its tally.
             if (key != MenuKey.Cancel || repeat || !InFlight || Tally is not null || Screen == PlayerScreen.BattleWon)
                 return;
-            _flightPlace = FlightPlace(Me!);
-            FlightMenu = new FlightMenu(Me.SystemStar is not null) { Inventory = Devices, Fleet = Fleet };
+            var me = Me!;
+            _flightPlace = FlightPlace(me);
+            FlightMenu = new FlightMenu(me.SystemStar is not null) { Inventory = Devices, Fleet = Fleet };
             FlightMessage = "";
             Log(FlightMenu.InSystem ? "The system menu" : "The hyperspace menu");
             return;

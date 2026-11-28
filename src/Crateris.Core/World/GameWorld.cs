@@ -52,8 +52,9 @@ public enum JoinResult
 /// show); every other ship none. ArilouSide is the ship's ARILOU_SPACE_SIDE
 /// (stage 3c item 9: 2 or 3 in QuasiSpace, whose place its hyperspace
 /// fields then give), and PortalCounter, PortalX and PortalY its
-/// spawner's portal while it's open (the counter, 0 for none; its place
-/// in hyperspace, universe units).
+/// spawner's portal while it's open (the counter its elements were last
+/// made with, as drawn, <see cref="SpawnedPortal.Shown"/>; 0 for none; its
+/// place in hyperspace, universe units).
 /// Clients generate systems themselves from the star number.
 /// </summary>
 public sealed record ShipSnapshot(
@@ -367,7 +368,7 @@ public sealed partial class GameWorld
             existing.Present = true;
             // Back where it waited, as a loaded game's ship (CHECK_LOAD): a portal it's on puts it on that portal
             // on its first frame (stage 3c item 9).
-            existing.Ship.DefyPhysics = existing.Ship.Activity == Activity.Hyperspace;
+            AppearsAsLoaded(existing);
             TakeBackContainer(existing);   // their devices back, if their container is still there (stage 3c item 5)
             _inputs[id].Clear();
             if (existing.Ship.InputHeldUntil >= Frame)
@@ -390,7 +391,6 @@ public sealed partial class GameWorld
         // In the host's space (stage 3c item 9): QuasiSpace's, on its portal as the host is; a portal it undocks
         // on puts it on that portal, as a loaded game's ship.
         ship.ArilouSpaceSide = hostShip.Ip is null ? hostShip.ArilouSpaceSide : 0;
-        ship.DefyPhysics = hostShip.Ip is null;
         if (hostShip.Ip is { } hostIp)
         {
             ship.SystemStar = hostShip.SystemStar;
@@ -401,7 +401,9 @@ public sealed partial class GameWorld
             if (hostShip.Entry is { } e && e.PlayingAt(Frame))
                 ship.Entry = e with { Following = Host.Id };
         }
-        AddPlayer(new Player(id, name, isHost: false, ship) { Present = true, UndockPending = true });
+        var joined = new Player(id, name, isHost: false, ship) { Present = true, UndockPending = true };
+        AddPlayer(joined);
+        AppearsAsLoaded(joined);
         if (ship.Entry is not null)
             HoldInput(ship, hostShip.InputHeldUntil);
         return JoinResult.Joined;
@@ -2029,7 +2031,7 @@ public sealed partial class GameWorld
                 ip?.Facing ?? 0, ip?.ZoomRadius ?? 0, ip?.Orbit?.Planet, ip?.Orbit?.Moon, ivx, ivy, f.ViewX, f.ViewY,
                 p.Ship.Entry is { } e && e.PlayingAt(Frame) ? e : null, p.Ship.Hold.Snapshot(),
                 p.Ship.Name, p.CaptainName, p.Ship.Modules.Save(), p.Ship.Wreck, p.IsHost ? Fleet.Snapshot() : null,
-                p.Ship.ArilouSpaceSide, p.Ship.Portal?.Counter ?? 0, p.Ship.Portal?.X ?? 0, p.Ship.Portal?.Y ?? 0);
+                p.Ship.ArilouSpaceSide, p.Ship.Portal?.Shown ?? 0, p.Ship.Portal?.X ?? 0, p.Ship.Portal?.Y ?? 0);
         }).ToList();
 
         // Worlds being orbited, with what has been taken from them, so an

@@ -89,7 +89,7 @@ public class QuasiSpaceTests
         Assert.True(world.Story!.Get("ARILOU_SPACE_COUNTER") == rec[FCounter].GetInt32(), $"{where}: the Arilou's counter");
         // Its spawner's portal; once its user has gone through, UQM's is shut (PORTAL_COUNTER 0), the port's left
         // open a while for the others (question 7).
-        int counter = ship.Portal is { ClosesAt: null } open ? open.Counter : 0;
+        int counter = ship.Portal is { ClosingFrames: null } open ? open.Counter : 0;
         Assert.True(counter == rec[FPortal].GetInt32(), $"{where}: portal {ship.Portal?.Counter}, UQM's {rec[FPortal]}");
         Assert.True(f.Fuel == rec[FFuel].GetUInt32(), $"{where}: fuel {f.Fuel}, UQM's {rec[FFuel]}");
         int left = rec[FLeft].GetInt32();
@@ -372,10 +372,10 @@ public class QuasiSpaceGameTests
         Assert.Equal((10, 3000, 3000), (snap.PortalCounter, snap.PortalX, snap.PortalY));
         FlyUntil(world, "h", s => s.InQuasiSpace && s.Entry is null);
         // Gone through: it stays open for the others the setting's seconds, and a friend close by follows.
-        Assert.NotNull(portal.ClosesAt);
+        Assert.NotNull(portal.ClosingFrames);
         FlyUntil(world, "g1", s => s.InQuasiSpace, frames: 100);
         Assert.Equal((StarMap.QuasiPortalX, StarMap.QuasiPortalY), (world.Find("g1")!.Ship.Flight.UniverseX, world.Find("g1")!.Ship.Flight.UniverseY));
-        Frames(world, (int)(world.Settings.PortalCloseSeconds * 24) + 2);
+        Frames(world, (int)(world.Settings.PortalCloseSeconds * GameClock.FramesPerSecond) + 2);
         Assert.Null(world.Host.Ship.Portal);
         // Nobody else's portal: the far guest never had one.
         Assert.Null(world.Find("g2")!.Ship.Portal);
@@ -509,10 +509,36 @@ public class QuasiSpaceGameTests
         var old = System.Text.Json.Nodes.JsonNode.Parse(json)!;
         old["version"] = 15;
         Assert.Throws<InvalidDataException>(() => HostSave.FromJson(old.ToJsonString(), Systems.Value, TestContent.Shapes));
-        // A ship in QuasiSpace in a system is refused.
-        var bad = System.Text.Json.Nodes.JsonNode.Parse(json)!;
-        bad["players"]![1]!["quasi"] = System.Text.Json.Nodes.JsonNode.Parse("{\"side\": 9}");
-        Assert.Throws<InvalidDataException>(() => HostSave.FromJson(bad.ToJsonString(), Systems.Value, TestContent.Shapes));
+        // Refused: a side out of range; a ship in QuasiSpace in a system; a spawner's portal in QuasiSpace, or with
+        // its counter or place out of range; a star just left that isn't one of QuasiSpace's.
+        void Refused(Action<System.Text.Json.Nodes.JsonNode> spoil, string what)
+        {
+            var bad = System.Text.Json.Nodes.JsonNode.Parse(json)!;
+            spoil(bad);
+            var e = Assert.Throws<InvalidDataException>(() => HostSave.FromJson(bad.ToJsonString(), Systems.Value, TestContent.Shapes));
+            Assert.Contains(what, e.Message);
+        }
+        System.Text.Json.Nodes.JsonNode Player(System.Text.Json.Nodes.JsonNode save, string id) =>
+            save["players"]!.AsArray().Single(p => p!["id"]!.GetValue<string>() == id)!;
+        System.Text.Json.Nodes.JsonNode Node(string text) => System.Text.Json.Nodes.JsonNode.Parse(text)!;
+        Refused(s => Player(s, "g1")["quasi"] = Node("{\"side\": 9}"), "QuasiSpace side");
+        Refused(s =>
+        {
+            var g1 = Player(s, "g1");
+            g1["quasi"] = Node("{\"side\": 3}");
+            g1["system_star"] = 82;
+        }, "QuasiSpace side");
+        Refused(s => Player(s, "h")["quasi"] = Node("{\"side\": 3, \"portal_counter\": 2, \"portal_x\": 100, \"portal_y\": 100}"),
+            "spawner's portal");
+        Refused(s => Player(s, "g1")["quasi"] = Node("{\"side\": 0, \"portal_counter\": 11, \"portal_x\": 100, \"portal_y\": 100}"),
+            "spawner's portal");
+        Refused(s => Player(s, "g1")["quasi"] = Node("{\"side\": 0, \"portal_counter\": 2, \"portal_x\": 10000, \"portal_y\": 100}"),
+            "spawner's portal");
+        Refused(s => Player(s, "h")["flight"]!["star_just_left"] = 16, "star_just_left");
+        // In QuasiSpace a star just left of its 16 loads (the homeworld, 15).
+        var home = System.Text.Json.Nodes.JsonNode.Parse(json)!;
+        Player(home, "h")["flight"]!["star_just_left"] = 15;
+        Assert.Equal(15, HostSave.FromJson(home.ToJsonString(), Systems.Value, TestContent.Shapes).Host.Ship.Flight.StarJustLeft);
     }
 
     [ContentFact]
@@ -588,8 +614,21 @@ public class QuasiSpaceGameTests
         Frames(world, 1);
         me.Observe(world.Snapshot());
         Assert.Contains("You: QuasiSpace 500.0 : 500.0", me.StatusLines());
-        // A menu opened in QuasiSpace closes as the ship crosses back (another place).
+        // The host, still in hyperspace, listed there.
         Assert.Contains(me.StatusLines(), l => l.Contains("Host") && l.Contains("hyperspace"));
+        // A menu opened in QuasiSpace stays while it flies there, and closes as the ship is back in hyperspace
+        // (another place, at the same coordinates).
+        Frames(world, 30);
+        me.Observe(world.Snapshot());
+        me.PressMenu(Crateris.Core.Systems.MenuKey.Cancel);
+        Assert.NotNull(me.FlightMenu);
+        Frames(world, 1);
+        me.Observe(world.Snapshot());
+        Assert.NotNull(me.FlightMenu);
+        world.Find("g1")!.Ship.ArilouSpaceSide = 0;
+        Frames(world, 1);
+        me.Observe(world.Snapshot());
+        Assert.Null(me.FlightMenu);
     }
 
     [ContentFact]
@@ -606,11 +645,94 @@ public class QuasiSpaceGameTests
         Assert.Null(ship.Entry);
         Assert.Null(ship.Spin);
         Assert.Equal((0, x, y), (ship.ArilouSpaceSide, ship.Flight.LogX, ship.Flight.LogY));
-        // Back: on the portal it touched, as a loaded game's ship (CHECK_LOAD), not taken through at once.
+        // Back: on the portal it touched, as a loaded game's ship (CHECK_LOAD), not taken through at once
+        // (review round 1: with frames passing while it's away, its first frame back has the portal's elements).
+        Frames(world, 5);
         Assert.Equal(JoinResult.Rejoined, world.Join("g1", "Guest 1"));
-        Frames(world, 3);
+        Frames(world, 5);
         Assert.Equal(1, ship.ArilouSpaceSide);
         Assert.Null(ship.Entry);
+        // Saved mid-crossing (the save keeps it where it touched), loaded and joined: the same. (The guest, on the
+        // portal as it was, joining a few frames after the host.)
+        Put(world, "h", StarMap.ArilouPortalX, StarMap.ArilouPortalY - 30);
+        FlyUntil(world, "h", s => s.Entry is { Crossing: true });
+        var loaded = HostSave.FromJson(HostSave.ToJson(world), Systems.Value, TestContent.Shapes);
+        loaded.Story!.Set("STARBASE_AVAILABLE", 1);
+        loaded.Clock.FramesIntoDay = -100000;
+        Assert.Equal(JoinResult.Rejoined, loaded.Join("h", "Host"));
+        Frames(loaded, 3);
+        Assert.Equal(JoinResult.Rejoined, loaded.Join("g1", "Guest 1"));
+        Frames(loaded, 5);
+        Assert.Equal((1, 1), (loaded.Host.Ship.ArilouSpaceSide, loaded.Find("g1")!.Ship.ArilouSpaceSide));
+        Assert.Null(loaded.Host.Ship.Entry);
+        Assert.Null(loaded.Find("g1")!.Ship.Entry);
+    }
+
+    [ContentFact]
+    public void ANewEscortUndockingByTheHostMidCrossingIsPutOnThePortal()
+    {
+        var world = NewGame(guests: 0);
+        world.Story!.Set("ARILOU_SPACE", Story.StoryState.ArilouOpening);
+        world.Story.Set("ARILOU_SPACE_COUNTER", 9);
+        Put(world, "h", StarMap.ArilouPortalX, StarMap.ArilouPortalY - 30);
+        FlyUntil(world, "h", s => s.Entry is { Crossing: true });
+        Assert.Equal(JoinResult.Joined, world.Join("g9", "Late"));
+        var ship = world.Find("g9")!.Ship;
+        Frames(world, 5);
+        Assert.Equal(1, ship.ArilouSpaceSide);
+        Assert.Null(ship.Entry);
+    }
+
+    [ContentFact]
+    public void AShipAtRestOnAHyperspaceStarIsOnItAndDoesntFallInAsItMoves()
+    {
+        // Reading (as): hyper_collision's CurStarDescPtr for a ship at rest on a star (as a loaded game's, or one
+        // back from a meeting or out of a vortex there): it flies off the star, not into it.
+        var world = NewGame(guests: 0);
+        var star = Systems.Value.Map.Stars.First(s => s.X > 1000 && s.X < 9000 && s.Y > 1000 && s.Y < 9000);
+        Put(world, "h", star.X, star.Y);
+        var host = world.Host.Ship;
+        Frames(world, 2);
+        Assert.Equal(star.Number, host.Flight.StarJustLeft);
+        Frames(world, 60, "h", ShipInput.Thrust);
+        Assert.Null(host.SystemStar);
+        Assert.Null(host.Entry);
+        Assert.Null(host.Flight.StarJustLeft);   // off it: forgotten
+    }
+
+    [ContentFact]
+    public void ASpawnersPortalLeftForTheOthersDoesntCloseDuringAPause()
+    {
+        var world = NewGame(guests: 0);
+        Put(world, "h", 3000, 3000);
+        var portal = new SpawnedPortal(1000, 1000, SpawnedPortal.Open) { ClosingFrames = 10 };
+        world.Host.Ship.Portal = portal;
+        world.SetHostPause(true);
+        Frames(world, 200);
+        world.SetHostPause(false);
+        Frames(world, 5);
+        Assert.Same(portal, world.Host.Ship.Portal);
+        Frames(world, 10);
+        Assert.Null(world.Host.Ship.Portal);
+    }
+
+    [ContentFact]
+    public void TheClientDrawsTheSpawnersPortalAsTheWorldMadeItsElement()
+    {
+        // Review round 1: the snapshot's counter is the one SeedUniverse made the elements with (before it goes
+        // up), so the client's frame and place are the world's, frame by frame as it grows.
+        var world = NewGame();
+        Put(world, "h", 3000, 3000);
+        Put(world, "g1", 3000, 3020);
+        world.Host.Ship.Portal = new SpawnedPortal(3005, 3005);
+        for (int i = 0; i < 12; ++i)
+        {
+            Frames(world, 1);
+            var snapshot = world.Snapshot();
+            var drawn = Portals.Open(snapshot, quasiSpace: false, arilouCounter: 0);
+            var made = world.Find("g1")!.Ship.PortalElements;
+            Assert.Equal(made.Select(e => (e.X, e.Y, e.Frame)), drawn.Select(p => (p.X, p.Y, p.Frame)));
+        }
     }
 
     [ContentFact]
@@ -627,6 +749,12 @@ public class QuasiSpaceGameTests
         Assert.Throws<InvalidOperationException>(() => world.AddEncounterNear("h", world.Story!.Rules.RaceIndex("SPATHI_SHIP"), 1));
         host.StartAt(3000, 3000);
         Assert.Equal(0, world.Host.Ship.ArilouSpaceSide);
+        // A spawner's portal open in hyperspace (a loaded game's) doesn't follow the ship into QuasiSpace: dropped, so
+        // nothing keeps it from QuasiSpace's stars and the save loads.
+        world.Host.Ship.Portal = new SpawnedPortal(3000, 3000, 5);
+        host.StartInQuasiSpace(5100, 5200);
+        Assert.Null(world.Host.Ship.Portal);
+        Assert.Null(HostSave.FromJson(HostSave.ToJson(world), Systems.Value, TestContent.Shapes).Host.Ship.Portal);
     }
 
     [Fact]
@@ -644,5 +772,39 @@ public class QuasiSpaceGameTests
         Assert.Equal((2, 7, 3000, 4000), (s.ArilouSide, s.PortalCounter, s.PortalX, s.PortalY));
         Assert.Equal(ship.Entry, s.Entry);
         Assert.True(Assert.Single(back.Containers!).Quasi);
+    }
+
+    [Fact]
+    public void TheSnapshotRefusesBadQuasiSpaceFields()
+    {
+        static byte[] Encode(WorldSnapshot s)
+        {
+            var w = new Net.WireWriter();
+            Net.SnapshotCodec.Encode(w, s);
+            return w.Written.ToArray();
+        }
+        var ship = new ShipSnapshot("a", "A", false, ShipKind.Escort, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, ArilouSide: 3);
+        var ok = new WorldSnapshot(1, 2155, 3, 17, new[] { ship });
+        Assert.Equal(3, Net.SnapshotCodec.Decode(Encode(ok)).Ships[0].ArilouSide);
+        // A portal's counter past 10.
+        Assert.Throws<InvalidDataException>(() => Net.SnapshotCodec.Decode(Encode(ok with { Ships = new[] { ship with { PortalCounter = 11 } } })));
+        // A container in QuasiSpace and a system.
+        Assert.Throws<InvalidDataException>(() => Net.SnapshotCodec.Decode(Encode(ok with
+        {
+            Containers = new[] { new ContainerSnapshot(1, "B", 82, null, 0, 0, 1, Quasi: true) },
+        })));
+        // An entry of no kind.
+        Assert.Throws<InvalidDataException>(() => Net.SnapshotCodec.Decode(Encode(ok with
+        {
+            Ships = new[] { ship with { Entry = new StarEntryState(1, 0, 0, 0, 0, 0, 1, 20, Kind: (EntryKind)9) } },
+        })));
+        // The ship's flags past bit 11: the escort's (1 << 3) and side 3 (3 << 10) as written, bit 12 added.
+        var bytes = Encode(ok);
+        byte[] flags = { 0x90, 0x30 }, spoilt = { 0x90, 0x70 };   // zigzag varints of 3080 and 3080 | 1 << 12
+        int at = bytes.AsSpan().IndexOf(flags);
+        Assert.True(at > 0);
+        spoilt.CopyTo(bytes, at);
+        var e = Assert.Throws<InvalidDataException>(() => Net.SnapshotCodec.Decode(bytes));
+        Assert.Contains("flags", e.Message);
     }
 }

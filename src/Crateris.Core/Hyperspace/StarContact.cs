@@ -45,8 +45,12 @@ public static class StarContact
     /// its sprite was before the move (<see cref="SpritePosition"/>; the
     /// sprite is taken as still if not given). Returns the star the ship
     /// enters, or null. A ship only enters a star while moving or steering;
-    /// a ship at rest on a star stays in hyperspace. The star just left
-    /// can't be entered until the ship has cleared its image once.
+    /// a ship at rest on a star stays in hyperspace, and that star becomes
+    /// the one it's on (<see cref="HyperFlight.StarJustLeft"/>, hyper_collision's
+    /// CurStarDescPtr; stage 3c item 9), so it doesn't fall in as it starts
+    /// to move. The star just left can't be entered until the ship has
+    /// cleared its image once. <paramref name="map"/> is the ship's space's
+    /// stars (hyperspace's or QuasiSpace's, <see cref="StarMap.Of"/>).
     /// </summary>
     public static Star? Check(HyperFlight ship, StarMap map, ContactShapes shapes, (long X, long Y)? before = null)
     {

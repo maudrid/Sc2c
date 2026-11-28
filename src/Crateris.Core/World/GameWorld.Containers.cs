@@ -46,11 +46,6 @@ public sealed class DeviceContainer
     public IReadOnlyCollection<int> Devices => _devices;
 }
 
-/// <summary>
-/// A container as snapshots send it: its number, its leaver's name, its
-/// place (a star and planet or none, and the place in that view's units)
-/// and how many devices it holds.
-/// </summary>
 /// <summary>A leaver's container as clients see it: its number, leaver's name, place (a star and inner view's planet, none in hyperspace or QuasiSpace, <see cref="Quasi"/> telling which; X and Y in that view's units) and how many devices it holds.</summary>
 public sealed record ContainerSnapshot(int Id, string OwnerName, int? Star, int? InnerPlanet, int X, int Y, int Devices, bool Quasi = false);
 

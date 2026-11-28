@@ -206,8 +206,9 @@ public sealed class Options
     public (short X, short Y)? StartQuasiSpace { get; private set; }
 
     /// <summary>
-    /// Whether an option puts the host somewhere (--start-at, --start-orbit,
-    /// --start-visit, --start-docked, --start-battle): a testing start, which
+    /// Whether an option puts the host somewhere (--start-at, --start-quasispace,
+    /// --start-orbit, --start-visit, --start-docked, --start-battle,
+    /// --start-encounter): a testing start, which
     /// never loads the default save nor writes over it; a new game unless
     /// --load names one, saved only to a --save file.
     /// </summary>

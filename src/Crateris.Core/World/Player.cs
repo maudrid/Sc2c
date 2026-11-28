@@ -321,17 +321,6 @@ public sealed class Player
 }
 
 /// <summary>
-/// A ship's contact with a star, as the entry starts from it: the world
-/// frame of the contact, the ship's hyperspace position and its place in
-/// its view then (so its sprite was at LogX + ViewX - CenterX), its
-/// facing, the star, and how many frames the entry plays after the contact
-/// frame (<see cref="StarEntry.Animate"/>'s steps). The system's flight
-/// starts on the frame after the last. An escort that joined during its
-/// host's entry has the host's, <paramref name="Following"/> the host: it
-/// waits with it and arrives with it, but rides in with the flagship rather
-/// than being drawn entering itself.
-/// </summary>
-/// <summary>
 /// What a ship spins into (stage 3c item 9): a hyperspace star (its
 /// system), and in QuasiSpace's crossings (ARILOU_SPACE_TRANSITION and
 /// InterplanetaryTransition's QuasiSpace half) a vortex out to hyperspace,
@@ -348,12 +337,19 @@ public enum EntryKind : byte
 }
 
 /// <summary>
-/// A ship's spin into a star (or, stage 3c item 9, into a QuasiSpace
-/// crossing, <see cref="Kind"/>): where and how it touched it, the star's
-/// number (a QuasiSpace star's for a vortex or the homeworld; -1 for a
-/// portal) and the frames it plays; <see cref="ToX"/>, <see cref="ToY"/>
-/// where it spins to, in universe units of its space (a crossing's: the
-/// star's or the portal's place).
+/// A ship's contact with a star, as the entry starts from it: the world
+/// frame of the contact, the ship's hyperspace position and its place in
+/// its view then (so its sprite was at LogX + ViewX - CenterX), its
+/// facing, the star, and how many frames the entry plays after the contact
+/// frame (<see cref="StarEntry.Animate"/>'s steps). The system's flight
+/// starts on the frame after the last. An escort that joined during its
+/// host's entry has the host's, <paramref name="Following"/> the host: it
+/// waits with it and arrives with it, but rides in with the flagship rather
+/// than being drawn entering itself. Since stage 3c item 9 also a spin into
+/// a QuasiSpace crossing (<see cref="Kind"/>): the star's number is then a
+/// QuasiSpace star's (a vortex, the homeworld) or -1 (a portal), and
+/// <see cref="ToX"/>, <see cref="ToY"/> where it spins to, in universe
+/// units of its space.
 /// </summary>
 public sealed record StarEntryState(long ContactFrame, int LogX, int LogY, short ViewX, short ViewY, int Facing,
     int Star, int Steps, string? Following = null, EntryKind Kind = EntryKind.Star, short ToX = 0, short ToY = 0)
@@ -383,7 +379,7 @@ public sealed record StarEntryState(long ContactFrame, int LogX, int LogY, short
 /// portal_pt: where the ship was, universe units). Anyone who reaches it
 /// goes through while it's open; its user can't enter a star meanwhile
 /// until they have; it closes <see cref="GameSettings.PortalCloseSeconds"/>
-/// after they have (<see cref="ClosesAt"/>), or at once as they leave the
+/// after they have (<see cref="ClosingFrames"/>), or at once as they leave the
 /// game or their ship is lost.
 /// </summary>
 public sealed class SpawnedPortal
@@ -393,6 +389,7 @@ public sealed class SpawnedPortal
         X = x;
         Y = y;
         Counter = counter;
+        Shown = counter;
     }
 
     public short X { get; }
@@ -405,8 +402,18 @@ public sealed class SpawnedPortal
     /// <summary>The counter's last value (SeedUniverse's 10): wide open.</summary>
     public const int Open = 10;
 
-    /// <summary>The world frame it closes at once its user has gone through; null before.</summary>
-    public long? ClosesAt { get; internal set; }
+    /// <summary>
+    /// Once its user has gone through, the world frames left before it
+    /// closes, counted down only in frames the world runs (not during the
+    /// host's pause or a story pause); null before.
+    /// </summary>
+    public int? ClosingFrames { get; internal set; }
+
+    /// <summary>
+    /// The counter its elements were last made with (SeedUniverse's, before
+    /// it goes up): what clients draw (<see cref="ShipSnapshot.PortalCounter"/>).
+    /// </summary>
+    public int Shown { get; internal set; }
 
     /// <summary>Its frame of the hyperspace stars' sheet as SeedUniverse draws it now: ((PORTAL_COUNTER - 1) &gt;&gt; 1) + 18.</summary>
     public int Frame => ((Counter - 1) >> 1) + PortalElement.HyperspaceFirstFrame;

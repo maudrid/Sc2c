@@ -803,7 +803,8 @@ public static class HostSave
     // the others isn't kept); none when both are none.
     private static QuasiState? QuasiFor(PlayerShip ship)
     {
-        var portal = ship.Portal is { ClosesAt: null } p ? p : null;
+        // A spawner's portal is hyperspace's: none kept for a ship in QuasiSpace (a set-up's).
+        var portal = ship.Portal is { ClosingFrames: null } p && ship.ArilouSpaceSide <= 1 ? p : null;
         return ship.ArilouSpaceSide == 0 && portal is null ? null
             : new QuasiState(ship.ArilouSpaceSide, portal?.Counter, portal?.X ?? 0, portal?.Y ?? 0);
     }

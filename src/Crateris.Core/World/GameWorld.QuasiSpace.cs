@@ -41,7 +41,7 @@ public sealed partial class GameWorld
         p.Present && !p.Ship.Destroyed && (p.Ship.Activity == Activity.Hyperspace || p.Ship.Spin is not null);
 
     /// <summary>Whether a ship's own spawner's portal is open and it hasn't gone through yet: it can't enter a star meanwhile (hyper_collision's PORTAL_COUNTER test, the user's own).</summary>
-    private static bool KeptFromStars(PlayerShip ship) => ship.Portal is { ClosesAt: null };
+    private static bool KeptFromStars(PlayerShip ship) => ship.Portal is { ClosingFrames: null };
 
     // The portals open in a space, as SeedUniverse finds them: the
     // spawners' (hyperspace only, each its counter's frame) and the
@@ -74,31 +74,53 @@ public sealed partial class GameWorld
     {
         foreach (var p in _players)
         {
-            var ship = p.Ship;
-            ship.PortalElementsBefore = ship.PortalElements;
-            if (!p.Present || ship.Destroyed || ship.Activity != Activity.Hyperspace)
-            {
-                ship.PortalElements = new();
-                continue;
-            }
-            var f = ship.Spin ?? ship.Flight;
-            bool death = ship.ArilouSpaceSide is 1 or 2;
-            var made = new List<PortalElement>();
-            foreach (var (x, y, frame, owner) in OpenPortals(ship.InQuasiSpace))
-                if (StarContact.InReach(x, y, f.UniverseX, f.UniverseY))
-                    made.Add(new PortalElement(x, y, frame, death, owner));
-            ship.PortalElements = made;
+            p.Ship.PortalElementsBefore = p.Ship.PortalElements;
+            p.Ship.PortalElements = PortalElementsFor(p);
         }
         foreach (var p in _players)
         {
             if (p.Ship.Portal is not { } portal)
                 continue;
-            // Closed once its time is up after its user went through, or at once as its user's ship is lost.
-            if (portal.ClosesAt is long at && Frame >= at || p.Ship.Destroyed)
+            portal.Shown = portal.Counter;
+            // Closed once its time is up after its user went through (counted in the frames the world runs:
+            // not during a pause), or at once as its user's ship is lost.
+            if (portal.ClosingFrames is int left && left <= 0 || p.Ship.Destroyed)
                 p.Ship.Portal = null;
-            else if (portal.Counter < SpawnedPortal.Open)
-                ++portal.Counter;
+            else
+            {
+                if (portal.ClosingFrames is int frames)
+                    portal.ClosingFrames = frames - 1;
+                if (portal.Counter < SpawnedPortal.Open)
+                    ++portal.Counter;
+            }
         }
+    }
+
+    // The portals' elements SeedUniverse makes round a ship flying in hyperspace or QuasiSpace now (none for a
+    // ship not there): those within its reach, touched by their own image while it's on a portal (side 1 or 2).
+    private List<PortalElement> PortalElementsFor(Player p)
+    {
+        var ship = p.Ship;
+        if (!p.Present || ship.Destroyed || ship.Activity != Activity.Hyperspace)
+            return new();
+        var f = ship.Spin ?? ship.Flight;
+        bool death = ship.ArilouSpaceSide is 1 or 2;
+        var made = new List<PortalElement>();
+        foreach (var (x, y, frame, owner) in OpenPortals(ship.InQuasiSpace))
+            if (StarContact.InReach(x, y, f.UniverseX, f.UniverseY))
+                made.Add(new PortalElement(x, y, frame, death, owner));
+        return made;
+    }
+
+    // A ship back in hyperspace or QuasiSpace as a loaded game's (rejoining, a save's, a new escort undocking):
+    // DEFY_PHYSICS on its first frame, with the elements SeedUniverse makes round it as it appears, so a portal
+    // it's on puts it on that portal rather than taking it through.
+    private void AppearsAsLoaded(Player p)
+    {
+        var ship = p.Ship;
+        ship.DefyPhysics = ship.Activity == Activity.Hyperspace;
+        ship.PortalElementsBefore = new();
+        ship.PortalElements = PortalElementsFor(p);
     }
 
     // arilou_space_death: the elements of the frame before die first in
@@ -236,8 +258,8 @@ public sealed partial class GameWorld
             return;
         }
         Arrive(ship, x, y, side);
-        if (crossing.Kind == EntryKind.IntoQuasiSpace && ship.Portal is { ClosesAt: null } own)
-            own.ClosesAt = Frame + (long)Math.Round(Settings.PortalCloseSeconds * HyperspaceFramesPerSecond);
+        if (crossing.Kind == EntryKind.IntoQuasiSpace && ship.Portal is { ClosingFrames: null } own)
+            own.ClosingFrames = (int)Math.Round(Settings.PortalCloseSeconds * GameClock.FramesPerSecond);
     }
 
     /// <summary>
@@ -259,9 +281,6 @@ public sealed partial class GameWorld
         _crossed.Clear();
         return made;
     }
-
-    /// <summary>Hyperspace's world frames a second (the battle's 24).</summary>
-    internal const int HyperspaceFramesPerSecond = 24;
 
     // Into hyperspace or QuasiSpace at a place (log_x, log_y from the
     // universe's), on its side, its fuel counted afresh (LoadHyperspace),
@@ -342,6 +361,7 @@ public sealed partial class GameWorld
         if (ship.Activity != Activity.Hyperspace || ship.Entry is not null || ship.Meeting is not null)
             throw new InvalidOperationException($"the player is in {ship.Activity}, not hyperspace");
         ship.AppearFrames = 0;
+        ship.Portal = null;   // a spawner's portal is hyperspace's: one left open by a loaded game goes
         ship.Flight.PlaceAtUniverse(x, y);
         ship.Flight.Stop();
         ship.Flight.StarJustLeft = null;
