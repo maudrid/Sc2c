@@ -415,8 +415,8 @@ public sealed class SpawnedPortal
     /// </summary>
     public int Shown { get; internal set; }
 
-    /// <summary>Its frame of the hyperspace stars' sheet as SeedUniverse draws it now: ((PORTAL_COUNTER - 1) &gt;&gt; 1) + 18.</summary>
-    public int Frame => ((Counter - 1) >> 1) + PortalElement.HyperspaceFirstFrame;
+    /// <summary>Its frame of the hyperspace stars' sheet as its elements were last made (<see cref="Shown"/>'s), as clients draw it: ((PORTAL_COUNTER - 1) &gt;&gt; 1) + 18.</summary>
+    public int ShownFrame => ((Shown - 1) >> 1) + PortalElement.HyperspaceFirstFrame;
 }
 
 /// <summary>

@@ -52,9 +52,10 @@ public sealed partial class GameWorld
     {
         if (!quasiSpace)
         {
+            // Each at the size its elements were last made at (a ship joining between frames sees what the others do).
             foreach (var p in _players)
                 if (p.Ship.Portal is { } portal)
-                    yield return (portal.X, portal.Y, portal.Frame, p.Id);
+                    yield return (portal.X, portal.Y, portal.ShownFrame, p.Id);
         }
         int counter = Story?.Get("ARILOU_SPACE_COUNTER") ?? 0;
         if (counter > 0)
@@ -72,27 +73,31 @@ public sealed partial class GameWorld
     /// </summary>
     private void MakePortalElements()
     {
+        // Closed first, so no element is made of a portal no client is sent: once its time is up after its user
+        // went through (counted in the frames the world runs: not during a pause), or as its user's ship is lost.
+        foreach (var p in _players)
+        {
+            if (p.Ship.Portal is not { } portal)
+                continue;
+            if (portal.ClosingFrames is int left && left <= 0 || p.Ship.Destroyed)
+                p.Ship.Portal = null;
+            else
+                portal.Shown = portal.Counter;
+        }
         foreach (var p in _players)
         {
             p.Ship.PortalElementsBefore = p.Ship.PortalElements;
             p.Ship.PortalElements = PortalElementsFor(p);
         }
+        // Then each counter goes up (SeedUniverse's ++ after its element), and the closing ones count down.
         foreach (var p in _players)
         {
             if (p.Ship.Portal is not { } portal)
                 continue;
-            portal.Shown = portal.Counter;
-            // Closed once its time is up after its user went through (counted in the frames the world runs:
-            // not during a pause), or at once as its user's ship is lost.
-            if (portal.ClosingFrames is int left && left <= 0 || p.Ship.Destroyed)
-                p.Ship.Portal = null;
-            else
-            {
-                if (portal.ClosingFrames is int frames)
-                    portal.ClosingFrames = frames - 1;
-                if (portal.Counter < SpawnedPortal.Open)
-                    ++portal.Counter;
-            }
+            if (portal.ClosingFrames is int frames)
+                portal.ClosingFrames = frames - 1;
+            if (portal.Counter < SpawnedPortal.Open)
+                ++portal.Counter;
         }
     }
 
@@ -115,7 +120,7 @@ public sealed partial class GameWorld
     // A ship back in hyperspace or QuasiSpace as a loaded game's (rejoining, a save's, a new escort undocking):
     // DEFY_PHYSICS on its first frame, with the elements SeedUniverse makes round it as it appears, so a portal
     // it's on puts it on that portal rather than taking it through.
-    private void AppearsAsLoaded(Player p)
+    internal void AppearsAsLoaded(Player p)
     {
         var ship = p.Ship;
         ship.DefyPhysics = ship.Activity == Activity.Hyperspace;
@@ -367,7 +372,6 @@ public sealed partial class GameWorld
         ship.Flight.StarJustLeft = null;
         ship.Flight.ResetFuelCounters();
         ship.ArilouSpaceSide = 3;
-        ship.PortalElements = new();
-        ship.PortalElementsBefore = new();
+        AppearsAsLoaded(player);   // as a loaded game's ship where it's put: a portal it's on puts it on it
     }
 }

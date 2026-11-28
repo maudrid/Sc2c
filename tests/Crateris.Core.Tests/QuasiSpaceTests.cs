@@ -652,10 +652,12 @@ public class QuasiSpaceGameTests
         Frames(world, 5);
         Assert.Equal(1, ship.ArilouSpaceSide);
         Assert.Null(ship.Entry);
-        // Saved mid-crossing (the save keeps it where it touched), loaded and joined: the same. (The guest, on the
-        // portal as it was, joining a few frames after the host.)
+        // Saved mid-crossing (the save keeps it where it touched, side 0), loaded and joined: the same; and the
+        // guest saved at side 0 on the portal itself (review round 2), joining a few frames after the host.
         Put(world, "h", StarMap.ArilouPortalX, StarMap.ArilouPortalY - 30);
         FlyUntil(world, "h", s => s.Entry is { Crossing: true });
+        Put(world, "g1", StarMap.ArilouPortalX, StarMap.ArilouPortalY);
+        Assert.Equal(0, ship.ArilouSpaceSide);
         var loaded = HostSave.FromJson(HostSave.ToJson(world), Systems.Value, TestContent.Shapes);
         loaded.Story!.Set("STARBASE_AVAILABLE", 1);
         loaded.Clock.FramesIntoDay = -100000;
@@ -724,15 +726,34 @@ public class QuasiSpaceGameTests
         var world = NewGame();
         Put(world, "h", 3000, 3000);
         Put(world, "g1", 3000, 3020);
-        world.Host.Ship.Portal = new SpawnedPortal(3005, 3005);
+        var portal = world.Host.Ship.Portal = new SpawnedPortal(3005, 3005);
+        var g1 = world.Find("g1")!;
+        void Same()
+        {
+            var drawn = Portals.Open(world.Snapshot(), quasiSpace: false, arilouCounter: 0);
+            var made = g1.Ship.PortalElements;
+            Assert.Equal(made.Select(e => (e.X, e.Y, e.Frame)), drawn.Select(p => (p.X, p.Y, p.Frame)));
+        }
         for (int i = 0; i < 12; ++i)
         {
             Frames(world, 1);
-            var snapshot = world.Snapshot();
-            var drawn = Portals.Open(snapshot, quasiSpace: false, arilouCounter: 0);
-            var made = world.Find("g1")!.Ship.PortalElements;
-            Assert.Equal(made.Select(e => (e.X, e.Y, e.Frame)), drawn.Select(p => (p.X, p.Y, p.Frame)));
+            Same();
         }
+        // Closing (review round 2): no element of a portal no client is sent, the frame it goes and after.
+        portal.ClosingFrames = 3;
+        for (int i = 0; i < 6; ++i)
+        {
+            Frames(world, 1);
+            Same();
+        }
+        Assert.Null(world.Host.Ship.Portal);
+        Assert.Empty(g1.Ship.PortalElements);
+        // A ship joining as a portal grows sees it at the size the others do (its elements made at once).
+        world.Host.Ship.Portal = new SpawnedPortal(3005, 3005);
+        Frames(world, 2);   // made at 2, raised to 3: a size apart
+        world.Leave("g1");
+        Assert.Equal(JoinResult.Rejoined, world.Join("g1", "Guest 1"));
+        Same();
     }
 
     [ContentFact]
@@ -755,6 +776,21 @@ public class QuasiSpaceGameTests
         host.StartInQuasiSpace(5100, 5200);
         Assert.Null(world.Host.Ship.Portal);
         Assert.Null(HostSave.FromJson(HostSave.ToJson(world), Systems.Value, TestContent.Shapes).Host.Ship.Portal);
+        // Review round 2: put on an open portal by either option (a loaded game's, already joined elsewhere), the
+        // ship is as a loaded game's there: on the portal, not taken through. --start-at drops a spawner's portal
+        // left open by the save too (it would keep the ship from the stars).
+        world.Story!.Set("ARILOU_SPACE", Story.StoryState.ArilouOpening);
+        world.Story.Set("ARILOU_SPACE_COUNTER", 9);
+        world.Host.Ship.Portal = new SpawnedPortal(1000, 1000, 5);
+        host.StartAt(StarMap.ArilouPortalX, StarMap.ArilouPortalY);
+        Assert.Null(world.Host.Ship.Portal);
+        Frames(world, 5);
+        Assert.Equal(1, world.Host.Ship.ArilouSpaceSide);
+        Assert.Null(world.Host.Ship.Entry);
+        host.StartInQuasiSpace(StarMap.QuasiPortalX, StarMap.QuasiPortalY);
+        Frames(world, 5);
+        Assert.Equal(2, world.Host.Ship.ArilouSpaceSide);
+        Assert.Null(world.Host.Ship.Entry);
     }
 
     [Fact]
@@ -806,5 +842,32 @@ public class QuasiSpaceGameTests
         spoilt.CopyTo(bytes, at);
         var e = Assert.Throws<InvalidDataException>(() => Net.SnapshotCodec.Decode(bytes));
         Assert.Contains("flags", e.Message);
+    }
+
+    [ContentFact]
+    public void AShipLeavingASystemOntoAFriendsPortalIsPutOnIt()
+    {
+        // Review round 2: UQM's flagship comes into hyperspace APPEARING, solid with DEFY_PHYSICS (ship.c,
+        // hyper_transition): a spawner's portal at the star's place puts the ship leaving the system on it.
+        var world = NewGame();
+        var star = Systems.Value.Map.Stars.First(s => s.X > 1000 && s.X < 9000 && s.Y > 1000 && s.Y < 9000);
+        world.PutInSystem("h", star.Number);
+        Frames(world, 2);
+        Put(world, "g1", (short)(star.X + 100), star.Y);
+        world.Find("g1")!.Ship.Portal = new SpawnedPortal(star.X, star.Y, SpawnedPortal.Open) { ClosingFrames = 1000 };
+        Frames(world, 1);
+        world.PutInHyperspace("h");
+        var host = world.Host.Ship;
+        // Put on it (side 1) for two frames, not taken through at once; then, the Arilou's portal being shut
+        // (ARILOU_SPACE_COUNTER 0), arilou_space_death puts it off and it's taken through, as the recording's
+        // "spawner's portal at rest" has UQM's loaded ship do.
+        var sides = new List<(int, EntryKind?)>();
+        for (int i = 0; i < 4; ++i)
+        {
+            Frames(world, 1);
+            sides.Add((host.ArilouSpaceSide, host.Entry?.Kind));
+        }
+        Assert.Equal(new (int, EntryKind?)[] { (1, null), (1, null), (0, EntryKind.IntoQuasiSpace), (0, EntryKind.IntoQuasiSpace) }, sides);
+        Assert.Null(host.SystemStar);
     }
 }

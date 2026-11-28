@@ -904,6 +904,11 @@ public sealed partial class GameWorld
         SystemTransition.Leave(ship.Flight, Systems!.Map.Stars[ship.SystemStar!.Value], ship.Ip!.Facing);
         ship.Ip = null;
         ship.SystemStar = null;
+        // Into hyperspace as UQM's flagship is spawned there, APPEARING and solid with DEFY_PHYSICS (ship.c,
+        // hyper_transition): a portal at the star's place puts it on it rather than taking it through (stage 3c
+        // item 9; the port's ship has no spin in here, as before).
+        if (_players.FirstOrDefault(p => p.Ship == ship) is { } leaver)
+            AppearsAsLoaded(leaver);
     }
 
     // Earth's first moon is the starbase (GenerateSol_generateMoons).

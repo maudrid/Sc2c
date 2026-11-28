@@ -89,6 +89,8 @@ public sealed class HostSession
         host.Flight.Stop();
         host.Flight.StarJustLeft = null;
         host.ArilouSpaceSide = 0;   // out of QuasiSpace, if a loaded game had it there (stage 3c item 9)
+        host.Portal = null;   // a loaded game's spawner's portal is where it was, not here: dropped
+        World.AppearsAsLoaded(World.Host);   // as a loaded game's ship where it's put: a portal it's on puts it on it
         _startedAt = true;
         return $"Starting in hyperspace at {x}:{y}";
     }
