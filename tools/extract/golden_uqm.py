@@ -954,7 +954,7 @@ def record_pet_world(uqm, exe):
         "first talk the world starts does: the Pet's compulsion sets "
         "PLAYER_HYPNOTIZED; its battle destroys every ship cloned), fuel "
         "(FuelOnBoard, 1/100 units), capacity (the fuel tanks', as "
-        "DeltaSISGauges caps it) and random (what TFB_Random answers).",
+        "DeltaSISGauges caps it) random (what TFB_Random answers) and full (encounter_q full: AllocEncounter fails and the zap reuses its head, the one encounter there, removing it first).",
         "calls: in order, [sphere, race, answer] (StartSphereTracking), "
         "[put, offset, mode] and [get, offset, mode] (PutGroupInfo, "
         "GetGroupInfo), [reinit, ip or npc] (ReinitQueue of ip_group_q or "

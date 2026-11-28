@@ -720,8 +720,14 @@ public static class HostSave
             throw new InvalidDataException("The save has a story state, but no data was given to load it with.");
         else if (world.Players.Any(p => p.Ship.Hold.Devices.Count > 0) || save.Containers is { Count: > 0 })
             throw new InvalidDataException("The save has devices, but no data was given to load them with.");
-        // A ship in orbit is around a world that can be orbited, asked now the story is loaded (the Umgah's world
-        // is once the story opens it: stage 3c item 10).
+        // A ship in orbit is around a world that can be orbited, asked now the story is loaded. The Umgah's world is
+        // once the story opens it (stage 3c item 10); a ship kept in orbit there while the story closed it again
+        // (the zombies back: post_arilou_enc) is loaded out of orbit by the world, as its flight, asked afresh, has
+        // it: UQM's loaded game runs genpet.c's generateOrbital again, which wouldn't orbit it (review round 1).
+        foreach (var p in world.Players)
+            if (p.Ship.Ip is { Orbit: (0, null) } ip && p.Ship.SystemStar is int at && systems?.Map.Stars[at].Special == "TALKING_PET_DEFINED"
+                && ip.OrbitData is { Entered: false })
+                ip.ReturnFromOrbit();
         if (world.Players.FirstOrDefault(p => p.Ship.Ip?.OrbitData is { Entered: false }) is { } unorbitable)
             throw new InvalidDataException($"Player {unorbitable.Id}: in orbit around a world that can't be orbited.");
         if (save.Fleet is { Count: > 0 } fleet)

@@ -578,7 +578,7 @@ public class WorldTalkTests
         Assert.Null(zoq.TrackedRace);
 
         // genpet.c:83-137 (stage 3c item 10; Story.PetsWorld, against tests/golden/pet-world.json in
-        // PetsWorldTests): the Umgah's talk while they live and aren't zombies (:97), the zombies' 10 ships
+        // TalkingPetTests): the Umgah's talk while they live and aren't zombies (:97), the zombies' 10 ships
         // and the Pet's while they are (:104-112), the Pet alone with the Umgah gone (:117-137, no ships, no
         // bit set); NotifyOthers (:88), PutGroupInfo (:89), bit 7 (:96) with the Umgah alive; each staying
         // out of orbit (:139 returns), genpet.c's code after the first two.

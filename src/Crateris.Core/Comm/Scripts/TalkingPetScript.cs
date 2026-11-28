@@ -540,6 +540,17 @@ public sealed class TalkingPetScript : CommScript
         }
     }
 
+    /// <summary>
+    /// A talk dropped before its end (not UQM's: its player leaves, or a
+    /// save is made mid-talk) settles what every way out of it does to the
+    /// story (ExitConversation's SHIP_TO_COMPEL 0, talkpet.c:217), so a ship
+    /// to compel set by the Pet's use doesn't outlast its talk (stage 3c item
+    /// 10, review round 1).
+    /// </summary>
+    protected internal override bool SettlesWhenDropped => GetGameState("SHIP_TO_COMPEL") != 0;
+
+    protected internal override void DroppedUnfinished(ITalkStory story) => story.Set("SHIP_TO_COMPEL", 0);
+
     protected internal override void Init()
     {
         // AlienTextBaseline and AlienTextWidth: in the description already.

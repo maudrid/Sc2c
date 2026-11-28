@@ -50,7 +50,7 @@ public class TalkingPetTests
     {
         var golden = Golden.Load("pet-world");
         var cases = golden.GetProperty("cases").EnumerateArray().ToList();
-        Assert.Equal(16, cases.Count);
+        Assert.Equal(17, cases.Count);
         int umgah = Rules.RaceIndex("UMGAH_SHIP"), urquan = Rules.RaceIndex("URQUAN_SHIP");
         var u = golden.GetProperty("urquan");
         Assert.Equal(urquan, u.GetProperty("race").GetInt32());
@@ -130,6 +130,11 @@ public class TalkingPetTests
         Assert.Equal(2 * Talk.OneSecond, fade[2].GetInt32());   // FadeAllToBlack over two seconds: TimeSkip's fade
         Assert.Equal(TimeSkip.FadeFrames, 2 * GameClock.FramesPerSecond);
         Assert.Equal(PetsWorld.LostDays, calls.Single(k => k[0].GetString() == "days")[1].GetInt32());
+        // With encounter_q full, AllocEncounter fails and the head is reused, removed first (the port drops the
+        // first group nobody is meeting: MeetTheUrquanHypnotised, tested in the game below).
+        int insert = calls.FindIndex(k => k[0].GetString() == "insert");
+        Assert.Equal(state.GetProperty("full").GetInt32() == 1, insert > 0 && calls[insert - 1][0].GetString() == "remove");
+        Assert.Equal(state.GetProperty("full").GetInt32() == 1, calls.Any(k => k[0].GetString() == "remove"));
         var e = c.GetProperty("encounter");
         Assert.Equal((u.GetProperty("x").GetInt32(), u.GetProperty("y").GetInt32()), (e.GetProperty("origin")[0].GetInt32(), e.GetProperty("origin")[1].GetInt32()));
         Assert.Equal(u.GetProperty("strength").GetInt32(), e.GetProperty("radius").GetInt32());
@@ -711,5 +716,326 @@ public class TalkingPetTests
         doc["version"] = 16;
         players[0]!["hypnotized"] = true;
         Assert.Throws<InvalidDataException>(() => HostSave.FromJson(doc.ToJsonString(), systems, TestContent.Shapes));
+    }
+
+    // ------------------------------------------------------------ review round 1
+
+    [ContentFact]
+    public void AShipKeptInOrbitAtTheUmgahsWorldAsTheStoryClosesItLoadsOutOfOrbitByIt()
+    {
+        // The Pet taken, the Umgah gone: the host orbits for the ruins, its lander down. Then the zombies come back
+        // (post_arilou_enc sets UMGAH_ZOMBIE_BLOBBIES whether or not the Umgah live): the live ship stays in orbit
+        // (its orbit made as it began), but a save loads it out of orbit by the world, as its flight asks afresh.
+        var world = NewGame("g");
+        var story = world.Story!;
+        Extinct(world, "UMGAH_SHIP");
+        story.Set("TALKING_PET", 1);
+        int star = PetStar(world);
+        Leave(world, "h");
+        world.PutInOrbit("h", star, 0);
+        var host = world.Host.Ship;
+        Assert.Equal(Activity.Orbit, host.Activity);
+        Assert.Equal(DispatchRefusal.None, world.Dispatch("h", 100, 100));
+        story.Set("UMGAH_ZOMBIE_BLOBBIES", 1);
+        Assert.False(world.PetsWorldOpenNow());
+        Assert.NotNull(host.Ip!.Orbit);
+        var loaded = HostSave.FromJson(HostSave.ToJson(world), world.Systems!, TestContent.Shapes);
+        var ship = loaded.Host.Ship;
+        Assert.Equal((star, (ValueTuple<int, int?>?)null, Activity.InnerSystem), (ship.SystemStar!.Value, ship.Ip!.Orbit, ship.Activity));
+        Assert.Null(ship.Discovery);
+        Assert.Equal(1, ship.Hold.Landers);   // the lander saved aboard
+    }
+
+    [Fact]
+    public void WithoutTheTalksTheOpenUmgahsWorldIsOrbitedByPutInOrbit()
+    {
+        // Without the content's talks (no world's talk starts), --start-orbit at the open world orbits it.
+        var world = SystemGroupTests.NewWorld();
+        Extinct(world, "UMGAH_SHIP");
+        world.Story!.Set("TALKING_PET", 1);
+        world.PutInOrbit("h", PetStar(world), 0);
+        Assert.Equal(Activity.Orbit, world.Host.Ship.Activity);
+    }
+
+    // The guest, with the Taalo protector, at the zombies' world: CANT_COMPEL and the fight with their 10 ships,
+    // its closing lines heard; then the host meets the zombies too (compelled at once, at its closing lines,
+    // holding the Umgah's lock); then the guest's fight won.
+    private static GameWorld ZombiesBeatenWhileTheHostTalks()
+    {
+        var world = NewGame("g");
+        world.Story!.Set("UMGAH_ZOMBIE_BLOBBIES", 1);
+        world.SetDevice("g", "TAALO_PROTECTOR_ON_SHIP");
+        var m = Orbit(world, "g");
+        Choose(world, "g", "bye_at_umgah");
+        MeetingTests.HearClosing(world, "g");
+        Assert.Equal(MeetingStep.Battle, m.Step);
+        var h = Orbit(world, "h");
+        Assert.Equal(new[] { "HYPNOTIZE_AGAIN_1" }, Lines(h.Talk!));
+        Assert.Equal((MeetingStep.Closing, "h"), (h.Step, world.DialogueLocks!.Holder("UMGAH_CONVERSATION")));
+        world.TakeNotices();
+        WorldTalkTests.WinTheBattle(world, m);
+        Frames(world, 1);
+        return world;
+    }
+
+    [ContentFact]
+    public void ThePetsDealWaitsForTheUmgahsLockOnceTheZombiesAreBeaten()
+    {
+        var world = ZombiesBeatenWhileTheHostTalks();
+        // The deal owed to the guest waits, told who's talking; the zombies still the Pet's.
+        Assert.Null(world.MeetingOf("g"));
+        Assert.Equal("g", world.PetDealFor);
+        Assert.Contains("Host is talking to the Umgah.", Told(world, "g"));
+        Assert.Equal(1, world.Story!.Get("UMGAH_ZOMBIE_BLOBBIES"));
+        // The host's closing lines heard: its jump and the 15 days; then the lock is free and the deal begins.
+        MeetingTests.HearClosing(world, "h");
+        ThroughThePause(world);
+        Frames(world, 1);
+        var deal = Assert.IsType<Meeting>(world.MeetingOf("g"));
+        Assert.IsType<TalkingPetScript>(deal.Talk!.Script);
+        Assert.Equal(new[] { "LETS_MAKE_A_DEAL" }, Lines(deal.Talk));
+        Assert.Null(world.PetDealFor);
+        Choose(world, "g", "what_kind_of_deal", "ok_lets_do_it");
+        Assert.Equal((1, 0, 1), (world.Story.Get("TALKING_PET"), world.Story.Get("UMGAH_ZOMBIE_BLOBBIES"), world.Device("g", "TALKING_PET_ON_SHIP")));
+    }
+
+    [ContentFact]
+    public void AWaitingDealIsDroppedAsTheStoryMovesOnOrItsShipLeaves()
+    {
+        var world = ZombiesBeatenWhileTheHostTalks();
+        Assert.Equal("g", world.PetDealFor);
+        world.Story!.Set("UMGAH_ZOMBIE_BLOBBIES", 0);   // freed meanwhile (another's deal)
+        Frames(world, 1);
+        Assert.Null(world.PetDealFor);
+        world = ZombiesBeatenWhileTheHostTalks();
+        world.PutInHyperspace("g");
+        Frames(world, 1);
+        Assert.Null(world.PetDealFor);
+    }
+
+    [ContentFact]
+    public void AShipToCompelLastsOnlyAsLongAsThePetsTalk()
+    {
+        var world = NewGame("g");
+        var story = world.Story!;
+        world.SetDevice("g", "TALKING_PET_ON_SHIP");
+        Frames(world, 30);
+        world.AddEncounterNear("g", Rules.RaceIndex("SPATHI_SHIP"), 1);
+        Assert.Equal(DeviceOutcome.Used, world.UseDevice("g", PetDevice));
+        Assert.Equal(1, story.Get("SHIP_TO_COMPEL"));
+        // A save mid-talk has it as every way out of the talk leaves it: 0; the live talk keeps it.
+        var saved = HostSave.FromJson(HostSave.ToJson(world), world.Systems!, TestContent.Shapes);
+        Assert.Equal((0, 1), (saved.Story!.Get("SHIP_TO_COMPEL"), story.Get("SHIP_TO_COMPEL")));
+        // Dropped (its player leaving): 0, the lock let go.
+        world.Leave("g");
+        Assert.Equal(0, story.Get("SHIP_TO_COMPEL"));
+        Assert.Null(world.DialogueLocks!.Holder("UMGAH_CONVERSATION"));
+        // The next use with nothing near offers none.
+        Assert.Equal(JoinResult.Rejoined, world.Join("g", "g"));
+        world.Encounters!.List.Clear();
+        Frames(world, 30);
+        story.Set("SHIP_TO_COMPEL", 1);   // left set however: the use writes it afresh
+        Assert.Equal(DeviceOutcome.Used, world.UseDevice("g", PetDevice));
+        Assert.Equal(0, story.Get("SHIP_TO_COMPEL"));
+        Assert.DoesNotContain("compel_that_ship", Offers(world.MeetingOf("g")!.Talk!));
+    }
+
+    [ContentFact]
+    public void ThePetUsedInASystemsFlightLeavesTheShipFlyingAndDroppedPutsTheGroupsBack()
+    {
+        var world = NewGame("g");
+        world.SetDevice("g", "TALKING_PET_ON_SHIP");
+        const int urquanStar = 311;
+        world.PutInSystem("g", urquanStar);
+        Frames(world, 1);
+        var d = world.SystemGroups!.Systems[urquanStar];
+        int groups = d.Groups.Count;
+        Assert.True(groups > 0);
+        var guest = world.Find("g")!.Ship;
+        Assert.Equal(DeviceOutcome.Used, world.UseDevice("g", PetDevice));
+        var m = world.MeetingOf("g")!;
+        Assert.Equal((urquanStar, (ValueTuple<int, int?>?)null), (m.Star!.Value, m.World));
+        Choose(world, "g", "bye_onboard");
+        MeetingTests.HearClosing(world, "g");
+        Assert.Null(world.MeetingOf("g"));
+        Assert.True(guest.Activity is Activity.InnerSystem or Activity.OuterSystem);
+        Assert.Equal(groups, d.Groups.Count);
+        // Dropped mid-talk (its player leaving): the lock let go and the groups back.
+        Leave(world, "g");
+        Frames(world, 30);
+        Assert.Equal(DeviceOutcome.Used, world.UseDevice("g", PetDevice));
+        world.Leave("g");
+        Assert.Null(world.DialogueLocks!.Holder("UMGAH_CONVERSATION"));
+        Assert.Equal(groups, d.Groups.Count);
+    }
+
+    [ContentFact]
+    public void AHypnosisTalksPeacefulClosingLinesSaveWithNothingToLog()
+    {
+        var world = NewGame();
+        world.Host.Ship.Hypnotized = true;
+        Frames(world, 1);
+        Assert.True(world.MeetingOf("h") is { Hypnosis: true });
+        Choose(world, "h", "compulsion", "alien_mind_control", "falling_asleep");
+        Assert.Equal((MeetingStep.Closing, Segue.Peace), (world.MeetingOf("h")!.Step, world.MeetingOf("h")!.Talk!.Segue));
+        var log = new List<string>();
+        HostSave.ToJson(world, log.Add);
+        Assert.Empty(log);
+    }
+
+    [ContentFact]
+    public void AnEscortUndockingAndAWreckPutBackInTheUmgahsSystemAskTheStoryForItsWorld()
+    {
+        var world = NewGame();
+        Extinct(world, "UMGAH_SHIP");
+        world.Story!.Set("TALKING_PET", 1);
+        int star = PetStar(world);
+        Leave(world, "h");
+        world.PutInOrbit("h", star, 0);
+        // A guest joining undocks beside the host's world (IpFlight.JoinAt) and orbits it.
+        Assert.Equal(JoinResult.Joined, world.Join("g", "g"));
+        world.UndockShown("g");
+        var guest = world.Find("g")!.Ship;
+        Assert.Equal(star, guest.SystemStar);
+        world.PutInOrbit("g", star, 0);
+        Assert.Equal(Activity.Orbit, guest.Activity);
+        Assert.True(guest.Orbit!.Entered);
+        // Wrecked in a battle there: its flight put back at the battle's place, asking the story still.
+        guest.Ip!.ReturnFromOrbit();
+        world.Host.Ship.Ip!.ReturnFromOrbit();
+        var wb = world.StartBattle("h", "umgah");
+        Assert.True(world.LetIntoBattle("g"));
+        for (int i = 0; i < 60 && (guest.Battle != wb || !WorldBattleTests.Warped(wb.Battle)); ++i)
+            Frames(world, 1);
+        WorldBattleTests.Kill(wb.Battle, wb.Fighters.Single(f => f.Player.Id == "g").Starship);
+        Frames(world, 1);
+        WorldBattleTests.Kill(wb.Battle, wb.Enemy);
+        WorldBattleTests.RunOut(world, wb);
+        Assert.True(guest.Wreck);
+        Assert.True(guest.Ip!.PetsWorldOpen!());
+    }
+
+    [ContentFact]
+    public void TheHypnotisedsGroupTakesTheFirstUnmetGroupsPlaceInAFullList()
+    {
+        var world = NewGame("g");
+        var encounters = world.Encounters!;
+        encounters.List.Clear();
+        int spathi = Rules.RaceIndex("SPATHI_SHIP");
+        for (int i = 0; i < encounters.Cap; ++i)
+            world.AddEncounterNear("h", spathi, 1);   // a screen off, coming in
+        var first = encounters.List[0];
+        first.MeetingPlayer = "g";   // being met: kept
+        var second = encounters.List[1];
+        world.Host.Ship.Hypnotized = true;
+        Frames(world, 1);
+        Assert.True(world.MeetingOf("h") is { Hypnosis: true });
+        Assert.True(encounters.Cap == encounters.List.Count, string.Join(",", encounters.List.Select(e => $"{e.Race}:{e.LocX}:{e.MeetingPlayer}:{e.Hypnosis}")));
+        Assert.DoesNotContain(second, encounters.List);
+        Assert.Contains(first, encounters.List);
+        Assert.True(encounters.List[0].Hypnosis);
+        // Every group met: none dropped, the list one past its cap while the meeting lasts (reading (bm)).
+        world = NewGame("g");
+        encounters = world.Encounters!;
+        encounters.List.Clear();
+        for (int i = 0; i < encounters.Cap; ++i)
+            world.AddEncounterNear("h", spathi, 1);
+        foreach (var e in encounters.List)
+            e.MeetingPlayer = "g";
+        world.Host.Ship.Hypnotized = true;
+        Frames(world, 1);
+        Assert.Equal(encounters.Cap + 1, encounters.List.Count);
+    }
+
+    [ContentFact]
+    public void AfterABattleTheJumpTakesOnlyAShipStillInTheSystemAndFreeToLeave()
+    {
+        // The host hypnotised by set-up meets the Umgah at their world and fights; the guest joins the battle; the
+        // host leaves it early. Still in the system and free as the guest's battle ends: the jump.
+        foreach (string variant in new[] { "stays", "hyperspace", "lander" })
+        {
+            var world = NewGame("g");
+            int star = PetStar(world);
+            var host = world.Host.Ship;
+            host.Hypnotized = true;
+            var m = Orbit(world, "h");
+            Assert.IsType<UmgahScript>(m.Talk!.Script);
+            // The guest comes to the world while the host holds the Umgah's lock: by it, no talk.
+            Leave(world, "g");
+            world.PutInOrbit("g", star, 0);
+            Assert.Null(world.MeetingOf("g"));
+            Assert.True(world.EncounterChoice("h", EncounterAction.Attack));
+            Assert.Equal(MeetingStep.Battle, m.Step);
+            var wb = m.Battle!;
+            var guest = world.Find("g")!.Ship;
+            for (int i = 0; i < 30 && guest.Battle != wb; ++i)
+            {
+                world.LetIntoBattle("g");
+                Frames(world, 1);
+            }
+            Assert.Equal(wb, guest.Battle);
+            for (int i = 0; i < 400 && host.Battle == wb; ++i)
+            {
+                foreach (var f in wb.Fighters)
+                    if (f.Starship.RaceDesc is { } own)
+                        own.CrewLevel = own.MaxCrew;
+                foreach (var p in world.Players.Where(p => p.Present))
+                    world.SubmitInput(p.Id, world.Frame + 1, p.Id == "h" ? ShipInput.TakeOff : ShipInput.None);
+                world.Step();
+            }
+            Assert.Null(host.Battle);
+            Assert.True(m.LeftBattleEarly);
+            if (variant == "hyperspace")
+                world.PutInHyperspace("h");
+            else if (variant == "lander")
+            {
+                int landable = Enumerable.Range(1, world.Systems![star].Planets.Count - 1)
+                    .First(p => Landing.World(world.Systems[star].EnterOrbit(p)) == DispatchRefusal.None);
+                world.PutInOrbit("h", star, landable);
+                var refusal = world.Dispatch("h", 100, 100);
+                Assert.True(refusal == DispatchRefusal.None, $"{refusal} {host.Activity} {host.Flight.Fuel} {host.Hold.Crew}");
+            }
+            world.TakeJumps();
+            // The guest retreats: the battle over, genpet.c's code after it.
+            for (int i = 0; i < 400 && guest.Battle == wb; ++i)
+            {
+                foreach (var f in wb.Fighters)
+                    if (f.Starship.RaceDesc is { } own)
+                        own.CrewLevel = own.MaxCrew;
+                foreach (var p in world.Players.Where(p => p.Present))
+                    world.SubmitInput(p.Id, world.Frame + 1, p.Id == "g" ? ShipInput.TakeOff : ShipInput.None);
+                world.Step();
+            }
+            Assert.NotNull(wb.Outcome);
+            bool jumped = world.TakeJumps().Any(j => j.Player == "h");
+            Assert.True(jumped == (variant == "stays"), variant);
+            Assert.True(host.Hypnotized, variant);
+        }
+    }
+
+    [ContentFact]
+    public void TheUmgahsOtherWorldsAreOrbitedInEveryStateAndTheirSphereIsKnownOnlyOnceTheirWorldIsOrbited()
+    {
+        foreach (var (zombies, pet, gone) in new[] { (1, 0, false), (0, 0, true), (0, 1, true), (1, 1, true), (0, 1, false) })
+        {
+            var world = NewGame();
+            var story = world.Story!;
+            story.Set("UMGAH_ZOMBIE_BLOBBIES", zombies);
+            story.Set("TALKING_PET", pet);
+            if (gone)
+                Extinct(world, "UMGAH_SHIP");
+            int star = PetStar(world);
+            Leave(world, "h");
+            world.PutInOrbit("h", star, 1);
+            Assert.Null(world.MeetingOf("h"));
+            Assert.Equal(Activity.Orbit, world.Host.Ship.Activity);
+            Assert.Equal(0, story.Fleet("UMGAH_SHIP").KnownStrength);   // their sphere not shown by the other worlds
+        }
+        // The zombies: genpet.c:93's StartSphereTracking makes the Umgah's sphere known as their world is orbited.
+        var w = NewGame();
+        w.Story!.Set("UMGAH_ZOMBIE_BLOBBIES", 1);
+        Assert.Equal(0, w.Story.Fleet("UMGAH_SHIP").KnownStrength);
+        Orbit(w, "h");
+        Assert.NotEqual(0, w.Story.Fleet("UMGAH_SHIP").KnownStrength);
     }
 }

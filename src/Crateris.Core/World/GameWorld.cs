@@ -1524,7 +1524,7 @@ public sealed partial class GameWorld
             throw new InvalidOperationException("this world has no systems");
         if (!Systems.HasWorld(star, planet, moon))
             throw new ArgumentException($"star {star} has no planet {planet}" + (moon is int m ? $" moon {m}" : ""));
-        if (!Systems[star].EnterOrbit(planet, moon).Entered && !StartsATalk(star, planet, moon)
+        if (!Systems[star].EnterOrbit(planet, moon, PetsWorldOpenNow()).Entered && !StartsATalk(star, planet, moon)
                 && ArrivalReportAt(star, (planet, moon)) is null)
             throw new ArgumentException($"star {star} planet {planet} moon {moon}: that world can't be orbited");
 

@@ -2510,7 +2510,7 @@ story_main (void)
  * DeltaSISGauges_fuelDelta does, down to 0 and up to the case's
  * capacity), random (TFB_Random's answer, the case's). NotifyOthers is
  * UQM's own (ipdisp.c), with no groups here. */
-static int pet_mode, pet_alive, pet_hypnotize, pet_destroy, pet_talks;
+static int pet_mode, pet_alive, pet_hypnotize, pet_destroy, pet_talks, pet_full;
 static DWORD pet_random, pet_capacity;
 static char pet_calls[4096];
 static ENCOUNTER pet_encounter;
@@ -2604,7 +2604,7 @@ InitCommunication (CONVERSATION which_comm)
 HLINK
 AllocLink (QUEUE *pq)
 {
-	if (pet_mode && pq == &GLOBAL (encounter_q))
+	if (pet_mode && pq == &GLOBAL (encounter_q) && !pet_full)
 		return (HLINK) &pet_encounter;
 	return 0;
 }
@@ -2691,6 +2691,7 @@ typedef struct
 	int alive;                      /* StartSphereTracking (UMGAH_SHIP)'s answer */
 	int hypnotize, destroy;         /* the first talk's doing */
 	DWORD fuel, capacity, random;
+	int full;                       /* encounter_q full: AllocEncounter fails, its head reused */
 } PET_CASE;
 
 static const PET_CASE pet_cases[] =
@@ -2711,6 +2712,7 @@ static const PET_CASE pet_cases[] =
 	{ "hypnotized-umgah", 0, 0, 1, 1, 0, 0, 5000, 10000, 2 },
 	{ "hypnotized-umgah-gone", 0, 0, 1, 0, 0, 0, 300, 10000, 6 },
 	{ "hypnotized-umgah-gone-pet-taken", 0, 1, 1, 0, 0, 0, 5000, 10000, 0 },
+	{ "hypnotized-umgah-gone-queue-full", 0, 0, 1, 0, 0, 0, 5000, 10000, 0, 1 },
 };
 
 static int
@@ -2775,11 +2777,13 @@ pet_main (void)
 		pet_talks = 0;
 		pet_random = pc->random;
 		pet_capacity = pc->capacity;
+		pet_full = pc->full;
 		GLOBAL_SIS (FuelOnBoard) = pc->fuel;
 		GLOBAL_SIS (log_x) = 0;
 		GLOBAL_SIS (log_y) = 0;
 		memset (&pet_encounter, 0x55, sizeof pet_encounter);
-		SetHeadLink (&GLOBAL (encounter_q), 0);
+		/* A full queue's head is the one encounter the recorder has. */
+		SetHeadLink (&GLOBAL (encounter_q), pet_full ? (HLINK) &pet_encounter : 0);
 		SetHeadLink (&GLOBAL (npc_built_ship_q), 0);
 		SetHeadLink (&GLOBAL (ip_group_q), 0);
 		pet_calls[0] = '\0';
@@ -2798,19 +2802,19 @@ pet_main (void)
 		printf ("%s\n{\"name\": \"%s\", \"state\": {\"UMGAH_ZOMBIE_BLOBBIES\": "
 				"%d, \"TALKING_PET\": %d, \"PLAYER_HYPNOTIZED\": %d, "
 				"\"alive\": %d, \"hypnotize\": %d, \"destroy\": %d, "
-				"\"fuel\": %lu, \"capacity\": %lu, \"random\": %lu}, "
+				"\"fuel\": %lu, \"capacity\": %lu, \"random\": %lu, \"full\": %d}, "
 				"\"calls\": [%s], \"entered\": %d, \"activity\": %u, "
 				"\"hypnotized\": %d, \"fuel\": %lu, \"log_x\": %ld, "
 				"\"log_y\": %ld", first_case ? "" : ",", pc->name, pc->zombies,
 				pc->pet, pc->hypnotized, pc->alive, pc->hypnotize, pc->destroy,
 				(unsigned long) pc->fuel, (unsigned long) pc->capacity,
-				(unsigned long) pc->random, pet_calls, entered,
+				(unsigned long) pc->random, pc->full, pet_calls, entered,
 				(unsigned) GLOBAL (CurrentActivity),
 				GET_GAME_STATE (PLAYER_HYPNOTIZED),
 				(unsigned long) GLOBAL_SIS (FuelOnBoard),
 				(long) GLOBAL_SIS (log_x), (long) GLOBAL_SIS (log_y));
 		first_case = 0;
-		if (GetHeadLink (&GLOBAL (encounter_q)) || strstr (pet_calls, "\"insert\""))
+		if (strstr (pet_calls, "\"insert\""))
 		{
 			const ENCOUNTER *e = &pet_encounter;
 			const BRIEF_SHIP_INFO *b = &e->ShipList[0];

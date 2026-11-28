@@ -94,7 +94,51 @@ public sealed partial class GameWorld
         if (after != PetsWorldAfter.PetTalk || m.LeftBattleEarly || !player.Present || ship.Destroyed
             || ship is not { Meeting: null, Visit: null, Battle: null } || ship.SystemStar != star || ship.Ip is not { Orbit: null })
             return;
-        // The Pet's talk with no ships there, the ship still by the world (taking the Umgah's lock, or told who holds it).
+        // The Pet's talk with no ships there, the ship still by the world, under the Umgah's lock: while another
+        // player holds it (they met the zombies meanwhile), the deal waits for this player (StepPetDeal; review
+        // round 1), as Fwiffo's talk waits.
+        _petDealFor = (player.Id, star, planet, moon);
+        StepPetDeal();
+    }
+
+    // The Pet's deal owed to a player whose zombies' battle ended while another held the Umgah's lock (not saved):
+    // its player, and the world.
+    private (string Player, int Star, int Planet, int? Moon)? _petDealFor;
+
+    /// <summary>The player the Pet's deal waits for, or null (for tests).</summary>
+    internal string? PetDealFor => _petDealFor?.Player;
+
+    /// <summary>
+    /// The Pet's deal owed after its zombies were beaten (or with the Umgah
+    /// gone), each frame until it starts: once its player's ship is free in
+    /// that system out of orbit (no meeting, visit, battle, entry or lander)
+    /// and nobody else holds the Umgah's lock (the player told who does,
+    /// once), the Pet's talk with no ships there begins (genpet.c:126-131).
+    /// Dropped if its player has gone, its ship is a wreck or has left the
+    /// system, or the story has moved on (the Umgah neither the Pet's
+    /// zombies nor gone: another player's deal freed them).
+    /// </summary>
+    private void StepPetDeal()
+    {
+        if (_petDealFor is not var (id, star, planet, moon) || Story is not { } story)
+            return;
+        var player = Find(id);
+        if (player is not { Present: true } || player.Ship.Destroyed || player.Ship.SystemStar != star
+            || (story.Get("UMGAH_ZOMBIE_BLOBBIES") == 0 && story.WouldTrackSphere("UMGAH_SHIP")))
+        {
+            _petDealFor = null;
+            return;
+        }
+        var ship = player.Ship;
+        if (ship is not { Meeting: null, Visit: null, Battle: null, Entry: null, Lander: null, Hold.LanderOut: null }
+            || ship.Ip is not { Orbit: null } || StoryPaused)
+            return;
+        if (TalkHolder(PetConversation) is { } holder && holder != id)
+        {
+            TellWhoIsTalking(player, PetConversation, Story.Rules.RaceIndex("UMGAH_SHIP"));
+            return;
+        }
+        _petDealFor = null;
         MeetAtWorld(player, star, (planet, moon), PetsAlone);
     }
 
@@ -185,6 +229,7 @@ public sealed partial class GameWorld
     /// </summary>
     private void StepHypnosis()
     {
+        StepPetDeal();
         TakeHypnosisDays();
         if (StoryPaused || GameOver || Story is null)
             return;
@@ -269,8 +314,10 @@ public sealed partial class GameWorld
             TellWhoIsTalking(player, PetConversation, race);
             return DeviceOutcome.Talking;
         }
+        // SHIP_TO_COMPEL written each use, 1 or 0 (UQM's last talk's way out cleared it; review round 1).
+        Story.Set("SHIP_TO_COMPEL", writes.GetValueOrDefault("SHIP_TO_COMPEL"));
         foreach (var (field, value) in writes)
-            if (field != "GLOBAL_FLAGS_AND_DATA")
+            if (field is not ("GLOBAL_FLAGS_AND_DATA" or "SHIP_TO_COMPEL"))
                 Story.Set(field, value);
         var ship = player.Ship;
         if (ship.SystemStar is int star && SystemGroups is { } sg && sg.Systems.TryGetValue(star, out var d))

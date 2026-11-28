@@ -588,7 +588,8 @@ public sealed partial class GameWorld
         var ends = new List<ClosingEnd>();
         foreach (var p in _players)
         {
-            if (p.Ship.Meeting is not { Step: MeetingStep.Closing } m)
+            // A hypnotised captain's Ur-Quan meeting: its group isn't saved, nor its end (stage 3c item 10, review round 1).
+            if (p.Ship.Meeting is not { Step: MeetingStep.Closing } m || m.Hypnosis)
                 continue;
             var e = m.Encounter is not null ? MetEncounter(m) : null;
             ends.Add(new ClosingEnd(p.Id, m.Race, m.Ships, m.Talk?.Segue, m.Hailed, WouldFight(m),
