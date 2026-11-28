@@ -784,7 +784,7 @@ public class TalkingPetTests
         var world = ZombiesBeatenWhileTheHostTalks();
         // The deal owed to the guest waits, told who's talking; the zombies still the Pet's.
         Assert.Null(world.MeetingOf("g"));
-        Assert.Equal("g", world.PetDealFor);
+        Assert.Equal(new[] { "g" }, world.PetDealsFor);
         Assert.Contains("Host is talking to the Umgah.", Told(world, "g"));
         Assert.Equal(1, world.Story!.Get("UMGAH_ZOMBIE_BLOBBIES"));
         // The host's closing lines heard: its jump and the 15 days; then the lock is free and the deal begins.
@@ -794,7 +794,7 @@ public class TalkingPetTests
         var deal = Assert.IsType<Meeting>(world.MeetingOf("g"));
         Assert.IsType<TalkingPetScript>(deal.Talk!.Script);
         Assert.Equal(new[] { "LETS_MAKE_A_DEAL" }, Lines(deal.Talk));
-        Assert.Null(world.PetDealFor);
+        Assert.Empty(world.PetDealsFor);
         Choose(world, "g", "what_kind_of_deal", "ok_lets_do_it");
         Assert.Equal((1, 0, 1), (world.Story.Get("TALKING_PET"), world.Story.Get("UMGAH_ZOMBIE_BLOBBIES"), world.Device("g", "TALKING_PET_ON_SHIP")));
     }
@@ -803,14 +803,14 @@ public class TalkingPetTests
     public void AWaitingDealIsDroppedAsTheStoryMovesOnOrItsShipLeaves()
     {
         var world = ZombiesBeatenWhileTheHostTalks();
-        Assert.Equal("g", world.PetDealFor);
+        Assert.Equal(new[] { "g" }, world.PetDealsFor);
         world.Story!.Set("UMGAH_ZOMBIE_BLOBBIES", 0);   // freed meanwhile (another's deal)
         Frames(world, 1);
-        Assert.Null(world.PetDealFor);
+        Assert.Empty(world.PetDealsFor);
         world = ZombiesBeatenWhileTheHostTalks();
         world.PutInHyperspace("g");
         Frames(world, 1);
-        Assert.Null(world.PetDealFor);
+        Assert.Empty(world.PetDealsFor);
     }
 
     [ContentFact]
@@ -1037,5 +1037,118 @@ public class TalkingPetTests
         Assert.Equal(0, w.Story.Fleet("UMGAH_SHIP").KnownStrength);
         Orbit(w, "h");
         Assert.NotEqual(0, w.Story.Fleet("UMGAH_SHIP").KnownStrength);
+    }
+
+    // ------------------------------------------------------------ review round 2
+
+    // A player with the Taalo protector at the zombies' world: CANT_COMPEL, its closing lines heard, the fight.
+    private static Meeting FightTheZombies(GameWorld world, string id)
+    {
+        world.SetDevice(id, "TAALO_PROTECTOR_ON_SHIP");
+        var m = Orbit(world, id);
+        Assert.Equal(Segue.Hostile, m.Talk!.Segue is Segue.Hostile ? Segue.Hostile : Pick(world, id, m));
+        if (m.Step == MeetingStep.Closing)
+            MeetingTests.HearClosing(world, id);
+        Assert.Equal(MeetingStep.Battle, m.Step);
+        return m;
+    }
+
+    // The first visit's goodbye (later visits compel at once).
+    private static Segue Pick(GameWorld world, string id, Meeting m)
+    {
+        Choose(world, id, "bye_at_umgah");
+        return m.Talk!.Segue;
+    }
+
+    [ContentFact]
+    public void AWaitingDealIsDroppedOnceAnotherPlayerHasTakenThePet()
+    {
+        // The guest fights the zombies; the Umgah die meanwhile; the host gets the Pet alone, holding the lock; the
+        // guest's fight won, its deal waits; the host takes the Pet: the guest's deal goes (no second Pet).
+        var world = NewGame("g");
+        world.Story!.Set("UMGAH_ZOMBIE_BLOBBIES", 1);
+        var m = FightTheZombies(world, "g");
+        Extinct(world, "UMGAH_SHIP");
+        var h = Orbit(world, "h");
+        Assert.Equal(new[] { "UMGAH_ALL_GONE" }, Lines(h.Talk!));
+        WorldTalkTests.WinTheBattle(world, m);
+        Frames(world, 1);
+        Assert.Equal(new[] { "g" }, world.PetDealsFor);
+        Choose(world, "h", "what_kind_of_deal", "ok_lets_do_it");
+        MeetingTests.HearClosing(world, "h");
+        Frames(world, 2);
+        Assert.Empty(world.PetDealsFor);
+        Assert.Null(world.MeetingOf("g"));
+        Assert.Equal((1, 0), (world.Device("h", "TALKING_PET_ON_SHIP"), world.Device("g", "TALKING_PET_ON_SHIP")));
+    }
+
+    // No system groups fly (the Umgah's there turn on the players after a battle with them, and would meet them
+    // while the long fights go on).
+    private static GameWorld NoGroups(GameWorld world)
+    {
+        world.EncounterRaces = new HashSet<string>();
+        return world;
+    }
+
+    [ContentFact]
+    public void EveryPlayersDealWaitsInTurn()
+    {
+        // Two players beat their zombies while the host holds the Umgah's lock: both deals wait, in order. The
+        // second leaving, the first's comes once the lock is free.
+        var world = NoGroups(NewGame("g", "k"));
+        world.Story!.Set("UMGAH_ZOMBIE_BLOBBIES", 1);
+        var mg = FightTheZombies(world, "g");
+        var mk = FightTheZombies(world, "k");
+        var h = Orbit(world, "h");
+        Assert.Equal(MeetingStep.Closing, h.Step);   // compelled at once: the lock held at its closing lines
+        WorldTalkTests.WinTheBattle(world, mg);
+        WorldTalkTests.WinTheBattle(world, mk);
+        Frames(world, 1);
+        Assert.Equal(new[] { "g", "k" }, world.PetDealsFor);
+        world.Leave("k");
+        MeetingTests.HearClosing(world, "h");
+        ThroughThePause(world);
+        Frames(world, 1);
+        Assert.Empty(world.PetDealsFor);
+        Assert.True(world.MeetingOf("g") is { Talk.Script: TalkingPetScript });
+        // Both here: the first begins, the second waits for it, and is dropped as the first frees the Umgah.
+        world = NoGroups(NewGame("g", "k"));
+        world.Story!.Set("UMGAH_ZOMBIE_BLOBBIES", 1);
+        mg = FightTheZombies(world, "g");
+        mk = FightTheZombies(world, "k");
+        Orbit(world, "h");
+        WorldTalkTests.WinTheBattle(world, mg);
+        WorldTalkTests.WinTheBattle(world, mk);
+        Frames(world, 1);
+        MeetingTests.HearClosing(world, "h");
+        ThroughThePause(world);
+        Frames(world, 1);
+        Assert.True(world.MeetingOf("g") is { Talk.Script: TalkingPetScript });
+        Assert.Null(world.MeetingOf("k"));
+        Assert.Equal(new[] { "k" }, world.PetDealsFor);
+        world.TakeNotices();
+        Frames(world, 1);
+        Assert.Contains("g is talking to the Umgah.", Told(world, "k"));
+        Choose(world, "g", "what_kind_of_deal", "ok_lets_do_it");
+        MeetingTests.HearClosing(world, "g");
+        Frames(world, 1);
+        Assert.Empty(world.PetDealsFor);
+        Assert.Null(world.MeetingOf("k"));
+    }
+
+    [ContentFact]
+    public void AWaitingDealIsDroppedAsItsPlayerLeavesOrItsShipIsWrecked()
+    {
+        var world = ZombiesBeatenWhileTheHostTalks();
+        world.Leave("g");
+        Frames(world, 1);
+        Assert.Empty(world.PetDealsFor);
+        Assert.Equal(JoinResult.Rejoined, world.Join("g", "g"));
+        Frames(world, 1);
+        Assert.Empty(world.PetDealsFor);
+        world = ZombiesBeatenWhileTheHostTalks();
+        world.Find("g")!.Ship.Destroyed = true;
+        Frames(world, 1);
+        Assert.Empty(world.PetDealsFor);
     }
 }

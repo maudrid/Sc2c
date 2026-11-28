@@ -96,50 +96,54 @@ public sealed partial class GameWorld
             return;
         // The Pet's talk with no ships there, the ship still by the world, under the Umgah's lock: while another
         // player holds it (they met the zombies meanwhile), the deal waits for this player (StepPetDeal; review
-        // round 1), as Fwiffo's talk waits.
-        _petDealFor = (player.Id, star, planet, moon);
+        // round 1), as Fwiffo's talk waits; each player's in the order owed (review round 2).
+        _petDeals.RemoveAll(d => d.Player == player.Id);
+        _petDeals.Add((player.Id, star, planet, moon));
         StepPetDeal();
     }
 
-    // The Pet's deal owed to a player whose zombies' battle ended while another held the Umgah's lock (not saved):
-    // its player, and the world.
-    private (string Player, int Star, int Planet, int? Moon)? _petDealFor;
+    // The Pet's deals owed to players whose zombies' battle ended while another held the Umgah's lock (not saved),
+    // in the order owed: each its player, and the world.
+    private readonly List<(string Player, int Star, int Planet, int? Moon)> _petDeals = new();
 
-    /// <summary>The player the Pet's deal waits for, or null (for tests).</summary>
-    internal string? PetDealFor => _petDealFor?.Player;
+    /// <summary>The players the Pet's deal waits for, in order (for tests).</summary>
+    internal IReadOnlyList<string> PetDealsFor => _petDeals.Select(d => d.Player).ToList();
 
     /// <summary>
-    /// The Pet's deal owed after its zombies were beaten (or with the Umgah
-    /// gone), each frame until it starts: once its player's ship is free in
-    /// that system out of orbit (no meeting, visit, battle, entry or lander)
-    /// and nobody else holds the Umgah's lock (the player told who does,
-    /// once), the Pet's talk with no ships there begins (genpet.c:126-131).
-    /// Dropped if its player has gone, its ship is a wreck or has left the
-    /// system, or the story has moved on (the Umgah neither the Pet's
-    /// zombies nor gone: another player's deal freed them).
+    /// The Pet's deals owed after their zombies were beaten (or with the
+    /// Umgah gone), each frame, in the order owed: each is dropped if its
+    /// player has gone, its ship is a wreck or has left the system, or the
+    /// world no longer guards the Pet (genpet.c's test asked now: the Umgah
+    /// neither its zombies nor gone, or the Pet taken and the Umgah gone and
+    /// not its zombies: another player's deal took it; review round 2);
+    /// the first whose ship is free in that system out of orbit (no meeting,
+    /// visit, battle, entry or lander) while nobody else holds the Umgah's
+    /// lock begins: the Pet's talk with no ships there (genpet.c:126-131),
+    /// the others waiting on (each player told who's talking, once).
     /// </summary>
     private void StepPetDeal()
     {
-        if (_petDealFor is not var (id, star, planet, moon) || Story is not { } story)
+        if (_petDeals.Count == 0 || Story is not { } story)
             return;
-        var player = Find(id);
-        if (player is not { Present: true } || player.Ship.Destroyed || player.Ship.SystemStar != star
-            || (story.Get("UMGAH_ZOMBIE_BLOBBIES") == 0 && story.WouldTrackSphere("UMGAH_SHIP")))
+        var start = PetsWorld.Start(story.Get, () => story.WouldTrackSphere("UMGAH_SHIP"));
+        bool guarded = start is PetsWorldStart.Zombies or PetsWorldStart.None;
+        _petDeals.RemoveAll(d => !guarded || Find(d.Player) is not { Present: true, Ship.Destroyed: false } p || p.Ship.SystemStar != d.Star);
+        foreach (var (id, star, planet, moon) in _petDeals.ToList())
         {
-            _petDealFor = null;
-            return;
+            var player = Find(id)!;
+            var ship = player.Ship;
+            if (ship is not { Meeting: null, Visit: null, Battle: null, Entry: null, Lander: null, Hold.LanderOut: null }
+                || ship.Ip is not { Orbit: null } || StoryPaused)
+                continue;
+            if (TalkHolder(PetConversation) is { } holder && holder != id)
+            {
+                TellWhoIsTalking(player, PetConversation, story.Rules.RaceIndex("UMGAH_SHIP"));
+                continue;
+            }
+            _petDeals.RemoveAll(d => d.Player == id);
+            MeetAtWorld(player, star, (planet, moon), PetsAlone);
+            return;   // one at a time: the lock is its now
         }
-        var ship = player.Ship;
-        if (ship is not { Meeting: null, Visit: null, Battle: null, Entry: null, Lander: null, Hold.LanderOut: null }
-            || ship.Ip is not { Orbit: null } || StoryPaused)
-            return;
-        if (TalkHolder(PetConversation) is { } holder && holder != id)
-        {
-            TellWhoIsTalking(player, PetConversation, Story.Rules.RaceIndex("UMGAH_SHIP"));
-            return;
-        }
-        _petDealFor = null;
-        MeetAtWorld(player, star, (planet, moon), PetsAlone);
     }
 
     // A ship the jump can take from its system: not a wreck, in no meeting, visit, battle or entry, its lander aboard.

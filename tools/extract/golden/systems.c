@@ -2508,8 +2508,11 @@ story_main (void)
  * (MoveGameClockDays), fuel (DeltaSISGauges' fuel delta, and the fuel
  * aboard after it: the stand-in applies it as sis.c's
  * DeltaSISGauges_fuelDelta does, down to 0 and up to the case's
- * capacity), random (TFB_Random's answer, the case's). NotifyOthers is
- * UQM's own (ipdisp.c), with no groups here. */
+ * capacity), random (TFB_Random's answer, the case's), remove
+ * (RemoveQueue). A case's full has encounter_q full: AllocEncounter fails
+ * (the AllocLink stand-in answers 0) and its head, the one encounter the
+ * recorder keeps, is reused. NotifyOthers is UQM's own (ipdisp.c), with
+ * no groups here. */
 static int pet_mode, pet_alive, pet_hypnotize, pet_destroy, pet_talks, pet_full;
 static DWORD pet_random, pet_capacity;
 static char pet_calls[4096];

@@ -723,7 +723,10 @@ public static class HostSave
         // A ship in orbit is around a world that can be orbited, asked now the story is loaded. The Umgah's world is
         // once the story opens it (stage 3c item 10); a ship kept in orbit there while the story closed it again
         // (the zombies back: post_arilou_enc) is loaded out of orbit by the world, as its flight, asked afresh, has
-        // it: UQM's loaded game runs genpet.c's generateOrbital again, which wouldn't orbit it (review round 1).
+        // it, with no talk (review round 1). UQM's game loaded in orbit there runs genpet.c's generateOrbital again,
+        // which wouldn't orbit it but would start the talk the story gives at once (the zombies' and the Pet's, or
+        // the Pet's alone); the port's ship waits by the world, and orbiting it again starts that talk (review
+        // round 2; differences.md row 94).
         foreach (var p in world.Players)
             if (p.Ship.Ip is { Orbit: (0, null) } ip && p.Ship.SystemStar is int at && systems?.Map.Stars[at].Special == "TALKING_PET_DEFINED"
                 && ip.OrbitData is { Entered: false })
