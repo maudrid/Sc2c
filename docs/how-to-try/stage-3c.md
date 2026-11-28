@@ -9,6 +9,7 @@ As for stage 3b-2 (`docs/how-to-try/stage-3b-2.md`): build the game (`dotnet bui
 The testing options this stage adds (`game/scripts/Options.cs`'s summary lists them all):
 
 - `--start-extinct SHIP[,SHIP]` (item 6): these ships' races are extinct, their fleets gone (`data/ships.json`'s ids, as `--start-allied`'s: `supox`, `druuge`, `pkunk`, `ilwrath`, `orz`, `thradd`, `utwig`, `vux`, `yehat`, `zoqfot`), so orbiting their homeworld finds the ruins instead of their talk. Applied after `--start-allied` and before `--start-fleet`, `--start-date` and the place.
+- `--start-quasispace X:Y` (item 9): the host's ship starts in QuasiSpace at those coordinates (universe units, as `--start-at`'s), at rest, off its portal. Not with `--start-at`, `--start-orbit`, `--start-visit`, `--start-docked`, `--start-battle` or `--start-encounter` (no group comes to QuasiSpace).
 - `--start-date YYYY-MM-DD` (item 1): the clock moved on to that day, no earlier than the game's, each day passing as the starbase's two weeks pass: its events run (the location gates asking where the players are as the game has them), the races' fleets grow and move, but no hyperspace encounters are rolled. Its log line names the events run (the daily encounter event left out; a fleet's arrival among them), those a location gate held (one for each time it held one) and, once the Kohr-Ah have destroyed every race, that the game is lost (item 4). It's applied after `--start-state`, `--start-devices`, `--start-allied`, `--start-extinct` and `--start-fleet` and before the place (`--start-at`, `--start-orbit` and the rest). With `--load` it moves a saved game's clock over the events its talks queued.
 
 ## Run the tests
@@ -33,8 +34,8 @@ Item 5's tests (part 1): `ShipDevicesTests` (topic `story`, new: a talk reading 
 
 The clock's events run as UQM's `gameev.c` runs them, except the races' missions and the Kohr-Ah's victory and genocide (items 3 and 4), which were still set aside on their day (they run since items 3 and 4, below):
 
-1. **The Arilou's portal** opens on the 17th of each month and closes three days later (`ARILOU_SPACE`; its counter, `ARILOU_SPACE_COUNTER`, counts up to 9 as it opens and down as it closes, a step each world frame). Nothing is drawn yet: the portal itself, and the way through it to QuasiSpace, are item 9's.
-2. **The Arilou's look at the Umgah** runs ten days after their homeworld's talk asks it (QuasiSpace's, item 9; `--start-state` reaches it): asked before, they have no news; after, they've been.
+1. **The Arilou's portal** opens on the 17th of each month and closes three days later (`ARILOU_SPACE`; its counter, `ARILOU_SPACE_COUNTER`, counts up to 9 as it opens and down as it closes, a step each world frame). The portal itself, drawn and flown through to QuasiSpace, is item 9's (built, below).
+2. **The Arilou's look at the Umgah** runs ten days after their homeworld's talk asks it (QuasiSpace's, reached by flying there since item 9; `--start-state` reaches it): asked before, they have no news; after, they've been.
 3. **The Shofixti come back** two months after Tanaka is recruited: allied (their ships on sale at the starbase), and crew 2 RU cheaper there, the crew bought counted afresh.
 4. **The Spathi shield themselves** six months after their alliance at Spathiwa's moon: no longer allies, their fleet gone, their moon's talk over (`genspa.c` starts none once they're shielded).
 5. **The Zoq-Fot-Pik's distress** comes three months after their alliance: the Kohr-Ah attack their world. Their system has no groups meanwhile, and orbiting their world meets the Kohr-Ah's one ship first (hostile: a battle). Destroy it and the Zoq-Fot-Pik's talk follows at once, the ship still by the world: their thanks and 4 ships for the host's fleet. Retreat, and the ship stays by the world, the Kohr-Ah there still. With several players, the Kohr-Ah's ship destroyed by anyone (another player in its battle after its player left it, say) is recorded gone, saved with the game: if their thanks can't follow at once (the meeting's player gone from the battle or wrecked, or another player talking to the Zoq-Fot-Pik meanwhile), the next orbit of their world by anyone brings the Zoq-Fot-Pik's rescue talk, with no new Kohr-Ah ship, and until then their death's day passes without killing them. The record goes as soon as the distress is over (the rescue's thanks). Not rescued within six months, the Zoq-Fot-Pik are destroyed.
@@ -67,7 +68,7 @@ Each is a row of `docs/differences.md`: the calendar's co-op rules (row 88: the 
 
 ### Known limits of item 1
 
-- **The portal** opens and closes only as story fields: nothing is drawn, and it can't be entered (item 9).
+- **The portal** opens and closes only as story fields: drawn and entered since item 9 (below).
 - **The missions and the Kohr-Ah** (the Pkunk's, the Thraddash's, the Ilwrath's, the Mycon's, the Utwig and Supox's; the Kohr-Ah's victory and genocide) are still set aside: items 3 and 4 (built, below).
 - **The fleets aren't on the screen**: the rebels' and the others' spheres change, but there's no star map; the status panel's fleet lines come with item 3 (the plan's question 8; built, below).
 - **The Shofixti's return** is reached in play only once the Maidens can be picked up (item 5); until then a test or a save queues it.
@@ -192,6 +193,8 @@ The recordings are remade with `python3 tools/extract/golden_uqm.py --uqm ../uqm
 
 Item 8's tests: `DeviceUseTests` (topic `story`, new: every device's use replayed against UQM's own `InvokeDevice`, `tests/golden/device-uses.json`, by where the ship is), `DeviceUsesInGameTests` (topic `story`, new: the holder alone, the bomb only aboard the host's ship and its game over, the Ultron mended aboard the ship holding both, the broadcaster's call and its Ilwrath talks in flight and in orbit, under their lock, the Sun Device's flash, the later items' halves writing nothing), `FlightMenuTests` (topic `systems`, new: the hyperspace and system menus, the Manifest from them, a guest's device asked of the host and the list waiting, the flashes), `OrbitMenuTests`, `DevicesTests` (the list's select asking the host) and `MeetingWireTests` (protocol 39). The recording is remade with `python3 tools/extract/golden_uqm.py --uqm ../uqm-0.8.0/sc2 --only device-uses` (a second; code only).
 
+Item 9's tests: `QuasiSpaceTests` (topic `hyperspace`, new: UQM's own QuasiSpace replayed frame by frame, `tests/golden/quasispace.json`: flight there with and without fuel, a vortex out to its exit, the Arilou's homeworld and back on it, the Arilou's portal both ways with the side's turns on and off each portal, the portal opening and closing under a ship, the spawner's portal at rest and at speed), `QuasiSpaceGameTests` (topic `hyperspace`, new: the portal open and shut, a vortex with no fuel, a hyperspace star's coordinates not entered from QuasiSpace, the Arilou at home under their lock and a ship passing over meanwhile, the spawner's portal its user's with a friend following and its closing, its user kept from stars and the portal closed as it leaves, every place check comparing the side (gifts, the encounters, the groups seen, the notices' nearness, battles, wrecks, containers), the save, a guest joining in QuasiSpace, the markers, the wire, the client's menu and panel, a player leaving mid-crossing, `--start-quasispace`), `ArilouSyreenChmmrTests` (their homeworld's talk now flown to), `DeviceUsesInGameTests` (the spawner's use), `SpritesTests` (QuasiSpace's sheet and colour map) and `MeetingWireTests` (protocol 40); `tools/extract/test_data.py` checks the exits. The recording is remade with `python3 tools/extract/golden_uqm.py --uqm ../uqm-0.8.0/sc2 --content PACKAGE --only quasispace` (seconds; the masks from the content), the exits with `python3 tools/extract/extract_uqm.py --uqm ../uqm-0.8.0/sc2 --out data --only starmap`.
+
 ## Item 5, part 1: devices held by ships
 
 Devices are each ship's own now, as the owner answered the plan's question 5: the portal spawner is everyone's once anyone has it, and the Lunar base the opening's; every other device is held by one ship at a time. The pickups that give them on the story worlds are part 2's and item 6's, their uses item 8's.
@@ -222,7 +225,7 @@ Row 10 (devices held by ships, the shared records, the hand-over, the containers
 
 - **No pickups yet** but the Lunar base: the story worlds' devices come with part 2 (below) and item 6; `--start-devices` and `--start-state` put devices on the host's ship, and the hand-over moves them.
 - **No device is used yet** (item 8): the orbit menu's Devices list still says they come later; the bomb's use only aboard the host's ship comes with it.
-- **The markers** don't reach into QuasiSpace (item 9), and a target's distance is in hyperspace's coordinates (none for one in the same system).
+- **The markers** don't reach into QuasiSpace (since item 9 they do, below), and a target's distance is in hyperspace's coordinates (none for one in the same system).
 
 ## Item 5, part 2: the story worlds' reports and single-node pickups
 
@@ -344,4 +347,36 @@ Row 92 (the menus the player's own screen, the uses by the holder through the ho
 
 - **The menus don't hold the ship still**: it coasts while one is open (UQM's game stops).
 - **The star map and the game menu** say they come later; saving stays at the starbase.
-- **The Pet, the spawner and the Chmmr's halves** come with items 10, 9 and 11.
+- **The Pet, the spawner and the Chmmr's halves** come with items 10, 9 and 11 (the spawner's since item 9, below).
+
+## Item 9: QuasiSpace
+
+1. **The Arilou's portal.** From the 17th of each month for three days a green portal opens in hyperspace at 43.8 : 637.2 (its counter climbing to 9 a frame at a time as it opens, down as it closes). Fly into it: the ship spins in and comes out in QuasiSpace at 500.0 : 500.0, on QuasiSpace's own portal home (red, while the Arilou's is open), off it once it flies away; fly back into that one and it's back at the Arilou's portal in hyperspace.
+2. **QuasiSpace.** The screen is green, its stars QuasiSpace's (drawn with its colour map, the flagship too), and the status panel says "QuasiSpace X : Y". No fuel burns there, and a ship with none flies; no group of alien ships comes; the broadcaster and the spawner do nothing (the menu says "Nothing happens."). Its 15 vortices each lead out to their own place in hyperspace (`data/starmap.json`'s `quasispace_exits`), the ship spinning in and out there facing up.
+3. **The Arilou at home** (at 613.4 : 590.0 in QuasiSpace): flying into their homeworld starts their talk, at peace, a meeting with no group under the Arilou's lock (another player there meanwhile passes over it, told who's talking). After it the ship is back on the homeworld, and has to leave it before it can fall in again.
+4. **The portal spawner** (everyone's once anyone has it): in hyperspace, with 10 units of fuel, the menu's Devices and Enter: the menu closes, the user's own portal opens where its ship is and the ship spins in at once, to QuasiSpace's portal place. Anyone else reaching it goes through while it's open; its user can't enter a star until it has; it stays open 5 seconds (`GameSettings.PortalCloseSeconds`) after its user has gone through, for the others, and closes at once as its user leaves the game.
+5. **Every place is its space's.** A ship in QuasiSpace isn't near one in hyperspace at the same coordinates: no fuel or device is given across, no battle joined, no wreck revived, no container taken; a leaver's container in QuasiSpace stays there. The markers point the way: from hyperspace to a player or container in QuasiSpace by the nearest open portal (none while none is open), from QuasiSpace to one in hyperspace by the vortex whose exit lies nearest it (or the portal home while it's open).
+6. **`--start-quasispace X:Y`** (host): the host's ship starts in QuasiSpace at those coordinates, at rest, off its portal (not with `--start-at`, `--start-orbit`, `--start-visit`, `--start-docked`, `--start-battle` or `--start-encounter`).
+
+Tried headless, each host with `--host --no-upnp --id host --name Host --save FILE` (a scratch file):
+
+- In through the Arilou's portal: `--start-date 2155-03-17 --start-at 438:6340 --script "none:20,thrust:120,none:60" --quit-after 220`: "Starting on 2155-03-17: 28 days passed, 1 event run (ARILOU_ENTRANCE_EVENT)", "host went through a portal into QuasiSpace, at 500.0 : 500.0"; the save's `"quasi": {"side": 3, ...}`, `ARILOU_SPACE_COUNTER` 9.
+- Out through a vortex with no fuel: `--start-quasispace 5020:4570 --start-fuel 0 --script "none:10,thrust:200,none:40,thrust:30" --quit-after 300`: "host went through a vortex out to hyperspace, at 318.4 : 490.6" (the second vortex's exit), then, with no fuel in hyperspace before the starbase, a Slylandro probe met.
+- The Arilou at home: `--start-quasispace 6134:5870 --script "none:10,thrust:120,none:100,select:1,none:100,select:1,none:100,select:1,none:100,select:1,none:100,select:1,none:100,select:1,none:100,select:1,none:100,select:1,none:100" --quit-after 1100`: "host came to the Arilou's homeworld", "host talks to the Arilou" ("Ha-ha! Our clever ward has found our nook in *time*! ..."), their homeworld's replies; the save's ship on the homeworld (`star_just_left` 15, side 3), `MET_ARILOU` 1, `ARILOU_HOME_VISITS` 1.
+- The spawner: `--start-at 3000:3000 --start-devices PORTAL_SPAWNER_DEVICE --script "none:10,cancel:1,none:5,down:1,none:5,select:1,none:5,down:1,none:5,select:1,none:5,select:1,none:150" --quit-after 260`: "host used the PORTAL_SPAWNER_DEVICE: Portal", "Back to flight: the portal opens", "host went through a portal into QuasiSpace, at 500.0 : 500.0"; the save's fuel 0 (its 10 units paid).
+- A guest following: the host with `--port 24711 --start-at 3000:3000 --start-devices PORTAL_SPAWNER_DEVICE --script "none:200,cancel:1,none:5,down:1,none:5,select:1,none:5,down:1,none:5,select:1,none:5,select:1,none:300" --quit-after-join 500`, a guest joining with `--join 127.0.0.1 --port 24711 --id guest --name Guest --script "none:500" --quit-after 520` (undocking beside the host, where the portal opens): "host went through a portal into QuasiSpace", then "guest went through a portal into QuasiSpace".
+
+Tried windowed, with `--screenshot`: QuasiSpace with its portal home (`docs/screenshots/stage3c-quasispace.png`: `--start-date 2155-03-17 --start-quasispace 4995:4985`) and the Arilou's portal in hyperspace (`docs/screenshots/stage3c-arilou-portal.png`: `--start-date 2155-03-17 --start-at 450:6355`).
+
+Not tried by hand: the markers on a screen with two players in different spaces (the tests place them), a guest's spawner (no option gives a guest the device; it's everyone's once the host has it, as the tests run), the portal closing under a ship (the recording and the tests).
+
+### What's different from UQM
+
+Row 93 (QuasiSpace with several players: each ship's side, every place check comparing it, the spawner's portal its user's, the Arilou at home under their lock), row 90 (the markers in and to QuasiSpace), row 92 (the spawner's use) and row 36 (`PORTAL_COUNTER` each user's own).
+
+### Known limits of item 9
+
+- **No star map or radar** in QuasiSpace either (their own stage): the vortices are found by flying, the markers and the status panel's places.
+- **No QuasiSpace music** (`QUASISPACE_MUSIC`, the audio stage).
+- **The spawner's user touches its portal a frame later** than UQM's would (the menus don't stop the game: the ship flies a frame before the portal's first element is made), so at speed it's a frame's flight further from it; it still spins in at once.
+
