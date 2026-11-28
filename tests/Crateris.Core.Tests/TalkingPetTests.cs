@@ -1182,4 +1182,53 @@ public class TalkingPetTests
         var loaded = HostSave.FromJson(HostSave.ToJson(world), world.Systems!, TestContent.Shapes);
         Assert.Equal(0, loaded.Device("g", "TALKING_PET_ON_SHIP"));
     }
+
+    // ------------------------------------------------------------ review round 3
+
+    [ContentFact]
+    public void AWaitingDealWhoseShipIsBusyLetsTheNextBegin()
+    {
+        // Two deals waiting while the host holds the Umgah's lock; the first's ship then in orbit of another world
+        // there (busy): as the lock frees, the second begins, the first waiting on.
+        var world = NoGroups(NewGame("g", "k"));
+        world.Story!.Set("UMGAH_ZOMBIE_BLOBBIES", 1);
+        var mg = FightTheZombies(world, "g");
+        var mk = FightTheZombies(world, "k");
+        Orbit(world, "h");
+        WorldTalkTests.WinTheBattle(world, mg);
+        WorldTalkTests.WinTheBattle(world, mk);
+        Frames(world, 1);
+        Assert.Equal(new[] { "g", "k" }, world.PetDealsFor);
+        Leave(world, "g");
+        world.PutInOrbit("g", PetStar(world), 1);
+        Assert.Equal(Activity.Orbit, world.Find("g")!.Ship.Activity);
+        MeetingTests.HearClosing(world, "h");
+        ThroughThePause(world);
+        Frames(world, 1);
+        Assert.True(world.MeetingOf("k") is { Talk.Script: TalkingPetScript });
+        Assert.Null(world.MeetingOf("g"));
+        Assert.Equal(new[] { "g" }, world.PetDealsFor);
+    }
+
+    [ContentTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AVisitsTalkGivesNoSecondDeviceOfAKind(bool inContainer)
+    {
+        // The visits' talk ship (AnswererTalkShip: the answerer's, passing on as the replies do) writes devices
+        // through the same guard as a meeting's: none the answerer doesn't hold while another ship or a leaver's
+        // container has one; one it holds is changed as ever.
+        var world = NewGame("g", "k");
+        world.SetDevice("k", "TALKING_PET_ON_SHIP");
+        if (inContainer)
+            world.Leave("k");
+        var guest = world.Find("g")!;
+        var ship = new AnswererTalkShip(() => guest, world.TalkLibrary!.Strings, world);
+        ship.SetDevice("TALKING_PET_ON_SHIP", 1);
+        Assert.Equal(0, world.Device("g", "TALKING_PET_ON_SHIP"));
+        ship.SetDevice("SUN_DEVICE_ON_SHIP", 1);   // one of a kind nobody holds: given
+        Assert.Equal(1, world.Device("g", "SUN_DEVICE_ON_SHIP"));
+        ship.SetDevice("SUN_DEVICE_ON_SHIP", 0);
+        Assert.Equal(0, world.Device("g", "SUN_DEVICE_ON_SHIP"));
+    }
 }
