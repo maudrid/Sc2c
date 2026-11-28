@@ -199,10 +199,15 @@ public sealed record BattleStart(int? EnemyCrew = null, bool NoCloak = false, bo
 /// Where a battle started, and its marker is: in hyperspace (no star; X and
 /// Y the ship's hyperspace place, in logical units), or a system's outer
 /// view (the star, no inner planet) or a planet's inner system (both), X
-/// and Y its place there (ip_location).
+/// and Y its place there (ip_location). A wreck's and a leaver's container's
+/// place too; with <see cref="Quasi"/> (stage 3c item 9) the place is in
+/// QuasiSpace (no star, QuasiSpace's logical units), which only a container
+/// has: no battle is fought there (no group comes, the Arilou at home have
+/// no ships).
 /// </summary>
-public readonly record struct BattlePlace(int? Star, int? InnerPlanet, int X, int Y)
+public readonly record struct BattlePlace(int? Star, int? InnerPlanet, int X, int Y, bool Quasi = false)
 {
+    /// <summary>In hyperspace or QuasiSpace: no star (<see cref="Quasi"/> tells which).</summary>
     public bool InHyperspace => Star is null;
 }
 

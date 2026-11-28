@@ -142,6 +142,7 @@ public sealed class SpaceSprites
 
     private readonly Dictionary<(SystemSheet, int, int), SpriteImage> _system = new();
     private readonly Dictionary<(bool, int), SpriteImage> _hyper = new();
+    private readonly Dictionary<(bool, int), SpriteImage> _quasi = new();
 
     /// <summary>
     /// Reads the sheets and colour tables and draws every frame in every
@@ -168,7 +169,11 @@ public sealed class SpaceSprites
             Junk = SpriteSheet.Load(sheets, "graphics.orbitbackground");
             Flagship = SpriteSheet.Load(sheets, "graphics.flagship");
             HyperStars = SpriteSheet.Load(sheets, "graphics.hyperstars");
+            QuasiStars = SpriteSheet.Load(sheets, "graphics.quasispace");
             HyperFlagship = SpriteSheet.Load(sheets, "ship.flagship.graphics.hyperspace");
+            // QuasiSpace's colour map (LoadHyperspace: hypercmaps[1], colortable.quasispace) over the hyperspace one.
+            var quasiMaps = maps.Clone();
+            quasiMaps.Set(BinaryTable.Load(package, "colortable.quasispace")[0]);
 
             // DrawSystem sets a world's or the sun's colour table entry before stamping it.
             void Sheet(SystemSheet sheet, SpriteSheet frames, BinaryTable? table, int entries)
@@ -193,6 +198,10 @@ public sealed class SpaceSprites
                 _hyper[(false, f)] = HyperStars.Render(f, maps);
             for (int f = 0; f < HyperFlagship.Count; ++f)
                 _hyper[(true, f)] = HyperFlagship.Render(f, maps);
+            for (int f = 0; f < QuasiStars.Count; ++f)
+                _quasi[(false, f)] = QuasiStars.Render(f, quasiMaps);
+            for (int f = 0; f < HyperFlagship.Count; ++f)
+                _quasi[(true, f)] = HyperFlagship.Render(f, quasiMaps);
         }
         catch (Exception e) when (e is not ContentPackageException)
         {
@@ -207,8 +216,11 @@ public sealed class SpaceSprites
     public SpriteSheet HyperStars { get; }
     public SpriteSheet HyperFlagship { get; }
 
-    /// <summary>Every drawn frame of the system views and hyperspace (to make textures of them up front).</summary>
-    public IEnumerable<SpriteImage> All => _system.Values.Concat(_hyper.Values);
+    /// <summary>QuasiSpace's stars and portal (graphics.quasispace, hyper.c's hyperstars[2]; stage 3c item 9).</summary>
+    public SpriteSheet QuasiStars { get; }
+
+    /// <summary>Every drawn frame of the system views, hyperspace and QuasiSpace (to make textures of them up front).</summary>
+    public IEnumerable<SpriteImage> All => _system.Values.Concat(_hyper.Values).Concat(_quasi.Values);
 
     /// <summary>A system view's stamp drawn.</summary>
     public SpriteImage Image(SystemStamp s) => Image(s.Sheet, s.Frame, s.ColorEntry);
@@ -236,4 +248,16 @@ public sealed class SpaceSprites
     /// </summary>
     public SpriteImage Hyper(bool flagship, int frame) =>
         _hyper[(flagship, frame % (flagship ? HyperFlagship.Count : HyperStars.Count))];
+
+    /// <summary>
+    /// <see cref="Hyper"/> in QuasiSpace (stage 3c item 9): its stars' and
+    /// portal's sheet, and the flagship, drawn with QuasiSpace's colour map
+    /// (SetColorMap (hypercmaps[1])).
+    /// </summary>
+    public SpriteImage Quasi(bool flagship, int frame) =>
+        _quasi[(flagship, frame % (flagship ? HyperFlagship.Count : QuasiStars.Count))];
+
+    /// <summary><see cref="Hyper"/> or <see cref="Quasi"/>, by the space.</summary>
+    public SpriteImage Space(bool quasiSpace, bool flagship, int frame) =>
+        quasiSpace ? Quasi(flagship, frame) : Hyper(flagship, frame);
 }

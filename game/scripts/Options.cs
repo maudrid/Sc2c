@@ -85,12 +85,13 @@ namespace Crateris.Game;
 /// the place),
 /// --guests-in-orbit (host: guests joining for the first time start in
 /// orbit where the host is), --guests-in-battle (host: guests joining for the first time join the battle by the host,
-/// as if they'd flown into its marker), --start-at X:Y (in hyperspace, universe units), --screenshot FILE.png
+/// as if they'd flown into its marker), --start-at X:Y (in hyperspace, universe units), --start-quasispace X:Y (host: in
+/// QuasiSpace at those coordinates, at rest, off its portal; stage 3c item 9), --screenshot FILE.png
 /// (save the last frame on quit; needs a display, not --headless), --show-about (start with the about screen open),
 /// --first-run-tick FILE[,FILE] (the first-run screen ticks these add-ons, by file name, before --first-run-use),
 /// --start-site X:Y (the landing site starts at this scan map pixel, not the middle: a script can't move it),
 /// --show-report RESOURCE[:ENTRY] (shows that lander report, its first entry or the one given, as if the player's lander had found it: on the screen when the game starts in orbit, with --start-orbit; else a notice).
-/// --start-at, --start-orbit, --start-visit, --start-docked, --start-battle and --start-encounter never load the default save
+/// --start-at, --start-quasispace, --start-orbit, --start-visit, --start-docked, --start-battle and --start-encounter never load the default save
 /// nor write over it: a new game unless --load names one (then they apply to it), saved only to a --save file;
 /// --start-minerals, --start-units, --start-credits, --start-fuel, --start-devices, --start-state, --start-fleet, --start-allied,
 /// --start-extinct and --start-date alone change whatever game is loaded, and are saved with it.
@@ -201,6 +202,9 @@ public sealed class Options
     /// <summary>--start-at X:Y: the host starts in hyperspace at these universe coordinates (testing and debugging).</summary>
     public (short X, short Y)? StartAt { get; private set; }
 
+    /// <summary>--start-quasispace X:Y: the host starts in QuasiSpace at these coordinates, at rest, off its portal (testing, stage 3c item 9).</summary>
+    public (short X, short Y)? StartQuasiSpace { get; private set; }
+
     /// <summary>
     /// Whether an option puts the host somewhere (--start-at, --start-orbit,
     /// --start-visit, --start-docked, --start-battle): a testing start, which
@@ -208,7 +212,7 @@ public sealed class Options
     /// --load names one, saved only to a --save file.
     /// </summary>
     public bool StartsNewGame => StartAt != null || StartOrbit != null || StartVisit || StartDocked || StartBattle != null
-                                 || StartEncounter != null;
+                                 || StartEncounter != null || StartQuasiSpace != null;
 
     public static Options Parse(string[] args)
     {
@@ -316,11 +320,21 @@ public sealed class Options
                     o.StartAt = (short.Parse(parts[0]), short.Parse(parts[1]));
                     break;
                 }
+                case "--start-quasispace":
+                {
+                    var parts = Next().Split(':');
+                    o.StartQuasiSpace = (short.Parse(parts[0]), short.Parse(parts[1]));
+                    break;
+                }
                 default: throw new ArgumentException($"Unknown option {args[i]}");
             }
         }
         if (o.StartAt != null && o.StartOrbit != null)
             throw new ArgumentException("--start-at and --start-orbit can't be used together");
+        if (o.StartQuasiSpace != null && (o.StartAt != null || o.StartOrbit != null || o.StartVisit || o.StartDocked
+                                          || o.StartBattle != null || o.StartEncounter != null))
+            throw new ArgumentException("--start-quasispace can't be used with --start-at, --start-orbit, --start-visit, --start-docked, "
+                                        + "--start-battle or --start-encounter");
         if (o.StartBattle != null && (o.StartAt != null || o.StartOrbit != null || o.StartVisit || o.StartDocked))
             throw new ArgumentException("--start-battle can't be used with --start-at, --start-orbit, --start-visit or --start-docked");
         if (o.StartEncounter != null && (o.StartBattle != null || o.StartOrbit != null || o.StartVisit || o.StartDocked))

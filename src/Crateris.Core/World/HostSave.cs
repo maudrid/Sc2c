@@ -145,8 +145,20 @@ public static class HostSave
     /// left in a container where their ship is, as leaving leaves them
     /// (GameWorld.LeaveDevicesBehind), and go back to their ship as they
     /// rejoin while it's there.
+    /// 16 has QuasiSpace (stage 3c item 9): each ship's side
+    /// (ARILOU_SPACE_SIDE, PlayerState.Quasi: 2 or 3 in QuasiSpace, whose
+    /// place its flight then gives; 1 on the Arilou's portal in hyperspace)
+    /// and its spawner's portal while it's open and its user hasn't gone
+    /// through (its counter and place); a container in QuasiSpace
+    /// (ContainerState.Quasi). An older save loads with every ship in
+    /// hyperspace (side 0) and no portal, and one with either is refused, as
+    /// is a ship in QuasiSpace in a system, a star just left that isn't one
+    /// of its space's, or a portal out of range or in QuasiSpace. Loaded,
+    /// every ship in hyperspace or QuasiSpace is as a loaded game's
+    /// (CHECK_LOAD): on its first frame a portal it's on puts it on it
+    /// rather than taking it through.
     /// </summary>
-    public const int Version = 15;
+    public const int Version = 16;
     public const int OldestReadableVersion = 1;
 
     private static readonly JsonSerializerOptions Options = new()
@@ -168,7 +180,8 @@ public static class HostSave
     /// none in hyperspace or in the outer view; the place in that view's
     /// units) and the devices in it (by globdata.h's numbers).
     /// </summary>
-    public sealed record ContainerState(string Owner, string OwnerName, int? Star, int? InnerPlanet, int X, int Y, List<int> Devices);
+    public sealed record ContainerState(string Owner, string OwnerName, int? Star, int? InnerPlanet, int X, int Y, List<int> Devices,
+        bool Quasi = false);
 
     /// <summary>
     /// The groups kept with the systems (stage 3b-1 item 4): the special
@@ -226,7 +239,16 @@ public static class HostSave
         string Id, string Name, bool IsHost, ShipKind Kind, ShipLoadout Loadout, bool UndockPending,
         FlightState Flight, int? SystemStar = null, IpFlightState? System = null, HoldState? Hold = null,
         string? ShipName = null, string? CaptainName = null, ModulesState? Modules = null, bool Wrecked = false,
-        MelnormeState? Melnorme = null);
+        MelnormeState? Melnorme = null, QuasiState? Quasi = null);
+
+    /// <summary>
+    /// A ship's QuasiSpace state (stage 3c item 9, version 16): its side
+    /// (ARILOU_SPACE_SIDE, 0 to 3) and its spawner's portal while it's open
+    /// and its user hasn't gone through (PORTAL_COUNTER, 1 to 10, and its
+    /// place in hyperspace, universe units; null for none). Saved only when
+    /// not all none.
+    /// </summary>
+    public sealed record QuasiState(int Side = 0, int? PortalCounter = null, int PortalX = 0, int PortalY = 0);
 
     /// <summary>
     /// A player's own Melnorme state (stage 3b-2 item 4, save version 14's
@@ -346,7 +368,8 @@ public static class HostSave
                 wreck ? hold with { Crew = 0 } : hold,
                 p.Ship.Name, p.CaptainName, p.Ship.Modules.Save(), wreck,
                 p.Ship is { MelnormeRescueRefused: 0, MelnormeRescueCount: 0, UsedBroadcaster: false } ? null
-                    : new MelnormeState(p.Ship.MelnormeRescueRefused, p.Ship.MelnormeRescueCount, p.Ship.UsedBroadcaster));
+                    : new MelnormeState(p.Ship.MelnormeRescueRefused, p.Ship.MelnormeRescueCount, p.Ship.UsedBroadcaster),
+                QuasiFor(p.Ship));
         }).ToList();
         var c = world.Clock;
         var worlds = world.Planets.Worlds
@@ -371,7 +394,7 @@ public static class HostSave
                 .ToList() : null,
             SystemGroupsForSave(world),
             world.Containers.Count == 0 ? null : world.Containers.Select(c => new ContainerState(c.Owner, c.OwnerName,
-                c.Place.Star, c.Place.InnerPlanet, c.Place.X, c.Place.Y, c.Devices.ToList())).ToList());
+                c.Place.Star, c.Place.InnerPlanet, c.Place.X, c.Place.Y, c.Devices.ToList(), c.Place.Quasi)).ToList());
         return JsonSerializer.Serialize(save, Options);
     }
 
@@ -460,6 +483,8 @@ public static class HostSave
             throw new InvalidDataException($"A version {save.Version} save can't have devices held by ships.");
         if (save.Version < 15 && save.Containers is not null)
             throw new InvalidDataException($"A version {save.Version} save can't have containers.");
+        if (save.Version < 16 && ((save.Players ?? new()).Any(p => p.Quasi is not null) || save.Containers?.Any(c => c.Quasi) == true))
+            throw new InvalidDataException($"A version {save.Version} save can't have QuasiSpace or a spawner's portal.");
         if ((save.Fleet ?? new()).Any(s => s is null || s.Race is null))
             throw new InvalidDataException("The save has a fleet ship that is null or of no race.");
         // A setting a save leaves out is the default, and so is the ship's
@@ -494,6 +519,7 @@ public static class HostSave
         try
         {
             settings.CheckEncounters();
+            settings.CheckPortal();
         }
         catch (ArgumentOutOfRangeException e)
         {
@@ -556,7 +582,20 @@ public static class HostSave
             f.FuelDistY = (ushort)s.FuelDistY;
             f.FuelDistExtra = (ushort)s.FuelDistExtra;
             f.FuelTicks = (byte)s.FuelTicks;
-            if (s.StarJustLeft is int star && (star < 0 || star >= StarMap.SolarSystemCount))
+            if (ps.Quasi is { } q)
+            {
+                if (q.Side is < 0 or > 3 || q.Side > 1 && ps.SystemStar is not null)
+                    throw new InvalidDataException($"Player {ps.Id}: a bad QuasiSpace side {q.Side}.");
+                if (q.PortalCounter is int counter && (counter < 1 || counter > SpawnedPortal.Open || q.Side > 1
+                        || q.PortalX < 0 || q.PortalX > Uqm.Units.MaxXUniverse || q.PortalY < 0 || q.PortalY > Uqm.Units.MaxYUniverse))
+                    throw new InvalidDataException($"Player {ps.Id}: a bad spawner's portal.");
+                ship.ArilouSpaceSide = q.Side;
+                if (q.PortalCounter is int c)
+                    ship.Portal = new SpawnedPortal((short)q.PortalX, (short)q.PortalY, c);
+            }
+            // A star just left of its space: hyperspace's, or QuasiSpace's (stage 3c item 9).
+            int stars = ship.InQuasiSpace ? StarMap.QuasiVortices + 1 : StarMap.SolarSystemCount;
+            if (s.StarJustLeft is int star && (star < 0 || star >= stars))
                 throw new InvalidDataException($"Player {ps.Id}: star_just_left {star} is not a star.");
             f.StarJustLeft = s.StarJustLeft;
             var v = s.Velocity;
@@ -753,8 +792,20 @@ public static class HostSave
             if (c.Star is not null && (c.X < short.MinValue || c.X > short.MaxValue || c.Y < short.MinValue || c.Y > short.MaxValue))
                 throw new InvalidDataException($"{c.Owner}'s container's place isn't a COORD.");
             Check(c.Devices, $"{c.Owner}'s container");
-            world.AddContainer(c.Owner, c.OwnerName, new BattlePlace(c.Star, c.InnerPlanet, c.X, c.Y), c.Devices);
+            if (c.Quasi && c.Star is not null)
+                throw new InvalidDataException($"{c.Owner}'s container is in QuasiSpace and a system.");
+            world.AddContainer(c.Owner, c.OwnerName, new BattlePlace(c.Star, c.InnerPlanet, c.X, c.Y, c.Quasi), c.Devices);
         }
+    }
+
+    // A ship's QuasiSpace state for the save (version 16): its side, and its
+    // spawner's portal while its user hasn't gone through (one closing for
+    // the others isn't kept); none when both are none.
+    private static QuasiState? QuasiFor(PlayerShip ship)
+    {
+        var portal = ship.Portal is { ClosesAt: null } p ? p : null;
+        return ship.ArilouSpaceSide == 0 && portal is null ? null
+            : new QuasiState(ship.ArilouSpaceSide, portal?.Counter, portal?.X ?? 0, portal?.Y ?? 0);
     }
 
     // The system groups as they are: left out when there are none.

@@ -231,7 +231,7 @@ public sealed partial class GameWorld
         else
         {
             ship.Flight.Stop();
-            place = new BattlePlace(null, null, ship.Flight.LogX, ship.Flight.LogY);
+            place = new BattlePlace(null, null, ship.Flight.LogX, ship.Flight.LogY, ship.InQuasiSpace);
             planet = battlePlanet ?? RandomPlanetType(seed);
         }
 
@@ -436,9 +436,10 @@ public sealed partial class GameWorld
         && player.Ship.Entry is null && player.Ship.Spin is null && player.Ship.AppearFrames == 0
         && player.Ship.Activity is Activity.Hyperspace or Activity.OuterSystem or Activity.InnerSystem;
 
-    // Whether a ship is in a battle's place: hyperspace, or the same part of the same system.
+    // Whether a ship is in a battle's (a wreck's, a container's) place: hyperspace, or QuasiSpace (stage 3c
+    // item 9: the same side), or the same part of the same system.
     private static bool InPlace(BattlePlace place, PlayerShip ship) => place.InHyperspace
-        ? ship.Ip is null
+        ? ship.Ip is null && ship.InQuasiSpace == place.Quasi
         : ship.SystemStar == place.Star && ship.Ip is { } ip && ip.InnerPlanet == place.InnerPlanet;
 
     // Whether a ship is within reach of a battle's marker, on its screen:

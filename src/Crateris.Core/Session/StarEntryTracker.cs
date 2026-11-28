@@ -61,7 +61,8 @@ public sealed class StarEntryTracker
             if (!_animations.TryGetValue(contact, out var steps))
             {
                 var (sx, sy) = e.Sprite;
-                _animations[contact] = steps = StarEntry.Animate(sx, sy, e.Facing, _map.Stars[e.Star], _frameCount);
+                var (tx, ty) = e.Target(_map);
+                _animations[contact] = steps = StarEntry.Animate(sx, sy, e.Facing, tx, ty, _frameCount);
             }
             long k = snapshot.Frame - e.ContactFrame;
             if (k == 0)

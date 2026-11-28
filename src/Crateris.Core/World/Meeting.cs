@@ -230,8 +230,16 @@ public sealed class Meeting
     /// </summary>
     public int CasterFlags { get; internal init; }
 
-    /// <summary>Whether the meeting has no group of the system's (Fwiffo's, a broadcaster's): none stands down for it.</summary>
-    internal bool NoGroup => Fwiffo || CasterFlags != 0;
+    /// <summary>
+    /// Whether this is the Arilou's talk at their homeworld in QuasiSpace
+    /// (stage 3c item 9: InterplanetaryTransition's START_ENCOUNTER there,
+    /// RaceCommunication's ARILOU_CONVERSATION with no ships): a meeting with
+    /// no group and no ships, under the Arilou's lock, in QuasiSpace.
+    /// </summary>
+    public bool ArilouHome { get; internal init; }
+
+    /// <summary>Whether the meeting has no group of the system's (Fwiffo's, a broadcaster's) or of hyperspace's (the Arilou at home): none stands down for it.</summary>
+    internal bool NoGroup => Fwiffo || CasterFlags != 0 || ArilouHome;
 
     // How a saved copy's stand-in for a meeting at its closing lines ended its talk (no Talk there: question 13).
     internal Segue? EndedAs;

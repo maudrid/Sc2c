@@ -54,14 +54,16 @@ public sealed partial class GameWorld
     /// (<paramref name="star"/> null), they're in hyperspace within the span
     /// of (<paramref name="x"/>, <paramref name="y"/>) (universe units):
     /// hyper.c's XOFFS and YOFFS, the span a player keeps the groups round
-    /// them by (<see cref="HyperEncounters.SpanX"/>).
+    /// them by (<see cref="HyperEncounters.SpanX"/>); in QuasiSpace
+    /// (<paramref name="quasi"/>, stage 3c item 9) the same, both there.
     /// </summary>
-    internal bool IsNear(Player p, int? star, short x, short y) =>
+    internal bool IsNear(Player p, int? star, short x, short y, bool quasi = false) =>
         !p.Ship.Destroyed
         && (star is int s
             ? p.Ship.SystemStar == s
-            : InHyperspace(p) && Math.Abs(HyperspaceFlightOf(p).UniverseX - x) <= HyperEncounters.SpanX
-                              && Math.Abs(HyperspaceFlightOf(p).UniverseY - y) <= HyperEncounters.SpanY);
+            : InHqSpace(p) && p.Ship.InQuasiSpace == quasi
+                           && Math.Abs(HyperspaceFlightOf(p).UniverseX - x) <= HyperEncounters.SpanX
+                           && Math.Abs(HyperspaceFlightOf(p).UniverseY - y) <= HyperEncounters.SpanY);
 
     // A player's name as notices give it ("Someone" for nobody's: a story talk's).
     private string NameOf(string id) => Find(id)?.Name ?? (id.Length == 0 ? "Someone" : id);
@@ -167,7 +169,7 @@ public sealed partial class GameWorld
     private bool NearMeeting(Meeting m, Player p)
     {
         var f = m.Player.Ship.Flight;
-        return IsNear(p, m.Star, f.UniverseX, f.UniverseY);
+        return IsNear(p, m.Star, f.UniverseX, f.UniverseY, m.Player.Ship.InQuasiSpace);
     }
 
     // A meeting begins: in a system the race's groups stand down for

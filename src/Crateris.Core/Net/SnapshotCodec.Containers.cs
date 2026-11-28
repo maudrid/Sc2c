@@ -45,6 +45,7 @@ public static partial class SnapshotCodec
             w.Int(c.X);
             w.Int(c.Y);
             w.UInt((ulong)c.Devices);
+            w.Byte(c.Quasi ? (byte)1 : (byte)0);   // in QuasiSpace (protocol 40)
         }
     }
 
@@ -55,8 +56,15 @@ public static partial class SnapshotCodec
         {
             int id = ToInt((long)Math.Min(r.UInt(), int.MaxValue));
             string name = r.String() ?? throw new InvalidDataException("A container has no leaver's name.");
-            containers[i] = new ContainerSnapshot(id, name, ToOptional(r.Int()), ToOptional(r.Int()), ToInt(r.Int()), ToInt(r.Int()),
-                Count(r.UInt(), MostDevices));
+            int? star = ToOptional(r.Int()), planet = ToOptional(r.Int());
+            int x = ToInt(r.Int()), y = ToInt(r.Int()), devices = Count(r.UInt(), MostDevices);
+            bool quasi = r.Byte() switch
+            {
+                0 => false,
+                1 when star is null => true,
+                _ => throw new InvalidDataException("Bad container side."),
+            };
+            containers[i] = new ContainerSnapshot(id, name, star, planet, x, y, devices, quasi);
         }
         return containers;
     }

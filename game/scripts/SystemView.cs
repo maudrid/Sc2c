@@ -197,6 +197,9 @@ public partial class SystemView : Control
     /// <summary>A group's look by its race (races.h's number): its ship's melee icon, frame 1; null if it can't be drawn.</summary>
     public Func<int, SpriteImage?>? GroupLook { get; set; }
 
+    /// <summary>The story's ARILOU_SPACE_COUNTER in a snapshot, for the markers to QuasiSpace (stage 3c item 9).</summary>
+    public Func<WorldSnapshot?, int>? ArilouCounter { get; set; }
+
     public SystemView(SystemCatalog systems)
     {
         _systems = systems;
@@ -359,7 +362,7 @@ public partial class SystemView : Control
         // The markers to the other players, wrecks and containers not drawn on this screen (question 12).
         if (me.ZoomRadius > 0 || me.InnerPlanet is not null)
             SisScreen.EdgeMarkers(this, EdgeMarkers.InSystem(_snapshot, me.Id, system, me.InnerPlanet, me.ZoomRadius, _systems.Map,
-                Names.Cluster, p => Names.PlanetName(system.Star, p)));
+                Names.Cluster, p => Names.PlanetName(system.Star, p), ArilouCounter?.Invoke(_snapshot) ?? 0));
     }
 
     /// <summary>A ship's dimmed look once it's a wreck.</summary>

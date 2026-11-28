@@ -58,9 +58,13 @@ public class SpritesTests
         Assert.Equal((96, 5, 22, 16, 32), (sprites.Worlds.Count, sprites.Sun.Count, sprites.Junk.Count, sprites.Flagship.Count, sprites.HyperStars.Count));
         Assert.Equal(34, sprites.HyperFlagship.Count);
         Assert.All(Enumerable.Range(0, 96), i => Assert.Equal(111, sprites.Worlds.Frame(i).ColorMapIndex));
+        // QuasiSpace's sheet (stage 3c item 9): its portal's five sizes and its two dwarfs' colours.
+        Assert.Equal(6, sprites.QuasiStars.Count);
         // Every frame is drawn as the content is opened, in every colour it's
-        // used in: worlds in 9 colour families, the sun in 6 star colours.
-        Assert.Equal(96 * 9 + 5 * 6 + 22 + 16 + 32 + 34, sprites.All.Count());
+        // used in: worlds in 9 colour families, the sun in 6 star colours;
+        // the hyperspace flagship again with QuasiSpace's colour map, with QuasiSpace's stars.
+        Assert.Equal(96 * 9 + 5 * 6 + 22 + 16 + 32 + 34 + 6 + 34, sprites.All.Count());
+        Assert.NotEqual(sprites.Hyper(true, 0).Rgba, sprites.Quasi(true, 0).Rgba);
 
         // A world's image takes its colours from its colour family's map,
         // and its transparent index leaves the corners clear.

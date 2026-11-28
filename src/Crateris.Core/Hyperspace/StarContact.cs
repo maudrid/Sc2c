@@ -78,7 +78,7 @@ public static class StarContact
             else
             {
                 Star s = map.Stars[left];
-                if (!Touches(s, shapes.HyperStars[s.HyperspaceFrame]))
+                if (!Touches(s, shapes.Stars(ship.Quasi)[s.HyperspaceFrame]))
                     ship.StarJustLeft = null;
             }
         }
@@ -87,11 +87,12 @@ public static class StarContact
         bool active = dx != 0 || dy != 0
             || (ship.Status & (HyperFlight.StatusLeft | HyperFlight.StatusRight | HyperFlight.StatusThrust
                                | HyperFlight.StatusWeapon | HyperFlight.StatusSpecial)) != 0;
-        if (!active)
-            return null;
 
         // The stars AddStars puts near the ship; if two are touched at once
-        // (none are close enough in 0.8.0's map), the nearest.
+        // (none are close enough in 0.8.0's map), the nearest. A ship at
+        // rest touching one doesn't go in: it's on it, as if just left
+        // (hyper_collision's CurStarDescPtr), until it leaves it (stage 3c
+        // item 9: as a ship spun back in on the Arilou's homeworld is).
         Star? best = null;
         long bestDist = long.MaxValue;
         int ux = ship.UniverseX, uy = ship.UniverseY;
@@ -107,7 +108,38 @@ public static class StarContact
                 bestDist = d;
             }
         }
+        if (!active)
+        {
+            if (best is not null)
+                ship.StarJustLeft = best.Number;
+            return null;
+        }
         return best;
+    }
+
+    /// <summary>
+    /// Whether the ship, moving from where its sprite was
+    /// (<paramref name="before"/>; still if not given) to where it is,
+    /// touches an element of <paramref name="frame"/> at a universe place of
+    /// its space (stage 3c item 9: a portal, AllocHyperElement's place), as
+    /// <see cref="Check"/> tests a star.
+    /// </summary>
+    public static bool Touches(HyperFlight ship, ContactShapes shapes, IntersectFrame frame, short x, short y,
+        (long X, long Y)? before = null)
+    {
+        var now = SpritePosition(ship);
+        var was = before ?? now;
+        var shipControl = new IntersectControl(shapes.HyperFlagship[ship.Facing],
+            Display(was.X - now.X + ship.ViewX), Display(was.Y - now.Y + ship.ViewY))
+        {
+            EndX = Display(ship.ViewX),
+            EndY = Display(ship.ViewY),
+        };
+        return Intersection.DrawablesIntersect(shipControl,
+            new IntersectControl(frame,
+                Display(Units.UniverseToLogX(x) + (Units.LogSpaceWidth >> 1) - (long)ship.LogX),
+                Display(Units.UniverseToLogY(y) + (Units.LogSpaceHeight >> 1) - (long)ship.LogY)),
+            Intersection.MaxTimeValue) != 0;
     }
 
     /// <summary>WORLD_TO_DISPLAY of a logical coordinate.</summary>

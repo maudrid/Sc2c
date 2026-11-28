@@ -121,6 +121,25 @@ public sealed record GameSettings
 
     /// <summary>The most <see cref="BattleMarkerReach"/> may be.</summary>
     public const int MostBattleMarkerReach = 64;
+
+    /// <summary>
+    /// How long a spawner's portal stays open after its user has gone
+    /// through it, for the others to follow (the stage 3c plan's question 7,
+    /// item 9), in seconds. UQM's closes as its one ship goes through.
+    /// Placeholder: 5. A save without it has this.
+    /// </summary>
+    public double PortalCloseSeconds { get; init; } = 5;
+
+    /// <summary>The most <see cref="PortalCloseSeconds"/> may be.</summary>
+    public const double MostPortalCloseSeconds = 600;
+
+    /// <summary>Refuses a portal's closing time out of range: from 0 to <see cref="MostPortalCloseSeconds"/>.</summary>
+    public void CheckPortal()
+    {
+        if (double.IsNaN(PortalCloseSeconds) || PortalCloseSeconds is < 0 or > MostPortalCloseSeconds)
+            throw new ArgumentOutOfRangeException(nameof(PortalCloseSeconds),
+                $"a spawner's portal closing {PortalCloseSeconds} seconds after its user goes through isn't from 0 to {MostPortalCloseSeconds}");
+    }
 }
 
 /// <summary>

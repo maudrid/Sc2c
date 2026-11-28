@@ -475,20 +475,32 @@ public class DeviceUsesInGameTests
     // ------------------------------------------------------------ later items'
 
     [ContentFact]
-    public void ThePetsAndTheSpawnersUsesAreLaterItemsAndWriteNothing()
+    public void ThePetsUseIsALaterItemAndTheSpawnerOpensItsUsersOwnPortal()
     {
         var world = NewGame();
         world.SetDevice("host", "TALKING_PET_ON_SHIP");
         world.Story!.Set("PORTAL_SPAWNER_ON_SHIP", 1);   // everyone's
         uint fuel = world.Host.Ship.Flight.Fuel;
         Assert.Equal(DeviceOutcome.Later, world.UseDevice("host", Id("TALKING_PET_DEVICE")));
-        Assert.Equal(DeviceOutcome.Later, world.UseDevice("guest", Id("PORTAL_SPAWNER_DEVICE")));
-        Assert.Equal(0, world.Story.Get("PORTAL_COUNTER"));
         Assert.Equal(fuel, world.Host.Ship.Flight.Fuel);
         Assert.Null(world.MeetingOf("host"));
-        // Without the fuel, UQM's spawner fails.
-        world.Find("guest")!.Ship.Flight.Fuel = 999;
-        Assert.Equal(DeviceOutcome.Failed, world.UseDevice("guest", Id("PORTAL_SPAWNER_DEVICE")));
+        // The spawner (stage 3c item 9, question 7): the user's own portal opens where its ship is, its 10 units
+        // paid; nobody else's, nor the shared story's (PORTAL_COUNTER is each user's own).
+        var guest = world.Find("guest")!.Ship;
+        guest.Flight.Fuel = 1500;
+        Assert.Equal(DeviceOutcome.Portal, world.UseDevice("guest", Id("PORTAL_SPAWNER_DEVICE")));
+        Assert.Equal(500u, guest.Flight.Fuel);
+        Assert.Equal((1, guest.Flight.UniverseX, guest.Flight.UniverseY), (guest.Portal!.Counter, guest.Portal.X, guest.Portal.Y));
+        Assert.Null(world.Host.Ship.Portal);
+        Assert.Throws<InvalidOperationException>(() => world.Story.Get("PORTAL_COUNTER"));
+        // Without the fuel, UQM's spawner fails; and in QuasiSpace.
+        world.Host.Ship.Flight.Fuel = 999;
+        Assert.Equal(DeviceOutcome.Failed, world.UseDevice("host", Id("PORTAL_SPAWNER_DEVICE")));
+        world.Host.Ship.Flight.Fuel = fuel;
+        world.Host.Ship.ArilouSpaceSide = 3;
+        Assert.Equal(DeviceOutcome.Failed, world.UseDevice("host", Id("PORTAL_SPAWNER_DEVICE")));
+        world.Host.Ship.ArilouSpaceSide = 0;
+        Assert.Null(world.Host.Ship.Portal);
         // In a system the Pet's talk is item 10's too.
         world.PutInSystem("host", Star(world, "SOL_DEFINED"));
         Assert.Equal(DeviceOutcome.Later, world.UseDevice("host", Id("TALKING_PET_DEVICE")));

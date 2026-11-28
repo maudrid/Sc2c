@@ -647,10 +647,11 @@ public class MeetingWireTests
         // and the Kohr-Ah's game over (item 4), 36 the devices held by ships, the containers and the devices given (item 5),
         // 37 the reports' entries and the story worlds' node sheets (item 5, part 2), 38 a landing refused while
         // the ship is in a talk or a battle in orbit (item 7), 39 a device's use asked and answered, and the bomb's
-        // game over (item 8).
-        Assert.Equal(39, Protocol.Version);
+        // game over (item 8), 40 QuasiSpace: the ships' sides, the spawners' portals, the crossings, the
+        // containers' sides and the spawner's use (item 9).
+        Assert.Equal(40, Protocol.Version);
         var game = NewGame(guests: 0);
-        var refused = game.Host.Hello(9, "old", "Old", 38);
+        var refused = game.Host.Hello(9, "old", "Old", 39);
         Assert.False(Protocol.Accepted(refused.Result));
         Assert.Contains("Version mismatch", refused.Message);
     }

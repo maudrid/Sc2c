@@ -51,7 +51,8 @@ public sealed class DeviceContainer
 /// place (a star and planet or none, and the place in that view's units)
 /// and how many devices it holds.
 /// </summary>
-public sealed record ContainerSnapshot(int Id, string OwnerName, int? Star, int? InnerPlanet, int X, int Y, int Devices);
+/// <summary>A leaver's container as clients see it: its number, leaver's name, place (a star and inner view's planet, none in hyperspace or QuasiSpace, <see cref="Quasi"/> telling which; X and Y in that view's units) and how many devices it holds.</summary>
+public sealed record ContainerSnapshot(int Id, string OwnerName, int? Star, int? InnerPlanet, int X, int Y, int Devices, bool Quasi = false);
 
 // The leavers' containers (stage 3c item 5).
 public sealed partial class GameWorld
@@ -173,6 +174,7 @@ public sealed partial class GameWorld
 
     // The containers for the snapshot, each with its leaver's name and place.
     private List<ContainerSnapshot> ContainersSnapshot() => _containers
-        .Select(c => new ContainerSnapshot(c.Id, c.OwnerName, c.Place.Star, c.Place.InnerPlanet, c.Place.X, c.Place.Y, c.Devices.Count))
+        .Select(c => new ContainerSnapshot(c.Id, c.OwnerName, c.Place.Star, c.Place.InnerPlanet, c.Place.X, c.Place.Y, c.Devices.Count,
+            c.Place.Quasi))
         .ToList();
 }

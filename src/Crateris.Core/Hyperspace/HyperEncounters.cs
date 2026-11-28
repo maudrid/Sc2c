@@ -252,8 +252,9 @@ public sealed class HyperEncounters
     /// numbers), then each steered at the nearest player and checked; those
     /// that go are taken out. A new group of a race not in
     /// <paramref name="ported"/> is dropped once made (decision 2).
-    /// QuasiSpace isn't ported (3c's), where UQM makes no element
-    /// (ARILOU_SPACE_SIDE 2 or more) and the groups go.
+    /// Only the players in hyperspace are given (stage 3c item 9: in
+    /// QuasiSpace UQM makes no element, ARILOU_SPACE_SIDE 2 or more, and the
+    /// groups round a ship that goes there go, GameWorld.InHyperspace).
     /// </summary>
     public void Process(IReadOnlyList<HyperspacePlayer> players,
         Func<string, (short X, short Y)> rollerAt, Func<string, HyperspaceRandom> randomOf,

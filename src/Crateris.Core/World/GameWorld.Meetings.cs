@@ -853,7 +853,7 @@ public sealed partial class GameWorld
                 gone = (e.Flags & HyperEncounter.OneShot) != 0 || e.Ships.Count == 0;
             }
         }
-        else if (SystemGroups is { } sg && sg.Systems.TryGetValue(m.Star!.Value, out var d))
+        else if (m.Star is int meetingStar && SystemGroups is { } sg && sg.Systems.TryGetValue(meetingStar, out var d))
         {
             if (m.Group is { } g)
             {
@@ -956,6 +956,8 @@ public sealed partial class GameWorld
         int crew = rules.RaceShips[race].Crew;
         var ship = player.Ship;
         string name = Meeting.RaceName(rules.Races[race]);
+        if (ship.InQuasiSpace && ship.Activity == Activity.Hyperspace)
+            throw new InvalidOperationException("the player is in QuasiSpace, where no group comes");
         if (ship.Activity == Activity.Hyperspace && Encounters is { } encounters)
         {
             if (ships > HyperEncounter.MaxShips)

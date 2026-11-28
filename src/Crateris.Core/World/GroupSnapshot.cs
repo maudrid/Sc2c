@@ -96,8 +96,9 @@ public sealed record GroupSnapshot(int Id, int? Star, int Race, int View, int X,
     /// <summary>Whether a ship sees a group (<see cref="SeenBy"/>).</summary>
     public static bool Sees(ShipSnapshot me, GroupSnapshot g)
     {
+        // Hyperspace's groups: not seen from QuasiSpace (stage 3c item 9), whose coordinates overlap hyperspace's.
         if (g.Star is null)
-            return me.Activity == Activity.Hyperspace && me.SystemStar is null
+            return me.Activity == Activity.Hyperspace && me.SystemStar is null && !me.InQuasiSpace
                    && Math.Abs(Units.LogXToUniverse(g.X) - me.UniverseX) <= HyperEncounters.SpanX
                    && Math.Abs(Units.LogYToUniverse(g.Y) - me.UniverseY) <= HyperEncounters.SpanY;
         return me.Activity is Activity.OuterSystem or Activity.InnerSystem && me.SystemStar == g.Star

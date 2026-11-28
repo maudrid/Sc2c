@@ -62,7 +62,9 @@ public sealed record EdgeMarker(MarkerKind Kind, string Label, double X, double 
 /// outer view, a target in a planet's inner view by its planet, and from
 /// a planet's inner view, any target outside it by the direction it lies
 /// in from the planet; from a system, a target outside it by the direction
-/// it lies in in hyperspace, the way out. QuasiSpace's are item 9's.
+/// it lies in in hyperspace, the way out. In and to QuasiSpace (stage 3c
+/// item 9) by the way there: an open portal, a vortex out
+/// (<see cref="InHyperspace"/>).
 /// </summary>
 public static class EdgeMarkers
 {
@@ -73,59 +75,100 @@ public static class EdgeMarkers
 
     /// <summary>
     /// The targets for a viewer in hyperspace at (<paramref name="logX"/>,
-    /// <paramref name="logY"/>), logical units (the screen's place).
+    /// <paramref name="logY"/>), logical units (the screen's place), or in
+    /// QuasiSpace there (<paramref name="quasi"/>, stage 3c item 9, the
+    /// question 12's markers in and to QuasiSpace). A target in the other
+    /// space is pointed at by the way to it: from hyperspace, a target in
+    /// QuasiSpace by the nearest open way in (the Arilou's portal, a
+    /// spawner's), none while none is open (the status panel gives its
+    /// place); from QuasiSpace, a target in hyperspace (or a system there)
+    /// by the vortex whose exit lies nearest it, or QuasiSpace's portal home
+    /// while it's open if its exit, the Arilou's portal, is nearer.
+    /// <paramref name="arilouCounter"/> is ARILOU_SPACE_COUNTER (the
+    /// Arilou's portal open while it's up).
     /// </summary>
     /// <param name="cluster">A star's name in words.</param>
     public static List<MarkerTarget> InHyperspace(WorldSnapshot snapshot, string me, int logX, int logY, StarMap map,
-        Func<Star, string> cluster)
+        Func<Star, string> cluster, bool quasi = false, int arilouCounter = 0)
     {
         var list = new List<MarkerTarget>();
         int ux = Units.LogXToUniverse(logX), uy = Units.LogYToUniverse(logY);
+        var portals = Portals.Open(snapshot, quasiSpace: false, arilouCounter);
         foreach (var s in snapshot.Ships)
         {
             if (s.Id == me)
                 continue;
             var (kind, name) = Named(s);
-            if (s.SystemStar is int star)
+            if (s.SystemStar is null && s.InQuasiSpace == quasi)
             {
-                var st = map.Stars[star];
-                var (x, y) = TowardStar(st, logX, logY);
-                list.Add(new(kind, $"{name}: {cluster(st)} {Distance(ux, uy, st.X, st.Y)}", x, y, false));
-            }
-            else
-            {
+                // In the viewer's own space: where it is.
                 var (x, y) = Toward(s.LogX + s.ViewX - HyperFlight.CenterX, s.LogY + s.ViewY - HyperFlight.CenterY, logX, logY);
                 bool drawn = DrawnInHyperspace(s) && StarContact.InReach(s.UniverseX, s.UniverseY, ux, uy);
                 list.Add(new(kind, $"{name} {Distance(ux, uy, s.UniverseX, s.UniverseY)}", x, y, drawn));
             }
+            else if (Across(kind, name, s.SystemStar, s.UniverseX, s.UniverseY, s.InQuasiSpace) is { } across)
+                list.Add(across);
         }
         foreach (var c in snapshot.Containers ?? Array.Empty<ContainerSnapshot>())
         {
             string name = ContainerName(c);
-            if (c.Star is int star)
-            {
-                var st = map.Stars[star];
-                var (x, y) = TowardStar(st, logX, logY);
-                list.Add(new(MarkerKind.Container, $"{name}: {cluster(st)} {Distance(ux, uy, st.X, st.Y)}", x, y, false));
-            }
-            else
+            short cx = Units.LogXToUniverse(c.X), cy = Units.LogYToUniverse(c.Y);
+            if (c.Star is null && c.Quasi == quasi)
             {
                 var (x, y) = Toward(c.X, c.Y, logX, logY);
-                short cx = Units.LogXToUniverse(c.X), cy = Units.LogYToUniverse(c.Y);
                 list.Add(new(MarkerKind.Container, $"{name} {Distance(ux, uy, cx, cy)}", x, y, StarContact.InReach(cx, cy, ux, uy)));
             }
+            else if (Across(MarkerKind.Container, name, c.Star, cx, cy, c.Quasi) is { } across)
+                list.Add(across);
         }
         return list;
+
+        // A target not in the viewer's space (or in a system): from hyperspace, its system's star, or for one in
+        // QuasiSpace the nearest open portal; from QuasiSpace, the way out whose exit lies nearest it.
+        MarkerTarget? Across(MarkerKind kind, string name, int? star, int tux, int tuy, bool inQuasi)
+        {
+            if (!quasi)
+            {
+                if (star is int at)
+                {
+                    var st = map.Stars[at];
+                    var (x, y) = TowardStar(st, logX, logY);
+                    return new(kind, $"{name}: {cluster(st)} {Distance(ux, uy, st.X, st.Y)}", x, y, false);
+                }
+                if (portals.Count == 0)
+                    return null;
+                var p = portals.MinBy(p => Dist2(ux, uy, p.X, p.Y));
+                var (px, py) = TowardPlace(p.X, p.Y, logX, logY);
+                return new(kind, $"{name}: QuasiSpace, by the portal {Distance(ux, uy, p.X, p.Y)}", px, py, false);
+            }
+            // From QuasiSpace: where it lies in hyperspace (a system's star's place).
+            if (star is int s)
+                (tux, tuy) = (map.Stars[s].X, map.Stars[s].Y);
+            var ways = map.QuasiExits.Select((e, i) => (Way: map.QuasiSpace.Stars[i], e.X, e.Y, Portal: false)).ToList();
+            if (arilouCounter > 0)
+                ways.Add((new Star(-1, StarMap.QuasiPortalX, StarMap.QuasiPortalY, StarSize.Dwarf, StarColor.Green, null),
+                    StarMap.ArilouPortalX, StarMap.ArilouPortalY, true));
+            if (ways.Count == 0)
+                return null;
+            var best = ways.MinBy(w => Dist2(tux, tuy, w.X, w.Y));
+            var (wx, wy) = TowardPlace(best.Way.X, best.Way.Y, logX, logY);
+            string where = star is int named ? cluster(map.Stars[named]) : "hyperspace";
+            return new(kind, $"{name}: {where}, by {(best.Portal ? "the portal" : "a vortex")} {Distance(ux, uy, best.Way.X, best.Way.Y)}",
+                wx, wy, false);
+        }
     }
 
     /// <summary>
     /// The targets for a viewer in <paramref name="system"/>, in its outer
     /// view at <paramref name="zoomRadius"/> (<paramref name="innerPlanet"/>
-    /// null) or a planet's inner view.
+    /// null) or a planet's inner view. A target in QuasiSpace (stage 3c item
+    /// 9) is pointed at by the way out toward the open portal nearest the
+    /// system, none while none is open (<paramref name="arilouCounter"/>:
+    /// ARILOU_SPACE_COUNTER).
     /// </summary>
     /// <param name="planetName">A planet's name in words (by its number in the system).</param>
     public static List<MarkerTarget> InSystem(WorldSnapshot snapshot, string me, SolarSystem system, int? innerPlanet,
-        int zoomRadius, StarMap map, Func<Star, string> cluster, Func<int, string> planetName)
+        int zoomRadius, StarMap map, Func<Star, string> cluster, Func<int, string> planetName, int arilouCounter = 0)
     {
         var list = new List<MarkerTarget>();
         int radius = innerPlanet is null ? zoomRadius : IpGeometry.MaxZoomRadius;
@@ -139,6 +182,11 @@ public static class EdgeMarkers
                 list.Add(Here(kind, name, s.InnerPlanet, s.IpX, s.IpY,
                     drawnInView: s.Entry is null && s.Activity is Activity.OuterSystem or Activity.InnerSystem or Activity.Battle,
                     drawnAtWorld: innerPlanet is null && s.Activity is Activity.Orbit or Activity.Planetside));
+            else if (s.InQuasiSpace)
+            {
+                if (ToQuasi(kind, name) is { } t)
+                    list.Add(t);
+            }
             else
                 list.Add(Out(kind, name, s.SystemStar, s.UniverseX, s.UniverseY));
         }
@@ -149,10 +197,28 @@ public static class EdgeMarkers
                 list.Add(Here(MarkerKind.Container, name, c.InnerPlanet, c.X, c.Y, drawnInView: true, drawnAtWorld: false));
             else if (c.Star is int other)
                 list.Add(Out(MarkerKind.Container, name, other, 0, 0));
+            else if (c.Quasi)
+            {
+                if (ToQuasi(MarkerKind.Container, name) is { } t)
+                    list.Add(t);
+            }
             else
                 list.Add(Out(MarkerKind.Container, name, null, Units.LogXToUniverse(c.X), Units.LogYToUniverse(c.Y)));
         }
         return list;
+
+        // A target in QuasiSpace (stage 3c item 9): the way out to hyperspace toward the open portal nearest the
+        // system's star; none while none is open.
+        MarkerTarget? ToQuasi(MarkerKind kind, string name)
+        {
+            var portals = Portals.Open(snapshot, quasiSpace: false, arilouCounter);
+            if (portals.Count == 0)
+                return null;
+            var p = portals.MinBy(p => Dist2(system.Star.X, system.Star.Y, p.X, p.Y));
+            var (dx, dy) = Way(Units.UniverseToLogX(p.X) - (long)Units.UniverseToLogX(system.Star.X),
+                Units.UniverseToLogY(p.Y) - (long)Units.UniverseToLogY(system.Star.Y));
+            return new(kind, $"{name}: QuasiSpace, by the portal {Distance(system.Star.X, system.Star.Y, p.X, p.Y)}", dx, dy, false);
+        }
 
         // A target in this system: in this view where it is (drawn by the view if it's flying there, or a
         // container); from the outer view, in a planet's inner view by its planet; from an inner view, any
@@ -216,9 +282,16 @@ public static class EdgeMarkers
     /// <summary>A container's words.</summary>
     public static string ContainerName(ContainerSnapshot c) => $"{c.OwnerName}'s container";
 
-    // Ships the hyperspace view draws: flying there, or in a battle there.
+    // Ships the hyperspace (or QuasiSpace) view draws: flying there, or in a battle there.
     private static bool DrawnInHyperspace(ShipSnapshot s) =>
         s.Activity == Activity.Hyperspace || s.Activity == Activity.Battle && s.SystemStar is null;
+
+    private static long Dist2(int ax, int ay, int bx, int by) => (long)(bx - ax) * (bx - ax) + (long)(by - ay) * (by - ay);
+
+    // A universe place on the hyperspace screen (AllocHyperElement's, as a star's), in doubles and unwrapped.
+    private static (double X, double Y) TowardPlace(short x, short y, int viewerLogX, int viewerLogY) =>
+        ((Units.UniverseToLogX(x) + (Units.LogSpaceWidth >> 1) - (long)viewerLogX - HyperScreen.OriginX) * HyperScale,
+         (Units.UniverseToLogY(y) + (Units.LogSpaceHeight >> 1) - (long)viewerLogY - HyperScreen.OriginY) * HyperScale);
 
     // A sprite's place on the hyperspace screen, as HyperScreen.Sprite gives it, but in doubles (far ones don't overflow).
     private static (double X, double Y) Toward(long x, long y, int viewerLogX, int viewerLogY) =>

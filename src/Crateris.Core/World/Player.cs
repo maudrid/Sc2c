@@ -146,12 +146,53 @@ public sealed class PlayerShip
 
     /// <summary>
     /// ARILOU_SPACE_SIDE, this ship's own (StoryState.NotShared): whether
-    /// it's in hyperspace (0 or 1) or QuasiSpace (2 or 3), which the
-    /// Arilou's talk reads (the stage 3b-2 plan's item 1: a meeting's talk
-    /// is given its answerer's). QuasiSpace is stage 3c's, which sets it;
-    /// until then every ship is in normal space (0).
+    /// it's in hyperspace (0, or 1 while on a portal it came out of) or
+    /// QuasiSpace (3, or 2 on its portal), which the Arilou's talk reads
+    /// (the stage 3b-2 plan's item 1: a meeting's talk is given its
+    /// answerer's) and every place check compares (stage 3c item 9: a
+    /// ship in QuasiSpace has no star, as one in hyperspace, and its flight
+    /// is in QuasiSpace's coordinates). Its flight burns no fuel there
+    /// (<see cref="HyperFlight.Quasi"/>, kept in step). Saved (version 16).
     /// </summary>
-    public int ArilouSpaceSide { get; internal set; }
+    public int ArilouSpaceSide
+    {
+        get => _arilouSpaceSide;
+        internal set
+        {
+            _arilouSpaceSide = value;
+            Flight.Quasi = value > 1;
+        }
+    }
+
+    private int _arilouSpaceSide;
+
+    /// <summary>In QuasiSpace (ARILOU_SPACE_SIDE 2 or 3: inQuasiSpace, as in hyperspace no star).</summary>
+    public bool InQuasiSpace => ArilouSpaceSide > 1;
+
+    /// <summary>
+    /// The portal this ship's spawner opened (stage 3c item 9, question 7:
+    /// PORTAL_COUNTER and its place made the user's), while it's open, or
+    /// null. Saved while its user hasn't gone through (version 16).
+    /// </summary>
+    public SpawnedPortal? Portal { get; internal set; }
+
+    /// <summary>
+    /// The portals' elements as the last frame's SeedUniverse made them
+    /// round this ship (<see cref="PortalElement"/>), and those of the frame
+    /// before, whose deaths come first in this frame (arilou_space_death).
+    /// Not saved: made afresh each frame.
+    /// </summary>
+    internal List<PortalElement> PortalElements { get; set; } = new();
+
+    internal List<PortalElement> PortalElementsBefore { get; set; } = new();
+
+    /// <summary>
+    /// The ship's element DEFY_PHYSICS for its next touch of a portal: as a
+    /// loaded game's ship appears (CHECK_LOAD's first frame) a portal it's
+    /// on puts it on that portal (ARILOU_SPACE_SIDE 1 or 2) rather than
+    /// taking it through. Spent at the next hyperspace frame.
+    /// </summary>
+    internal bool DefyPhysics { get; set; }
 
     /// <summary>
     /// MELNORME_RESCUE_REFUSED: whether this player refused the Melnorme's
@@ -290,12 +331,114 @@ public sealed class Player
 /// waits with it and arrives with it, but rides in with the flagship rather
 /// than being drawn entering itself.
 /// </summary>
+/// <summary>
+/// What a ship spins into (stage 3c item 9): a hyperspace star (its
+/// system), and in QuasiSpace's crossings (ARILOU_SPACE_TRANSITION and
+/// InterplanetaryTransition's QuasiSpace half) a vortex out to hyperspace,
+/// the Arilou's homeworld (their talk), a portal into QuasiSpace (the
+/// Arilou's or a spawner's) or QuasiSpace's portal out to hyperspace.
+/// </summary>
+public enum EntryKind : byte
+{
+    Star,
+    Vortex,
+    ArilouHome,
+    IntoQuasiSpace,
+    OutOfQuasiSpace,
+}
+
+/// <summary>
+/// A ship's spin into a star (or, stage 3c item 9, into a QuasiSpace
+/// crossing, <see cref="Kind"/>): where and how it touched it, the star's
+/// number (a QuasiSpace star's for a vortex or the homeworld; -1 for a
+/// portal) and the frames it plays; <see cref="ToX"/>, <see cref="ToY"/>
+/// where it spins to, in universe units of its space (a crossing's: the
+/// star's or the portal's place).
+/// </summary>
 public sealed record StarEntryState(long ContactFrame, int LogX, int LogY, short ViewX, short ViewY, int Facing,
-    int Star, int Steps, string? Following = null)
+    int Star, int Steps, string? Following = null, EntryKind Kind = EntryKind.Star, short ToX = 0, short ToY = 0)
 {
     /// <summary>Where the ship's sprite was at contact, in hyperspace logical units.</summary>
     public (long X, long Y) Sprite => HyperFlight.SpriteAt(LogX, LogY, ViewX, ViewY);
 
+    /// <summary>A crossing in or out of QuasiSpace, or within it, rather than an entry into a star's system.</summary>
+    public bool Crossing => Kind != EntryKind.Star;
+
+    /// <summary>Whether the spin plays in QuasiSpace (out through a vortex or into the Arilou's homeworld, or out through QuasiSpace's portal).</summary>
+    public bool InQuasiSpace => Kind is EntryKind.Vortex or EntryKind.ArilouHome or EntryKind.OutOfQuasiSpace;
+
+    /// <summary>Where the spin goes, in logical units: the star's place, or the crossing's.</summary>
+    public (long X, long Y) Target(StarMap map) => Kind == EntryKind.Star
+        ? (Uqm.Units.UniverseToLogX(map.Stars[Star].X), Uqm.Units.UniverseToLogY(map.Stars[Star].Y))
+        : (Uqm.Units.UniverseToLogX(ToX), Uqm.Units.UniverseToLogY(ToY));
+
     /// <summary>Whether the entry is still playing at a world frame (the contact frame and the steps after it).</summary>
     public bool PlayingAt(long frame) => frame >= ContactFrame && frame <= ContactFrame + Steps;
+}
+
+/// <summary>
+/// A portal a ship's spawner opened in hyperspace (stage 3c item 9,
+/// question 7): devices.c's PORTAL_COUNTER, each ship's own (1 as it
+/// opens, up a frame to 10, SeedUniverse) and its place (SeedUniverse's
+/// portal_pt: where the ship was, universe units). Anyone who reaches it
+/// goes through while it's open; its user can't enter a star meanwhile
+/// until they have; it closes <see cref="GameSettings.PortalCloseSeconds"/>
+/// after they have (<see cref="ClosesAt"/>), or at once as they leave the
+/// game or their ship is lost.
+/// </summary>
+public sealed class SpawnedPortal
+{
+    public SpawnedPortal(short x, short y, int counter = 1)
+    {
+        X = x;
+        Y = y;
+        Counter = counter;
+    }
+
+    public short X { get; }
+
+    public short Y { get; }
+
+    /// <summary>PORTAL_COUNTER: 1 as it opens, then up a frame to <see cref="Open"/>.</summary>
+    public int Counter { get; internal set; }
+
+    /// <summary>The counter's last value (SeedUniverse's 10): wide open.</summary>
+    public const int Open = 10;
+
+    /// <summary>The world frame it closes at once its user has gone through; null before.</summary>
+    public long? ClosesAt { get; internal set; }
+
+    /// <summary>Its frame of the hyperspace stars' sheet as SeedUniverse draws it now: ((PORTAL_COUNTER - 1) &gt;&gt; 1) + 18.</summary>
+    public int Frame => ((Counter - 1) >> 1) + PortalElement.HyperspaceFirstFrame;
+}
+
+/// <summary>
+/// A portal's element round one ship, as SeedUniverse makes it each frame
+/// (stage 3c item 9): where (universe units of the ship's space), its frame
+/// of the stars' sheet (hyperspace's, or QuasiSpace's in QuasiSpace),
+/// whether it has arilou_space_death (made while the ship was on a portal,
+/// ARILOU_SPACE_SIDE 1 or 2: then it's touched with its own image, else
+/// with one pixel), whose spawner's it is (null for the Arilou's) and
+/// whether the ship touched it in its frame (DEFY_PHYSICS | COLLISION).
+/// </summary>
+internal sealed class PortalElement
+{
+    /// <summary>SD.Index's 18 in hyperspace: the portals' frames follow the stars' 18 there.</summary>
+    public const int HyperspaceFirstFrame = 18;
+
+    public PortalElement(short x, short y, int frame, bool death, string? owner)
+    {
+        X = x;
+        Y = y;
+        Frame = frame;
+        Death = death;
+        Owner = owner;
+    }
+
+    public short X { get; }
+    public short Y { get; }
+    public int Frame { get; }
+    public bool Death { get; }
+    public string? Owner { get; }
+    public bool Collided { get; set; }
 }

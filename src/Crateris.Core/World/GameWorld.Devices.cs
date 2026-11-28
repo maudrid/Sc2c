@@ -40,7 +40,7 @@ public enum DeviceOutcome : byte
     /// <summary>The Utwig bomb aboard a guest's ship: it can be set off only aboard the host's (the stage 3c plan's questions 5 and 6).</summary>
     HostShipOnly,
 
-    /// <summary>Its use here comes with a later item: the Talking Pet's (item 10), the portal spawner's (item 9), the broadcaster's shielded talk with the Chmmr (item 11).</summary>
+    /// <summary>Its use here comes with a later item: the Talking Pet's (item 10), the broadcaster's shielded talk with the Chmmr (item 11).</summary>
     Later,
 
     /// <summary>A broadcaster's talk with the Ilwrath while another player talks to them (their lock): the list stays open.</summary>
@@ -48,6 +48,14 @@ public enum DeviceOutcome : byte
 
     /// <summary>Not now: the ship is in a talk, a battle, docked, entering a star, a wreck, its lander down, or the game is paused or over.</summary>
     NotNow,
+
+    /// <summary>
+    /// The portal spawner used in hyperspace (stage 3c item 9): its 10 units
+    /// of fuel paid and the user's portal opening at its ship, which spins
+    /// in; the menu closes altogether (DoHyperspaceMenu's PORTAL_COUNTER
+    /// test).
+    /// </summary>
+    Portal,
 }
 
 public sealed partial class GameWorld
@@ -65,7 +73,8 @@ public sealed partial class GameWorld
     /// while they live, or the ship first among the system's groups; a
     /// meeting with no group and no ships, under the Ilwrath's lock); the
     /// Sun Device flashes the user's screen in orbit; the bomb ends the
-    /// game. The Pet's (item 10), the spawner's (item 9) and the Chmmr's
+    /// game; the portal spawner opens the user's own portal in hyperspace
+    /// (item 9, question 7). The Pet's (item 10) and the Chmmr's
     /// halves of the broadcaster and the Sun Device (item 11) come later:
     /// nothing they'd write is written. Otherwise nothing happens, as UQM's
     /// failure.
@@ -107,7 +116,10 @@ public sealed partial class GameWorld
         {
             case DeviceAction.None:
                 return DeviceOutcome.Failed;
-            case DeviceAction.PetTalk or DeviceAction.Portal or DeviceAction.ChmmrTalk:
+            case DeviceAction.Portal:
+                OpenPortal(player, use.FuelCost);
+                return DeviceOutcome.Portal;
+            case DeviceAction.PetTalk or DeviceAction.ChmmrTalk:
                 return DeviceOutcome.Later;
             case DeviceAction.ChmmrEmerging:
                 return DeviceOutcome.FlashChmmrLater;

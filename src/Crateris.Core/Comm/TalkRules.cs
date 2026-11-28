@@ -92,7 +92,7 @@ public static class TalkRules
         ["umgah"] = _ => false,
         ["talkpet"] = _ => false,
         // Stage 3b-2 item 11: the Arilou (in hyperspace; at home in
-        // QuasiSpace, stage 3c's), the Syreen (at their starbase) and the
+        // QuasiSpace since stage 3c item 9), the Syreen (at their starbase) and the
         // Chmmr (a group --start-encounter brings, until 3c's worlds and
         // devices), ordinary, each under its race's lock. The Chmmr's bomb
         // branch is ordinary too until stage 3c settles whose ship carries

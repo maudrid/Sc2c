@@ -88,8 +88,20 @@ public sealed class HostSession
         host.Flight.PlaceAtUniverse(x, y);
         host.Flight.Stop();
         host.Flight.StarJustLeft = null;
+        host.ArilouSpaceSide = 0;   // out of QuasiSpace, if a loaded game had it there (stage 3c item 9)
         _startedAt = true;
         return $"Starting in hyperspace at {x}:{y}";
+    }
+
+    /// <summary>
+    /// --start-quasispace: the host's ship in QuasiSpace at universe
+    /// coordinates, at rest, off its portal (stage 3c item 9). Only from
+    /// hyperspace, as --start-at (InvalidOperationException).
+    /// </summary>
+    public string StartInQuasiSpace(short x, short y)
+    {
+        World.PutInQuasiSpace(HostId, x, y);
+        return $"Starting in QuasiSpace at {x}:{y}";
     }
 
     // Whether --start-at put the host in hyperspace (--start-encounter's group comes there).

@@ -363,7 +363,7 @@ public class ShipDevicesTests
         world.Leave("g2");
         string json = HostSave.ToJson(world);
         var node = JsonNode.Parse(json)!;
-        Assert.Equal(15, node["version"]!.GetValue<int>());
+        Assert.Equal(HostSave.Version, node["version"]!.GetValue<int>());
         Assert.Equal("[9]", node["players"]![0]!["hold"]!["devices"]!.ToJsonString());
         Assert.Equal(3, node["story"]!["fields"]!["ULTRON_CONDITION"]!.GetValue<int>());   // the record
         Assert.Null(node["story"]!["fields"]!["MAIDENS_ON_SHIP"]);

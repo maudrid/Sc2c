@@ -42,8 +42,9 @@ public static partial class SnapshotCodec
     private const int Flags = 0, LogX = 1, LogY = 2, UniverseX = 3, UniverseY = 4, Facing = 5,
         VelocityX = 6, VelocityY = 7, Fuel = 8, FuelCapacity = 9, SystemStar = 10, InnerPlanet = 11,
         IpX = 12, IpY = 13, ScreenX = 14, ScreenY = 15, IpFacing = 16, ZoomRadius = 17,
-        OrbitPlanet = 18, OrbitMoon = 19, IpVelocityX = 20, IpVelocityY = 21, ViewX = 22, ViewY = 23;
-    private const int Numbers = 24;
+        OrbitPlanet = 18, OrbitMoon = 19, IpVelocityX = 20, IpVelocityY = 21, ViewX = 22, ViewY = 23,
+        PortalCounter = 24, PortalX = 25, PortalY = 26;
+    private const int Numbers = 27;
 
     // The fields written whole.
     private const int BitId = Numbers, BitName = Numbers + 1, BitEntry = Numbers + 2, BitHold = Numbers + 3,
@@ -413,7 +414,7 @@ public static partial class SnapshotCodec
     private static void ToNumbers(ShipSnapshot s, Span<long> v)
     {
         v[Flags] = (s.IsHost ? 1 : 0) | (s.Thrusting ? 2 : 0) | (s.UndockPending ? 4 : 0)
-            | ((int)s.Kind << 3) | ((int)s.Activity << 5) | (s.Wrecked ? 1 << 9 : 0);
+            | ((int)s.Kind << 3) | ((int)s.Activity << 5) | (s.Wrecked ? 1 << 9 : 0) | ((s.ArilouSide & 3) << 10);
         v[LogX] = s.LogX;
         v[LogY] = s.LogY;
         v[UniverseX] = s.UniverseX;
@@ -437,14 +438,19 @@ public static partial class SnapshotCodec
         v[IpVelocityY] = s.IpVelocityY;
         v[ViewX] = s.ViewX;
         v[ViewY] = s.ViewY;
+        v[PortalCounter] = s.PortalCounter;
+        v[PortalX] = s.PortalX;
+        v[PortalY] = s.PortalY;
     }
 
     private static ShipSnapshot FromNumbers(ReadOnlySpan<long> v, string id, string name, StarEntryState? entry, HoldSnapshot? hold,
         string? shipName, string? captainName, ModulesState? modules, FleetSnapshot? fleet)
     {
         long flags = v[Flags];
-        if (flags < 0 || flags >= 1 << 10)
+        if (flags < 0 || flags >= 1 << 12)
             throw new InvalidDataException("Bad ship flags.");
+        if (v[PortalCounter] is < 0 or > Crateris.Core.World.SpawnedPortal.Open)
+            throw new InvalidDataException("Bad portal counter.");
         if (fleet is not null && (flags & 1) == 0)
             throw new InvalidDataException("Only the host's ship has a fleet.");
         var kind = (ShipKind)((flags >> 3) & 3);
@@ -458,7 +464,8 @@ public static partial class SnapshotCodec
             activity, ToOptional(v[SystemStar]), ToOptional(v[InnerPlanet]),
             ToInt(v[IpX]), ToInt(v[IpY]), ToInt(v[ScreenX]), ToInt(v[ScreenY]), ToInt(v[IpFacing]), ToInt(v[ZoomRadius]),
             ToOptional(v[OrbitPlanet]), ToOptional(v[OrbitMoon]), ToInt(v[IpVelocityX]), ToInt(v[IpVelocityY]),
-            ToShort(v[ViewX]), ToShort(v[ViewY]), entry, hold, shipName, captainName, modules, (flags & (1 << 9)) != 0, fleet);
+            ToShort(v[ViewX]), ToShort(v[ViewY]), entry, hold, shipName, captainName, modules, (flags & (1 << 9)) != 0, fleet,
+            (int)((flags >> 10) & 3), (int)v[PortalCounter], ToShort(v[PortalX]), ToShort(v[PortalY]));
     }
 
     private static void WriteEntry(WireWriter w, StarEntryState? e)
@@ -478,15 +485,27 @@ public static partial class SnapshotCodec
         w.Int(e.Star);
         w.Int(e.Steps);
         w.String(e.Following);
+        w.Byte((byte)e.Kind);   // what it spins into, and where (protocol 40)
+        w.Int(e.ToX);
+        w.Int(e.ToY);
     }
 
     private static StarEntryState? ReadEntry(ref WireReader r) => r.Byte() switch
     {
         0 => null,
-        1 => new StarEntryState(r.Int(), ToInt(r.Int()), ToInt(r.Int()), ToShort(r.Int()), ToShort(r.Int()),
-            ToInt(r.Int()), ToInt(r.Int()), ToInt(r.Int()), r.String()),
+        1 => ReadEntryState(ref r),
         _ => throw new InvalidDataException("Bad star entry."),
     };
+
+    private static StarEntryState ReadEntryState(ref WireReader r)
+    {
+        var e = new StarEntryState(r.Int(), ToInt(r.Int()), ToInt(r.Int()), ToShort(r.Int()), ToShort(r.Int()),
+            ToInt(r.Int()), ToInt(r.Int()), ToInt(r.Int()), r.String());
+        var kind = (EntryKind)r.Byte();
+        if (!Enum.IsDefined(kind))
+            throw new InvalidDataException("Bad star entry kind.");
+        return e with { Kind = kind, ToX = ToShort(r.Int()), ToY = ToShort(r.Int()) };
+    }
 
     private static void WriteHold(WireWriter w, HoldSnapshot? h)
     {

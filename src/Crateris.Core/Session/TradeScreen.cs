@@ -186,7 +186,7 @@ public sealed class TradeScreen
         int? device = _device;
         bool here = giver?.SystemStar is int star && taker?.SystemStar == star;
         bool near = giver is not null && taker is not null && Gift.CloseBy(giver.SystemStar, giver.UniverseX, giver.UniverseY,
-            taker.SystemStar, taker.UniverseX, taker.UniverseY);
+            taker.SystemStar, taker.UniverseX, taker.UniverseY, giver.InQuasiSpace, taker.InQuasiSpace);
         return new TradeShown(Row, taker?.Id, taker?.Name ?? To ?? "", here, taker is null ? null : RoomFor(taker), have,
             Amounts.ToArray(), near, tankRoom, device);
     }

@@ -40,14 +40,14 @@ public sealed class RescueScreen
     /// <summary>The crew to give.</summary>
     public int Crew { get; private set; } = 1;
 
-    /// <summary>The wrecks in the same place as the player's ship (the same part of the same system, or both in hyperspace), the first found first.</summary>
+    /// <summary>The wrecks in the same place as the player's ship (the same part of the same system, or both in hyperspace, or both in QuasiSpace), the first found first.</summary>
     public static List<ShipSnapshot> WrecksHere(WorldSnapshot? snapshot, string me)
     {
         if (snapshot?.Ships.FirstOrDefault(s => s.Id == me) is not { } mine)
             return new List<ShipSnapshot>();
         bool hyper = mine.Activity == Activity.Hyperspace || mine.SystemStar is null;
         return snapshot.Ships.Where(s => s.Id != me && s.Wrecked
-                && (hyper ? s.Activity == Activity.Hyperspace || s.SystemStar is null
+                && (hyper ? (s.Activity == Activity.Hyperspace || s.SystemStar is null) && s.InQuasiSpace == mine.InQuasiSpace
                     : s.SystemStar == mine.SystemStar && s.InnerPlanet == mine.InnerPlanet))
             .ToList();
     }

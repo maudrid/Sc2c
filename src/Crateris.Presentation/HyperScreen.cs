@@ -67,9 +67,12 @@ public static class HyperScreen
          Display(checked((int)(y - viewerLogY + HyperFlight.CenterY)), OriginY));
 
     /// <summary>AllocHyperElement's place for a star, drawn on the screen of the ship at (<paramref name="logX"/>, <paramref name="logY"/>).</summary>
-    public static (int X, int Y) Star(Star star, int logX, int logY) =>
-        (Display(Wrap(Units.UniverseToLogX(star.X) + (Units.LogSpaceWidth >> 1) - (long)logX, Units.LogSpaceWidth), OriginX),
-         Display(Wrap(Units.UniverseToLogY(star.Y) + (Units.LogSpaceHeight >> 1) - (long)logY, Units.LogSpaceHeight), OriginY));
+    public static (int X, int Y) Star(Star star, int logX, int logY) => Place(star.X, star.Y, logX, logY);
+
+    /// <summary>AllocHyperElement's place for a universe point (a star's, a portal's: stage 3c item 9), on the screen of the ship at (<paramref name="logX"/>, <paramref name="logY"/>).</summary>
+    public static (int X, int Y) Place(short x, short y, int logX, int logY) =>
+        (Display(Wrap(Units.UniverseToLogX(x) + (Units.LogSpaceWidth >> 1) - (long)logX, Units.LogSpaceWidth), OriginX),
+         Display(Wrap(Units.UniverseToLogY(y) + (Units.LogSpaceHeight >> 1) - (long)logY, Units.LogSpaceHeight), OriginY));
 
     /// <summary>
     /// A group of alien ships in hyperspace as the screen of the ship at

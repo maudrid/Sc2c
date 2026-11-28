@@ -49,7 +49,11 @@ public enum JoinResult
 /// only the host's own snapshot has it.
 /// The host's ship carries the host's fleet (<see cref="Fleet"/>, stage
 /// 4b item 9: what the shipyard's hangar, the roster and the pick screen
-/// show); every other ship none.
+/// show); every other ship none. ArilouSide is the ship's ARILOU_SPACE_SIDE
+/// (stage 3c item 9: 2 or 3 in QuasiSpace, whose place its hyperspace
+/// fields then give), and PortalCounter, PortalX and PortalY its
+/// spawner's portal while it's open (the counter, 0 for none; its place
+/// in hyperspace, universe units).
 /// Clients generate systems themselves from the star number.
 /// </summary>
 public sealed record ShipSnapshot(
@@ -64,7 +68,11 @@ public sealed record ShipSnapshot(
     short ViewX = Crateris.Core.Hyperspace.HyperFlight.CenterX, short ViewY = Crateris.Core.Hyperspace.HyperFlight.CenterY,
     StarEntryState? Entry = null, HoldSnapshot? Hold = null,
     string? ShipName = null, string? CaptainName = null, ModulesState? Modules = null, bool Wrecked = false,
-    FleetSnapshot? Fleet = null);
+    FleetSnapshot? Fleet = null, int ArilouSide = 0, int PortalCounter = 0, int PortalX = 0, int PortalY = 0)
+{
+    /// <summary>In QuasiSpace (ARILOU_SPACE_SIDE 2 or 3, stage 3c item 9): its hyperspace fields are QuasiSpace's.</summary>
+    public bool InQuasiSpace => ArilouSide > 1;
+}
 
 /// <summary>A world someone is orbiting, with its taken nodes (the masks of <see cref="PlanetWorldState"/>).</summary>
 public sealed record OrbitedWorldSnapshot(int Star, int Planet, int? Moon, uint MineralTaken, uint EnergyTaken, uint BiologicalTaken);
@@ -299,6 +307,7 @@ public sealed partial class GameWorld
         }
         settings.CheckBattle();
         settings.CheckEncounters();
+        settings.CheckPortal();
         (settings.EscortCaps ?? throw new ArgumentNullException(nameof(settings), "no escort caps")).Check();
         Settings = settings;
         Clock = clock;
@@ -356,6 +365,9 @@ public sealed partial class GameWorld
         {
             existing.Name = name;
             existing.Present = true;
+            // Back where it waited, as a loaded game's ship (CHECK_LOAD): a portal it's on puts it on that portal
+            // on its first frame (stage 3c item 9).
+            existing.Ship.DefyPhysics = existing.Ship.Activity == Activity.Hyperspace;
             TakeBackContainer(existing);   // their devices back, if their container is still there (stage 3c item 5)
             _inputs[id].Clear();
             if (existing.Ship.InputHeldUntil >= Frame)
@@ -375,6 +387,10 @@ public sealed partial class GameWorld
         ship.Flight.Facing = host.Facing;
         ship.Flight.StarJustLeft = host.StarJustLeft;   // undocking on a star doesn't drop into it
         ship.Flight.ResetFuelCounters();
+        // In the host's space (stage 3c item 9): QuasiSpace's, on its portal as the host is; a portal it undocks
+        // on puts it on that portal, as a loaded game's ship.
+        ship.ArilouSpaceSide = hostShip.Ip is null ? hostShip.ArilouSpaceSide : 0;
+        ship.DefyPhysics = hostShip.Ip is null;
         if (hostShip.Ip is { } hostIp)
         {
             ship.SystemStar = hostShip.SystemStar;
@@ -450,6 +466,7 @@ public sealed partial class GameWorld
         _heldReplies.RemoveAll(h => h.Id == id);   // the player's reply, choice and closing held through a pause go with them
         _heldChoices.RemoveAll(h => h.Id == id);
         _heldClosings.RemoveAll(h => h.Id == id);
+        LeaveQuasiSpace(player);   // a crossing dropped, its spawner's portal closed (stage 3c item 9)
         EndSpin(player);   // out of hyperspace from where its spin had taken it
         player.Ship.Flight.Stop();
         player.Ship.Ip?.Stop();   // in orbit it stays in orbit
@@ -679,6 +696,7 @@ public sealed partial class GameWorld
             return;   // the world stops at once (decision 12): no surface's frame, no clock
         StepSurfaces();
         StepFwiffo();   // Fwiffo's talk, once its ship's lander is back aboard (stage 3c item 7)
+        BeforeEndOfFrameForTests?.Invoke();
         // The clock, and hyperspace's encounters (GameWorld.Encounters.cs).
         EndOfFrame();
         // The Kohr-Ah's victory in the day just begun: the game's end starts now, before anything else can.
@@ -751,26 +769,60 @@ public sealed partial class GameWorld
 
     private void StepHyperspace(PlayerShip ship, ShipInput input)
     {
+        var player = _players.First(p => p.Ship == ship);
+        // The portals' elements of the frame before die first (arilou_space_death, stage 3c item 9).
+        PortalDeaths(ship);
         if (ship.Meeting is { Step: MeetingStep.Spin } spinning)
         {
             // Spinning into a group it met (GameWorld.Meetings.cs).
             SpinIntoGroup(spinning.Player, spinning);
             return;
         }
-        if (ship.AppearFrames > 0)
+        if (ship.Entry is { Crossing: true } crossing)
         {
-            // Spinning back in after a meeting: still, unsteered, untouchable
-            // until its last frame, which makes it solid where it is
-            // (hyper_transition), so it touches what's there.
-            if (--ship.AppearFrames == 0 && _players.FirstOrDefault(p => p.Ship == ship) is { } back && InHyperspace(back))
-                TouchEncounters(back, StarContact.SpritePosition(ship.Flight));
+            // Spinning into a QuasiSpace crossing (GameWorld.QuasiSpace.cs).
+            StepCrossing(player, crossing);
             return;
         }
+        if (ship.AppearFrames > 0)
+        {
+            // Spinning back in after a meeting or a crossing: still,
+            // unsteered, untouchable until its last frame, which makes it
+            // solid where it is (hyper_transition, DEFY_PHYSICS), so it
+            // touches what's there: a portal it's on puts it on that portal.
+            // Untouchable meanwhile, it's off the star it was on from its
+            // second frame (hyper_death, the star's element untouched).
+            if (Shapes is { } appearShapes
+                && ship.AppearFrames - 1 <= AppearingFrames(ship.Flight.Facing, appearShapes.HyperFlagship.Count) - 3)
+                ship.Flight.StarJustLeft = null;
+            if (--ship.AppearFrames == 0 && InHqSpace(player))
+            {
+                // A star it's on is the star it's on again (hyper_collision, at rest), a portal it's on puts it on that portal.
+                if (Systems is not null)
+                    StarContact.Check(ship.Flight, Systems.Map.Of(ship.InQuasiSpace), Shapes!);
+                TouchPortals(player, null, appearing: true);
+                if (InHyperspace(player))
+                    TouchEncounters(player, StarContact.SpritePosition(ship.Flight));
+            }
+            return;
+        }
+        // A loaded game's first frame (CHECK_LOAD): the ship DEFY_PHYSICS.
+        bool appearing = ship.DefyPhysics;
+        ship.DefyPhysics = false;
         var before = StarContact.SpritePosition(ship.Flight);
         ship.Flight.Step(input & ~ShipInput.Action);
         if (Systems is null)
             return;
-        if (StarContact.Check(ship.Flight, Systems.Map, Shapes!, before) is { } star)
+        bool quasi = ship.InQuasiSpace;
+        // A spawner's user can't enter a star while its portal is open (hyper_collision's PORTAL_COUNTER test).
+        var touched = KeptFromStars(ship) ? null : StarContact.Check(ship.Flight, Systems.Map.Of(quasi), Shapes!, before);
+        if (touched is { } quasiStar && quasi)
+        {
+            TouchQuasiStar(player, quasiStar);
+            if (ship.Entry is not null)
+                return;
+        }
+        else if (touched is { } star)
         {
             // The entry plays from where and how the ship touched the star
             // (init_transition); clients draw it from this.
@@ -786,9 +838,11 @@ public sealed partial class GameWorld
             HoldInput(ship, Frame + entry.Steps + Settings.InputDelayFrames);
             return;
         }
-        // Not into a star: the group it touches, if any (a star touched in
-        // the same frame comes first).
-        if (_players.FirstOrDefault(p => p.Ship == ship) is { } player && InHyperspace(player))
+        // Not into a star: a portal it touches (stage 3c item 9), else the
+        // group it touches, if any (a star touched in the same frame comes first).
+        if (TouchPortals(player, before, appearing))
+            return;
+        if (InHyperspace(player))
             TouchEncounters(player, before);
     }
 
@@ -1431,6 +1485,8 @@ public sealed partial class GameWorld
         ship.SystemStar = star.Number;
         // InterplanetaryTransition: the broadcaster's use spent (the ship's own, stage 3b-2 item 4).
         ship.UsedBroadcaster = false;
+        // A system is hyperspace's (stage 3c item 9): off any portal it was on (side 1).
+        ship.ArilouSpaceSide = 0;
         ship.Ip = new IpFlight(Systems![star.Number], SystemTransition.Arrive(star),
             ship.Modules.Thrusters, ship.Modules.Jets, Shapes!);
     }
@@ -1806,7 +1862,7 @@ public sealed partial class GameWorld
     /// </summary>
     internal static bool CloseBy(Player a, Player b) =>
         Gift.CloseBy(a.Ship.SystemStar, a.Ship.Flight.UniverseX, a.Ship.Flight.UniverseY,
-            b.Ship.SystemStar, b.Ship.Flight.UniverseX, b.Ship.Flight.UniverseY);
+            b.Ship.SystemStar, b.Ship.Flight.UniverseX, b.Ship.Flight.UniverseY, a.Ship.InQuasiSpace, b.Ship.InQuasiSpace);
 
     /// <summary>
     /// The fuel aboard a ship (1/100 units), what it can give and what the
@@ -1972,7 +2028,8 @@ public sealed partial class GameWorld
                 ip?.Location.X ?? 0, ip?.Location.Y ?? 0, ip?.Screen.X ?? 0, ip?.Screen.Y ?? 0,
                 ip?.Facing ?? 0, ip?.ZoomRadius ?? 0, ip?.Orbit?.Planet, ip?.Orbit?.Moon, ivx, ivy, f.ViewX, f.ViewY,
                 p.Ship.Entry is { } e && e.PlayingAt(Frame) ? e : null, p.Ship.Hold.Snapshot(),
-                p.Ship.Name, p.CaptainName, p.Ship.Modules.Save(), p.Ship.Wreck, p.IsHost ? Fleet.Snapshot() : null);
+                p.Ship.Name, p.CaptainName, p.Ship.Modules.Save(), p.Ship.Wreck, p.IsHost ? Fleet.Snapshot() : null,
+                p.Ship.ArilouSpaceSide, p.Ship.Portal?.Counter ?? 0, p.Ship.Portal?.X ?? 0, p.Ship.Portal?.Y ?? 0);
         }).ToList();
 
         // Worlds being orbited, with what has been taken from them, so an

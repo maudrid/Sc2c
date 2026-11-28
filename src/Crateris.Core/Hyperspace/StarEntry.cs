@@ -93,9 +93,17 @@ public static class StarEntry
     /// loads (the frame after the last). <paramref name="frameCount"/> is
     /// the hyperspace flagship sheet's frame count (34 in 0.8.0).
     /// </summary>
-    public static IReadOnlyList<Step> Animate(long spriteX, long spriteY, int facing, Star star, int frameCount)
+    public static IReadOnlyList<Step> Animate(long spriteX, long spriteY, int facing, Star star, int frameCount) =>
+        Animate(spriteX, spriteY, facing, Units.UniverseToLogX(star.X), Units.UniverseToLogY(star.Y), frameCount);
+
+    /// <summary>
+    /// <see cref="Animate(long, long, int, Star, int)"/> onto a place in
+    /// logical units (<paramref name="toX"/>, <paramref name="toY"/>): a
+    /// QuasiSpace crossing's (stage 3c item 9), the same spin.
+    /// </summary>
+    public static IReadOnlyList<Step> Animate(long spriteX, long spriteY, int facing, long toX, long toY, int frameCount)
     {
-        var velocity = EntryVelocity(spriteX, spriteY, facing, star, frameCount);
+        var velocity = EntryVelocity(spriteX, spriteY, facing, toX, toY, frameCount);
         var steps = new List<Step>();
         int frame = facing;
         long x = spriteX, y = spriteY;

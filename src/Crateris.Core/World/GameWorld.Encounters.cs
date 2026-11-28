@@ -110,10 +110,12 @@ public sealed partial class GameWorld
     /// flying there (not in a battle, talk, system or at the starbase) or
     /// spinning into a star or a group it met (<see cref="PlayerShip.Spin"/>:
     /// UQM's flagship leaves hyperspace on the spin's last frame), and not a
-    /// wreck. Only they roll, are flown at, and keep groups.
+    /// wreck, nor in QuasiSpace (stage 3c item 9: no group is made there,
+    /// AddEncounterElement's ARILOU_SPACE_SIDE test, so UQM's roll there
+    /// keeps none, and the port rolls none). Only they roll, are flown at,
+    /// and keep groups.
     /// </summary>
-    internal static bool InHyperspace(Player p) =>
-        p.Present && !p.Ship.Destroyed && (p.Ship.Activity == Activity.Hyperspace || p.Ship.Spin is not null);
+    internal static bool InHyperspace(Player p) => InHqSpace(p) && !p.Ship.InQuasiSpace;
 
     // A player's hyperspace flight: their spin's while they spin into a star.
     private static HyperFlight HyperspaceFlightOf(Player p) => p.Ship.Spin ?? p.Ship.Flight;
@@ -194,6 +196,8 @@ public sealed partial class GameWorld
         if (Clock.Tick(Settings.SecondsPerGameDay))
             RunDayEvents();
         Story?.StepArilouGate();
+        // SeedUniverse's portals (stage 3c item 9), before its groups.
+        MakePortalElements();
         if (encounters is null)
             return;
         var players = HyperspacePlayers();
@@ -223,7 +227,8 @@ public sealed partial class GameWorld
         foreach (var id in _inHyperspaceBefore.Where(id => !now.Contains(id)))
         {
             _hyperRandom.Remove(id);
-            if (Find(id) is not { } p)
+            // Into QuasiSpace, the groups round it go (cleanup_hyperspace, and none made there): none kept for it.
+            if (Find(id) is not { } p || p.Present && p.Ship.InQuasiSpace)
                 continue;
             (short X, short Y) at = _spinEndedAt.TryGetValue(id, out var spunTo) ? spunTo
                 : (p.Ship.Flight.UniverseX, p.Ship.Flight.UniverseY);
@@ -289,6 +294,7 @@ public sealed partial class GameWorld
 
     /// <summary>A loaded game: the players whose ships were in hyperspace left it as it was saved (they're away), keeping the groups round them.</summary>
     internal void LoadedInHyperspace() =>
-        _inHyperspaceBefore = _players.Where(p => p.Ship.Activity == Activity.Hyperspace && !p.Ship.Destroyed)
+        _inHyperspaceBefore = _players.Where(p => p.Ship.Activity == Activity.Hyperspace && !p.Ship.Destroyed
+                                                  && !p.Ship.InQuasiSpace)
             .Select(p => p.Id).ToHashSet();
 }

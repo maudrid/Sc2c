@@ -204,7 +204,12 @@ public static class Protocol
     /// host to use a device (UseDevice, its number), and the host answers what
     /// came of it (DeviceUsed, a DeviceOutcome); a game over's notice may say
     /// the host's ship set off the Utwig bomb (BattleNotice.Bomb).
-    public const int Version = 39;
+    /// 40: QuasiSpace (stage 3c item 9): a ship's ARILOU_SPACE_SIDE in its
+    /// flags (bits 10 and 11) and its spawner's portal (its counter and
+    /// place, three more numbers); a star entry says what it spins into
+    /// (EntryKind) and where (a crossing's place); a container says whether
+    /// it's in QuasiSpace; DeviceOutcome.Portal (the spawner used).
+    public const int Version = 40;
     public const int DefaultPort = 24642;
 
     /// <summary>

@@ -15,8 +15,8 @@ namespace Crateris.Core.Comm.Scripts;
 /// <summary>
 /// The Arilou (arilouc.c), whole: met in hyperspace, and at their
 /// homeworld in QuasiSpace, told apart by the answering player's
-/// ARILOU_SPACE_SIDE (each ship's own: 2 or more in QuasiSpace, stage
-/// 3c's; the talk's own field). In hyperspace hostile from init unless
+/// ARILOU_SPACE_SIDE (each ship's own: 2 or more in QuasiSpace, flown
+/// since stage 3c item 9; the talk's own field). In hyperspace hostile from init unless
 /// they're the players' friends for good (ARILOU_MANNER 3), so the
 /// encounter screen comes first: the first meeting's hello and their
 /// small talk (MET_ARILOU), their greetings by visit, their news
@@ -27,7 +27,7 @@ namespace Crateris.Core.Comm.Scripts;
 /// will apologise at their homeworld and won't fight ("let's fight" is
 /// a goodbye); insulted at home they're the players' enemies for good
 /// (ARILOU_MANNER 2), saying goodbye at once wherever met. At their
-/// homeworld (QuasiSpace, stage 3c's, recorded): their questions and
+/// homeworld (QuasiSpace, reached since stage 3c item 9; recorded): their questions and
 /// stacks, the Talking Pet and the Umgah (ARILOU_CHECKED_UMGAH, the
 /// ARILOU_UMGAH_CHECK event queued ten days on, run since stage 3c item
 /// 1), the wreck's part for the portal key

@@ -154,7 +154,7 @@ public sealed partial class GameWorld
     // A wreck's place: where it waits, as a battle's place is given.
     private static BattlePlace PlaceOf(PlayerShip wreck) => wreck.Ip is { } ip
         ? new BattlePlace(wreck.SystemStar, ip.InnerPlanet, ip.Location.X, ip.Location.Y)
-        : new BattlePlace(null, null, wreck.Flight.LogX, wreck.Flight.LogY);
+        : new BattlePlace(null, null, wreck.Flight.LogX, wreck.Flight.LogY, wreck.InQuasiSpace);
 
     private bool AtWreck(PlayerShip rescuer, PlayerShip wreck)
     {

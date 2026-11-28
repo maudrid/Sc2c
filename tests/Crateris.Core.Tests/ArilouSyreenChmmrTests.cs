@@ -87,6 +87,22 @@ public class ArilouSyreenChmmrTests
         return world.MeetingOf(id) ?? throw new Xunit.Sdk.XunitException($"{id} met nothing");
     }
 
+    // The player's ship flown into the Arilou's homeworld in QuasiSpace (stage 3c item 9): their talk there.
+    private static Meeting MeetAtHome(GameWorld world, string id)
+    {
+        world.PutInHyperspace(id);
+        world.PutInQuasiSpace(id, 6134, 5860);
+        world.Find(id)!.Ship.Flight.Facing = 0;
+        for (int i = 0; i < 200 && world.MeetingOf(id) is not { Step: not MeetingStep.Spin }; ++i)
+        {
+            world.SubmitInput(id, world.Frame + 1, ShipInput.Thrust);
+            world.Step();
+        }
+        var m = world.MeetingOf(id) ?? throw new Xunit.Sdk.XunitException($"{id} met nothing");
+        Assert.True(m.ArilouHome);
+        return m;
+    }
+
     // A group of a race by the player in hyperspace, far from the others (each its own place), met.
     private static (Meeting Meeting, HyperEncounter Group) MeetInHyperspace(GameWorld world, string id, string race,
         int ships = 1, short x = 5800)
@@ -241,14 +257,13 @@ public class ArilouSyreenChmmrTests
     public void TheArilouTalkIsKeyedByTheAnsweringPlayersOwnArilouSpaceSide()
     {
         // ARILOU_SPACE_SIDE is each ship's own (StoryState.NotShared): a player in QuasiSpace (2 or more:
-        // stage 3c's portal, set here as 3c will) has the Arilou's homeworld talk, at peace from init
+        // flown into their homeworld there since stage 3c item 9) has the Arilou's homeworld talk, at peace from init
         // (init_arilou_comm), its first meeting FRDLY_HOMEWORLD_HELLO_1 and ArilouHome's questions, while
         // another player in hyperspace has theirs, at the encounter screen. The story they share stays one.
         var world = NewGame("g");
         var story = world.Story!;
-        world.Find("g")!.Ship.ArilouSpaceSide = 2;
-        var (m, _) = MeetInHyperspace(world, "g", "ARILOU_SHIP", x: 4000);
-        Assert.Equal(2, m.Talk!.OwnFields["ARILOU_SPACE_SIDE"]);
+        var m = MeetAtHome(world, "g");
+        Assert.Equal(3, m.Talk!.OwnFields["ARILOU_SPACE_SIDE"]);
         Assert.Equal(MeetingStep.Talk, m.Step);   // at peace: no encounter screen
         Assert.True(Said(m.Talk, "FRDLY_HOMEWORLD_HELLO_1"));
         Assert.Equal((1, 1), (story.Get("MET_ARILOU"), story.Get("ARILOU_HOME_VISITS")));
@@ -264,6 +279,7 @@ public class ArilouSyreenChmmrTests
         // in hyperspace by visit (the side is the answerer's, the manner the group's).
         (m, _) = MeetInHyperspace(world, "h", "ARILOU_SHIP");
         Assert.Equal(0, m.Talk!.OwnFields["ARILOU_SPACE_SIDE"]);
+        Assert.False(m.ArilouHome);
         Assert.Equal(MeetingStep.Talk, m.Step);
         Assert.True(Said(m.Talk, "FRIENDLY_SPACE_HELLO_1"));
         Assert.Contains("why_you_here", Offers(m.Talk));
@@ -303,7 +319,7 @@ public class ArilouSyreenChmmrTests
     [ContentFact]
     public void TheArilousUmgahCheckIsQueuedAndRunsTenDaysOn()
     {
-        // ArilouHome's "the Umgah are acting weird" (QuasiSpace, stage 3c's item 9; set up here):
+        // ArilouHome's "the Umgah are acting weird" (at their homeworld in QuasiSpace, stage 3c item 9):
         // ARILOU_CHECKED_UMGAH 1 and ARILOU_UMGAH_CHECK queued ten days on, which the calendar runs since stage
         // 3c item 1 (ARILOU_CHECKED_UMGAH 2): asked the day before, they have no news yet; after it, they've
         // been to the Umgah.
@@ -311,8 +327,7 @@ public class ArilouSyreenChmmrTests
         var story = world.Story!;
         story.Set("MET_ARILOU", 1);
         story.Set("KNOW_UMGAH_ZOMBIES", 1);
-        world.Host.Ship.ArilouSpaceSide = 2;
-        var (m, _) = MeetInHyperspace(world, "h", "ARILOU_SHIP");
+        var m = MeetAtHome(world, "h");
         Choose(world, "h", "umgah_acting_weird");
         Assert.True(Said(m.Talk!, "WELL_GO_CHECK"));
         Assert.Equal(1, story.Get("ARILOU_CHECKED_UMGAH"));
@@ -327,7 +342,7 @@ public class ArilouSyreenChmmrTests
         }
         Assert.Equal(1, story.Get("ARILOU_CHECKED_UMGAH"));
         // Asked the day before, they have no news yet.
-        (m, _) = MeetInHyperspace(world, "h", "ARILOU_SHIP", x: 4000);
+        m = MeetAtHome(world, "h");
         Choose(world, "h", "learned_about_umgah");
         Assert.True(Said(m.Talk!, "NO_NEWS_YET"));
         world.Clock.NextDay();

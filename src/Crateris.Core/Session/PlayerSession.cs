@@ -148,8 +148,10 @@ public sealed class PlayerSession
     /// <summary>What the hyperspace or system menu last said.</summary>
     public string FlightMessage { get; private set; } = "";
 
-    // Where the flight menu was opened: the system's star, or -1 in hyperspace.
+    // Where the flight menu was opened: the system's star, or -1 in hyperspace, -2 in QuasiSpace (stage 3c item 9).
     private int _flightPlace;
+
+    private static int FlightPlace(ShipSnapshot me) => me.SystemStar ?? (me.InQuasiSpace ? -2 : -1);
 
     /// <summary>The menu open now with a Manifest: the orbit menu, or the hyperspace or system menu; null if neither.</summary>
     public ShipMenu? OpenMenu => (ShipMenu?)OrbitMenu ?? FlightMenu;
@@ -177,13 +179,23 @@ public sealed class PlayerSession
     /// The host's answer to a device's use: a use closes the Devices list,
     /// back at the Manifest (DoManipulateDevices leaves the list on a
     /// success; a talk begun takes the ship out of flight, which closes the
-    /// hyperspace or system menu); the Sun Device's flash plays on this
+    /// hyperspace or system menu); the portal spawner's closes the menu
+    /// altogether, the ship spinning into its portal (stage 3c item 9:
+    /// DoHyperspaceMenu's PORTAL_COUNTER test); the Sun Device's flash plays on this
     /// screen (<see cref="Flash"/>); anything else is said, the list staying open.
     /// </summary>
     public void DeviceUsed(DeviceOutcome outcome)
     {
         _deviceAsked = false;
         Log($"Device used: {outcome}");
+        if (outcome == DeviceOutcome.Portal && FlightMenu is not null)
+        {
+            FlightMenu = null;
+            FlightMessage = "";
+            _waitForRelease = true;   // the key that chose it isn't the ship's
+            Log("Back to flight: the portal opens");
+            return;
+        }
         string message = DeviceMessage(outcome);
         if (outcome is DeviceOutcome.Used or DeviceOutcome.Flash or DeviceOutcome.FlashChmmrLater)
             OpenMenu?.CloseDevices();
@@ -199,6 +211,7 @@ public sealed class PlayerSession
     public static string DeviceMessage(DeviceOutcome outcome) => outcome switch
     {
         DeviceOutcome.Used => "",
+        DeviceOutcome.Portal => "",
         DeviceOutcome.Flash => "",
         DeviceOutcome.FlashChmmrLater => "The Chmmr's freeing comes with a later item (3c item 11).",
         DeviceOutcome.Failed => "Nothing happens.",
@@ -1395,7 +1408,7 @@ public sealed class PlayerSession
             // Only a fresh Esc opens it, and not over the battle-won screen, whose Esc ends its tally.
             if (key != MenuKey.Cancel || repeat || !InFlight || Tally is not null || Screen == PlayerScreen.BattleWon)
                 return;
-            _flightPlace = Me!.SystemStar ?? -1;
+            _flightPlace = FlightPlace(Me!);
             FlightMenu = new FlightMenu(Me.SystemStar is not null) { Inventory = Devices, Fleet = Fleet };
             FlightMessage = "";
             Log(FlightMenu.InSystem ? "The system menu" : "The hyperspace menu");
@@ -1450,7 +1463,7 @@ public sealed class PlayerSession
     {
         if (FlightMenu is null)
             return;
-        if (!InFlight || (Me!.SystemStar ?? -1) != _flightPlace)
+        if (!InFlight || FlightPlace(Me!) != _flightPlace)
         {
             FlightMenu = null;
             FlightMessage = "";
@@ -1916,17 +1929,30 @@ public sealed class PlayerSession
     public string Where(ContainerSnapshot c)
     {
         if (c.Star is not int star)
-            return $"hyperspace {Units.LogXToUniverse(c.X) / 10.0:0.0} : {Units.LogYToUniverse(c.Y) / 10.0:0.0}";
+            return $"{(c.Quasi ? "QuasiSpace" : "hyperspace")} {Units.LogXToUniverse(c.X) / 10.0:0.0} : {Units.LogYToUniverse(c.Y) / 10.0:0.0}";
         var at = _systems.Map.Stars[star];
         string cluster = _names?.Cluster(at) ?? $"star {star}";
         return c.InnerPlanet is int p ? $"the {cluster} system, near {_names?.PlanetName(at, p) ?? $"planet {p}"}" : $"the {cluster} system";
     }
 
+    // A ship's place in hyperspace or QuasiSpace (stage 3c item 9), in the coordinates the game shows.
+    private static string SpaceWhere(ShipSnapshot s) =>
+        $"{(s.InQuasiSpace ? "QuasiSpace" : "hyperspace")} {s.UniverseX / 10.0:0.0} : {s.UniverseY / 10.0:0.0}";
+
+    // What a crossing's spin goes into (stage 3c item 9).
+    private static string Crossing(StarEntryState e) => e.Kind switch
+    {
+        EntryKind.Vortex => "entering a vortex,",
+        EntryKind.ArilouHome => "entering the Arilou's homeworld,",
+        EntryKind.IntoQuasiSpace => "entering a portal to QuasiSpace,",
+        _ => "entering the portal to hyperspace,",
+    };
+
     /// <summary>Where a ship is, in words (entering a star while its entry plays, as the screen shows it).</summary>
     public string Where(ShipSnapshot s)
     {
         if (s.Activity == Activity.Hyperspace || s.SystemStar is not int star)
-            return $"hyperspace {s.UniverseX / 10.0:0.0} : {s.UniverseY / 10.0:0.0}";
+            return Entries.Of(s.Id)?.State is { Crossing: true } crossing ? $"{Crossing(crossing)} {SpaceWhere(s)}" : SpaceWhere(s);
         var at = _systems.Map.Stars[star];
         string cluster = _names?.Cluster(at) ?? $"star {star}";
         if (Entries.Playing(s.Id))

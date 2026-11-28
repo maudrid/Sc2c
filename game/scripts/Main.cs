@@ -426,8 +426,14 @@ public partial class Main : Node2D
         }
         _systemView.Names = _orbitView.Names = _names;
         _view.Names = _names;   // the markers' stars (stage 3c item 5)
+        // The Arilou's portal (stage 3c item 9): ARILOU_SPACE_COUNTER in the snapshot's story.
+        _view.ArilouCounter = _systemView.ArilouCounter = ArilouCounterOf;
         return true;
     }
+
+    // ARILOU_SPACE_COUNTER in a snapshot's story (the Arilou's portal open while it's up; stage 3c item 9), 0 without it.
+    private int ArilouCounterOf(WorldSnapshot? snapshot) =>
+        _systems.StoryRules is { } rules && snapshot?.Story is { } story ? story.Get(rules.Table, "ARILOU_SPACE_COUNTER") : 0;
 
     // A race's look by its number in avail_race_q (stage 4b item 10): its ship's icons and melee icon, starting crew, cost.
     private YardRace? YardRace(int race)
@@ -562,6 +568,8 @@ public partial class Main : Node2D
                 Log(host.StartDate(date));
             if (_options.StartAt is { } at)
                 Log(host.StartAt(at.X, at.Y));
+            if (_options.StartQuasiSpace is { } quasi)
+                Log(host.StartInQuasiSpace(quasi.X, quasi.Y));
             if (_options.StartOrbit is { } o)
                 Log(host.StartInOrbit(o.Star, o.Planet, o.Moon));
             // What the host's ship carries, set before the visit, which keeps the hold as it began for its saves and Undo

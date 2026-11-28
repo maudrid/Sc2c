@@ -117,11 +117,14 @@ public sealed record Gift(string From, string To, uint ResourceUnits, IReadOnlyL
     /// within a screen of each other (UNIT_SCREEN_WIDTH and
     /// UNIT_SCREEN_HEIGHT, universe units: hyper.c's test for a group on
     /// the flagship's screen), at (<paramref name="ax"/>, <paramref name="ay"/>)
-    /// and (<paramref name="bx"/>, <paramref name="by"/>).
+    /// and (<paramref name="bx"/>, <paramref name="by"/>), or both in
+    /// QuasiSpace so (stage 3c item 9: <paramref name="quasiA"/> and
+    /// <paramref name="quasiB"/>, each ship's side; a ship in QuasiSpace is
+    /// never close to one in hyperspace, whose coordinates overlap its own).
     /// </summary>
-    public static bool CloseBy(int? starA, int ax, int ay, int? starB, int bx, int by) =>
+    public static bool CloseBy(int? starA, int ax, int ay, int? starB, int bx, int by, bool quasiA = false, bool quasiB = false) =>
         starA is int a ? starB == a
-        : starB is null && Math.Abs(ax - bx) <= Hyperspace.HyperEncounters.ScreenX
+        : starB is null && quasiA == quasiB && Math.Abs(ax - bx) <= Hyperspace.HyperEncounters.ScreenX
                         && Math.Abs(ay - by) <= Hyperspace.HyperEncounters.ScreenY;
 
     /// <summary>The gift as a message (from, to, the units, each category's minerals, the bio data, the credits, the fuel, the device).</summary>

@@ -111,7 +111,8 @@ public class StoryStateTests
         Assert.Throws<InvalidOperationException>(() => story.Get("MELNORME_CREDIT0"));
         Assert.Throws<InvalidOperationException>(() => story.Get("ARILOU_SPACE_SIDE"));
         Assert.Throws<InvalidOperationException>(() => story.Set("PLANETARY_LANDING", 1));
-        Assert.Equal(0, story.Get("PORTAL_COUNTER"));   // the portal is the group's
+        Assert.Throws<InvalidOperationException>(() => story.Get("PORTAL_COUNTER"));   // each spawner's user's own (stage 3c item 9)
+        Assert.Equal(0, story.Get("ARILOU_SPACE"));   // the Arilou's portal is everyone's
         Assert.Throws<KeyNotFoundException>(() => story.Get("NO_SUCH_STATE"));
     }
 
