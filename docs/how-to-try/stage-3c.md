@@ -401,6 +401,8 @@ Tried headless, each host with `--host --no-upnp --id host --name Host --save FI
 - Their ruins: `--start-orbit 316:0 --start-extinct umgah --start-state TALKING_PET=1 --quit-after 60`: no talk, "Saw host Orbit at frame 0"; the save has the ship in orbit round planet 0.
 - The Pet used with a group near: `--start-at 5000:5000 --start-encounter spathi --start-devices TALKING_PET_DEVICE --script "none:10,cancel:1,none:5,down:1,none:5,select:1,none:5,down:1,none:5,select:1,none:5,select:1,none:200" --meeting-replies 0 --quit-after 200`: "host used the TALKING_PET_DEVICE: Used", "host talks to the Talking Pet", "Hello Captain. It is less than comfy down here in your ship's cargo hold. ...", the first of five replies, "Dnyarri. There is a nearby ship which is annoying me. Compel it to self-destruct.", "I am saving my meager powers for our final confrontation with the Ur-Quan. ...", peace, the ship back in hyperspace and then the Spathi met.
 
+- `--start-state PLAYER_HYPNOTIZED=1 --start-at 4000:4000 --meeting-replies 0 --quit-after 150`: "Starting with 1 story field set (PLAYER_HYPNOTIZED=1)", "host talks to the Ur-Quan" at once, "...in addition, your refusal to answer our transmissions is taken as an insult ...", "Hey!? Where am I?", "Your insubordination is intolerable! ..."; the save (made mid-talk) is version 17 with the host's `"hypnotized": true`.
+
 Not tried by hand: the zombies beaten (a fight with ten ships), the Taalo protector's "I can't compel you", two players (a guest hypnotised while the host flies on, another player holding the Ur-Quan's lock, a guest coming back hypnotised), a save loaded hypnotised (the tests run them all). Not run windowed.
 
 ### What's different from UQM

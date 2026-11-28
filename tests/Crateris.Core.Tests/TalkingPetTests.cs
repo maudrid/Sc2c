@@ -441,6 +441,27 @@ public class TalkingPetTests
     }
 
     [ContentFact]
+    public void ASaveAtThePetsClosingLinesHasTheShipTakenToTheUrquanButNotTheDays()
+    {
+        // The talk's end made in the saved copy as leaving then would make it (question 13): the jump, the ship
+        // moved and charged, hypnotised; no days (the copy's player is away: no pause). The live game waits on.
+        var world = NewGame("g");
+        world.Story!.Set("UMGAH_ZOMBIE_BLOBBIES", 1);
+        world.PutInSystem("h", Sol);
+        var m = Orbit(world, "g");
+        Choose(world, "g", "bye_at_umgah");
+        Assert.Equal(MeetingStep.Closing, m.Step);
+        var date = (world.Clock.Year, world.Clock.Month, world.Clock.Day);
+        var saved = HostSave.FromJson(HostSave.ToJson(world), world.Systems!, TestContent.Shapes);
+        var ship = saved.Find("g")!.Ship;
+        Assert.Equal((true, (int?)null, PetsWorld.UrquanX, PetsWorld.UrquanY),
+            (ship.Hypnotized, ship.SystemStar, ship.Flight.UniverseX, ship.Flight.UniverseY));
+        Assert.Equal(date, (saved.Clock.Year, saved.Clock.Month, saved.Clock.Day));
+        Assert.False(saved.StoryPaused);
+        Assert.Equal((MeetingStep.Closing, (int?)PetStar(world)), (m.Step, world.Find("g")!.Ship.SystemStar));
+    }
+
+    [ContentFact]
     public void AJumpWhileAnotherStoryPauseGoesOnTakesItsDaysOnceThatOneEnds()
     {
         var world = NewGame("g");
