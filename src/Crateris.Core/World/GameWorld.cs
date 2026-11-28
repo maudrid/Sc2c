@@ -774,6 +774,11 @@ public sealed partial class GameWorld
         var player = _players.First(p => p.Ship == ship);
         // The portals' elements of the frame before die first (arilou_space_death, stage 3c item 9).
         PortalDeaths(ship);
+        // DEFY_PHYSICS for the ship's first frame back as it appears (a loaded game's, one leaving a system, a
+        // start option's): spent on this frame whatever it does (a spin into a group or a crossing, spinning in
+        // after a meeting, whose last frame touches as appearing anyway).
+        bool appearing = ship.DefyPhysics;
+        ship.DefyPhysics = false;
         if (ship.Meeting is { Step: MeetingStep.Spin } spinning)
         {
             // Spinning into a group it met (GameWorld.Meetings.cs).
@@ -808,9 +813,6 @@ public sealed partial class GameWorld
             }
             return;
         }
-        // A loaded game's first frame (CHECK_LOAD): the ship DEFY_PHYSICS.
-        bool appearing = ship.DefyPhysics;
-        ship.DefyPhysics = false;
         var before = StarContact.SpritePosition(ship.Flight);
         ship.Flight.Step(input & ~ShipInput.Action);
         if (Systems is null)
@@ -904,9 +906,10 @@ public sealed partial class GameWorld
         SystemTransition.Leave(ship.Flight, Systems!.Map.Stars[ship.SystemStar!.Value], ship.Ip!.Facing);
         ship.Ip = null;
         ship.SystemStar = null;
-        // Into hyperspace as UQM's flagship is spawned there, APPEARING and solid with DEFY_PHYSICS (ship.c,
-        // hyper_transition): a portal at the star's place puts it on it rather than taking it through (stage 3c
-        // item 9; the port's ship has no spin in here, as before).
+        // Into hyperspace as UQM's flagship is spawned there (ship.c, APPEARING): it spins in, NONSOLID, and turns
+        // solid with DEFY_PHYSICS on the spin's last frame (hyper_transition), so a portal at the star's place puts
+        // it on it rather than taking it through (stage 3c item 9). The port's ship has no spin in here (as
+        // before), so its DEFY_PHYSICS frame is its first.
         if (_players.FirstOrDefault(p => p.Ship == ship) is { } leaver)
             AppearsAsLoaded(leaver);
     }

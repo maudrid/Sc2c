@@ -187,10 +187,13 @@ public sealed class PlayerShip
     internal List<PortalElement> PortalElementsBefore { get; set; } = new();
 
     /// <summary>
-    /// The ship's element DEFY_PHYSICS for its next touch of a portal: as a
-    /// loaded game's ship appears (CHECK_LOAD's first frame) a portal it's
-    /// on puts it on that portal (ARILOU_SPACE_SIDE 1 or 2) rather than
-    /// taking it through. Spent at the next hyperspace frame.
+    /// The ship's element DEFY_PHYSICS for its next hyperspace frame: as a
+    /// loaded game's ship appears (CHECK_LOAD's first frame; a rejoining
+    /// player's, a new escort's, one a start option puts somewhere) or as
+    /// UQM's ship turns solid spinning in from a system (the port's has no
+    /// spin there: its first frame), a portal it's on puts it on that portal
+    /// (ARILOU_SPACE_SIDE 1 or 2) rather than taking it through. Spent on
+    /// that frame whatever the ship does in it.
     /// </summary>
     internal bool DefyPhysics { get; set; }
 

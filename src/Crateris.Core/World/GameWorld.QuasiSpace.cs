@@ -65,11 +65,13 @@ public sealed partial class GameWorld
     }
 
     /// <summary>
-    /// SeedUniverse's portals (after the clock and checkArilouGate): each
-    /// ship flying in hyperspace or QuasiSpace has the elements of the
-    /// portals within its reach made for its next frame, those of this one
-    /// kept for their deaths; then each spawner's counter goes up (to 10),
-    /// and a portal whose user went through closes once its time is up.
+    /// SeedUniverse's portals (after the clock and checkArilouGate): first a
+    /// spawner's portal closes once its time is up after its user went
+    /// through, or as its user's ship is lost; then each ship flying in
+    /// hyperspace or QuasiSpace has the elements of the portals within its
+    /// reach made for its next frame (at the size each portal is shown),
+    /// those of this one kept for their deaths; then each spawner's counter
+    /// goes up (to 10) and a closing one counts down.
     /// </summary>
     private void MakePortalElements()
     {
@@ -117,9 +119,10 @@ public sealed partial class GameWorld
         return made;
     }
 
-    // A ship back in hyperspace or QuasiSpace as a loaded game's (rejoining, a save's, a new escort undocking):
-    // DEFY_PHYSICS on its first frame, with the elements SeedUniverse makes round it as it appears, so a portal
-    // it's on puts it on that portal rather than taking it through.
+    // A ship coming into hyperspace or QuasiSpace (rejoining, a save's, a new escort undocking, one a start option
+    // puts somewhere, as a loaded game's; one leaving a system, as UQM's spun in from it): DEFY_PHYSICS on its first
+    // frame, with the elements SeedUniverse makes round it as it appears, so a portal it's on puts it on that portal
+    // rather than taking it through.
     internal void AppearsAsLoaded(Player p)
     {
         var ship = p.Ship;
@@ -356,7 +359,9 @@ public sealed partial class GameWorld
 
     /// <summary>
     /// Testing (--start-quasispace): the host's ship in QuasiSpace at
-    /// universe coordinates, at rest, off its portal (side 3). Only from
+    /// universe coordinates, at rest (side 3), as a loaded game's there: on
+    /// the portal home (side 2, its first frame) if it's open and the ship is
+    /// put on it. A spawner's portal it had open is dropped. Only from
     /// hyperspace (InvalidOperationException).
     /// </summary>
     internal void PutInQuasiSpace(string id, short x, short y)

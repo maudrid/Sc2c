@@ -870,4 +870,23 @@ public class QuasiSpaceGameTests
         Assert.Equal(new (int, EntryKind?)[] { (1, null), (1, null), (0, EntryKind.IntoQuasiSpace), (0, EntryKind.IntoQuasiSpace) }, sides);
         Assert.Null(host.SystemStar);
     }
+
+    [ContentFact]
+    public void DefyPhysicsIsSpentOnTheShipsNextFrameWhateverItDoes()
+    {
+        // Review round 3: a ship whose next frame is spent spinning in (after a meeting, here) doesn't carry
+        // DEFY_PHYSICS on to its first frame of flight after: a portal opening under it then takes it through.
+        var world = NewGame(guests: 0);
+        Put(world, "h", StarMap.ArilouPortalX, StarMap.ArilouPortalY);   // the Arilou's portal shut
+        var host = world.Host.Ship;
+        host.DefyPhysics = true;
+        host.AppearFrames = 1;
+        Frames(world, 1);   // the spin in's last frame: nothing to touch
+        Assert.False(host.DefyPhysics);
+        world.Story!.Set("ARILOU_SPACE", Story.StoryState.ArilouOpening);
+        world.Story.Set("ARILOU_SPACE_COUNTER", 9);
+        Frames(world, 2);
+        Assert.Equal((0, EntryKind.IntoQuasiSpace), (host.ArilouSpaceSide, host.Entry?.Kind));
+    }
+
 }

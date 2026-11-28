@@ -77,8 +77,10 @@ public sealed class HostSession
 
     /// <summary>
     /// --start-at: the host's ship in hyperspace at universe coordinates, at
-    /// rest. Only from hyperspace: a game loaded with the host in a system
-    /// or in orbit is left where it is (InvalidOperationException).
+    /// rest, out of QuasiSpace, as a loaded game's there (put on an open
+    /// portal it's on, stage 3c item 9); a spawner's portal a loaded game
+    /// had open is dropped. Only from hyperspace: a game loaded with the host
+    /// in a system or in orbit is left where it is (InvalidOperationException).
     /// </summary>
     public string StartAt(short x, short y)
     {
@@ -97,8 +99,9 @@ public sealed class HostSession
 
     /// <summary>
     /// --start-quasispace: the host's ship in QuasiSpace at universe
-    /// coordinates, at rest, off its portal (stage 3c item 9). Only from
-    /// hyperspace, as --start-at (InvalidOperationException).
+    /// coordinates, at rest (stage 3c item 9), as a loaded game's there: on
+    /// the portal home if it's open there. Only from hyperspace, as
+    /// --start-at (InvalidOperationException).
     /// </summary>
     public string StartInQuasiSpace(short x, short y)
     {

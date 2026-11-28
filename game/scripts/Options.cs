@@ -86,7 +86,7 @@ namespace Crateris.Game;
 /// --guests-in-orbit (host: guests joining for the first time start in
 /// orbit where the host is), --guests-in-battle (host: guests joining for the first time join the battle by the host,
 /// as if they'd flown into its marker), --start-at X:Y (in hyperspace, universe units), --start-quasispace X:Y (host: in
-/// QuasiSpace at those coordinates, at rest, off its portal; stage 3c item 9), --screenshot FILE.png
+/// QuasiSpace at those coordinates, at rest, on the portal home only if put on it while it's open; stage 3c item 9), --screenshot FILE.png
 /// (save the last frame on quit; needs a display, not --headless), --show-about (start with the about screen open),
 /// --first-run-tick FILE[,FILE] (the first-run screen ticks these add-ons, by file name, before --first-run-use),
 /// --start-site X:Y (the landing site starts at this scan map pixel, not the middle: a script can't move it),
@@ -202,7 +202,7 @@ public sealed class Options
     /// <summary>--start-at X:Y: the host starts in hyperspace at these universe coordinates (testing and debugging).</summary>
     public (short X, short Y)? StartAt { get; private set; }
 
-    /// <summary>--start-quasispace X:Y: the host starts in QuasiSpace at these coordinates, at rest, off its portal (testing, stage 3c item 9).</summary>
+    /// <summary>--start-quasispace X:Y: the host starts in QuasiSpace at these coordinates, at rest, on the portal home only if put on it while it's open (testing, stage 3c item 9).</summary>
     public (short X, short Y)? StartQuasiSpace { get; private set; }
 
     /// <summary>
