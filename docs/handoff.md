@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-11-28. Stage 3c items 1 to 8 built, reviewed and reported; item 9 (QuasiSpace) built at the owner's go-ahead ("do the next step", 2026-11-28): `699d103`..`0e1a448`; review round 1's findings (two reviewers: three bugs, test and docs gaps) fixed (`d9dd490`..`6bbc321`), round 2 running.
+**Last updated:** 2026-11-28. Stage 3c items 1 to 8 built, reviewed and reported; item 9 (QuasiSpace) built at the owner's go-ahead ("do the next step", 2026-11-28): `699d103`..`0e1a448`; review round 1's findings (two reviewers: three bugs, test and docs gaps) fixed (`d9dd490`..`6bbc321`); round 2's findings (a ship leaving a system taken through a friend's portal on its star; gaps with `--load` and the start options; a portal's last frame not drawn) being fixed.
 
 ## Where things are
 
