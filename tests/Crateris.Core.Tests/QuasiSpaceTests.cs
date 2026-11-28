@@ -874,17 +874,20 @@ public class QuasiSpaceGameTests
     [ContentFact]
     public void DefyPhysicsIsSpentOnTheShipsNextFrameWhateverItDoes()
     {
-        // Review round 3: a ship whose next frame is spent spinning in (after a meeting, here) doesn't carry
-        // DEFY_PHYSICS on to its first frame of flight after: a portal opening under it then takes it through.
+        // Review rounds 3 and 4: a ship rejoining as it spins back in (its player gone mid-spin after a meeting
+        // or a crossing, as the set-up here stands for) spends DEFY_PHYSICS on its first frame, a spin frame, as
+        // UQM's spinning-in ship has it only on the frame it turns solid; it isn't carried on to its first frame
+        // of flight. The gate opening as the spin ends (its first element made with that frame), the next frame's
+        // touch takes it through, not puts it on the portal (the old carried-over flag did).
         var world = NewGame(guests: 0);
         Put(world, "h", StarMap.ArilouPortalX, StarMap.ArilouPortalY);   // the Arilou's portal shut
         var host = world.Host.Ship;
         host.DefyPhysics = true;
         host.AppearFrames = 1;
-        Frames(world, 1);   // the spin in's last frame: nothing to touch
-        Assert.False(host.DefyPhysics);
         world.Story!.Set("ARILOU_SPACE", Story.StoryState.ArilouOpening);
         world.Story.Set("ARILOU_SPACE_COUNTER", 9);
+        Frames(world, 1);   // the spin in's last frame: no element yet to touch
+        Assert.False(host.DefyPhysics);
         Frames(world, 2);
         Assert.Equal((0, EntryKind.IntoQuasiSpace), (host.ArilouSpaceSide, host.Entry?.Kind));
     }

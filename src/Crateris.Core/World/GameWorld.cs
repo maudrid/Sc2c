@@ -775,8 +775,8 @@ public sealed partial class GameWorld
         // The portals' elements of the frame before die first (arilou_space_death, stage 3c item 9).
         PortalDeaths(ship);
         // DEFY_PHYSICS for the ship's first frame back as it appears (a loaded game's, one leaving a system, a
-        // start option's): spent on this frame whatever it does (a spin into a group or a crossing, spinning in
-        // after a meeting, whose last frame touches as appearing anyway).
+        // start option's): spent on this frame whatever it does (a rejoining ship still spinning back in after a
+        // meeting or a crossing spends it on a spin frame; the spin's last frame touches as appearing anyway).
         bool appearing = ship.DefyPhysics;
         ship.DefyPhysics = false;
         if (ship.Meeting is { Step: MeetingStep.Spin } spinning)
