@@ -1266,6 +1266,15 @@ public sealed class HostSession
             Tell(revival.Rescuer, new BattleNotice(BattleNoticeKind.Revived, Crew: revival.Crew, Other: revival.Wreck, Text: BattleNotice.Rescuer));
             Tell(revival.Wreck, new BattleNotice(BattleNoticeKind.Revived, Crew: revival.Crew, Other: revival.Rescuer, Text: BattleNotice.Rescued));
         }
+        // QuasiSpace's crossings (stage 3c item 9), before the meeting a crossing begins.
+        foreach (var c in World.TakeCrossings())
+            Logged?.Invoke(c.Kind switch
+            {
+                EntryKind.IntoQuasiSpace => $"{c.Player} went through a portal into QuasiSpace, at {c.X / 10.0:0.0} : {c.Y / 10.0:0.0}",
+                EntryKind.OutOfQuasiSpace => $"{c.Player} went through the portal out to hyperspace, at {c.X / 10.0:0.0} : {c.Y / 10.0:0.0}",
+                EntryKind.Vortex => $"{c.Player} went through a vortex out to hyperspace, at {c.X / 10.0:0.0} : {c.Y / 10.0:0.0}",
+                _ => $"{c.Player} came to the Arilou's homeworld",
+            });
         LogMeetings();
         LogStory();
         if (World.GameOver && !_gameOverLogged)

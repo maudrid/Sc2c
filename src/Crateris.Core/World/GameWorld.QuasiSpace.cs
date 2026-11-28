@@ -221,23 +221,21 @@ public sealed partial class GameWorld
         ship.UsedBroadcaster = false;
         ship.Flight.Facing = 0;
         HoldInput(ship, Math.Max(ship.InputHeldUntil, Frame + Settings.InputDelayFrames));
-        switch (crossing.Kind)
+        var (x, y, side) = crossing.Kind switch
         {
-            case EntryKind.ArilouHome:
-                ship.Flight.StarJustLeft = StarMap.ArilouHome;
-                MeetArilouAtHome(player);
-                return;
-            case EntryKind.Vortex:
-                var (ex, ey) = Systems!.Map.QuasiExits[crossing.Star];
-                Arrive(ship, ex, ey, 0);
-                break;
-            case EntryKind.IntoQuasiSpace:
-                Arrive(ship, StarMap.QuasiPortalX, StarMap.QuasiPortalY, 3);
-                break;
-            default:   // OutOfQuasiSpace
-                Arrive(ship, StarMap.ArilouPortalX, StarMap.ArilouPortalY, 0);
-                break;
+            EntryKind.Vortex => (Systems!.Map.QuasiExits[crossing.Star].X, Systems.Map.QuasiExits[crossing.Star].Y, 0),
+            EntryKind.IntoQuasiSpace => (StarMap.QuasiPortalX, StarMap.QuasiPortalY, 3),
+            EntryKind.OutOfQuasiSpace => (StarMap.ArilouPortalX, StarMap.ArilouPortalY, 0),
+            _ => (crossing.ToX, crossing.ToY, ship.ArilouSpaceSide),   // the homeworld: where it is
+        };
+        _crossed.Add(new Crossed(player.Id, crossing.Kind, x, y));
+        if (crossing.Kind == EntryKind.ArilouHome)
+        {
+            ship.Flight.StarJustLeft = StarMap.ArilouHome;
+            MeetArilouAtHome(player);
+            return;
         }
+        Arrive(ship, x, y, side);
         if (crossing.Kind == EntryKind.IntoQuasiSpace && ship.Portal is { ClosesAt: null } own)
             own.ClosesAt = Frame + (long)Math.Round(Settings.PortalCloseSeconds * HyperspaceFramesPerSecond);
     }
@@ -248,6 +246,19 @@ public sealed partial class GameWorld
     /// between a frame's RedrawQueue and the next's on_battle_frame), or null.
     /// </summary>
     internal Action? BeforeEndOfFrameForTests { get; set; }
+
+    /// <summary>A crossing made (for the host's log): whose ship, what it went through, and where it came out (universe units of its space; the homeworld's place for the Arilou's talk).</summary>
+    public readonly record struct Crossed(string Player, EntryKind Kind, short X, short Y);
+
+    private readonly List<Crossed> _crossed = new();
+
+    /// <summary>The crossings made since last asked (the host's log), each as its spin ends.</summary>
+    internal IReadOnlyList<Crossed> TakeCrossings()
+    {
+        var made = _crossed.ToList();
+        _crossed.Clear();
+        return made;
+    }
 
     /// <summary>Hyperspace's world frames a second (the battle's 24).</summary>
     internal const int HyperspaceFramesPerSecond = 24;

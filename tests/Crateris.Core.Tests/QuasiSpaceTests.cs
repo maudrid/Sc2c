@@ -428,6 +428,11 @@ public class QuasiSpaceGameTests
         Assert.True(snapshot.Ships.Single(s => s.Id == "g1").InQuasiSpace);
         foreach (var g in snapshot.Groups ?? Array.Empty<GroupSnapshot>())
             Assert.False(GroupSnapshot.Sees(snapshot.Ships.Single(s => s.Id == "g1"), g));
+        // A group in hyperspace at a QuasiSpace ship's very coordinates isn't seen from there; from hyperspace it is.
+        var seenBy = snapshot.Ships.Single(s => s.Id == "g1");
+        var at = new GroupSnapshot(1, null, 0, 0, seenBy.LogX, seenBy.LogY);
+        Assert.False(GroupSnapshot.Sees(seenBy, at));
+        Assert.True(GroupSnapshot.Sees(seenBy with { ArilouSide = 0 }, at));
         // Notices' nearness: a QuasiSpace ship isn't near a hyperspace place, nor a hyperspace ship near QuasiSpace's.
         Assert.False(world.IsNear(g1, null, 5800, 6100));
         Assert.True(world.IsNear(g1, null, 5800, 6100, quasi: true));
