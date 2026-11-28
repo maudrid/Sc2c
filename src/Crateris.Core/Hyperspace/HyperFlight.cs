@@ -49,8 +49,9 @@ public enum ShipInput : byte
 /// moves the ship's hyperspace position and burns fuel.
 ///
 /// UQM keeps this state in globals and statics (one flagship). Here each
-/// player's ship has its own instance. Not ported for stage 1: autopilot,
-/// QuasiSpace (ARILOU_SPACE_SIDE), encounters and the hyperspace menu.
+/// player's ship has its own instance. Not ported: autopilot (the star
+/// map's). In QuasiSpace (<see cref="Quasi"/>, stage 3c item 9) the same
+/// flight burns no fuel and thrusts without it.
 /// </summary>
 public sealed class HyperFlight
 {
@@ -85,6 +86,14 @@ public sealed class HyperFlight
 
     /// <summary>Fuel on board in 1/100 units (GLOBAL_SIS FuelOnBoard).</summary>
     public uint Fuel { get; set; }
+
+    /// <summary>
+    /// Flying in QuasiSpace (ARILOU_SPACE_SIDE 2 or more, stage 3c item 9):
+    /// MoveSIS burns no fuel there, and sis_hyper_preprocess thrusts with
+    /// none aboard. The ship's own side is <c>PlayerShip.ArilouSpaceSide</c>,
+    /// which keeps this in step.
+    /// </summary>
+    public bool Quasi { get; set; }
 
     // The ship's place in the hyperspace view (ELEMENT next.location).
     // The view scrolls each frame to bring it back to the centre.
@@ -235,13 +244,13 @@ public sealed class HyperFlight
     }
 
     // sis_hyper_preprocess, without autopilot: when not thrusting (or out of
-    // fuel), the ship slows down by one thrust step per thrust_wait.
+    // fuel in hyperspace), the ship slows down by one thrust step per thrust_wait.
     private void HyperPreprocess()
     {
         int accelerateDirection = 0;
         short udx = 0, udy = 0;
 
-        if ((Status & StatusThrust) == 0 || Fuel == 0)
+        if ((Status & StatusThrust) == 0 || Fuel == 0 && !Quasi)
         {
             accelerateDirection = -1;
             var (cdx, cdy) = Velocity.Current();
@@ -345,7 +354,8 @@ public sealed class HyperFlight
     private static uint VelocitySquared(short dx, short dy) => (uint)((long)dx * dx + (long)dy * dy);
 
     // MoveSIS (hyper.c): move the hyperspace position, stop at the edges of
-    // the universe, and burn fuel by distance travelled.
+    // the universe, and burn fuel by distance travelled (in hyperspace only:
+    // ARILOU_SPACE_SIDE 1 or less).
     private void MoveSis(ref short pdx, ref short pdy)
     {
         short newDx = pdx;
@@ -383,7 +393,7 @@ public sealed class HyperFlight
             ViewY = (short)(CenterY - newDy);
         }
 
-        if (Fuel != 0)
+        if (Fuel != 0 && !Quasi)
         {
             if (newDx < 0)
                 newDx = (short)-newDx;

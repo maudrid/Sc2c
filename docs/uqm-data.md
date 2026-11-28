@@ -121,9 +121,9 @@ From `starmap_array` in `src/uqm/plandata.c` (type `STAR_DESC`, `src/uqm/planets
 | `Index` | `special` | Special-system generator (`*_DEFINED` in `gendef.h`), or null for an ordinary system |
 | `Prefix`, `Postfix` | `name_prefix`, `name_postfix` | Indexes into the content's star name strings (see Content below) |
 
-502 hyperspace stars, then 16 QuasiSpace entries (15 portal exits and the Arilou homeworld). A system's random seed is `MAKE_DWORD (x, y)` (`GetRandomSeedForStar`, `planets/solarsys.c`), so the planets of every system follow from this file plus the generator code.
+502 hyperspace stars, then 16 QuasiSpace entries (15 portal exits and the Arilou homeworld). `quasispace_exits` (stage 3c item 9) holds where each of the 15 vortices leads out, in hyperspace coordinates, in the same order (`QUASISPACE_PORTALS_HYPERSPACE_ENDPOINTS`, `hyper.h`, compiled from the header; `InterplanetaryTransition`, `hyper.c`, takes a vortex's place among the QuasiSpace stars as its index); the 16th QuasiSpace entry, the Arilou homeworld (`ARILOU_HOME_X`, `ARILOU_HOME_Y`), leads to their talk instead, which the extractor checks. A system's random seed is `MAKE_DWORD (x, y)` (`GetRandomSeedForStar`, `planets/solarsys.c`), so the planets of every system follow from this file plus the generator code.
 
-**Used by:** hyperspace and the star map (stage 1), solar systems (stage 2).
+**Used by:** hyperspace and the star map (stage 1), solar systems (stage 2), QuasiSpace (stage 3c item 9: its stars and their exits, `Data/StarMap.cs`'s `QuasiSpace` and `QuasiExits`).
 
 ### `planet-types.json`: the 59 planet types
 

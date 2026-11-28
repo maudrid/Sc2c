@@ -62,6 +62,19 @@ class Starmap(unittest.TestCase):
         self.assertEqual(len(self.d["stars"]),
                          self.d["constants"]["NUM_SOLAR_SYSTEMS"])
         self.assertEqual(len(self.d["quasispace"]), 16)
+        self.assertEqual(len(self.d["quasispace_exits"]), 15)
+
+    def test_quasispace_exits(self):
+        # hyper.h's first and last endpoints, and the Arilou homeworld
+        # last of the QuasiSpace stars (ARILOU_HOME_X, ARILOU_HOME_Y: 5000
+        # + 3 * RADAR_SCAN_WIDTH / 2, 5000 + 3 * RADAR_SCAN_HEIGHT / 2).
+        exits = self.d["quasispace_exits"]
+        self.assertEqual((exits[0]["x"], exits[0]["y"]), (4091, 7748))
+        self.assertEqual((exits[-1]["x"], exits[-1]["y"]), (5850, 6213))
+        home = self.d["quasispace"][-1]
+        self.assertEqual((home["x"], home["y"]), (6134, 5900))
+        for e in exits:
+            self.assertTrue(0 <= e["x"] <= 9999 and 0 <= e["y"] <= 9999)
 
     def star(self, special):
         return [s for s in self.d["stars"] if s["special"] == special]

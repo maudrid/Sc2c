@@ -34,6 +34,7 @@ public sealed class ContactShapes
         IpPoint = sheets["graphics.stars"][^1];
         HyperFlagship = sheets["ship.flagship.graphics.hyperspace"];
         HyperStars = sheets["graphics.hyperstars"];
+        QuasiStars = sheets["graphics.quasispace"];
         HyperPoint = sheets["graphics.ambient"][^1];
         Lander = sheets["graphics.lander"];
         MiscData = sheets["graphics.miscdata"];
@@ -76,7 +77,7 @@ public sealed class ContactShapes
     public static readonly IReadOnlyList<string> Resources = new[]
     {
         "graphics.flagship", "graphics.planets", "graphics.orbitbackground", "graphics.stars",
-        "ship.flagship.graphics.hyperspace", "graphics.hyperstars", "graphics.ambient",
+        "ship.flagship.graphics.hyperspace", "graphics.hyperstars", "graphics.quasispace", "graphics.ambient",
         "graphics.lander", "graphics.miscdata", "graphics.lifecan",
         "graphics.quake", "graphics.lightning", "graphics.lavaspot",
     }.Concat(EnergyResources.Values).Concat(Enumerable.Range(0, LifeSheets).Select(n => $"graphics.life.{n}")).ToArray();
@@ -90,6 +91,16 @@ public sealed class ContactShapes
     public IntersectFrame IpPoint { get; }
     public IReadOnlyList<IntersectFrame> HyperFlagship { get; }
     public IReadOnlyList<IntersectFrame> HyperStars { get; }
+
+    /// <summary>
+    /// QuasiSpace's stars and its portal (graphics.quasispace, hyper.c's
+    /// hyperstars[2], stage 3c item 9): its stars by the hyperspace stars'
+    /// numbering, the portal by ARILOU_SPACE_COUNTER &gt;&gt; 1.
+    /// </summary>
+    public IReadOnlyList<IntersectFrame> QuasiStars { get; }
+
+    /// <summary>The hyperspace stars' sheet, or QuasiSpace's.</summary>
+    public IReadOnlyList<IntersectFrame> Stars(bool quasiSpace) => quasiSpace ? QuasiStars : HyperStars;
     public IntersectFrame HyperPoint { get; }
 
     /// <summary>The lander's sheet (LanderFrame[0]): its 16 facings, then its shots' 16.</summary>
@@ -170,7 +181,10 @@ public sealed class ContactShapes
         Need("graphics.planets", shapes.Worlds, Systems.WorldImages.WorldFrames);
         Need("graphics.orbitbackground", shapes.Junk, 0, Systems.WorldImages.StarbaseFrame, Systems.WorldImages.SaMatraFrame);
         Need("ship.flagship.graphics.hyperspace", shapes.HyperFlagship, Uqm.UqmMath.Facings);
-        Need("graphics.hyperstars", shapes.HyperStars, Enum.GetValues<Data.StarSize>().Length * Data.Star.StarColors);
+        // The stars, then the portal's five sizes (SeedUniverse's 18 + (counter >> 1), its counters to 9 and 10).
+        Need("graphics.hyperstars", shapes.HyperStars, Enum.GetValues<Data.StarSize>().Length * Data.Star.StarColors + 5);
+        // QuasiSpace's: its portal's five sizes (counter >> 1), its stars (dwarfs, white and yellow).
+        Need("graphics.quasispace", shapes.QuasiStars, Data.Star.StarColors);
         Need("graphics.stars", new[] { shapes.IpPoint }, 1);
         Need("graphics.ambient", new[] { shapes.HyperPoint }, 1);
         Need("graphics.lander", shapes.Lander, 2 * Uqm.UqmMath.Facings);

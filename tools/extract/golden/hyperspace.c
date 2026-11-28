@@ -28,7 +28,24 @@
  * random.c is included: TFB_Random notes where each number is drawn (the
  * caller's address; golden_uqm.py names the function).
  *
- * Usage: hyperspace SHEETS MASKS (as battle.c's).
+ * Usage: hyperspace SHEETS MASKS [quasi] (as battle.c's).
+ *
+ * With "quasi" (stage 3c item 9: QuasiSpace), each scenario line has five
+ * more numbers after thrusters: side (ARILOU_SPACE_SIDE), arilou
+ * (ARILOU_SPACE: 0 closing, 1 opening), counter (ARILOU_SPACE_COUNTER),
+ * portal (PORTAL_COUNTER) and portal_frame (the frame on whose input
+ * PORTAL_COUNTER is set to 1, as the spawner's use between frames; -1
+ * none); on_battle_frame runs starcon.c's checkArilouGate as UQM's does;
+ * the after part is "nafter [seed nsteps (frames keys)...]", followed
+ * after any end but START_INTERPLANETARY (a crossing through a portal
+ * or a vortex, which ends Battle with no START flag, or the Arilou's
+ * homeworld's START_ENCOUNTER: starcon.c's loop goes on in hyperspace);
+ * each frame has six more fields: [side, ARILOU_SPACE_COUNTER,
+ * PORTAL_COUNTER, FuelOnBoard, the star just left (CurStarDescPtr: -1
+ * none, a hyperspace star's number, or 1000 + a QuasiSpace star's), the
+ * portals' elements [[universe x, y, frame index, death_func set]...]],
+ * and each run's end two more: [log_x, log_y, side, PORTAL_COUNTER] as
+ * Battle returns.
  *
  * Input on stdin, one scenario per line:
  *   name seed x y facing fuel day_ticks tick_count starbase multiplier
@@ -448,12 +465,16 @@ void UpdateShipFragCrew (STARSHIP *s) { (void) s; }
 #define MAX_STEPS 1024
 static int step_frames[MAX_STEPS], step_keys[MAX_STEPS], num_steps;
 static int frame_no, total_frames;
+static int portal_frame = -1;
 
 static BATTLE_INPUT_STATE
 scripted_keys (InputContext *context, STARSHIP *StarShipPtr)
 {
 	int i, at = 0;
 	(void) context; (void) StarShipPtr;
+	/* The spawner used between frames (quasi mode): its portal opens */
+	if (frame_no == portal_frame)
+		SET_GAME_STATE (PORTAL_COUNTER, 1);
 	for (i = 0; i < num_steps; ++i)
 	{
 		if (frame_no < at + step_frames[i])
@@ -469,6 +490,50 @@ static BattleInputHandlers handlers = {
 static InputContext inputs[NUM_PLAYERS];
 
 /* ---- Recording ---- */
+
+static int quasi_mode;   /* QuasiSpace's scenarios (stage 3c item 9) */
+
+/* The star just left (CurStarDescPtr): -1 none, a hyperspace star's
+ * number, or 1000 + a QuasiSpace star's. */
+static int
+star_just_left (void)
+{
+	if (CurStarDescPtr == NULL)
+		return -1;
+	if (CurStarDescPtr >= &star_array[NUM_SOLAR_SYSTEMS + 1])
+		return 1000 + (int) (CurStarDescPtr - &star_array[NUM_SOLAR_SYSTEMS + 1]);
+	return (int) (CurStarDescPtr - star_array);
+}
+
+/* Quasi mode's frame fields: the side, the counters, the fuel, the star
+ * just left and the portals' elements (those whose collision is
+ * arilou_space_collision), each at its universe place. */
+static void
+record_quasi (void)
+{
+	HELEMENT h, hn;
+	int any = 0;
+	printf (", %d, %d, %d, %lu, %d, [", (int) GET_GAME_STATE (ARILOU_SPACE_SIDE),
+			(int) GET_GAME_STATE (ARILOU_SPACE_COUNTER),
+			(int) GET_GAME_STATE (PORTAL_COUNTER),
+			(unsigned long) GLOBAL_SIS (FuelOnBoard), star_just_left ());
+	for (h = GetHeadElement (); h; h = hn)
+	{
+		ELEMENT *el;
+		LockElement (h, &el);
+		hn = GetSuccElement (el);
+		if (el->collision_func == arilou_space_collision)
+		{
+			POINT pt;
+			ElementToUniverse (el, &pt);
+			printf ("%s[%d, %d, %d, %d]", any++ ? ", " : "", pt.x, pt.y,
+					GetFrameIndex (el->current.image.frame),
+					el->death_func != NULL);
+		}
+		UnlockElement (h);
+	}
+	printf ("]");
+}
 
 static void
 record (int first)
@@ -547,11 +612,35 @@ record (int first)
 		}
 		UnlockEncounter (h);
 	}
-	printf ("]]");
+	printf ("]");
+	if (quasi_mode)
+		record_quasi ();
+	printf ("]");
 }
 
-/* starcon.c's on_battle_frame (checkArilouGate does nothing here: no
- * portal opens), recorded once SeedUniverse is done. */
+/* starcon.c's checkArilouGate (static there), as UQM 0.8.0 has it. */
+static void
+checkArilouGate (void)
+{
+	BYTE counter;
+
+	counter = GET_GAME_STATE (ARILOU_SPACE_COUNTER);
+	if (GET_GAME_STATE (ARILOU_SPACE) == OPENING)
+	{	// The portal is opening or fully open
+		if (counter < 9)
+			++counter;
+	}
+	else
+	{	// The portal is closing or fully closed
+		if (counter > 0)
+			--counter;
+	}
+	SET_GAME_STATE (ARILOU_SPACE_COUNTER, counter);
+}
+
+/* starcon.c's on_battle_frame (checkArilouGate only in quasi mode: no
+ * portal opens in the encounters' scenarios), recorded once SeedUniverse
+ * is done. */
 static int recorded_any;
 static DWORD start_seed;
 
@@ -561,6 +650,8 @@ on_battle_frame (void)
 	if (!recorded_any)
 		start_seed = seed;   /* after Battle's start: InitShips' draws */
 	GameClockTick ();
+	if (quasi_mode)
+		checkArilouGate ();
 	if (!(GLOBAL (CurrentActivity) & (CHECK_ABORT | CHECK_LOAD)))
 		SeedUniverse ();
 	record (!recorded_any);
@@ -604,11 +695,14 @@ main (int argc, char *argv[])
 	int after_crew[MAX_HYPER_SHIPS], after_frames[MAX_STEPS], after_keys[MAX_STEPS];
 	unsigned long after_seed;
 
+	int side = 0, arilou = 0, arilou_counter = 0, portal = 0;
+
 	if (argc < 3)
 	{
-		fprintf (stderr, "usage: hyperspace SHEETS MASKS\n");
+		fprintf (stderr, "usage: hyperspace SHEETS MASKS [quasi]\n");
 		return 1;
 	}
+	quasi_mode = argc > 3 && strcmp (argv[3], "quasi") == 0;
 	load_sheets (argv[1], argv[2]);
 	InitQueue (&disp_q, MAX_DISPLAY_ELEMENTS, sizeof (ELEMENT));
 	star_array = starmap_array;
@@ -617,6 +711,10 @@ main (int argc, char *argv[])
 			&facing, &fuel, &day_ticks, &tick_count, &starbase, &multiplier,
 			&anger, &thrusters) == 12)
 	{
+		portal_frame = -1;
+		if (quasi_mode && scanf ("%d %d %d %d %d", &side, &arilou,
+				&arilou_counter, &portal, &portal_frame) != 5)
+			return bad_input (name, "QuasiSpace's numbers");
 		memset (&GlobData, 0, sizeof GlobData);
 		GLOBAL (DisplayArray) = DisplayArray;
 		/* starcon.c's new game */
@@ -628,6 +726,13 @@ main (int argc, char *argv[])
 		SET_GAME_STATE (STARBASE_AVAILABLE, starbase);
 		SET_GAME_STATE (SLYLANDRO_MULTIPLIER, multiplier);
 		SET_GAME_STATE (MELNORME_ANGER, anger);
+		if (quasi_mode)
+		{
+			SET_GAME_STATE (ARILOU_SPACE_SIDE, side);
+			SET_GAME_STATE (ARILOU_SPACE, arilou);
+			SET_GAME_STATE (ARILOU_SPACE_COUNTER, arilou_counter);
+			SET_GAME_STATE (PORTAL_COUNTER, portal);
+		}
 		GLOBAL_SIS (log_x) = UNIVERSE_TO_LOGX (x);
 		GLOBAL_SIS (log_y) = UNIVERSE_TO_LOGY (y);
 		GLOBAL_SIS (FuelOnBoard) = fuel;
@@ -739,7 +844,20 @@ main (int argc, char *argv[])
 		scenario_seed = s;
 		if (scanf ("%d", &after) != 1 || after < 0 || after > 1)
 			return bad_input (name, "the after's count");
-		if (after)
+		if (after && quasi_mode)
+		{
+			if (scanf ("%lu", &after_seed) != 1)
+				return bad_input (name, "the seed after");
+			after_status = -1;
+			after_ships = 0;
+			if (scanf ("%d", &n) != 1 || n < 0 || n > MAX_STEPS)
+				return bad_input (name, "the second steps' count");
+			after_steps = n;
+			for (i = 0; i < n; ++i)
+				if (scanf ("%d %d", &after_frames[i], &after_keys[i]) != 2)
+					return bad_input (name, "a second step");
+		}
+		else if (after)
 		{
 			if (scanf ("%d %lu %d", &after_status, &after_seed, &after_ships)
 					!= 3 || after_ships < 0 || after_ships > MAX_HYPER_SHIPS)
@@ -756,21 +874,29 @@ main (int argc, char *argv[])
 		}
 		printf ("{\"name\": \"%s\", \"frames\": [", name);
 		Battle (on_battle_frame);
-		printf ("\n], \"end\": [%d, %d], \"start_seed\": %lu", frame_no,
-				(int) GLOBAL (CurrentActivity), (unsigned long) start_seed);
-		if (after && (GLOBAL (CurrentActivity) & START_ENCOUNTER))
+		printf ("\n], \"end\": [%d, %d", frame_no, (int) GLOBAL (CurrentActivity));
+		if (quasi_mode)
+			printf (", %ld, %ld, %d, %d", (long) GLOBAL_SIS (log_x), (long) GLOBAL_SIS (log_y),
+					(int) GET_GAME_STATE (ARILOU_SPACE_SIDE), (int) GET_GAME_STATE (PORTAL_COUNTER));
+		printf ("], \"start_seed\": %lu", (unsigned long) start_seed);
+		if (after && (quasi_mode ? !(GLOBAL (CurrentActivity) & START_INTERPLANETARY)
+				: (GLOBAL (CurrentActivity) & START_ENCOUNTER) != 0))
 		{
-			HENCOUNTER h = GetHeadEncounter ();
-			ENCOUNTER *e;
-			/* RaceCommunication in hyperspace, for the group met */
-			LockEncounter (h, &e);
-			e->num_ships = after_ships;
-			for (i = 0; i < after_ships; ++i)
-				e->ShipList[i].crew_level = after_crew[i];
-			e->flags |= ENCOUNTER_REFORMING;
-			if (after_status == 0)
-				e->flags |= ONE_SHOT_ENCOUNTER;
-			UnlockEncounter (h);
+			if (!quasi_mode)
+			{
+				HENCOUNTER h = GetHeadEncounter ();
+				ENCOUNTER *e;
+				/* RaceCommunication in hyperspace, for the group met */
+				LockEncounter (h, &e);
+				e->num_ships = after_ships;
+				for (i = 0; i < after_ships; ++i)
+					e->ShipList[i].crew_level = after_crew[i];
+				e->flags |= ENCOUNTER_REFORMING;
+				if (after_status == 0)
+					e->flags |= ONE_SHOT_ENCOUNTER;
+				UnlockEncounter (h);
+			}
+			portal_frame = -1;
 			/* starcon.c's loop: back into hyperspace */
 			GLOBAL (CurrentActivity) &= ~START_ENCOUNTER;
 			LastActivity = GLOBAL (CurrentActivity);
@@ -795,9 +921,11 @@ main (int argc, char *argv[])
 			scenario_seed = after_seed;
 			printf (", \"after\": [");
 			Battle (on_battle_frame);
-			printf ("\n], \"after_end\": [%d, %d], \"after_start_seed\": %lu",
-					frame_no, (int) GLOBAL (CurrentActivity),
-					(unsigned long) start_seed);
+			printf ("\n], \"after_end\": [%d, %d", frame_no, (int) GLOBAL (CurrentActivity));
+			if (quasi_mode)
+				printf (", %ld, %ld, %d, %d", (long) GLOBAL_SIS (log_x), (long) GLOBAL_SIS (log_y),
+						(int) GET_GAME_STATE (ARILOU_SPACE_SIDE), (int) GET_GAME_STATE (PORTAL_COUNTER));
+			printf ("], \"after_start_seed\": %lu", (unsigned long) start_seed);
 		}
 		printf ("}\n");
 		UninitQueue (&race_q[0]);

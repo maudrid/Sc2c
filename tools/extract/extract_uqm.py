@@ -260,6 +260,24 @@ def extract_starmap(uqm):
             "name_postfix": postfix,
         }
         (stars if sec == 0 else quasi).append(star)
+    # hyper.h's QUASISPACE_PORTALS_HYPERSPACE_ENDPOINTS: where each
+    # QuasiSpace vortex leads out in hyperspace, by its place among the
+    # QuasiSpace stars (InterplanetaryTransition's index, star_array from
+    # NUM_SOLAR_SYSTEMS + 1); and ARILOU_HOME_X, ARILOU_HOME_Y, the one
+    # QuasiSpace star that isn't a vortex.
+    exits_body = r"""
+    const POINT p[] = QUASISPACE_PORTALS_HYPERSPACE_ENDPOINTS;
+    int i;
+    printf("%d %d\n", ARILOU_HOME_X, ARILOU_HOME_Y);
+    for (i = 0; i < (int) (sizeof p / sizeof p[0]); ++i)
+        printf("%d %d\n", p[i].x, p[i].y);"""
+    lines = uqm.run_c(exits_body, ["uqm/hyper.h"])
+    home = tuple(map(int, lines[0].split()))
+    exits = [dict(zip(("x", "y"), map(int, l.split()))) for l in lines[1:]]
+    homes = [i for i, q in enumerate(quasi) if (q["x"], q["y"]) == home]
+    if homes != [len(exits)] or len(quasi) != len(exits) + 1:
+        raise RuntimeError(f"QuasiSpace: {len(quasi)} stars, the Arilou "
+                           f"home at {homes}, {len(exits)} exits")
     consts = named_values(uqm, ["NUM_SOLAR_SYSTEMS", "MAX_X_UNIVERSE",
                                 "MAX_Y_UNIVERSE"], ["uqm/starmap.h",
                                                     "uqm/units.h"])
@@ -277,10 +295,18 @@ def extract_starmap(uqm):
         "(GetRandomSeedForStar in planets/solarsys.c).",
         "quasispace lists the QuasiSpace portal exits and the Arilou "
         "homeworld, in QuasiSpace coordinates.",
+        "quasispace_exits: where each of the first 15 quasispace entries "
+        "(the vortices) leads out, in hyperspace coordinates "
+        "(QUASISPACE_PORTALS_HYPERSPACE_ENDPOINTS, hyper.h; "
+        "InterplanetaryTransition, hyper.c). The 16th quasispace entry is "
+        "the Arilou homeworld (ARILOU_HOME_X, ARILOU_HOME_Y), which leads "
+        "to the Arilou's talk instead.",
     ]
     return wrap(uqm, ["src/uqm/plandata.c", "src/uqm/planets/plandata.h",
-                      "src/uqm/gendef.h", "src/uqm/starmap.h"],
-                {"constants": consts, "stars": stars, "quasispace": quasi},
+                      "src/uqm/gendef.h", "src/uqm/starmap.h",
+                      "src/uqm/hyper.h"],
+                {"constants": consts, "stars": stars, "quasispace": quasi,
+                 "quasispace_exits": exits},
                 notes)
 
 

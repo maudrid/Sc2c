@@ -8,7 +8,8 @@
       "src/uqm/plandata.c",
       "src/uqm/planets/plandata.h",
       "src/uqm/gendef.h",
-      "src/uqm/starmap.h"
+      "src/uqm/starmap.h",
+      "src/uqm/hyper.h"
     ]
   },
   "_notes": [
@@ -16,7 +17,8 @@
     "Star names are content, not code. name_postfix is an index into the game strings (STAR_STRING_BASE, gamestrings.txt), name_prefix 0 means none, otherwise index-1 into the Greek-letter numbers at STAR_NUMBER_BASE. See GetClusterName in starmap.c.",
     "special names the generator in planets/generate/ for special systems; null means an ordinary system made by gendefault.c.",
     "The random seed of a system is MAKE_DWORD (x, y) (GetRandomSeedForStar in planets/solarsys.c).",
-    "quasispace lists the QuasiSpace portal exits and the Arilou homeworld, in QuasiSpace coordinates."
+    "quasispace lists the QuasiSpace portal exits and the Arilou homeworld, in QuasiSpace coordinates.",
+    "quasispace_exits: where each of the first 15 quasispace entries (the vortices) leads out, in hyperspace coordinates (QUASISPACE_PORTALS_HYPERSPACE_ENDPOINTS, hyper.h; InterplanetaryTransition, hyper.c). The 16th quasispace entry is the Arilou homeworld (ARILOU_HOME_X, ARILOU_HOME_Y), which leads to the Arilou's talk instead."
   ],
   "constants": {
     "NUM_SOLAR_SYSTEMS": 502,
@@ -4687,6 +4689,68 @@
       "special": null,
       "name_prefix": 0,
       "name_postfix": 132
+    }
+  ],
+  "quasispace_exits": [
+    {
+      "x": 4091,
+      "y": 7748
+    },
+    {
+      "x": 3184,
+      "y": 4906
+    },
+    {
+      "x": 9211,
+      "y": 6104
+    },
+    {
+      "x": 5673,
+      "y": 1207
+    },
+    {
+      "x": 1910,
+      "y": 926
+    },
+    {
+      "x": 8607,
+      "y": 151
+    },
+    {
+      "x": 50,
+      "y": 1647
+    },
+    {
+      "x": 6117,
+      "y": 4131
+    },
+    {
+      "x": 5658,
+      "y": 9712
+    },
+    {
+      "x": 2302,
+      "y": 3988
+    },
+    {
+      "x": 112,
+      "y": 9409
+    },
+    {
+      "x": 7752,
+      "y": 8906
+    },
+    {
+      "x": 368,
+      "y": 6332
+    },
+    {
+      "x": 9735,
+      "y": 3153
+    },
+    {
+      "x": 5850,
+      "y": 6213
     }
   ]
 }

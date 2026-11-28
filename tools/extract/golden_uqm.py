@@ -8294,6 +8294,193 @@ def record_hyperspace(uqm, exe, strings_exe, images_exe, package):
     return data
 
 
+# ---- QuasiSpace (stage 3c item 9) ----
+
+# hyper.h's portals: the Arilou's in hyperspace, the same in QuasiSpace;
+# plandata.c's QuasiSpace stars: a vortex (the second, which leads out to
+# QUASISPACE_PORTALS_HYPERSPACE_ENDPOINTS' second, 3184 : 4906) and the
+# Arilou's homeworld.
+ARILOU_PORTAL, QUASI_PORTAL = (438, 6372), (5000, 5000)
+VORTEX_1, VORTEX_1_EXIT, ARILOU_HOME = (5020, 4600), (3184, 4906), (6134, 5900)
+# UQM's CurrentActivity bits.
+START_ENCOUNTER, START_INTERPLANETARY = 0x400, 0x800
+
+
+def quasi_scenario(name, seed, at, steps, side, arilou=0, counter=0, portal=0, portal_frame=-1, facing=0,
+                   fuel=5000, day_ticks=2400, tick_count=2400, thrusters=2, after=None):
+    """A QuasiSpace scenario for golden/hyperspace.c's quasi mode: the
+    flagship at `at` (universe) with ARILOU_SPACE_SIDE side, ARILOU_SPACE
+    arilou (1 opening), ARILOU_SPACE_COUNTER counter, PORTAL_COUNTER
+    portal, the spawner used on frame portal_frame (-1 never); after: the
+    run followed back into hyperspace or QuasiSpace, a dict of seed and
+    steps."""
+    sc = dict(name=name, seed=seed, x=at[0], y=at[1], facing=facing, fuel=fuel, day_ticks=day_ticks,
+              tick_count=tick_count, starbase=1, multiplier=0, anger=0, thrusters=thrusters, side=side,
+              arilou=arilou, counter=counter, portal=portal, portal_frame=portal_frame,
+              steps=[list(st) for st in steps])
+    if after is not None:
+        sc["after"] = dict(seed=after["seed"], steps=[list(st) for st in after["steps"]])
+    return sc
+
+
+def quasi_line(sc, n):
+    parts = [f"scenario{n}", sc["seed"], sc["x"], sc["y"], sc["facing"], sc["fuel"], sc["day_ticks"],
+             sc["tick_count"], sc["starbase"], sc["multiplier"], sc["anger"], sc["thrusters"],
+             sc["side"], sc["arilou"], sc["counter"], sc["portal"], sc["portal_frame"], 0, 0, len(sc["steps"])]
+    for st in sc["steps"]:
+        parts += st
+    after = sc.get("after")
+    parts.append(1 if after else 0)
+    if after:
+        parts += [after["seed"], len(after["steps"])]
+        for st in after["steps"]:
+            parts += st
+    return " ".join(str(p) for p in parts)
+
+
+def quasi_scenarios():
+    """UQM's QuasiSpace for one flagship: flight there, its stars, the
+    portals both ways, the spawner's, and the monthly portal's counter."""
+    away = dict(seed=77, steps=[[30, 0], [90, H_THRUST]])
+    return [
+        # Flight: no fuel burns, and a ship with none thrusts (MoveSIS,
+        # sis_hyper_preprocess); a day ends (the roll's group made and
+        # gone at once: AddEncounterElement makes none there).
+        quasi_scenario("flying with no fuel", 5, (5600, 5600), [[20, 0], [300, H_THRUST | H_RIGHT], [100, H_THRUST]],
+                       side=3, fuel=0, day_ticks=24, tick_count=30),
+        quasi_scenario("flying with fuel", 6, (5600, 5600), [[20, 0], [300, H_THRUST], [60, H_LEFT]], side=3,
+                       thrusters=11),
+        # Into a vortex: the spin, then out at its exit in hyperspace (side 0).
+        quasi_scenario("into a vortex", 7, (VORTEX_1[0], VORTEX_1[1] - 30), [[10, 0], [200, H_THRUST]], side=3,
+                       after=away),
+        # Into the Arilou's homeworld: their talk (START_ENCOUNTER), then
+        # back on the homeworld, spinning in on it (the star just left).
+        quasi_scenario("into the Arilou's homeworld", 8, (ARILOU_HOME[0], ARILOU_HOME[1] - 30),
+                       [[10, 0], [200, H_THRUST]], side=3, after=dict(seed=78, steps=[[60, 0], [120, H_THRUST]])),
+        # The monthly portal open: in from hyperspace (QuasiSpace's portal
+        # there too, side 2 on it), and out again (side 1 on hyperspace's).
+        quasi_scenario("through the Arilou's portal", 9, (ARILOU_PORTAL[0], ARILOU_PORTAL[1] - 30),
+                       [[10, 0], [200, H_THRUST]], side=0, arilou=1, counter=9, after=away),
+        quasi_scenario("back out through the portal", 10, (QUASI_PORTAL[0], QUASI_PORTAL[1] - 30),
+                       [[10, 0], [200, H_THRUST]], side=3, arilou=1, counter=9, after=away),
+        # The portal opening, and closing with a ship on it (side 1).
+        quasi_scenario("the portal opening", 11, (ARILOU_PORTAL[0], ARILOU_PORTAL[1] - 30), [[40, 0]], side=0,
+                       arilou=1),
+        quasi_scenario("the portal closing under a ship", 12, ARILOU_PORTAL, [[40, 0]], side=1, arilou=0, counter=7),
+        # The spawner's portal: at rest, the ship on it at once; at speed.
+        quasi_scenario("the spawner's portal at rest", 13, (3000, 3000), [[200, 0]], side=0, portal_frame=0,
+                       after=dict(seed=79, steps=[[60, 0]])),
+        quasi_scenario("the spawner's portal at speed", 14, (3000, 3000), [[400, H_THRUST]], side=0, facing=4,
+                       thrusters=11, portal_frame=60, after=dict(seed=80, steps=[[60, 0]])),
+    ]
+
+
+def check_quasi(scenarios, runs):
+    """What the recordings must show, or the scenarios don't test it."""
+    def run(name):
+        return runs[[sc["name"] for sc in scenarios].index(name)]
+    def at(r, place):
+        return tuple(r["end"][2:4]) == universe_to_log(*place)
+    # frame fields: ... [8] encounters, [9] side, [10] counter, [11] portal, [12] fuel, [13] star left, [14] portals
+    nofuel = run("flying with no fuel")["frames"]
+    if any(f[12] != 0 for f in nofuel) or nofuel[-1][:2] == nofuel[0][:2]:
+        raise RuntimeError("quasi: the ship with no fuel didn't fly, or fuel appeared")
+    if any(f[8] for f in nofuel) or len({tuple(f[5]) for f in nofuel}) < 2:
+        raise RuntimeError("quasi: a group stayed in QuasiSpace, or no day ended")
+    withfuel = run("flying with fuel")["frames"]
+    if any(f[12] != 5000 for f in withfuel):
+        raise RuntimeError("quasi: fuel burned in QuasiSpace")
+    vortex = run("into a vortex")
+    if vortex["end"][1] & (START_ENCOUNTER | START_INTERPLANETARY) or vortex["end"][4] != 0:
+        raise RuntimeError("quasi: the vortex didn't lead out to hyperspace")
+    if not at(vortex, VORTEX_1_EXIT):
+        raise RuntimeError(f"quasi: the vortex led to {vortex['end'][2:4]}")
+    home = run("into the Arilou's homeworld")
+    if not home["end"][1] & START_ENCOUNTER or home["end"][4] != 3:
+        raise RuntimeError("quasi: the homeworld didn't start the talk")
+    if home["after"][0][13] != 1000 + 15:
+        raise RuntimeError("quasi: back from the talk, the homeworld isn't the star just left")
+    into = run("through the Arilou's portal")
+    if into["end"][4] != 3 or not at(into, QUASI_PORTAL):
+        raise RuntimeError("quasi: the portal didn't lead into QuasiSpace")
+    if not any(f[9] == 2 for f in into["after"]) or into["after"][-1][9] != 3:
+        raise RuntimeError("quasi: in QuasiSpace, the ship wasn't on the portal (2), then off it (3)")
+    out = run("back out through the portal")
+    if out["end"][4] != 0 or not at(out, ARILOU_PORTAL):
+        raise RuntimeError("quasi: QuasiSpace's portal didn't lead out")
+    if not any(f[9] == 1 for f in out["after"]) or out["after"][-1][9] != 0:
+        raise RuntimeError("quasi: back in hyperspace, the ship wasn't on the portal (1), then off it (0)")
+    opening = run("the portal opening")["frames"]
+    if [f[10] for f in opening][:10] != list(range(1, 10)) + [9]:
+        raise RuntimeError("quasi: the portal didn't open over nine frames")
+    closing = run("the portal closing under a ship")["frames"]
+    if closing[0][9] != 1 or closing[-1][9] != 0 or closing[-1][10] != 0:
+        raise RuntimeError("quasi: the portal closing didn't put the ship off it")
+    for name in ("the spawner's portal at rest", "the spawner's portal at speed"):
+        r = run(name)
+        if r["end"][4] != 3 or r["end"][5] != 0 or not any(f[11] for f in r["frames"]):
+            raise RuntimeError(f"quasi: {name} didn't lead into QuasiSpace, its counter done")
+
+
+def run_quasi(uqm, exe, strings_exe, images_exe, package, scenarios):
+    with tempfile.TemporaryDirectory() as tmp:
+        masks, hashes = write_masks(strings_exe, images_exe, package, tmp, list(enumerate(HYPERSPACE_SHEETS)))
+        sheets_file = os.path.join(tmp, "sheets.txt")
+        with open(sheets_file, "w") as f:
+            for n, key in enumerate(HYPERSPACE_SHEETS):
+                f.write(f"{n} {key} {len(hashes[key])}\n")
+        lines = [quasi_line(sc, n) for n, sc in enumerate(scenarios)]
+        res = subprocess.run([exe, sheets_file, masks, "quasi"], input="\n".join(lines) + "\n",
+                             capture_output=True, text=True)
+        if res.returncode:
+            raise RuntimeError(f"the hyperspace program failed ({res.returncode}): {res.stderr.strip()}")
+        runs = json.loads("[" + res.stdout.replace("}\n{", "},\n{") + "]")
+        if len(runs) != len(scenarios):
+            raise RuntimeError("the hyperspace program lost a scenario")
+        program = HyperspaceProgram(exe, sheets_file, masks)
+        places = {}
+        for r in runs:
+            for frame in r["frames"] + r.get("after", []):
+                frame[6] = [places.setdefault(a, program.place(a)) for a in frame[6]]
+        return runs
+
+
+def record_quasi(uqm, exe, strings_exe, images_exe, package):
+    """UQM's QuasiSpace, frame by frame (golden/hyperspace.c's quasi mode)."""
+    scenarios = quasi_scenarios()
+    runs = run_quasi(uqm, exe, strings_exe, images_exe, package, scenarios)
+    check_quasi(scenarios, runs)
+    data = header(uqm, ["tools/extract/golden/hyperspace.c", "tools/extract/golden/hyperspace_stubs.c",
+                        "src/uqm/battle.c", "src/uqm/hyper.c", "src/uqm/galaxy.c", "src/uqm/starcon.c",
+                        "src/libs/math/random.c"] + [f"src/{f}" for f in HYPERSPACE_LINK], [
+        "UQM 0.8.0's own QuasiSpace (stage 3c item 9), recorded as hyperspace-encounters.json is "
+        "(golden/hyperspace.c, Battle in hyperspace as starcon.c runs it) in the program's quasi mode: "
+        "ARILOU_SPACE_SIDE, ARILOU_SPACE, ARILOU_SPACE_COUNTER and PORTAL_COUNTER set after the new game, "
+        "starcon.c's checkArilouGate in on_battle_frame as UQM's, and PORTAL_COUNTER set to 1 on the input "
+        "of frame portal_frame (the spawner's use, between frames).",
+        "Contact is found with the masks of hyperspace's sheets (sheets) from the official content "
+        f"package (SHA-256 {CONTENT_SHA256}). Everything else is code.",
+        "input: as hyperspace-encounters.json's (no fleets or encounters), with side, arilou (ARILOU_SPACE: "
+        "1 opening), counter (ARILOU_SPACE_COUNTER), portal (PORTAL_COUNTER), portal_frame (-1 never) "
+        "and after: the run followed on (starcon.c's loop, after any end but START_INTERPLANETARY: a "
+        "crossing through a portal or a vortex, or the Arilou's homeworld's talk) with its seed and steps.",
+        "frames: hyperspace-encounters.json's nine fields, then [9] ARILOU_SPACE_SIDE, [10] "
+        "ARILOU_SPACE_COUNTER, [11] PORTAL_COUNTER, [12] FuelOnBoard, [13] the star just left "
+        "(CurStarDescPtr: -1 none, a hyperspace star's number, 1000 + a QuasiSpace star's), [14] the "
+        "portals' elements, each [universe x, y, frame index, death_func set].",
+        "end and after_end: the frames run, CurrentActivity, then log_x, log_y, ARILOU_SPACE_SIDE and "
+        "PORTAL_COUNTER as Battle returns (after a crossing, where it leads).",
+    ])
+    data["sheets"] = HYPERSPACE_SHEETS
+    data["scenarios"] = [{"name": sc["name"],
+                          "input": {k: v for k, v in sc.items() if k != "name"},
+                          "start_seed": r["start_seed"], "frames": r["frames"], "end": r["end"],
+                          **({"after_start_seed": r["after_start_seed"], "after": r["after"],
+                              "after_end": r["after_end"]} if "after" in r else {})}
+                         for sc, r in zip(scenarios, runs)]
+    return data
+
+
 GROUPS_PROGRAM = os.path.join(HERE, "golden", "groups.c")
 GROUPS_STUBS = os.path.join(HERE, "golden", "groups_stubs.c")
 # The sheets a system's contact tests (CheckIntersect's worlds, process.c's
@@ -10123,6 +10310,7 @@ def main():
                      ("contact", lambda: record_contact(uqm, systems, strings, images, args.content)),
                      ("hyperspace-encounters", lambda: record_hyperspace(uqm, hyperspace, strings, images,
                                                                          args.content)),
+                     ("quasispace", lambda: record_quasi(uqm, hyperspace, strings, images, args.content)),
                      ("system-groups", lambda: record_groups(uqm, groups, strings, images, args.content)),
                      ("battle-masks", lambda: record_battle_masks(uqm, strings, images, args.content)),
                      ("battle", lambda: record_battle(uqm, battle, strings, images, args.content)),
