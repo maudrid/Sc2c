@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-11-28. Stage 3c items 1 to 8 built, reviewed and reported; item 9 (QuasiSpace) started at the owner's go-ahead ("do the next step", 2026-11-28), with a builder subagent.
+**Last updated:** 2026-11-28. Stage 3c items 1 to 8 built, reviewed and reported; item 9 (QuasiSpace) built at the owner's go-ahead ("do the next step", 2026-11-28): `699d103`..`0e1a448`, its review round 1 running (two reviewers: the world's rules; the client, wire, save and docs).
 
 ## Where things are
 
@@ -13,7 +13,7 @@ Where the work stands, so the next session (on any computer) can pick it up. Kee
 - **Before it:** `docs/plans/escort-upgrades.md`, the escorts' upgrades (the owner's decision of 2026-11-13, go-ahead 2026-11-16 for this item alone): escorts buy crew pods, fuel tanks, thrusters and turning jets up to host settings (`GameSettings.EscortCaps`, placeholders 8, 6, 4 and 2, the kit's counted), by the flagship's rules and prices. Built and reviewed; its readings of what the decision left open are in the plan (the owner's answers of 2026-11-17 to its two questions with them), its try-out in `docs/how-to-try/escort-upgrades.md`.
 - **Stage 4b is built** (`docs/plans/stage-4b.md`, `docs/how-to-try/stage-4b.md`); stage 4a's too (`docs/plans/stage-4.md`).
 - **Debugging aid:** a UQM run of one recorded battle with every frame whole can be had with a small script on `tools/extract/golden_uqm.py`'s `BattleProgram` (build `battle`, `strings` and `images` with its `build`, then `run_race_battles` on the recorded input).
-- **Last checks** (3c item 8's review round 1 fixed, 2026-11-28): `run_tests.py` ran all 16 topics, 3,124 passed, 0 failed, 0 skipped with the content set; the game build (the two long-standing warnings, `Main.cs`'s CS8602 and `ReportView.cs`'s CS0108); `tools/test_network.py` passed (its last run; three runs before it, the machine busy, each failed timing checks: the known probe flake, "host's flagship is where the save left it", and once each A's deltas and the VUX's limpets; it passed at `a393145` too); the topic map remade. Protocol 39 (item 8: the `UseDevice` and `DeviceUsed` RPCs, the bomb's game over), save version 15. Not run: the data checks.
+- **Last checks** (3c item 9 built, 2026-11-28): `run_tests.py` ran all 16 topics, 3,140 passed, 0 failed, 0 skipped with the content set; the game build (the two long-standing warnings); `tools/test_network.py` and the data checks passed. Protocol 40, save version 16 (item 9).
 - **Headless runs:** always give the host a `--save` file in a scratch folder. `--load` without `--save` goes on saving to the default `host-save.json`, and `--start-fleet`, `--start-allied`, `--start-units` and the like without a `--start-*` place change the default game.
 
 ## Open items
