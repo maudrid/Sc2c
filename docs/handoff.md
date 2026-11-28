@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-11-28. Stage 3c item 8 (the menus and the devices) built in three parts with its docs (the owner's go-ahead 2026-11-28, for this item alone); reviewed in two rounds and reported; the owner kept its readings, and items 1's, 2's, 3's, 6's and 7's, as built (Decided, below). Items 1 to 8 built, reviewed and reported.
+**Last updated:** 2026-11-28. Stage 3c items 1 to 8 built, reviewed and reported; item 9 (QuasiSpace) started at the owner's go-ahead ("do the next step", 2026-11-28), with a builder subagent.
 
 ## Where things are
 
@@ -74,7 +74,7 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Next step
 
-Wait for the owner's go-ahead for stage 3c item 9 (QuasiSpace); item 8's readings were kept as built (2026-11-28, Decided). Item 8 was reviewed in two rounds: round 1 (`52c6d73`..`a393145`; two reviewers: the menus and the client, the devices) found one real bug (Esc on the battle-won screen opening the menu) and smaller ones, fixed in `a04d11a`, one finding not holding (the gods' goodbye is peace); round 2 (`a04d11a`) found nothing that holds up (one soft spot: the wreck case of the refusals' test asserts less than the star entry's).
+Build stage 3c item 9 (QuasiSpace), at the owner's go-ahead of 2026-11-28 ("do the next step"), which covers that item alone; review it (`CLAUDE.md`), report, then wait for the owner before item 10.
 
 ## Decisions waiting on the owner
 
