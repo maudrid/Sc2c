@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-11-28. Stage 3c items 1 to 8 built, reviewed and reported; item 9 (QuasiSpace) built at the owner's go-ahead ("do the next step", 2026-11-28): `699d103`..`0e1a448`; review round 1's findings (two reviewers: three bugs, test and docs gaps) fixed (`d9dd490`..`6bbc321`); round 2's findings (a ship leaving a system taken through a friend's portal on its star; gaps with `--load` and the start options; a portal's last frame not drawn) being fixed.
+**Last updated:** 2026-11-28. Stage 3c items 1 to 8 built, reviewed and reported; item 9 (QuasiSpace) built at the owner's go-ahead ("do the next step", 2026-11-28): `699d103`..`0e1a448`; review rounds 1 and 2 fixed (`d9dd490`..`6bbc321`, `7ceae49`..`9bdff0d`), round 3 running.
 
 ## Where things are
 
@@ -13,7 +13,7 @@ Where the work stands, so the next session (on any computer) can pick it up. Kee
 - **Before it:** `docs/plans/escort-upgrades.md`, the escorts' upgrades (the owner's decision of 2026-11-13, go-ahead 2026-11-16 for this item alone): escorts buy crew pods, fuel tanks, thrusters and turning jets up to host settings (`GameSettings.EscortCaps`, placeholders 8, 6, 4 and 2, the kit's counted), by the flagship's rules and prices. Built and reviewed; its readings of what the decision left open are in the plan (the owner's answers of 2026-11-17 to its two questions with them), its try-out in `docs/how-to-try/escort-upgrades.md`.
 - **Stage 4b is built** (`docs/plans/stage-4b.md`, `docs/how-to-try/stage-4b.md`); stage 4a's too (`docs/plans/stage-4.md`).
 - **Debugging aid:** a UQM run of one recorded battle with every frame whole can be had with a small script on `tools/extract/golden_uqm.py`'s `BattleProgram` (build `battle`, `strings` and `images` with its `build`, then `run_race_battles` on the recorded input).
-- **Last checks** (3c item 9, review round 1's fixes, 2026-11-28): `run_tests.py` ran all 16 topics, 3,145 passed, 0 failed, 0 skipped with the content set; the game build (the two long-standing warnings); `tools/test_network.py` and the data checks passed. Protocol 40, save version 16 (item 9).
+- **Last checks** (3c item 9, review round 2's fixes, 2026-11-28): `run_tests.py` ran all 16 topics, 3,146 passed, 0 failed, 0 skipped with the content set; the game build (the two long-standing warnings); `tools/test_network.py` and the data checks passed. Protocol 40, save version 16 (item 9).
 - **Headless runs:** always give the host a `--save` file in a scratch folder. `--load` without `--save` goes on saving to the default `host-save.json`, and `--start-fleet`, `--start-allied`, `--start-units` and the like without a `--start-*` place change the default game.
 
 ## Open items
