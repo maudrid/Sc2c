@@ -1985,7 +1985,8 @@ public sealed class PlayerSession
             if (OrbitMenu?.World != world)
             {
                 // A new visit: the menu starts afresh, nothing found yet.
-                OrbitMenu = new OrbitMenu(world, _systems[star].EnterOrbit(planet, me.OrbitMoon))
+                // In orbit as the host has it: the Umgah's world too, once the story opens it (stage 3c item 10).
+                OrbitMenu = new OrbitMenu(world, _systems[star].EnterOrbit(planet, me.OrbitMoon, petsWorldOpen: true))
                 {
                     Inventory = Devices, Fleet = Fleet, SiteStart = SiteStart,
                 };

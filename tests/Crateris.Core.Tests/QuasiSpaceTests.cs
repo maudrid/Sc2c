@@ -498,7 +498,7 @@ public class QuasiSpaceGameTests
         world.Leave("g2");
         string json = HostSave.ToJson(world);
         var node = System.Text.Json.Nodes.JsonNode.Parse(json)!;
-        Assert.Equal(16, node["version"]!.GetValue<int>());
+        Assert.Equal(HostSave.Version, node["version"]!.GetValue<int>());
         var loaded = HostSave.FromJson(json, Systems.Value, TestContent.Shapes);
         Assert.Equal(3, loaded.Host.Ship.ArilouSpaceSide);
         Assert.True(loaded.Host.Ship.Flight.Quasi);

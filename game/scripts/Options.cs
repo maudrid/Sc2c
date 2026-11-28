@@ -49,7 +49,7 @@ namespace Crateris.Game;
 /// on it or by --encounter-choice; every race's talk (stage 3b-2 item 11), logged as it goes (in Earth's system an
 /// Ur-Quan group is among Sol's own groups and gives the drone's message, as UQM's talk reads it: --start-at meets them in
 /// hyperspace; a Chmmr group is emptied after its talk, with no battle; the Talking Pet has no ship or race to name: its
-/// talk is its world's, stage 3c's); an attack, or a talk ending hostile, fights its ships; the Syreen and the humans,
+/// talk is its world's, or its own as a device used, stage 3c item 10's); an attack, or a talk ending hostile, fights its ships; the Syreen and the humans,
 /// who have no talk in space, are refused), --encounter-choice
 /// hail|attack (host: the choice at a meeting's encounter screen, made as it comes up), --meeting-replies I[,I...] (host:
 /// the replies chosen in the host's meetings' talks, each by its place among those offered from 0, one a set in turn
@@ -65,7 +65,9 @@ namespace Crateris.Game;
 /// --start-state NAME=VALUE[,NAME=VALUE] (host: these story fields set, by data/game-state.json's name, to reach what
 /// waits on stage 3c's devices and events; repeatable; a field that isn't one, a value past what its bits hold, or a
 /// field each talk, ship or player keeps of its own (StoryState.NotShared: GLOBAL_FLAGS_AND_DATA, the Melnorme's
-/// credits, ...) is refused, but USED_BROADCASTER and the devices held by ships, which are set on the host's ship; set
+/// credits, ...) is refused, but USED_BROADCASTER, PLAYER_HYPNOTIZED (the Talking Pet's hypnosis: the host's ship, in
+/// hyperspace, meets the Ur-Quan's hypnosis talk at once; stage 3c item 10) and the devices held by ships, which are set
+/// on the host's ship; set
 /// before the other --start options, so --start-orbit's world sees them),
 /// (a --start option refused, with a notice, stops the ones after it: --start-state, then --start-devices, then
 /// --start-allied, then --start-extinct, then --start-fleet, then --start-date, then the others in the order Main.ApplyStartOptions applies them; --encounter-choice, --meeting-replies, --guests-in-orbit

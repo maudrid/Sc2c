@@ -117,12 +117,40 @@ internal sealed record TalkWorld(string Special, int Planet, int? Moon, string R
     /// after its whole test, the Orz extinct included).
     /// </summary>
     public bool UnguardedWhenOrbited { get; init; }
+
+    /// <summary>
+    /// Whether genpet.c's code after the talk follows it (stage 3c item 10,
+    /// <see cref="Story.PetsWorld.After"/>): the jump to the Ur-Quan for a
+    /// hypnotised captain, or the Pet's deal once its zombies are beaten or
+    /// the Umgah are gone (GameWorld.AfterPetsWorld). The ship stays by the
+    /// world (<see cref="Stays"/> null).
+    /// </summary>
+    public bool PetsWorldAfter { get; init; }
+
+    /// <summary>
+    /// Whether this is genpet.c's talk with no first talk (the Umgah gone):
+    /// its code after the talk comes first, so a hypnotised captain is
+    /// taken to the Ur-Quan instead (stage 3c item 10).
+    /// </summary>
+    public bool PetsWorldAlone { get; init; }
 }
 
 /// <summary>The worlds whose orbit starts a race's talk (stage 3b-1 item 7; generalised by the stage 3b-2 plan's item 1).</summary>
 public sealed partial class GameWorld
 {
     private static int Flag(StoryState s, string field) => s.Get(field);
+
+    // genpet.c:117-137's Pet's talk with no ships there: its deal, once the zombies are beaten (after their talk),
+    // or with the Umgah gone (the table's entry: no first talk). Before TalkWorlds, which holds it.
+    // GLOBAL_FLAGS_AND_DATA 0: genpet.c sets it only while the Umgah live, and the first talk's end clears it.
+    private static readonly TalkWorld PetsAlone =
+        new("TALKING_PET_DEFINED", 0, null, "UMGAH_SHIP", 0, "GenerateTalkingPet_generateOrbital")
+        {
+            Conversation = "TALKING_PET_CONVERSATION",
+            Guarded = (s, lives) => PetsWorld.Start(s.Get, lives) == PetsWorldStart.None,
+            Fleet = _ => 0,
+            PetsWorldAlone = true,
+        };
 
     // genzoq.c:111: the Zoq-Fot-Pik's own talk at their world, after the Kohr-Ah's ship (the distress) or with none
     // (before TalkWorlds, which holds it: static fields are made in order).
@@ -143,9 +171,10 @@ public sealed partial class GameWorld
     /// last), so that's only without the content. Left
     /// out: the Chmmr's own talk at Procyon once they're unleashed and
     /// the bomb ship (genchmmr.c:96, 3c's: the plan's question 8); the
-    /// Talking Pet's half of genpet.c (the zombies, the Pet's talks, the
-    /// jump to the Ur-Quan: 3c, the plan's left-out table); the Sa-Matra
-    /// (gensam.c, the endgame).
+    /// Sa-Matra (gensam.c, the endgame). genpet.c's whole (stage 3c item
+    /// 10): the Umgah's talk, the zombies' with the Pet, the Pet alone with
+    /// the Umgah gone, and after them what genpet.c does next
+    /// (<see cref="TalkWorld.PetsWorldAfter"/>).
     /// </summary>
     internal static readonly IReadOnlyList<TalkWorld> TalkWorlds = new TalkWorld[]
     {
@@ -241,13 +270,23 @@ public sealed partial class GameWorld
             GoneRecord = "ZOQFOT_KOHR_AH",
         },
         ZoqFotPikHome,
-        // genpet.c:81, the Umgah's half: their world while they aren't the Talking Pet's zombies. In the states
-        // the Pet's half handles (the zombies, the Umgah extinct: 3c's) the world starts no talk and, never
-        // entered (Surface.EnterOrbit), isn't orbited either: the ship is held by it.
+        // genpet.c:81 (stage 3c item 10, Story.PetsWorld): the Umgah's own talk while they live and aren't the
+        // Talking Pet's zombies, their endless fleet there; the zombies' 10 ships and the Pet's talk while they
+        // are; with the Umgah gone the Pet alone (unless the Pet is taken and they aren't its zombies: then the
+        // world is orbited, Surface.EnterOrbit, its ruins StoryWorlds'). Each with genpet.c's code after it.
         new("TALKING_PET_DEFINED", 0, null, "UMGAH_SHIP", 1 << 7, "GenerateTalkingPet_generateOrbital")
         {
-            Guarded = (s, lives) => Flag(s, "UMGAH_ZOMBIE_BLOBBIES") == 0 && lives(),
+            Guarded = (s, lives) => PetsWorld.Start(s.Get, lives) == PetsWorldStart.Umgah,
+            PetsWorldAfter = true,
         },
+        new("TALKING_PET_DEFINED", 0, null, "UMGAH_SHIP", 1 << 7, "GenerateTalkingPet_generateOrbital")
+        {
+            Conversation = "TALKING_PET_CONVERSATION",
+            Guarded = (s, lives) => PetsWorld.Start(s.Get, lives) == PetsWorldStart.Zombies,
+            Fleet = _ => PetsWorld.ZombieShips,
+            PetsWorldAfter = true,
+        },
+        PetsAlone,
         // gensly.c:58: the Slylandro gas giant, with no ships and no test.
         new("SLYLANDRO_DEFINED", 3, null, "SLYLANDRO_SHIP", 0, "GenerateSlylandro_generateOrbital")
         {
@@ -381,6 +420,13 @@ public sealed partial class GameWorld
     {
         if (player.Ship is not { Meeting: null, Visit: null, Battle: null })
             return;
+        if (w.PetsWorldAlone && player.Ship.Hypnotized)
+        {
+            // genpet.c with the Umgah gone: no first talk, and its code after it takes a hypnotised captain to the
+            // Ur-Quan before any Pet's talk (stage 3c item 10).
+            Jump(player);
+            return;
+        }
         var rules = Story!.Rules;
         int race = rules.RaceIndex(w.Race);
         string conversation = WorldConversation(w);
@@ -442,6 +488,11 @@ public sealed partial class GameWorld
     /// </summary>
     private void AfterWorldTalk(Meeting m, bool survivors)
     {
+        if (m.WorldTalk is { PetsWorldAfter: true })
+        {
+            AfterPetsWorld(m, survivors);   // genpet.c's code after the talk (stage 3c item 10)
+            return;
+        }
         if (m.WorldTalk is not { Stays: { } stays } w || Story is not { } story || stays(story, survivors))
             return;
         if (w.Unguarded is { } flag)

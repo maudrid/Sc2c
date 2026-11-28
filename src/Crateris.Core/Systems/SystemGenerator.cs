@@ -71,7 +71,8 @@ public sealed class SolarSystem
     public PlanetInfo MoonInfo(int planet, WorldDesc moon) => Analyse(moon, Planets[planet].Radius, true);
 
     /// <summary>Enters orbit around a planet, or one of its moons: report, scan seeds and surface nodes.</summary>
-    public OrbitData EnterOrbit(int planet, int? moon = null) => Surface.EnterOrbit(this, planet, moon);
+    public OrbitData EnterOrbit(int planet, int? moon = null, bool petsWorldOpen = false) =>
+        Surface.EnterOrbit(this, planet, moon, petsWorldOpen);
 
     /// <summary>A planet's orbit colour, 0..4 (cold to hot), as LoadSolarSys gives it.</summary>
     public int OrbitColor(int planet)

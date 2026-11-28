@@ -19,7 +19,8 @@ namespace Crateris.Core.Comm.Scripts;
 /// drone orbiting Earth (URQUAN_DRONE_CONVERSATION runs this script; met
 /// as Sol's own group in a system it gives its message,
 /// PROBE_MESSAGE_DELIVERED), the colony's guard, the Sa-Matra's, the
-/// captain hypnotised by the Talking Pet, the Kohr-Ah's frenzy and the
+/// captain hypnotised by the Talking Pet (PLAYER_HYPNOTIZED, the answering
+/// ship's own since stage 3c item 10), the Kohr-Ah's frenzy and the
 /// endgame's won battle. Every path is checked against UQM's own script
 /// (tests/golden/talks-urquan.json). Surrendering ends the talk in defeat
 /// (Segue_defeat), which UQM's game ends with; the world decides what it

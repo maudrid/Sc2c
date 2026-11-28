@@ -106,32 +106,34 @@ public class WorldTalkTests
         Assert.Equal(MeetingStep.Done, m.Step);
     }
 
-    // The script each listed world's talk runs (init_race by its conversation and GLOBAL_FLAGS_AND_DATA).
-    private static readonly Dictionary<(string Special, string Race), string> ListedScripts = new()
+    // The script each listed world's talk runs (init_race by its conversation and GLOBAL_FLAGS_AND_DATA), by its
+    // world, its ships' race and, for the Talking Pet's talks at the Umgah's world, its conversation (ListedKey).
+    private static readonly Dictionary<(string Special, string Race, string? Conversation), string> ListedScripts = new()
     {
-        [("ILWRATH_DEFINED", "ILWRATH_SHIP")] = "ilwrath",
-        [("SPATHI_DEFINED", "SPATHI_SHIP")] = "spahome",
-        [("VUX_DEFINED", "VUX_SHIP")] = "vux",
-        [("MAIDENS_DEFINED", "VUX_SHIP")] = "vux",
-        [("YEHAT_DEFINED", "YEHAT_SHIP")] = "yehat",
-        [("ORZ_DEFINED", "ORZ_SHIP")] = "orz",
-        [("TAALO_PROTECTOR_DEFINED", "ORZ_SHIP")] = "orz",
-        [("MYCON_DEFINED", "MYCON_SHIP")] = "mycon",
-        [("SUN_DEVICE_DEFINED", "MYCON_SHIP")] = "mycon",
-        [("PKUNK_DEFINED", "PKUNK_SHIP")] = "pkunk",
-        [("DRUUGE_DEFINED", "DRUUGE_SHIP")] = "druuge",
-        [("UTWIG_DEFINED", "UTWIG_SHIP")] = "utwig",
-        [("BOMB_DEFINED", "UTWIG_SHIP")] = "utwig",
-        [("BOMB_DEFINED", "DRUUGE_SHIP")] = "druuge",
-        [("SUPOX_DEFINED", "SUPOX_SHIP")] = "supox",
-        [("THRADD_DEFINED", "THRADDASH_SHIP")] = "thradd",
-        [("AQUA_HELIX_DEFINED", "THRADDASH_SHIP")] = "thradd",
-        [("ZOQFOT_DEFINED", "BLACK_URQUAN_SHIP")] = "blackur",
-        [("ZOQFOT_DEFINED", "ZOQFOTPIK_SHIP")] = "zoqfot",
-        [("TALKING_PET_DEFINED", "UMGAH_SHIP")] = "umgah",
-        [("SLYLANDRO_DEFINED", "SLYLANDRO_SHIP")] = "slyhome",
-        [("SYREEN_DEFINED", "SYREEN_SHIP")] = "syreen",
-        [("CHMMR_DEFINED", "ILWRATH_SHIP")] = "ilwrath",
+        [("ILWRATH_DEFINED", "ILWRATH_SHIP", null)] = "ilwrath",
+        [("SPATHI_DEFINED", "SPATHI_SHIP", null)] = "spahome",
+        [("VUX_DEFINED", "VUX_SHIP", null)] = "vux",
+        [("MAIDENS_DEFINED", "VUX_SHIP", null)] = "vux",
+        [("YEHAT_DEFINED", "YEHAT_SHIP", null)] = "yehat",
+        [("ORZ_DEFINED", "ORZ_SHIP", null)] = "orz",
+        [("TAALO_PROTECTOR_DEFINED", "ORZ_SHIP", null)] = "orz",
+        [("MYCON_DEFINED", "MYCON_SHIP", null)] = "mycon",
+        [("SUN_DEVICE_DEFINED", "MYCON_SHIP", null)] = "mycon",
+        [("PKUNK_DEFINED", "PKUNK_SHIP", null)] = "pkunk",
+        [("DRUUGE_DEFINED", "DRUUGE_SHIP", null)] = "druuge",
+        [("UTWIG_DEFINED", "UTWIG_SHIP", null)] = "utwig",
+        [("BOMB_DEFINED", "UTWIG_SHIP", null)] = "utwig",
+        [("BOMB_DEFINED", "DRUUGE_SHIP", null)] = "druuge",
+        [("SUPOX_DEFINED", "SUPOX_SHIP", null)] = "supox",
+        [("THRADD_DEFINED", "THRADDASH_SHIP", null)] = "thradd",
+        [("AQUA_HELIX_DEFINED", "THRADDASH_SHIP", null)] = "thradd",
+        [("ZOQFOT_DEFINED", "BLACK_URQUAN_SHIP", null)] = "blackur",
+        [("ZOQFOT_DEFINED", "ZOQFOTPIK_SHIP", null)] = "zoqfot",
+        [("TALKING_PET_DEFINED", "UMGAH_SHIP", null)] = "umgah",
+        [("TALKING_PET_DEFINED", "UMGAH_SHIP", "TALKING_PET_CONVERSATION")] = "talkpet",   // the zombies' and the Pet alone
+        [("SLYLANDRO_DEFINED", "SLYLANDRO_SHIP", null)] = "slyhome",
+        [("SYREEN_DEFINED", "SYREEN_SHIP", null)] = "syreen",
+        [("CHMMR_DEFINED", "ILWRATH_SHIP", null)] = "ilwrath",
     };
 
     [ContentFact]
@@ -141,7 +143,7 @@ public class WorldTalkTests
         var story = world.Story!;
         var locks = world.DialogueLocks!;
         world.SetDevice("h", "SUN_DEVICE_ON_SHIP");   // Procyon's Ilwrath's test
-        Assert.Equal(ListedScripts.Keys.OrderBy(k => k), GameWorld.TalkWorlds.Select(w => (w.Special, w.Race)).OrderBy(k => k));
+        Assert.Equal(ListedScripts.Keys.OrderBy(k => k), GameWorld.TalkWorlds.Select(ListedKey).Distinct().OrderBy(k => k));
         foreach (var w in GameWorld.TalkWorlds)
         {
             int star = Star(world, w.Special);
@@ -150,7 +152,7 @@ public class WorldTalkTests
             string conversation = w.Conversation ?? locks.ConversationOf(w.Race)!;
             Assert.Equal(w.Race, locks.RaceOf(conversation));
             string script = TalkLibrary.ScriptFor(Scripts, conversation, story, w.GlobalFlags);
-            Assert.Equal(ListedScripts[(w.Special, w.Race)], script);
+            Assert.Equal(ListedScripts[ListedKey(w)], script);
             Assert.False(TalkRules.Scripts.Contains(script) && TalkRules.IsStory(script, story), $"{script} is story");
             bool ported = TalkLibrary.Ported.Contains(script);
             Assert.Equal(ported ? script : null, world.WorldScript(w));
@@ -158,8 +160,10 @@ public class WorldTalkTests
             // script isn't ported is orbited as before, and nothing of the story changes.
             var before = story.Bits.ToArray();
             var started = world.WorldTalkAt(star, w.Planet, w.Moon);
-            // The bomb's Druuge guard after the Utwig, the Kohr-Ah's ship only in the Zoq-Fot-Pik's distress.
-            if (w is { Special: "BOMB_DEFINED", Race: "DRUUGE_SHIP" } or { Special: "ZOQFOT_DEFINED", Race: "BLACK_URQUAN_SHIP" })
+            // The bomb's Druuge guard after the Utwig, the Kohr-Ah's ship only in the Zoq-Fot-Pik's distress, the
+            // Talking Pet's talks only with the Umgah its zombies or gone.
+            if (w is { Special: "BOMB_DEFINED", Race: "DRUUGE_SHIP" } or { Special: "ZOQFOT_DEFINED", Race: "BLACK_URQUAN_SHIP" }
+                    or { Conversation: "TALKING_PET_CONVERSATION" })
                 continue;
             Assert.Equal(ported ? w : null, started);
             if (!ported)
@@ -401,7 +405,11 @@ public class WorldTalkTests
     }
 
     private static TalkWorld Listed(string special, string race) =>
-        GameWorld.TalkWorlds.Single(w => w.Special == special && w.Race == race);
+        GameWorld.TalkWorlds.Single(w => ListedKey(w) == (special, race, null));
+
+    // A listed world's key in ListedScripts: the Talking Pet's talks apart by their conversation.
+    private static (string, string, string?) ListedKey(TalkWorld w) =>
+        (w.Special, w.Race, w.Conversation == "TALKING_PET_CONVERSATION" ? w.Conversation : null);
 
     [Fact]
     public void EachListedWorldIsItsGeneratorsTests()
@@ -435,7 +443,7 @@ public class WorldTalkTests
         Plain(Listed("UTWIG_DEFINED", "UTWIG_SHIP"), 1 << 7, "genutw.c:111-139 (UTWIG_DEFINED ||)");
         Plain(Listed("SUPOX_DEFINED", "SUPOX_SHIP"), 1 << 7, "gensup.c:82-102");
         Plain(Listed("THRADD_DEFINED", "THRADDASH_SHIP"), 1 << 7, "genthrad.c:99-133 (THRADD_DEFINED ||)");
-        Assert.Equal(23, GameWorld.TalkWorlds.Count);
+        Assert.Equal(25, GameWorld.TalkWorlds.Count);
 
         // genspa.c:123-124: !SPATHI_SHIELDED_SELVES first, then StartSphereTracking.
         var spa = Listed("SPATHI_DEFINED", "SPATHI_SHIP");
@@ -569,15 +577,41 @@ public class WorldTalkTests
         Assert.Null(zoq.Then);
         Assert.Null(zoq.TrackedRace);
 
-        // genpet.c:83-101, the Umgah's half: their talk while they aren't zombies (:97), with
-        // StartSphereTracking (:93); NotifyOthers (:88), infinite (:99), bit 7 (:96).
+        // genpet.c:83-137 (stage 3c item 10; Story.PetsWorld, against tests/golden/pet-world.json in
+        // PetsWorldTests): the Umgah's talk while they live and aren't zombies (:97), the zombies' 10 ships
+        // and the Pet's while they are (:104-112), the Pet alone with the Umgah gone (:117-137, no ships, no
+        // bit set); NotifyOthers (:88), PutGroupInfo (:89), bit 7 (:96) with the Umgah alive; each staying
+        // out of orbit (:139 returns), genpet.c's code after the first two.
         var umgah = Listed("TALKING_PET_DEFINED", "UMGAH_SHIP");
-        Assert.Equal(((int, int?))(0, null), (umgah.Planet, umgah.Moon));   // :83 matchWorld (0, MATCH_PLANET)
-        Assert.Equal((false, false), Guard(umgah, StoryWith(("UMGAH_ZOMBIE_BLOBBIES", 1))));
+        var zombies = GameWorld.TalkWorlds.Single(w => w.Special == "TALKING_PET_DEFINED" && w.PetsWorldAfter
+                                                         && w.Conversation == "TALKING_PET_CONVERSATION");
+        var alone = GameWorld.TalkWorlds.Single(w => w.Special == "TALKING_PET_DEFINED" && w.PetsWorldAlone);
+        var zombieStory = StoryWith(("UMGAH_ZOMBIE_BLOBBIES", 1));
+        foreach (var w in new[] { umgah, zombies, alone })
+        {
+            Assert.Equal(((int, int?))(0, null), (w.Planet, w.Moon));   // :83 matchWorld (0, MATCH_PLANET)
+            Assert.Equal((true, true, (Func<StoryState, bool, bool>?)null), (w.StandDown, w.PutAside, w.Stays));
+            Assert.Null(w.Unguarded);
+        }
         Assert.Equal((true, true), Guard(umgah, s0));
+        Assert.Equal((false, true), Guard(umgah, zombieStory));
         Assert.Equal((false, true), Guard(umgah, s0, lives: false));
-        Assert.Equal((1 << 7, Infinite, true, true, (Func<StoryState, bool, bool>?)null),
-            (umgah.GlobalFlags, umgah.Fleet(s0), umgah.StandDown, umgah.PutAside, umgah.Stays));
+        Assert.Equal((1 << 7, Infinite, true, false), (umgah.GlobalFlags, umgah.Fleet(s0), umgah.PetsWorldAfter, umgah.PetsWorldAlone));
+        Assert.Equal((true, true), Guard(zombies, zombieStory));
+        Assert.Equal((false, true), Guard(zombies, s0));
+        Assert.Equal((false, true), Guard(zombies, zombieStory, lives: false));
+        Assert.Equal((1 << 7, 10, true, false), (zombies.GlobalFlags, zombies.Fleet(s0), zombies.PetsWorldAfter, zombies.PetsWorldAlone));
+        Assert.Equal((true, true), Guard(alone, s0, lives: false));
+        Assert.Equal((true, true), Guard(alone, zombieStory, lives: false));
+        Assert.Equal((false, true), Guard(alone, s0));
+        // The Pet taken and the Umgah gone, not its zombies: the orbit, no entry's (asked, as UQM's || asks).
+        var petTaken = StoryWith(("TALKING_PET", 1));
+        Assert.Equal((false, true), Guard(alone, petTaken, lives: false));
+        Assert.Equal((false, true), Guard(umgah, petTaken, lives: false));
+        Assert.Equal((true, true), Guard(umgah, petTaken));
+        Assert.Equal((0, 0, false, true), (alone.GlobalFlags, alone.Fleet(s0), alone.PetsWorldAfter, alone.PetsWorldAlone));
+        Assert.Equal(("TALKING_PET_CONVERSATION", "TALKING_PET_CONVERSATION", null),
+            (zombies.Conversation, alone.Conversation, umgah.Conversation));
 
         // gensly.c:61-64 (planet 3) and gensyr.c:91-95 (the starbase, moon 0 of planet 0): their own
         // conversations, no test, no ship cloned, no group touched, no bit set, returning at once.

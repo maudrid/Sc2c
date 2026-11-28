@@ -89,6 +89,13 @@ public sealed class HyperEncounter
     /// </summary>
     public int SnapshotId { get; internal set; }
 
+    /// <summary>
+    /// Whether it's a hypnotised captain's Ur-Quan group (stage 3c item 10:
+    /// ZapToUrquanEncounter's): that ship's alone, not saved, and gone if
+    /// its meeting is dropped (made afresh as the ship comes back).
+    /// </summary>
+    public bool Hypnosis { get; internal set; }
+
     public HyperEncounter Clone()
     {
         var c = (HyperEncounter)MemberwiseClone();

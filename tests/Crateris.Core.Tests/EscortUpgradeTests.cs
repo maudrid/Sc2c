@@ -254,7 +254,7 @@ public class EscortUpgradeTests
         var loaded = HostSave.FromJson(HostSave.ToJson(world));
         Assert.Equal(guest.Modules.Save(), loaded.Find("guest")!.Ship.Modules.Save());
         Assert.Equal(60, loaded.Find("guest")!.Ship.Hold.CrewCapacity);
-        Assert.Equal(16, HostSave.Version);   // 12 then; 13 is the clock's events' (stage 3b item 1), 14 the Melnorme credits' (3b-2 item 3), 15 the devices held by ships' (3c item 5), 16 QuasiSpace's (3c item 9)
+        Assert.Equal(17, HostSave.Version);   // 12 then; 13 is the clock's events' (stage 3b item 1), 14 the Melnorme credits' (3b-2 item 3), 15 the devices held by ships' (3c item 5), 16 QuasiSpace's (3c item 9), 17 the Talking Pet's hypnosis (3c item 10)
     }
 
     [Fact]

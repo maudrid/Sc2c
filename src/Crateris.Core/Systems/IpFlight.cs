@@ -165,7 +165,16 @@ public sealed class IpFlight
     /// nodes, or <see cref="OrbitData.Entered"/> false for a world where UQM
     /// starts a conversation instead. Null when not in orbit.
     /// </summary>
-    public OrbitData? OrbitData => _orbit is { } o ? (_orbitData ??= System.EnterOrbit(o.Planet, o.Moon)) : null;
+    public OrbitData? OrbitData =>
+        _orbit is { } o ? (_orbitData ??= System.EnterOrbit(o.Planet, o.Moon, PetsWorldOpen?.Invoke() ?? false)) : null;
+
+    /// <summary>
+    /// Whether the story lets the Umgah's world be orbited now
+    /// (<see cref="Surface.EnterOrbit"/>'s petsWorldOpen), asked as the
+    /// orbit's data is made: the game's story (stage 3c item 10); none, a
+    /// new game's (never).
+    /// </summary>
+    internal Func<bool>? PetsWorldOpen { get; set; }
 
     private (int Planet, int? Moon)? _orbit;
     private OrbitData? _orbitData;
@@ -254,7 +263,12 @@ public sealed class IpFlight
     /// undocking from the host in a system. It keeps this ship's contact,
     /// so it doesn't drop into the world the host is touching.
     /// </summary>
-    public IpFlight JoinAt(int thrusters, int jets) => Restore(System, AtRest(Save()), thrusters, jets, _shapes);
+    public IpFlight JoinAt(int thrusters, int jets)
+    {
+        var joined = Restore(System, AtRest(Save()), thrusters, jets, _shapes);
+        joined.PetsWorldOpen = PetsWorldOpen;
+        return joined;
+    }
 
     /// <summary>
     /// A flight's state at rest where it is, out of orbit: what a ship put

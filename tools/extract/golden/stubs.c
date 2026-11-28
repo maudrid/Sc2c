@@ -13,8 +13,10 @@
  * Compiled without UQM's headers, so each stand-in can take any
  * arguments. Functions return 0, except resource loaders, which return a
  * dummy handle so that loaded resources read as present.
- * StartSphereTracking returns 0: no alien ships are at any homeworld, so
- * no conversation starts and every world can be orbited and scanned.
+ * StartSphereTracking (now in systems.c, with the other calls its pet
+ * mode records) returns 0 outside that mode: no alien ships are at any
+ * homeworld, so no conversation starts and every world can be orbited and
+ * scanned.
  * Nothing has been picked up: scan.c's retrieval masks are all zero.
  * Frame indexing and sprite intersection are in systems.c, which models
  * them for the flight traces; so are the graphic loader, the lander
@@ -26,17 +28,14 @@
 
 static char dummy_handle[64];
 
-long AllocLink () { return 0; }
 long BatchGraphics () { return 0; }
 long BuildGroups () { return 0; }
 void *CaptureDrawable () { return dummy_handle; }
 long CargoMenu () { return 0; }
 long ClearDrawable () { return 0; }
-long CloneShipFragment () { return 0; }
 long CountLinks () { return 0; }
 void *CreateContextAux () { return dummy_handle; }
 void *CreateDrawable () { return dummy_handle; }
-long DeltaSISGauges () { return 0; }
 long DestroyContext () { return 0; }
 long DestroyDrawable () { return 0; }
 long DestroyMusic () { return 0; }
@@ -54,37 +53,28 @@ long DrawSISMessage () { return 0; }
 long DrawSISTitle () { return 0; }
 long DrawStatusMessage () { return 0; }
 long EscortFeasibilityStudy () { return 0; }
-long FadeScreen () { return 0; }
 long FindMasterShip () { return 0; }
 long FreeLanderFont () { return 0; }
 long FreePlanet () { return 0; }
 long GameClockTick () { return 0; }
 long GameOptions () { return 0; }
-long GetGroupInfo () { return 0; }
 long GetPlanetInfo () { return 0; }
-long GetStarShipFromIndex () { return 0; }
 long GetTimeCounter () { return 0; }
-long InitCommunication () { return 0; }
 long InitDisplayList () { return 0; }
 long InitGroupInfo () { return 0; }
 long InitPlanetInfo () { return 0; }
 long InitQueue () { return 0; }
 long InitSISContexts () { return 0; }
-long InsertQueue () { return 0; }
 long LoadLanderData () { return 0; }
 void *LoadMusicInstance () { return dummy_handle; }
 long LoadStdLanderFont () { return 0; }
-long MoveGameClockDays () { return 0; }
 long PlanetOrbitMenu () { return 0; }
 long PlayMusic () { return 0; }
-long PutGroupInfo () { return 0; }
 long PutPlanetInfo () { return 0; }
 long PutQueue () { return 0; }
 long RedrawQueue () { return 0; }
-long ReinitQueue () { return 0; }
 long ReleaseDrawable () { return 0; }
 long ReleaseStringTable () { return 0; }
-long RemoveQueue () { return 0; }
 long RepairSISBorder () { return 0; }
 long RosterMenu () { return 0; }
 long ScreenTransition () { return 0; }
@@ -95,10 +85,7 @@ long SetFlashRect () { return 0; }
 long SetMenuSounds () { return 0; }
 long SetRaceAllied () { return 0; }
 long SetTransitionSource () { return 0; }
-long SleepThreadUntil () { return 0; }
-long StartSphereTracking () { return 0; }
 long StopMusic () { return 0; }
-long TFB_Random () { return 0; }
 long UninitGroupInfo () { return 0; }
 long UninitPlanetInfo () { return 0; }
 long UninitQueue () { return 0; }

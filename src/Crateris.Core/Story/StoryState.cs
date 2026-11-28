@@ -73,6 +73,7 @@ public sealed class StoryState
         ["MELNORME_RESCUE_COUNT"] = "how many times the Melnorme rescued a player: each player's own (PlayerShip.MelnormeRescueCount, question 7)",
         ["USED_BROADCASTER"] = "a player used the broadcaster since their last roll: each player's own (PlayerShip.UsedBroadcaster, stage 3b-2 item 4)",
         ["ARILOU_SPACE_SIDE"] = "whether a ship is in hyperspace or QuasiSpace: each ship's own",
+        ["PLAYER_HYPNOTIZED"] = "the Talking Pet's hypnosis of a ship's captain: each ship's own (PlayerShip.Hypnotized, the stage 3c plan's question 10)",
         ["PORTAL_COUNTER"] = "the portal spawner's portal opening: each user's own (PlayerShip.Portal, the stage 3c plan's question 7)",
         ["PLANETARY_LANDING"] = "whether a lander is down: each ship's own (PlayerShip.Lander, stage 2b)",
         ["PLANETARY_CHANGE"] = "whether a visit changed its world (for UQM's star info file): taken nodes are saved at once (PlanetWorldState)",
@@ -91,7 +92,8 @@ public sealed class StoryState
     /// The fields shared until stage 3b-2 item 4 made them each player's own
     /// (the Melnorme's rescue fields, the broadcaster's use), stage 3c item 9
     /// the spawner's portal's counter (a save's is dropped: nothing set it
-    /// before, the portal's place isn't in it), and stage 3c
+    /// before, the portal's place isn't in it), stage 3c item 10 the Talking
+    /// Pet's hypnosis (PLAYER_HYPNOTIZED, the host's ship's), and stage 3c
     /// item 5 each ship's (the devices held by ships but for the recorded
     /// three, <see cref="DeviceTable.RecordedFields"/>, which stay shared as
     /// their record and are read again for the host's ship by the save): a
@@ -100,7 +102,7 @@ public sealed class StoryState
     /// the save.
     /// </summary>
     public static readonly IReadOnlySet<string> MovedToPlayers = new HashSet<string>(
-        new[] { "MELNORME_RESCUE_REFUSED", "MELNORME_RESCUE_COUNT", "USED_BROADCASTER", "PORTAL_COUNTER" }
+        new[] { "MELNORME_RESCUE_REFUSED", "MELNORME_RESCUE_COUNT", "USED_BROADCASTER", "PORTAL_COUNTER", "PLAYER_HYPNOTIZED" }
             .Concat(DeviceTable.HeldFields.Where(f => !DeviceTable.RecordedFields.Contains(f))));
 
     /// <summary>

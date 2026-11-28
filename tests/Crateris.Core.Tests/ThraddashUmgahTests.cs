@@ -30,14 +30,14 @@ namespace Crateris.Core.Tests;
 /// worship, and the fight for the stolen Helix; the Aqua Helix's world's
 /// guard and what opens it (genthrad.c's conditions each way, leave to
 /// land for allies); a worship dropped before its choices are made; the
-/// Umgah before the Pet, every way out a fight; what the Umgah's world
-/// does in the states the Pet's half of genpet.c handles (3c's: no talk
-/// and no orbit here, the ship held by it), and nothing in play starting
-/// the Pet's talk; the Umgah's reward
+/// Umgah before the Pet, every way out a fight; the Pet's talk started
+/// only at their world (genpet.c's Pet half, stage 3c item 10:
+/// TalkingPetTests); the Umgah's reward
 /// by set-up (the answering guest's bio data, the 4 ships to the host's
 /// fleet by its room, the fight at their endless fleet, their hostility
 /// after), and a reward talk dropped after the bio data; the Talking
-/// Pet's talk at a world the test builds as 3c will, under the Umgah's
+/// Pet's talk at a world the test builds (genpet.c's talks, without its
+/// code after them, which TalkingPetTests run), under the Umgah's
 /// lock (its zombies' ships read, the Umgah's sphere, its compulsion with
 /// and without the Taalo protector, its deal, its coming aboard, and the
 /// mind-control strobe in the talk's view each time it flashes); and the
@@ -124,17 +124,6 @@ public class ThraddashUmgahTests
         Leave(world, id);
         world.PutInOrbit(id, star, planet, moon);
         return Assert.IsType<Meeting>(world.MeetingOf(id));
-    }
-
-    // The player's ship flies into a world that starts no talk and is never entered: no orbit, the ship by it.
-    private static void Held(GameWorld world, string id, int star, int planet, int? moon = null)
-    {
-        Leave(world, id);
-        world.PutInOrbit(id, star, planet, moon);
-        Assert.Null(world.MeetingOf(id));
-        var ship = world.Find(id)!.Ship;
-        Assert.Equal((Activity.InnerSystem, star), (ship.Activity, ship.SystemStar));
-        Assert.Null(ship.Ip!.Orbit);
     }
 
     // The player's ship orbits a world that starts no talk: an ordinary orbit.
@@ -917,52 +906,15 @@ public class ThraddashUmgahTests
     }
 
     [ContentFact]
-    public void TheUmgahsWorldInThePetsStatesIsHeldUntilStage3cAndNothingStartsThePetsTalk()
+    public void ThePetsTalkIsTheUmgahsWorldsAloneAndZombiesInSpaceTalkByTheUmgahsScript()
     {
-        // genpet.c's Pet half is stage 3c's, whole (the plan's item 10): the zombies with the Pet's own
-        // talk, its talk once the zombies are beaten or the Umgah are gone, the jump to the Ur-Quan.
-        // None of its states is reached in play before 3c (UMGAH_ZOMBIE_BLOBBIES is set by the Arilou's
-        // talk in QuasiSpace, the Umgah die by the Kohr-Ah's genocide, TALKING_PET by the Pet's talk);
-        // set up, the port's table has the Umgah's half only, and their world is one never entered:
-        int Umgah(GameWorld w) => Star(w, "TALKING_PET_DEFINED");
-        void Extinct(GameWorld w)
-        {
-            w.Story!.Set("KOHR_AH_FRENZY", 1);   // the genocide's event sets it first (gameev.c)
-            w.Story.SetAlliance("UMGAH_SHIP", Allied.Dead);
-            w.Story.SetFleet("UMGAH_SHIP", w.Story.Fleet("UMGAH_SHIP") with { ActualStrength = 0 });
-        }
-        // The zombies: no talk and no orbit, the ship held by the world (stage 3a's Surface.EnterOrbit never
-        // enters it; UQM: 10 Umgah ships and the Pet's talk, and no orbit either), their sphere not shown by it.
+        // genpet.c's Pet half is stage 3c item 10's (TalkingPetTests): its talks start only at the Umgah's world
+        // (the table's), never from a race's ships in space or a ship --start-encounter could name.
         var world = NewGame();
-        world.Story!.Set("UMGAH_ZOMBIE_BLOBBIES", 1);
-        Held(world, "h", Umgah(world), 0);
-        Assert.Equal(0, world.Story.Fleet("UMGAH_SHIP").KnownStrength);
-        Assert.Equal((0, 0), (world.Story.Get("TALKING_PET_HOME_VISITS"), world.Story.Get("PLAYER_HYPNOTIZED")));
-        Assert.Null(world.DialogueLocks!.Holder("UMGAH_CONVERSATION"));
-        // The Umgah extinct, the Pet not taken: held too (UQM: the Pet's deal, and no orbit either).
-        world = NewGame();
-        Extinct(world);
-        Held(world, "h", Umgah(world), 0);
-        // The Umgah extinct, the Pet taken: held still, where UQM's test fails and the world is orbited, its
-        // ruins to be found (genpet.c): 3c's, with the Pet's half.
-        world = NewGame();
-        Extinct(world);
-        world.Story!.Set("TALKING_PET", 1);
-        Held(world, "h", Umgah(world), 0);
-        // (The other planets there are orbited whatever the state.)
-        Orbited(world, "h", Umgah(world), OtherPlanet(world, Umgah(world)));
-        // The Pet taken, the Umgah alive: their talk, at peace (the reward: below).
-        world = NewGame();
-        world.Story!.Set("TALKING_PET", 1);
-        var m = Orbit(world, "h", Umgah(world), 0);
-        Assert.IsType<UmgahScript>(m.Talk!.Script);
-        Assert.Equal(MeetingStep.Talk, m.Step);
-
-        // Nothing in play starts the Pet's talk: no world of the table, no race's ships in space, and no
-        // ship or race --start-encounter could name.
-        var rules = world.Story.Rules;
+        var rules = world.Story!.Rules;
         var locks = world.DialogueLocks!;
-        Assert.DoesNotContain(GameWorld.TalkWorlds, w => (w.Conversation ?? locks.ConversationOf(w.Race)) == "TALKING_PET_CONVERSATION");
+        Assert.All(GameWorld.TalkWorlds.Where(w => (w.Conversation ?? locks.ConversationOf(w.Race)) == "TALKING_PET_CONVERSATION"),
+            w => Assert.Equal(("TALKING_PET_DEFINED", "UMGAH_SHIP"), (w.Special, w.Race)));
         Assert.DoesNotContain(rules.Races, r => locks.ConversationOf(r) == "TALKING_PET_CONVERSATION");
         Assert.Null(rules.RaceOfShip("talkpet"));
         Assert.DoesNotContain(rules.Races, r => r.Contains("PET"));
@@ -970,6 +922,7 @@ public class ThraddashUmgahTests
         Assert.Contains("talkpet", TalkLibrary.Ported);
         Assert.False(TalkRules.IsStory("talkpet", world.Story));
         Assert.Equal("UMGAH_SHIP", locks.RaceOf("TALKING_PET_CONVERSATION"));
+        Meeting m;
 
         // Zombies in space (an Umgah group, with the flag set up) talk as zombies by the Umgah's own
         // script: strangers greeted and questioned, leaving at peace; not marked met (post_umgah_enc).
@@ -1166,10 +1119,11 @@ public class ThraddashUmgahTests
 
     // ------------------------------------------------------------ the Talking Pet
 
-    // The Umgah's world as stage 3c will wire genpet.c's Pet half, for the tests: the Pet's talk, with the
-    // ships the test says are there (10 zombies' ships, or none once they're beaten or the Umgah are gone).
+    // The Umgah's world as the tests build it: the Pet's talk, with the ships the test says are there (10 zombies'
+    // ships, or none once they're beaten or the Umgah are gone), without genpet.c's code after it (the jump, the
+    // deal after the zombies: stage 3c item 10, TalkingPetTests).
     private static TalkWorld PetsWorld(Func<int> ships) =>
-        new("TALKING_PET_DEFINED", 0, null, "UMGAH_SHIP", 1 << 7, "the tests' (genpet.c's Pet half is stage 3c's)")
+        new("TALKING_PET_DEFINED", 0, null, "UMGAH_SHIP", 1 << 7, "the tests' (genpet.c's talks without what follows)")
         {
             Conversation = "TALKING_PET_CONVERSATION",
             Guarded = (_, _) => true,
@@ -1229,7 +1183,7 @@ public class ThraddashUmgahTests
         // With the protector aboard it can't compel: the zombies known of, and a fight with their 10 ships.
         Choose(world, "g", "bye_at_umgah");
         Assert.Equal(new[] { "GOODBYE_AT_UMGAH", "CANT_COMPEL" }, LastLines(m.Talk));
-        Assert.Equal((1, 0, Segue.Hostile), (story.Get("KNOW_UMGAH_ZOMBIES"), story.Get("PLAYER_HYPNOTIZED"), m.Talk.Segue));
+        Assert.Equal((1, false, Segue.Hostile), (story.Get("KNOW_UMGAH_ZOMBIES"), world.Find("g")!.Ship.Hypnotized, m.Talk.Segue));
         MeetingTests.HearClosing(world, "g");
         Assert.Equal(MeetingStep.Battle, m.Step);
         Assert.Equal((false, 10, "umgah"), (m.Battle!.EnemyFleet.Infinite, m.Battle.EnemyFleet.Ships.Count, m.Battle.EnemyFleet.Ships[0].Ship));
@@ -1243,15 +1197,18 @@ public class ThraddashUmgahTests
         Assert.Equal((2, Segue.Hostile), (story.Get("TALKING_PET_HOME_VISITS"), m.Talk!.Segue));
         MeetingTests.HearClosing(world, "g");
         Retreat(world, "g");
-        // Without the protector: the captain hypnotised, at peace (3c's world answers that with the jump
-        // to the Ur-Quan; here the flag is the test's to clear).
+        // Without the protector: the captain hypnotised, at peace, the answerer's ship's own (the real world
+        // answers that with the jump to the Ur-Quan, TalkingPetTests; this test's world has none, and the flag
+        // is the test's to clear).
         world.SetDevice("g", "TAALO_PROTECTOR_ON_SHIP", 0);
         m = Orbit(world, "g", star, 0);
         Assert.Equal(new[] { "HYPNOTIZE_AGAIN_2" }, Lines(m.Talk!));
-        Assert.Equal((1, Segue.Peace, MeetingStep.Closing), (story.Get("PLAYER_HYPNOTIZED"), m.Talk!.Segue, m.Step));
+        Assert.Equal((true, false, Segue.Peace, MeetingStep.Closing),
+            (world.Find("g")!.Ship.Hypnotized, world.Host.Ship.Hypnotized, m.Talk!.Segue, m.Step));
+        Assert.Throws<InvalidOperationException>(() => story.Get("PLAYER_HYPNOTIZED"));   // not shared
         MeetingTests.HearClosing(world, "g");
         Assert.Null(m.Battle);
-        story.Set("PLAYER_HYPNOTIZED", 0);
+        world.Find("g")!.Ship.Hypnotized = false;
 
         // The first visit without the protector, the zombies known of: asked about, and any way out the
         // compulsion.
@@ -1267,7 +1224,7 @@ public class ThraddashUmgahTests
         Assert.Equal(new[] { "umgah_zombies", "what_are_you", "we_are_vindicator0", "bye_at_umgah" }, Offers(m.Talk!));
         Choose(world, "g", "umgah_zombies");
         Assert.Equal(new[] { "WORKS_LIKE_THIS" }, LastLines(m.Talk!));
-        Assert.Equal((1, Segue.Peace), (story.Get("PLAYER_HYPNOTIZED"), m.Talk!.Segue));
+        Assert.Equal((true, Segue.Peace), (world.Find("g")!.Ship.Hypnotized, m.Talk!.Segue));
         MeetingTests.HearClosing(world, "g");
         Assert.Null(m.Battle);
     }
@@ -1343,7 +1300,7 @@ public class ThraddashUmgahTests
         Assert.Null(m.Battle);
         Assert.Null(world.DialogueLocks!.Holder("UMGAH_CONVERSATION"));
 
-        // Aboard (its use as a device is 3c's; the test's world starts its talk): greeted by the visit,
+        // Aboard (as a device used, TalkingPetTests; here the test's world starts its talk): greeted by the visit,
         // the first greeting, about the protector, skipped without one.
         m = Orbit(world, "g", star, 0);
         Assert.Equal(new[] { "HELLO_AS_DEVICE_2" }, Lines(m.Talk!));

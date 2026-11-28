@@ -217,6 +217,18 @@ public sealed class PlayerShip
     /// </summary>
     public bool UsedBroadcaster { get; internal set; }
 
+    /// <summary>
+    /// PLAYER_HYPNOTIZED: the Talking Pet has hypnotised this ship's captain
+    /// (each ship's own, the stage 3c plan's question 10; stage 3c item 10):
+    /// set as the Pet's talk ends with its compulsion, read by this ship's
+    /// talks (the Ur-Quan's hypnosis branch) and by the jump after the Pet's
+    /// talk, cleared by this ship's Ur-Quan talk. While it's set and the ship
+    /// is free in hyperspace, the Ur-Quan's group is made beside it and meets
+    /// it (<c>GameWorld.StepHypnosis</c>). <c>--start-state
+    /// PLAYER_HYPNOTIZED=1</c> sets the host's. Saved (version 17).
+    /// </summary>
+    public bool Hypnotized { get; internal set; }
+
     /// <summary>The battle this ship is in, fighting or watching (not saved: decision 14).</summary>
     public WorldBattle? Battle { get; internal set; }
 

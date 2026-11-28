@@ -475,15 +475,12 @@ public class DeviceUsesInGameTests
     // ------------------------------------------------------------ later items'
 
     [ContentFact]
-    public void ThePetsUseIsALaterItemAndTheSpawnerOpensItsUsersOwnPortal()
+    public void TheSpawnerOpensItsUsersOwnPortal()
     {
+        // (The Talking Pet's use, stage 3c item 10: TalkingPetTests.)
         var world = NewGame();
-        world.SetDevice("host", "TALKING_PET_ON_SHIP");
         world.Story!.Set("PORTAL_SPAWNER_ON_SHIP", 1);   // everyone's
         uint fuel = world.Host.Ship.Flight.Fuel;
-        Assert.Equal(DeviceOutcome.Later, world.UseDevice("host", Id("TALKING_PET_DEVICE")));
-        Assert.Equal(fuel, world.Host.Ship.Flight.Fuel);
-        Assert.Null(world.MeetingOf("host"));
         // The spawner (stage 3c item 9, question 7): the user's own portal opens where its ship is, its 10 units
         // paid; nobody else's, nor the shared story's (PORTAL_COUNTER is each user's own).
         var guest = world.Find("guest")!.Ship;
@@ -501,10 +498,6 @@ public class DeviceUsesInGameTests
         Assert.Equal(DeviceOutcome.Failed, world.UseDevice("host", Id("PORTAL_SPAWNER_DEVICE")));
         world.Host.Ship.ArilouSpaceSide = 0;
         Assert.Null(world.Host.Ship.Portal);
-        // In a system the Pet's talk is item 10's too.
-        world.PutInSystem("host", Star(world, "SOL_DEFINED"));
-        Assert.Equal(DeviceOutcome.Later, world.UseDevice("host", Id("TALKING_PET_DEVICE")));
-        Assert.Equal(0, world.Story.Get("SHIP_TO_COMPEL"));
     }
 
     [Fact]

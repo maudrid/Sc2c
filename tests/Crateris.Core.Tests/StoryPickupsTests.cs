@@ -86,18 +86,17 @@ public class StoryPickupsTests
                 else
                     story.Set(field, value);
             }
-            var orbit = Systems[star].EnterOrbit(planet, moon);
-            // The Umgah's world is never entered until stage 3c item 10 ports genpet.c's Talking Pet half
-            // (Surface.EnterOrbit): its ruins are StoryWorlds' already, but its nodes aren't counted here.
-            bool petsWorld = special == "TALKING_PET_DEFINED";
-            Assert.True((c.GetProperty("entered").GetInt32() == 1 && !petsWorld) == orbit.Entered, name);
+            // The Umgah's world is entered as the story opens it (genpet.c's test, stage 3c item 10: PetsWorld).
+            bool open = PetsWorld.Start(story.Get, () => story.WouldTrackSphere("UMGAH_SHIP")) == PetsWorldStart.Orbit;
+            var orbit = Systems[star].EnterOrbit(planet, moon, petsWorldOpen: open);
+            Assert.True((c.GetProperty("entered").GetInt32() == 1) == orbit.Entered, name);
 
             // generateOrbital's own report (Procyon's starbase), the ship not put in orbit.
             var arrival = c.TryGetProperty("orbit_reports", out var shown) ? shown.EnumerateArray().Select(Place).ToList()
                 : new List<(string, int)?>();
             var report = StoryWorlds.ArrivalReport(special, world);
             Assert.Equal(arrival, report is { } a ? new[] { ((string, int)?)(a.Resource, a.Entry) } : Array.Empty<(string, int)?>());
-            if (!orbit.Entered && !petsWorld)
+            if (!orbit.Entered)
             {
                 Assert.Equal(JsonValueKind.Null, c.GetProperty("discovery").ValueKind);
                 continue;
@@ -114,13 +113,10 @@ public class StoryPickupsTests
             Fields(c.GetProperty("orbit_fields"), story, Held, name + " orbit");
 
             // generateEnergy and generateLife: the nodes on the scan, by the story and the taken nodes.
-            if (!petsWorld)
-            {
-                int energy = PlanetWorldState.Remaining(retrieved | (StoryWorlds.EnergyHidden(special, world, story) ? uint.MaxValue : 0),
-                    orbit.Nodes!.Energy).Count;
-                Assert.True(c.GetProperty("energy").GetInt32() == energy, name);
-                Assert.Equal(c.GetProperty("life").GetInt32(), orbit.Nodes.Life.Count);
-            }
+            int energy = PlanetWorldState.Remaining(retrieved | (StoryWorlds.EnergyHidden(special, world, story) ? uint.MaxValue : 0),
+                orbit.Nodes!.Energy).Count;
+            Assert.True(c.GetProperty("energy").GetInt32() == energy, name);
+            Assert.Equal(c.GetProperty("life").GetInt32(), orbit.Nodes.Life.Count);
 
             if (!c.TryGetProperty("pickup", out var first))
                 continue;

@@ -936,6 +936,51 @@ def record_story_nodes(uqm, exe):
     return data
 
 
+def record_pet_world(uqm, exe):
+    out = subprocess.run([exe, "pet"], capture_output=True, text=True,
+                         check=True).stdout
+    data = header(uqm, ["tools/extract/golden/systems.c",
+                        "tools/extract/golden/stubs.c",
+                        "src/uqm/planets/generate/genpet.c",
+                        "src/uqm/planets/generate/gendefault.c"], [
+        "The Umgah's world's orbit, genpet.c's GenerateTalkingPet_"
+        "generateOrbital whole with its ZapToUrquanEncounter (stage 3c item "
+        "10), recorded by orbiting the TALKING_PET_DEFINED system's first "
+        "planet with each case's story. See tools/extract/golden/systems.c's "
+        "pet mode.",
+        "state: the story fields set (UMGAH_ZOMBIE_BLOBBIES, TALKING_PET, "
+        "PLAYER_HYPNOTIZED), alive (what StartSphereTracking (UMGAH_SHIP) "
+        "answers: whether the Umgah live), hypnotize and destroy (what the "
+        "first talk the world starts does: the Pet's compulsion sets "
+        "PLAYER_HYPNOTIZED; its battle destroys every ship cloned), fuel "
+        "(FuelOnBoard, 1/100 units), capacity (the fuel tanks', as "
+        "DeltaSISGauges caps it) and random (what TFB_Random answers).",
+        "calls: in order, [sphere, race, answer] (StartSphereTracking), "
+        "[put, offset, mode] and [get, offset, mode] (PutGroupInfo, "
+        "GetGroupInfo), [reinit, ip or npc] (ReinitQueue of ip_group_q or "
+        "npc_built_ship_q), [clone, race, crew_level] (CloneShipFragment: "
+        "65535 INFINITE_FLEET), [comm, conversation] (InitCommunication, "
+        "commglue.h's CONVERSATION number), [insert, into encounter_q, "
+        "before another] (InsertQueue), [remove] (RemoveQueue), [fade, kind, "
+        "ticks] (FadeScreen), [days, n] (MoveGameClockDays), [fuel, delta, "
+        "fuel after] (DeltaSISGauges, applied as sis.c's "
+        "DeltaSISGauges_fuelDelta does: down to 0, up to the capacity), "
+        "[random, answer] (TFB_Random). NotifyOthers is UQM's own, with no "
+        "groups here (not recorded).",
+        "entered: the orbit reached (generateOrbital loaded the surface). "
+        "activity: CurrentActivity after it (the zap's IN_HYPERSPACE | "
+        "START_ENCOUNTER; the flags' values are in activity at the top). "
+        "hypnotized: PLAYER_HYPNOTIZED after it. fuel: FuelOnBoard after it. "
+        "log_x, log_y: GLOBAL_SIS's after it (0 unless the zap moved the "
+        "ship). encounter, where the zap made one: its fields as it left "
+        "them (ship: ShipList[0]'s race_id, crew_level, max_crew, "
+        "max_energy). urquan: the Ur-Quan's FLEET_INFO the zap reads, the "
+        "recorder's own values; star_x, star_y: the system's star_pt.",
+    ])
+    data.update(json.loads(out))
+    return data
+
+
 def record_ip(uqm, exe):
     out = subprocess.run([exe, "ip"], capture_output=True, text=True,
                          check=True).stdout
@@ -10277,6 +10322,7 @@ def main():
                 ("star-systems", lambda: record_systems(uqm, systems)),
                 ("world-surfaces", lambda: record_surfaces(uqm, systems)),
                 ("story-nodes", lambda: record_story_nodes(uqm, systems)),
+                ("pet-world", lambda: record_pet_world(uqm, systems)),
                 ("ip-geometry", lambda: record_ip(uqm, systems)),
                 ("system-layout", lambda: record_layout(uqm, systems)),
                 ("system-sprites", lambda: record_sprites(uqm, systems)),

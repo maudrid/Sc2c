@@ -13,16 +13,17 @@
 namespace Crateris.Core.Comm.Scripts;
 
 /// <summary>
-/// The Talking Pet (talkpet.c), whole. Nothing in play starts it before
-/// stage 3c (its world, genpet.c's Pet half, and the Pet as a device are
-/// 3c's: the stage 3b-2 plan's item 10): the tests run it. At peace from
-/// init but before the last battle. At the Umgah's world with its zombies
+/// The Talking Pet (talkpet.c), whole. Started at the Umgah's world
+/// (genpet.c's Pet half, stage 3c item 10: GameWorld's world table) and as
+/// a device used (devices.c, the same item); the last battle's halves wait
+/// for the endgame. At peace from init but before the last battle. At the Umgah's world with its zombies
 /// about it (the enemy's ships there, GetHeadLink (&amp;GLOBAL
 /// (npc_built_ship_q)): <see cref="Talk.EnemyShips"/>): the first time its
 /// questions (the ship's name spliced into "we are"; the zombies asked
 /// about once they're known, KNOW_UMGAH_ZOMBIES), every way out of them
-/// its compulsion: the captain hypnotised (PLAYER_HYPNOTIZED, which 3c's
-/// world answers with the jump to the Ur-Quan), or, with the Taalo
+/// its compulsion: the captain hypnotised (PLAYER_HYPNOTIZED, the answering
+/// ship's own, which the world answers with the jump to the Ur-Quan), or,
+/// with the Taalo
 /// protector aboard, "I can't compel you" and a fight; every later time
 /// (TALKING_PET_HOME_VISITS) the compulsion at once. With the zombies
 /// beaten, or the Umgah gone (StartSphereTracking (UMGAH_SHIP) 0: "the
@@ -32,7 +33,7 @@ namespace Crateris.Core.Comm.Scripts;
 /// mind-control strobe (<see cref="MindControlStrobe"/>); every way out
 /// of the deal brings it aboard (TALKING_PET, TALKING_PET_ON_SHIP, the
 /// Umgah freed: UMGAH_ZOMBIE_BLOBBIES 0, their visits counted afresh).
-/// Aboard, as a device used (3c): its greetings by visit (the first, about
+/// Aboard, as a device used: its greetings by visit (the first, about
 /// the Taalo protector, skipped without one), its news and suggestions
 /// (TALKING_PET_INFO, TALKING_PET_SUGGESTIONS), a ship to compel
 /// (SHIP_TO_COMPEL), its race asked about down to its powers, which flash

@@ -80,8 +80,14 @@ public sealed partial class GameWorld
         // The talk's own fields: where it is, and the answerer's
         // ARILOU_SPACE_SIDE (in hyperspace or QuasiSpace: the Arilou's read
         // it), each ship's own (the stage 3b-2 plan's item 1; stage 3c's
-        // QuasiSpace sets it).
-        var own = new Dictionary<string, int> { ["ARILOU_SPACE_SIDE"] = player.Ship.ArilouSpaceSide };
+        // QuasiSpace sets it), and its PLAYER_HYPNOTIZED (the Talking Pet's
+        // sets it, the Ur-Quan's read and clear it: stage 3c item 10),
+        // written back to the ship as the talk ends (TalkOver).
+        var own = new Dictionary<string, int>
+        {
+            ["ARILOU_SPACE_SIDE"] = player.Ship.ArilouSpaceSide,
+            ["PLAYER_HYPNOTIZED"] = player.Ship.Hypnotized ? 1 : 0,
+        };
         if (globalFlags != 0)
             own["GLOBAL_FLAGS_AND_DATA"] = globalFlags;
         return TalkLibrary!.Create(script, Story!, own, new PlayerTalkShip(player, TalkLibrary.Strings, this), Clock, seed);
@@ -390,6 +396,7 @@ public sealed partial class GameWorld
         // Every meeting has its talk: one begins only where it can be made (HasTalk, WorldScript).
         var talk = (m.WorldTalk is { } w ? WorldTalk(m.Player, w, seed)
                        : m.CasterFlags != 0 ? RaceTalk(m.Player, m.Race, seed, m.CasterFlags)
+                       : m.PetDevice ? PetTalk(m.Player, seed)
                        : MeetingTalks(m.Player, m.Race, seed))
                    ?? throw new InvalidOperationException($"a meeting with the {m.RaceId} has no talk");
         // BuildBattle's centrepiece, loaded as the encounter screen comes up (its gravity well drawn in its middle):
@@ -500,6 +507,11 @@ public sealed partial class GameWorld
     private void TalkOver(Meeting m)
     {
         _rounds = Math.Max(_rounds, m.Round);
+        // The answerer's own PLAYER_HYPNOTIZED as the talk left it (the Pet's compulsion, the Ur-Quan's
+        // post_urquan_enc): the ship's from now on (stage 3c item 10). A talk dropped before its end writes
+        // nothing back, as the plan's question 10 has it.
+        if (m.Talk?.OwnFields.TryGetValue("PLAYER_HYPNOTIZED", out int hypnotized) == true)
+            m.Player.Ship.Hypnotized = hypnotized != 0;
         if (m.Hailed && m.Player.Present && !GameOver && TalkView.Of(m) is { Lines.Count: > 0 })
         {
             m.Step = MeetingStep.Closing;
@@ -551,7 +563,7 @@ public sealed partial class GameWorld
     /// </summary>
     internal sealed record ClosingEnd(string PlayerId, int Race, IReadOnlyList<EnemyFleetShip> Ships, Segue? EndedAs, bool Hailed,
         bool WouldFight, (int Race, short LocX, short LocY, short OriginX, short OriginY, string? Roller)? Encounter,
-        int? Star, int? GroupId, (int Planet, int? Moon)? World, bool Infinite);
+        int? Star, int? GroupId, (int Planet, int? Moon)? World, bool Infinite, TalkWorld? WorldTalk = null);
 
     /// <summary>
     /// Whether the flagship waits at the closing lines of a talk it
@@ -581,7 +593,7 @@ public sealed partial class GameWorld
             var e = m.Encounter is not null ? MetEncounter(m) : null;
             ends.Add(new ClosingEnd(p.Id, m.Race, m.Ships, m.Talk?.Segue, m.Hailed, WouldFight(m),
                 e is null ? null : (e.Race, e.LocX, e.LocY, e.OriginX, e.OriginY, e.Roller), m.Star, m.Group?.GroupId, m.World,
-                m.Infinite));
+                m.Infinite, m.WorldTalk));
         }
         return ends;
     }
@@ -629,7 +641,7 @@ public sealed partial class GameWorld
                 Group = group,
                 World = end.World,
                 Infinite = end.Infinite,
-                WorldTalk = TalkWorldOf(end.Star, end.World, end.Race),
+                WorldTalk = end.WorldTalk ?? TalkWorldOf(end.Star, end.World, end.Race),
                 Step = MeetingStep.Closing,
                 Hailed = end.Hailed,
                 EndedAs = end.EndedAs,
@@ -883,8 +895,8 @@ public sealed partial class GameWorld
             if (!m.LeftBattleEarly)
                 AfterFwiffo(m);   // one who left his battle early was back in orbit as they left (AfterMeetingBattles)
         }
-        else if (m.CasterFlags != 0)
-            AfterCaster(m);
+        else if (m.CasterFlags != 0 || m.PetDevice)
+            AfterCaster(m);   // a device's talk (the broadcaster's, the Talking Pet's): a ship still in orbit as after Fwiffo's
         else if (m.World is not null)
             AfterWorldTalk(m, m.Infinite || left.Count > 0);
     }
@@ -932,6 +944,10 @@ public sealed partial class GameWorld
         }
         if (m.Group is { } g)
             g.InMeeting = null;
+        // The hypnotised captain's Ur-Quan group is that ship's alone and isn't kept: made afresh beside it as it
+        // comes back (StepHypnosis; stage 3c item 10).
+        if (m.Encounter is { Hypnosis: true } hypnosis)
+            Encounters?.List.Remove(hypnosis);
         m.Step = MeetingStep.Done;
         player.Ship.Meeting = null;
     }

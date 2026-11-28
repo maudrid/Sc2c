@@ -26,6 +26,7 @@
 #include "uqm/planets/plangen.c"
 #include "sha256.h"
 #include <setjmp.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -2490,6 +2491,347 @@ story_main (void)
 	return 0;
 }
 
+/* ---- Pet mode: genpet.c's Talking Pet half (stage 3c item 10). For each
+ * case the Umgah's world (TALKING_PET_DEFINED's first planet) is orbited
+ * as the story mode orbits a world, with the case's story fields, the
+ * answer StartSphereTracking (UMGAH_SHIP) gives (whether the Umgah live),
+ * and what the talks it starts do (the first one's PLAYER_HYPNOTIZED, the
+ * Pet's compulsion; whether its battle destroys every ship cloned), and
+ * GenerateTalkingPet_generateOrbital runs whole, ZapToUrquanEncounter
+ * with it. Its calls are recorded in order, by the stand-ins below (which
+ * outside pet mode do nothing and return 0, as stubs.c's did): sphere
+ * (StartSphereTracking's race and answer), put and get (PutGroupInfo,
+ * GetGroupInfo), reinit (ReinitQueue: ip for ip_group_q, npc for
+ * npc_built_ship_q), clone (CloneShipFragment's race and crew_level), comm
+ * (InitCommunication's conversation), insert (InsertQueue into
+ * encounter_q), fade (FadeScreen's kind and time), days
+ * (MoveGameClockDays), fuel (DeltaSISGauges' fuel delta, and the fuel
+ * aboard after it: the stand-in applies it as sis.c's
+ * DeltaSISGauges_fuelDelta does, down to 0 and up to the case's
+ * capacity), random (TFB_Random's answer, the case's). NotifyOthers is
+ * UQM's own (ipdisp.c), with no groups here. */
+static int pet_mode, pet_alive, pet_hypnotize, pet_destroy, pet_talks;
+static DWORD pet_random, pet_capacity;
+static char pet_calls[4096];
+static ENCOUNTER pet_encounter;
+static FLEET_INFO pet_urquan;
+static BYTE pet_npc_link[64];
+
+static void
+pet_call (const char *fmt, ...)
+{
+	char one[128];
+	va_list ap;
+	va_start (ap, fmt);
+	vsnprintf (one, sizeof one, fmt, ap);
+	va_end (ap);
+	if (pet_calls[0])
+		strncat (pet_calls, ", ", sizeof pet_calls - strlen (pet_calls) - 1);
+	strncat (pet_calls, one, sizeof pet_calls - strlen (pet_calls) - 1);
+}
+
+COUNT
+StartSphereTracking (COUNT race)
+{
+	if (!pet_mode)
+		return 0;
+	pet_call ("[\"sphere\", %u, %d]", (unsigned) race, pet_alive);
+	return pet_alive;
+}
+
+DWORD
+PutGroupInfo (DWORD offset, BYTE which_group)
+{
+	if (pet_mode)
+		pet_call ("[\"put\", %lu, %u]", (unsigned long) offset,
+				(unsigned) which_group);
+	return 0;
+}
+
+BOOLEAN
+GetGroupInfo (DWORD offset, BYTE which_group)
+{
+	if (pet_mode)
+		pet_call ("[\"get\", %lu, %u]", (unsigned long) offset,
+				(unsigned) which_group);
+	return 0;
+}
+
+void
+ReinitQueue (QUEUE *pq)
+{
+	if (!pet_mode)
+		return;
+	if (pq == &GLOBAL (npc_built_ship_q))
+	{
+		pet_call ("[\"reinit\", \"npc\"]");
+		SetHeadLink (pq, 0);
+	}
+	else
+		pet_call ("[\"reinit\", \"%s\"]",
+				pq == &GLOBAL (ip_group_q) ? "ip" : "other");
+}
+
+HSHIPFRAG
+CloneShipFragment (COUNT shipIndex, QUEUE *pDstQueue, COUNT crew_level)
+{
+	if (!pet_mode)
+		return 0;
+	pet_call ("[\"clone\", %u, %u]", (unsigned) shipIndex,
+			(unsigned) crew_level);
+	SetHeadLink (pDstQueue, (HLINK) pet_npc_link);
+	return 0;
+}
+
+COUNT
+InitCommunication (CONVERSATION which_comm)
+{
+	if (!pet_mode)
+		return 0;
+	pet_call ("[\"comm\", %u]", (unsigned) which_comm);
+	/* The first talk's doing, as the case says: the Pet's compulsion,
+	 * and its battle won. */
+	if (pet_talks++ == 0)
+	{
+		if (pet_hypnotize)
+			SET_GAME_STATE (PLAYER_HYPNOTIZED, 1);
+		if (pet_destroy)
+			SetHeadLink (&GLOBAL (npc_built_ship_q), 0);
+	}
+	return 0;
+}
+
+HLINK
+AllocLink (QUEUE *pq)
+{
+	if (pet_mode && pq == &GLOBAL (encounter_q))
+		return (HLINK) &pet_encounter;
+	return 0;
+}
+
+void
+InsertQueue (QUEUE *pq, HLINK hLink, HLINK hRefLink)
+{
+	if (pet_mode)
+		pet_call ("[\"insert\", %d, %d]", pq == &GLOBAL (encounter_q),
+				hRefLink != 0);
+	(void) hLink;
+}
+
+void
+RemoveQueue (QUEUE *pq, HLINK hLink)
+{
+	if (pet_mode)
+		pet_call ("[\"remove\"]");
+	(void) pq;
+	(void) hLink;
+}
+
+HLINK
+GetStarShipFromIndex (QUEUE *pShipQ, COUNT Index)
+{
+	if (pet_mode && pShipQ == &GLOBAL (avail_race_q) && Index == URQUAN_SHIP)
+		return (HLINK) &pet_urquan;
+	return 0;
+}
+
+DWORD
+FadeScreen (ScreenFadeType fadeType, SIZE TimeInterval)
+{
+	if (pet_mode)
+		pet_call ("[\"fade\", %d, %d]", (int) fadeType, (int) TimeInterval);
+	return 0;
+}
+
+void
+SleepThreadUntil (TimeCount wakeTime)
+{
+	(void) wakeTime;
+}
+
+void
+MoveGameClockDays (COUNT days)
+{
+	if (pet_mode)
+		pet_call ("[\"days\", %u]", (unsigned) days);
+}
+
+void
+DeltaSISGauges (SIZE crew_delta, SIZE fuel_delta, int resunit_delta)
+{
+	(void) crew_delta;
+	(void) resunit_delta;
+	if (!pet_mode)
+		return;
+	if (fuel_delta < 0 && GLOBAL_SIS (FuelOnBoard) <= (DWORD)-fuel_delta)
+		GLOBAL_SIS (FuelOnBoard) = 0;
+	else
+	{
+		GLOBAL_SIS (FuelOnBoard) += fuel_delta;
+		if (GLOBAL_SIS (FuelOnBoard) > pet_capacity)
+			GLOBAL_SIS (FuelOnBoard) = pet_capacity;
+	}
+	pet_call ("[\"fuel\", %d, %lu]", (int) fuel_delta,
+			(unsigned long) GLOBAL_SIS (FuelOnBoard));
+}
+
+DWORD
+TFB_Random (void)
+{
+	if (!pet_mode)
+		return 0;
+	pet_call ("[\"random\", %lu]", (unsigned long) pet_random);
+	return pet_random;
+}
+
+typedef struct
+{
+	const char *name;
+	int zombies, pet, hypnotized;   /* UMGAH_ZOMBIE_BLOBBIES, TALKING_PET, PLAYER_HYPNOTIZED */
+	int alive;                      /* StartSphereTracking (UMGAH_SHIP)'s answer */
+	int hypnotize, destroy;         /* the first talk's doing */
+	DWORD fuel, capacity, random;
+} PET_CASE;
+
+static const PET_CASE pet_cases[] =
+{
+	{ "umgah", 0, 0, 0, 1, 0, 0, 5000, 10000, 0 },
+	{ "umgah-pet-taken", 0, 1, 0, 1, 0, 0, 5000, 10000, 0 },
+	{ "zombies-hypnotize", 1, 0, 0, 1, 1, 0, 8000, 10000, 3 },
+	{ "zombies-hypnotize-fuel-low", 1, 0, 0, 1, 1, 0, 4000, 10000, 7 },
+	{ "zombies-hypnotize-fuel-out", 1, 0, 0, 1, 1, 0, 1200, 10000, 9 },
+	{ "zombies-hypnotize-tank-small", 1, 0, 0, 1, 1, 0, 100, 600, 4 },
+	{ "zombies-beaten", 1, 0, 0, 1, 0, 1, 5000, 10000, 0 },
+	{ "zombies-retreated", 1, 0, 0, 1, 0, 0, 5000, 10000, 0 },
+	{ "zombies-pet-taken", 1, 1, 0, 1, 0, 0, 5000, 10000, 0 },
+	{ "umgah-gone", 0, 0, 0, 0, 0, 0, 5000, 10000, 0 },
+	{ "umgah-gone-zombies", 1, 0, 0, 0, 0, 0, 5000, 10000, 0 },
+	{ "umgah-gone-pet-taken", 0, 1, 0, 0, 0, 0, 5000, 10000, 0 },
+	{ "umgah-gone-zombies-pet-taken", 1, 1, 0, 0, 0, 0, 5000, 10000, 0 },
+	{ "hypnotized-umgah", 0, 0, 1, 1, 0, 0, 5000, 10000, 2 },
+	{ "hypnotized-umgah-gone", 0, 0, 1, 0, 0, 0, 300, 10000, 6 },
+	{ "hypnotized-umgah-gone-pet-taken", 0, 1, 1, 0, 0, 0, 5000, 10000, 0 },
+};
+
+static int
+pet_main (void)
+{
+	size_t c;
+	COUNT s;
+	int first_case = 1;
+
+	for (s = 0; s < NUM_SOLAR_SYSTEMS; ++s)
+		if (star_array[s].Index == TALKING_PET_DEFINED)
+			break;
+	/* The Ur-Quan's fleet as the zap reads it: distinct values, which the
+	 * port's test gives its own the same. */
+	pet_urquan.loc.x = 1234;
+	pet_urquan.loc.y = 5678;
+	pet_urquan.actual_strength = 2666;
+	pet_urquan.crew_level = 42;
+	pet_urquan.max_crew = 43;
+	pet_urquan.max_energy = 44;
+	GLOBAL (encounter_q).pq_tab = (BYTE *) &pet_encounter;
+	GLOBAL (encounter_q).object_size = sizeof pet_encounter;
+	GLOBAL (encounter_q).num_objects = 1;
+	GLOBAL (avail_race_q).pq_tab = (BYTE *) &pet_urquan;
+	GLOBAL (avail_race_q).object_size = sizeof pet_urquan;
+	GLOBAL (avail_race_q).num_objects = 1;
+
+	printf ("{\"star\": %u, \"star_x\": %d, \"star_y\": %d, \"urquan\": "
+			"{\"race\": %d, \"x\": %d, \"y\": %d, \"strength\": %u, "
+			"\"crew\": %u, \"max_crew\": %u, \"max_energy\": %u}, "
+			"\"activity\": {\"IN_HYPERSPACE\": %d, \"IN_INTERPLANETARY\": %d, "
+			"\"START_ENCOUNTER\": %d, \"START_INTERPLANETARY\": %d}, "
+			"\"cases\": [", s, star_array[s].star_pt.x, star_array[s].star_pt.y,
+			URQUAN_SHIP, pet_urquan.loc.x, pet_urquan.loc.y,
+			pet_urquan.actual_strength, pet_urquan.crew_level,
+			pet_urquan.max_crew, pet_urquan.max_energy, IN_HYPERSPACE,
+			IN_INTERPLANETARY, START_ENCOUNTER, START_INTERPLANETARY);
+	for (c = 0; c < sizeof pet_cases / sizeof pet_cases[0]; ++c)
+	{
+		const PET_CASE *pc = &pet_cases[c];
+		PLANET_DESC *world;
+		int entered;
+
+		memset (&SolarSysState, 0, sizeof SolarSysState);
+		pSolarSysState = &SolarSysState;
+		CurStarDescPtr = &star_array[s];
+		SolarSysState.genFuncs = getGenerateFunctions (CurStarDescPtr->Index);
+		GLOBAL (ip_planet) = 0;
+		GLOBAL (in_orbit) = 0;
+		GLOBAL (ShipFacing) = 1;
+		memset (GLOBAL (GameState), 0, sizeof (GLOBAL (GameState)));
+		LoadSolarSys ();
+		world = &SolarSysState.PlanetDesc[0];
+
+		memset (GLOBAL (GameState), 0, sizeof (GLOBAL (GameState)));
+		SET_GAME_STATE (UMGAH_ZOMBIE_BLOBBIES, pc->zombies);
+		SET_GAME_STATE (TALKING_PET, pc->pet);
+		SET_GAME_STATE (PLAYER_HYPNOTIZED, pc->hypnotized);
+		pet_alive = pc->alive;
+		pet_hypnotize = pc->hypnotize;
+		pet_destroy = pc->destroy;
+		pet_talks = 0;
+		pet_random = pc->random;
+		pet_capacity = pc->capacity;
+		GLOBAL_SIS (FuelOnBoard) = pc->fuel;
+		GLOBAL_SIS (log_x) = 0;
+		GLOBAL_SIS (log_y) = 0;
+		memset (&pet_encounter, 0x55, sizeof pet_encounter);
+		SetHeadLink (&GLOBAL (encounter_q), 0);
+		SetHeadLink (&GLOBAL (npc_built_ship_q), 0);
+		SetHeadLink (&GLOBAL (ip_group_q), 0);
+		pet_calls[0] = '\0';
+		GLOBAL (CurrentActivity) = IN_INTERPLANETARY;
+		memset (&pSolarSysState->SysInfo, 0, sizeof pSolarSysState->SysInfo);
+		pSolarSysState->TopoFrame = 0;
+		pSolarSysState->pOrbitalDesc = world;
+		pSolarSysState->InOrbit = TRUE;
+		pet_mode = 1;
+		(*pSolarSysState->genFuncs->generateOrbital) (pSolarSysState, world);
+		pet_mode = 0;
+		entered = pSolarSysState->TopoFrame != 0
+				&& !(GLOBAL (CurrentActivity) & (CHECK_ABORT | CHECK_LOAD
+				| START_ENCOUNTER));
+
+		printf ("%s\n{\"name\": \"%s\", \"state\": {\"UMGAH_ZOMBIE_BLOBBIES\": "
+				"%d, \"TALKING_PET\": %d, \"PLAYER_HYPNOTIZED\": %d, "
+				"\"alive\": %d, \"hypnotize\": %d, \"destroy\": %d, "
+				"\"fuel\": %lu, \"capacity\": %lu, \"random\": %lu}, "
+				"\"calls\": [%s], \"entered\": %d, \"activity\": %u, "
+				"\"hypnotized\": %d, \"fuel\": %lu, \"log_x\": %ld, "
+				"\"log_y\": %ld", first_case ? "" : ",", pc->name, pc->zombies,
+				pc->pet, pc->hypnotized, pc->alive, pc->hypnotize, pc->destroy,
+				(unsigned long) pc->fuel, (unsigned long) pc->capacity,
+				(unsigned long) pc->random, pet_calls, entered,
+				(unsigned) GLOBAL (CurrentActivity),
+				GET_GAME_STATE (PLAYER_HYPNOTIZED),
+				(unsigned long) GLOBAL_SIS (FuelOnBoard),
+				(long) GLOBAL_SIS (log_x), (long) GLOBAL_SIS (log_y));
+		first_case = 0;
+		if (GetHeadLink (&GLOBAL (encounter_q)) || strstr (pet_calls, "\"insert\""))
+		{
+			const ENCOUNTER *e = &pet_encounter;
+			const BRIEF_SHIP_INFO *b = &e->ShipList[0];
+			printf (", \"encounter\": {\"transition_state\": %d, \"origin\": "
+					"[%d, %d], \"radius\": %u, \"race\": %u, \"num_ships\": %u, "
+					"\"flags\": %u, \"loc\": [%d, %d], \"ship\": [%u, %u, %u, %u], "
+					"\"log\": [%ld, %ld]}", (int) e->transition_state,
+					e->origin.x, e->origin.y, (unsigned) e->radius,
+					(unsigned) e->race_id, (unsigned) e->num_ships,
+					(unsigned) e->flags, e->loc_pt.x, e->loc_pt.y,
+					(unsigned) b->race_id, (unsigned) b->crew_level,
+					(unsigned) b->max_crew, (unsigned) b->max_energy,
+					(long) e->log_x, (long) e->log_y);
+		}
+		printf ("}");
+		pSolarSysState->InOrbit = FALSE;
+	}
+	printf ("]}\n");
+	return 0;
+}
+
 int
 main (int argc, char *argv[])
 {
@@ -2509,6 +2851,8 @@ main (int argc, char *argv[])
 		return orbits_main ();
 	if (argc > 1 && strcmp (argv[1], "story") == 0)
 		return story_main ();
+	if (argc > 1 && strcmp (argv[1], "pet") == 0)
+		return pet_main ();
 	if (argc > 1 && strcmp (argv[1], "landing") == 0)
 		return landing_main ();
 	if (argc > 1 && strcmp (argv[1], "ip") == 0)

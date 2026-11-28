@@ -157,8 +157,17 @@ public static class HostSave
     /// every ship in hyperspace or QuasiSpace is as a loaded game's
     /// (CHECK_LOAD): on its first frame a portal it's on puts it on it
     /// rather than taking it through.
+    /// 17 has the Talking Pet's hypnosis (stage 3c item 10): each ship's
+    /// PLAYER_HYPNOTIZED (PlayerState.Hypnotized; the plan's question 10).
+    /// An older save loads with none hypnotised but for the host's ship, which
+    /// is if its story holds the field shared (StoryState.MovedToPlayers: only
+    /// --start-state could set it before); an older save with a ship
+    /// hypnotised is refused, as is a version 17 one with the field in its
+    /// story. The Ur-Quan's group the hypnosis brings isn't saved: a
+    /// hypnotised ship in hyperspace meets one made beside it on coming back
+    /// (GameWorld.StepHypnosis).
     /// </summary>
-    public const int Version = 16;
+    public const int Version = 17;
     public const int OldestReadableVersion = 1;
 
     private static readonly JsonSerializerOptions Options = new()
@@ -239,7 +248,7 @@ public static class HostSave
         string Id, string Name, bool IsHost, ShipKind Kind, ShipLoadout Loadout, bool UndockPending,
         FlightState Flight, int? SystemStar = null, IpFlightState? System = null, HoldState? Hold = null,
         string? ShipName = null, string? CaptainName = null, ModulesState? Modules = null, bool Wrecked = false,
-        MelnormeState? Melnorme = null, QuasiState? Quasi = null);
+        MelnormeState? Melnorme = null, QuasiState? Quasi = null, bool Hypnotized = false);
 
     /// <summary>
     /// A ship's QuasiSpace state (stage 3c item 9, version 16): its side
@@ -369,7 +378,7 @@ public static class HostSave
                 p.Ship.Name, p.CaptainName, p.Ship.Modules.Save(), wreck,
                 p.Ship is { MelnormeRescueRefused: 0, MelnormeRescueCount: 0, UsedBroadcaster: false } ? null
                     : new MelnormeState(p.Ship.MelnormeRescueRefused, p.Ship.MelnormeRescueCount, p.Ship.UsedBroadcaster),
-                QuasiFor(p.Ship));
+                QuasiFor(p.Ship), p.Ship.Hypnotized);
         }).ToList();
         var c = world.Clock;
         var worlds = world.Planets.Worlds
@@ -485,6 +494,8 @@ public static class HostSave
             throw new InvalidDataException($"A version {save.Version} save can't have containers.");
         if (save.Version < 16 && ((save.Players ?? new()).Any(p => p.Quasi is not null) || save.Containers?.Any(c => c.Quasi) == true))
             throw new InvalidDataException($"A version {save.Version} save can't have QuasiSpace or a spawner's portal.");
+        if (save.Version < 17 && (save.Players ?? new()).Any(p => p.Hypnotized))
+            throw new InvalidDataException($"A version {save.Version} save can't have a hypnotised captain.");
         if ((save.Fleet ?? new()).Any(s => s is null || s.Race is null))
             throw new InvalidDataException("The save has a fleet ship that is null or of no race.");
         // A setting a save leaves out is the default, and so is the ship's
@@ -618,8 +629,8 @@ public static class HostSave
                 ship.SystemStar = systemStar;
                 ship.Ip = IpFlight.Restore(systems[systemStar], ps.System, ship.Modules.Thrusters, ship.Modules.Jets, shapes!);
                 ship.Ip.Stop();
-                if (ship.Ip.OrbitData is { Entered: false })
-                    throw new InvalidDataException($"Player {ps.Id}: in orbit around a world that can't be orbited.");
+                // Whether its world can be orbited is asked once the story is loaded (the Umgah's world: below).
+                ship.Ip.PetsWorldOpen = world.PetsWorldOpenNow;
             }
             else if (ps.System is not null)
                 throw new InvalidDataException($"Player {ps.Id}: system flight without a system.");
@@ -635,6 +646,7 @@ public static class HostSave
                 ship.MelnormeRescueCount = mel.RescueCount;
                 ship.UsedBroadcaster = mel.UsedBroadcaster;
             }
+            ship.Hypnotized = ps.Hypnotized;   // the Talking Pet's hypnosis (version 17)
             // An escort from before names were kept gets the settings' name.
             ship.Name = ps.ShipName ?? (ps.Kind == ShipKind.Escort ? ShipNames.Fit(settings.EscortShipName) : null);
             if (ps.Wrecked)
@@ -676,6 +688,15 @@ public static class HostSave
                 host.Ship.MelnormeRescueCount = moved.GetValueOrDefault("MELNORME_RESCUE_COUNT");
                 host.Ship.UsedBroadcaster = moved.GetValueOrDefault("USED_BROADCASTER") != 0;
             }
+            // PLAYER_HYPNOTIZED is each ship's own since stage 3c item 10 (version 17): an older save's shared field is
+            // the host's ship's.
+            if (world.Story.LoadedPlayerFields.TryGetValue("PLAYER_HYPNOTIZED", out int hypnotized))
+            {
+                if (save.Version >= 17)
+                    throw new InvalidDataException("Story state: PLAYER_HYPNOTIZED is each ship's own since version 17, not shared story state.");
+                if (world.Players.FirstOrDefault(p => p.IsHost) is { } hypnotizedHost)
+                    hypnotizedHost.Ship.Hypnotized = hypnotized != 0;
+            }
             // A save from before stage 3c item 5 has the group's devices in its story: they're the host's ship's now
             // (the owner's answer to question 5), the recorded ones' story fields kept as their record.
             if (save.Version >= 15 && world.Story.LoadedPlayerFields.Keys.FirstOrDefault(DeviceTable.HeldByShips) is { } shared)
@@ -699,6 +720,10 @@ public static class HostSave
             throw new InvalidDataException("The save has a story state, but no data was given to load it with.");
         else if (world.Players.Any(p => p.Ship.Hold.Devices.Count > 0) || save.Containers is { Count: > 0 })
             throw new InvalidDataException("The save has devices, but no data was given to load them with.");
+        // A ship in orbit is around a world that can be orbited, asked now the story is loaded (the Umgah's world
+        // is once the story opens it: stage 3c item 10).
+        if (world.Players.FirstOrDefault(p => p.Ship.Ip?.OrbitData is { Entered: false }) is { } unorbitable)
+            throw new InvalidDataException($"Player {unorbitable.Id}: in orbit around a world that can't be orbited.");
         if (save.Fleet is { Count: > 0 } fleet)
         {
             if (systems?.StoryRules is not { } fleetRules)

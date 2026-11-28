@@ -280,6 +280,8 @@ public sealed partial class GameWorld
     internal IReadOnlyList<HyperEncounter>? EncountersForSave(IReadOnlyList<HyperEncounter>? list)
     {
         var spinning = _players.Where(p => InHyperspace(p) && p.Ship.Spin is not null).ToList();
+        if (list is not null && list.Any(e => e.Hypnosis))
+            list = list.Where(e => !e.Hypnosis).ToList();   // a hypnotised captain's Ur-Quan group isn't saved (stage 3c item 10)
         if (list is null || spinning.Count == 0)
             return list;
         var copy = list.Select(e => e.Clone()).ToList();

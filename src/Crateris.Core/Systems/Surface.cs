@@ -66,9 +66,13 @@ public static class Surface
     /// <summary>
     /// Enters orbit around a planet (<paramref name="moon"/> null) or one of
     /// its moons: the generator's generateOrbital, then the nodes scan.c
-    /// would show.
+    /// would show. <paramref name="petsWorldOpen"/>: whether the story lets
+    /// the Umgah's world be orbited (genpet.c falls through to its orbit
+    /// only with the Talking Pet taken, the Umgah gone and not its zombies:
+    /// <see cref="Story.PetsWorld.Start"/>), which the game asks of its story
+    /// (stage 3c item 10); without it, a new game's: never.
     /// </summary>
-    public static OrbitData EnterOrbit(SolarSystem system, int planet, int? moon)
+    public static OrbitData EnterOrbit(SolarSystem system, int planet, int? moon, bool petsWorldOpen = false)
     {
         WorldDesc world = moon is int m ? system.Moons(planet)[m] : system.Planets[planet];
         if (!WorldTypes.HasPlanetData(world.DataIndex))
@@ -79,11 +83,10 @@ public static class Surface
         bool IsMoon(int i, int j) => planet == i && moon == j;
 
         // Worlds whose generateOrbital always starts a conversation.
-        if (special == "TALKING_PET_DEFINED" && IsPlanet(0))
-            // New game: TALKING_PET not yet set. Never entered in any state until stage 3c ports genpet.c's
-            // Pet half: where the Umgah's talk doesn't start (GameWorld.TalkWorlds: they're the Pet's zombies,
-            // or extinct), the ship is held by the world, also where UQM would orbit it (the Umgah extinct and
-            // the Pet taken: the ruins).
+        if (special == "TALKING_PET_DEFINED" && IsPlanet(0) && !petsWorldOpen)
+            // A new game's: TALKING_PET not yet set, so genpet.c starts a talk (the Umgah's, or the Pet's) and
+            // never orbits. Once the story opens it (the Pet taken, the Umgah gone and not its zombies), the
+            // world is GenerateDefault_generateOrbital's, its weather 0 (stage 3c item 10; its ruins, item 6).
             return OrbitData.NotEntered;
         if (special == "SLYLANDRO_DEFINED" && IsPlanet(3))
             return OrbitData.NotEntered;
@@ -158,6 +161,7 @@ public static class Surface
             AtmoDensity = EarthAtmosphere * 144 / 100, SurfaceTemperature = 28, Weather = 1, Tectonics = 1,
         },
         "BURVIXESE_DEFINED" when isPlanet(0) => info with { Weather = 0, Tectonics = 0 },
+        "TALKING_PET_DEFINED" when isPlanet(0) => info with { Weather = 0 },
         "ILWRATH_DEFINED" when isPlanet(0) => info with { Weather = 2, Tectonics = 3 },
         "SPATHI_DEFINED" when isMoon(0, 0) => info with { Weather = 0, Tectonics = 0, SurfaceTemperature = 28 },
         "SYREEN_DEFINED" when isPlanet(0) => info with

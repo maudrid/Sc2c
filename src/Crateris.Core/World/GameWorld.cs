@@ -698,6 +698,7 @@ public sealed partial class GameWorld
             return;   // the world stops at once (decision 12): no surface's frame, no clock
         StepSurfaces();
         StepFwiffo();   // Fwiffo's talk, once its ship's lander is back aboard (stage 3c item 7)
+        StepHypnosis();   // a hypnotised captain's days and their Ur-Quan meeting (stage 3c item 10)
         BeforeEndOfFrameForTests?.Invoke();
         // The clock, and hyperspace's encounters (GameWorld.Encounters.cs).
         EndOfFrame();
@@ -1498,7 +1499,10 @@ public sealed partial class GameWorld
         // A system is hyperspace's (stage 3c item 9): off any portal it was on (side 1).
         ship.ArilouSpaceSide = 0;
         ship.Ip = new IpFlight(Systems![star.Number], SystemTransition.Arrive(star),
-            ship.Modules.Thrusters, ship.Modules.Jets, Shapes!);
+            ship.Modules.Thrusters, ship.Modules.Jets, Shapes!)
+        {
+            PetsWorldOpen = PetsWorldOpenNow,
+        };
     }
 
     private static void LeaveOrbit(PlayerShip ship) => ship.Ip!.ReturnFromOrbit();

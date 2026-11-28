@@ -19,7 +19,7 @@ namespace Crateris.Core.World;
 /// <summary>What a player's use of a device came to (the Devices list's select, stage 3c item 8).</summary>
 public enum DeviceOutcome : byte
 {
-    /// <summary>Used (DEVICE_SUCCESS): the list closes. The Ultron mended, the Melnorme called, a talk begun, the bomb set off.</summary>
+    /// <summary>Used (DEVICE_SUCCESS): the list closes. The Ultron mended, the Melnorme called, a talk begun (the Ilwrath's, the Talking Pet's), the bomb set off.</summary>
     Used,
 
     /// <summary>The Sun Device used in orbit (DEVICE_SUCCESS_NO_SOUND): the list closes and the user's screen flashes white and comes back.</summary>
@@ -40,10 +40,10 @@ public enum DeviceOutcome : byte
     /// <summary>The Utwig bomb aboard a guest's ship: it can be set off only aboard the host's (the stage 3c plan's questions 5 and 6).</summary>
     HostShipOnly,
 
-    /// <summary>Its use here comes with a later item: the Talking Pet's (item 10), the broadcaster's shielded talk with the Chmmr (item 11).</summary>
+    /// <summary>Its use here comes with a later item: the broadcaster's shielded talk with the Chmmr (item 11).</summary>
     Later,
 
-    /// <summary>A broadcaster's talk with the Ilwrath while another player talks to them (their lock): the list stays open.</summary>
+    /// <summary>A broadcaster's talk with the Ilwrath, or the Talking Pet's, while another player talks to that race (its lock): the list stays open.</summary>
     Talking,
 
     /// <summary>Not now: the ship is in a talk, a battle, docked, entering a star, a wreck, its lander down, or the game is paused or over.</summary>
@@ -74,10 +74,10 @@ public sealed partial class GameWorld
     /// meeting with no group and no ships, under the Ilwrath's lock); the
     /// Sun Device flashes the user's screen in orbit; the bomb ends the
     /// game; the portal spawner opens the user's own portal in hyperspace
-    /// (item 9, question 7). The Pet's (item 10) and the Chmmr's
-    /// halves of the broadcaster and the Sun Device (item 11) come later:
-    /// nothing they'd write is written. Otherwise nothing happens, as UQM's
-    /// failure.
+    /// (item 9, question 7); the Talking Pet starts its talk, under the
+    /// Umgah's lock (item 10). The Chmmr's halves of the broadcaster and the
+    /// Sun Device (item 11) come later: nothing they'd write is written.
+    /// Otherwise nothing happens, as UQM's failure.
     /// </summary>
     public DeviceOutcome UseDevice(string id, int device)
     {
@@ -119,7 +119,9 @@ public sealed partial class GameWorld
             case DeviceAction.Portal:
                 OpenPortal(player, use.FuelCost);
                 return DeviceOutcome.Portal;
-            case DeviceAction.PetTalk or DeviceAction.ChmmrTalk:
+            case DeviceAction.PetTalk:
+                return MeetPetByDevice(player, writes);
+            case DeviceAction.ChmmrTalk:
                 return DeviceOutcome.Later;
             case DeviceAction.ChmmrEmerging:
                 return DeviceOutcome.FlashChmmrLater;
@@ -152,13 +154,13 @@ public sealed partial class GameWorld
     // Where the user's ship is, as InvokeDevice reads it: in hyperspace or
     // QuasiSpace (IN_HYPERSPACE) or in a system, in orbit, the system's
     // generator, the world orbited, the race of the system's first group (the
-    // head of ip_group_q) and the fuel. Whether a hyperspace group is near
-    // is the Pet's alone (SHIP_TO_COMPEL, item 10): not looked for.
+    // head of ip_group_q), whether a hyperspace group is near (the Pet's
+    // SHIP_TO_COMPEL, stage 3c item 10: GroupNear) and the fuel.
     private DevicePlace PlaceOf(Player player)
     {
         var ship = player.Ship;
         if (ship.SystemStar is not int star)
-            return new DevicePlace(InHqSpace: true, Fuel: ship.Flight.Fuel);
+            return new DevicePlace(InHqSpace: true, EncounterNear: GroupNear(player), Fuel: ship.Flight.Fuel);
         var world = ship.OrbitedWorld;
         string? first = SystemGroups is { } sg && sg.Systems.TryGetValue(star, out var d) && d.Groups.FirstOrDefault() is { } g
             ? Story!.Rules.Races[g.Race] : null;

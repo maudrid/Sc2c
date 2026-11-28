@@ -238,8 +238,25 @@ public sealed class Meeting
     /// </summary>
     public bool ArilouHome { get; internal init; }
 
-    /// <summary>Whether the meeting has no group of the system's (Fwiffo's, a broadcaster's) or of hyperspace's (the Arilou at home): none stands down for it.</summary>
-    internal bool NoGroup => Fwiffo || CasterFlags != 0 || ArilouHome;
+    /// <summary>
+    /// Whether this is the Talking Pet's talk as a device used (stage 3c item
+    /// 10: devices.c's TALKING_PET_DEVICE, comm.c's fake load with
+    /// GLOBAL_FLAGS_AND_DATA 0): a meeting with no group and no ships, under
+    /// the Umgah's lock, where the user's ship is; a ship in orbit stays in
+    /// orbit through it.
+    /// </summary>
+    public bool PetDevice { get; internal init; }
+
+    /// <summary>
+    /// Whether this is a hypnotised captain's meeting with the Ur-Quan
+    /// (stage 3c item 10: ZapToUrquanEncounter's group, made beside the ship
+    /// in hyperspace): its group (<see cref="Encounter"/>) is that ship's
+    /// alone and isn't saved.
+    /// </summary>
+    public bool Hypnosis { get; internal init; }
+
+    /// <summary>Whether the meeting has no group of the system's (Fwiffo's, a device's) or of hyperspace's (the Arilou at home, the Pet's): none stands down for it.</summary>
+    internal bool NoGroup => Fwiffo || CasterFlags != 0 || ArilouHome || PetDevice;
 
     // How a saved copy's stand-in for a meeting at its closing lines ended its talk (no Talk there: question 13).
     internal Segue? EndedAs;

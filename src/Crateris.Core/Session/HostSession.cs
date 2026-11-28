@@ -236,9 +236,10 @@ public sealed class HostSession
             string name = a[..eq].Trim(), text = a[(eq + 1)..].Trim();
             if (!table.Contains(name))
                 throw new ArgumentException($"{name} isn't a story field (data/game-state.json's names)");
-            // The broadcaster's use is each player's own (stage 3b-2 item 4), and a device held by ships each
-            // ship's (stage 3c item 5): the host's are set.
-            if (StoryState.NotShared.TryGetValue(name, out string? why) && name != "USED_BROADCASTER" && !DeviceTable.HeldByShips(name))
+            // The broadcaster's use is each player's own (stage 3b-2 item 4), a device held by ships each ship's
+            // (stage 3c item 5) and the Talking Pet's hypnosis too (item 10): the host's are set.
+            if (StoryState.NotShared.TryGetValue(name, out string? why) && name is not ("USED_BROADCASTER" or "PLAYER_HYPNOTIZED")
+                && !DeviceTable.HeldByShips(name))
                 throw new ArgumentException($"{name} isn't shared story state, so it can't be set at the start: {why}");
             var field = table[name];
             if (!int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int value)
@@ -250,6 +251,8 @@ public sealed class HostSession
         {
             if (name == "USED_BROADCASTER")
                 World.Host.Ship.UsedBroadcaster = value != 0;
+            else if (name == "PLAYER_HYPNOTIZED")
+                World.Host.Ship.Hypnotized = value != 0;
             else if (DeviceTable.HeldByShips(name))
                 SetDeviceField(name, value);
             else
@@ -752,9 +755,12 @@ public sealed class HostSession
     /// </summary>
     public bool ClosingDone(string id, int meeting)
     {
+        // Held for the pause's end if the game is paused as they're heard (a pause the meeting's own end takes, the
+        // Talking Pet's jump, isn't one: stage 3c item 10).
+        bool held = World.HostPaused || World.StoryPaused;
         bool done = World.ClosingDone(id, meeting);
         if (done)
-            Logged?.Invoke($"{id}: the closing lines heard" + (World.HostPaused || World.StoryPaused ? " (the meeting goes on as the pause lifts)" : ""));
+            Logged?.Invoke($"{id}: the closing lines heard" + (held ? " (the meeting goes on as the pause lifts)" : ""));
         return done;
     }
 
@@ -1105,6 +1111,9 @@ public sealed class HostSession
         foreach (var (m, (step, logged, told)) in _meetingsLogged.ToList())
         {
             string id = m.Player.Id, race = Meeting.RaceName(m.RaceId);
+            // The Talking Pet's talk, under the Umgah's lock (stage 3c item 10), named for whom it's with.
+            string with = m.Conversation == "TALKING_PET_CONVERSATION" || m.Talk?.Script is Comm.Scripts.TalkingPetScript
+                ? "Talking Pet" : race;
             string ships = m.Infinite ? $"an infinite fleet of {race} ships"
                 : m.Ships.Count == 0 ? $"no {race} ships"   // a world's talk with none there (the Syreen's starbase)
                 : $"{m.Ships.Count} {race} ship{(m.Ships.Count == 1 ? "" : "s")}";
@@ -1113,7 +1122,7 @@ public sealed class HostSession
             // The talk hailed before its lines (it may be over already), any other step after them.
             if (m.Hailed && !talked)
             {
-                Logged?.Invoke($"{id} talks to the {race}");
+                Logged?.Invoke($"{id} talks to the {with}");
                 talked = true;
             }
             if (m.Talk is { } talk)
@@ -1122,13 +1131,13 @@ public sealed class HostSession
                     {
                         case LineQueued { Clip: not null } l:
                             // A line with a speaker's callback (the Zoq-Fot-Pik's) names him: "Zoq-Fot-Pik (Zoq)".
-                            Logged?.Invoke($"  {race}{(l.Callback is { } cb && cb.StartsWith("SelectAlien", StringComparison.Ordinal) ? $" ({cb["SelectAlien".Length..][..1]}{cb["SelectAlien".Length..][1..].ToLowerInvariant()})" : "")}: {l.Text}");
+                            Logged?.Invoke($"  {with}{(l.Callback is { } cb && cb.StartsWith("SelectAlien", StringComparison.Ordinal) ? $" ({cb["SelectAlien".Length..][..1]}{cb["SelectAlien".Length..][1..].ToLowerInvariant()})" : "")}: {l.Text}");
                             break;
                         case LineQueued { Text.Length: > 0 } l:
-                            Logged?.Invoke($"  {race} (on): {l.Text}");
+                            Logged?.Invoke($"  {with} (on): {l.Text}");
                             break;
                         case MultiTrackQueued { TextBytes.Length: > 0 } mt:
-                            Logged?.Invoke($"  {race} (on): {System.Text.Encoding.UTF8.GetString(mt.TextBytes)}");
+                            Logged?.Invoke($"  {with} (on): {System.Text.Encoding.UTF8.GetString(mt.TextBytes)}");
                             break;
                         case RepliesOffered o:
                             for (int i = 0; i < o.Replies.Count; ++i)
@@ -1138,7 +1147,7 @@ public sealed class HostSession
                             Logged?.Invoke($"  {id} chose reply {c.Index}");
                             break;
                         case TalkEnded e:
-                            Logged?.Invoke($"  The talk with the {race} ends: {e.Segue.ToString().ToLowerInvariant()}");
+                            Logged?.Invoke($"  The talk with the {with} ends: {e.Segue.ToString().ToLowerInvariant()}");
                             break;
                     }
             if (m.Step != step && m.Step != MeetingStep.Talk)
@@ -1146,7 +1155,7 @@ public sealed class HostSession
                 {
                     MeetingStep.Spin => $"{id} meets a group of {ships}",
                     MeetingStep.Encounter => $"{id} at the encounter screen: {ships}, hail or attack",
-                    MeetingStep.Closing => $"{id} hears the {race}'s closing lines",
+                    MeetingStep.Closing => $"{id} hears the {with}'s closing lines",
                     MeetingStep.Battle => $"{id} fights the {race}",
                     _ => m.InstantVictory
                         ? m.Left is { Count: > 0 }
@@ -1280,6 +1289,13 @@ public sealed class HostSession
                 EntryKind.Vortex => $"{c.Player} went through a vortex out to hyperspace, at {c.X / 10.0:0.0} : {c.Y / 10.0:0.0}",
                 _ => $"{c.Player} came to the Arilou's homeworld",
             });
+        // The Talking Pet's hypnosis (stage 3c item 10): a captain taken to the Ur-Quan.
+        foreach (var (_, player) in World.TakeJumps())
+        {
+            var f = World.Find(player)!.Ship.Flight;
+            Logged?.Invoke($"{player}'s captain is hypnotised by the Talking Pet: the ship is taken to the Ur-Quan at "
+                           + $"{f.UniverseX / 10.0:0.0} : {f.UniverseY / 10.0:0.0}, {f.Fuel / 100.0:0.##} units of fuel aboard");
+        }
         LogMeetings();
         LogStory();
         if (World.GameOver && !_gameOverLogged)
