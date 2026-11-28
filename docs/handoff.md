@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-11-28. Stage 3c item 8 (the menus and the devices) built in three parts with its docs (the owner's go-ahead 2026-11-28, for this item alone); reviewed in two rounds and reported (its readings (ag) to (an) put to the owner, Decisions waiting, below); the owner kept items 1's, 2's, 3's, 6's and 7's readings as built (Decided, below). Items 1 to 8 built, reviewed and reported.
+**Last updated:** 2026-11-28. Stage 3c item 8 (the menus and the devices) built in three parts with its docs (the owner's go-ahead 2026-11-28, for this item alone); reviewed in two rounds and reported; the owner kept its readings, and items 1's, 2's, 3's, 6's and 7's, as built (Decided, below). Items 1 to 8 built, reviewed and reported.
 
 ## Where things are
 
@@ -45,6 +45,7 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Decided
 
+- **Stage 3c item 8's readings put to the owner (the owner, 2026-11-28): kept as built.** (ag) to (an) in its Progress row: the menus the player's own screen, the ship coasting; the Ultron mended only aboard the ship holding it; the broadcaster's Ilwrath talk a meeting with no group, no battle after it; the bomb's game over and flash everyone's.
 - **Stage 3c items 1's, 2's, 3's, 6's and 7's readings put to the owner (the owner, 2026-11-28): kept as built.** Item 1's (b): the calendar's events told to every present player, a lone player too; item 3's (e): `--start-state` sets a mission's field but not its fleet, no set-up option added; item 6's (t) to (y) and its set-up option (`--start-extinct`); item 7's (z) to (af), Fwiffo on Pluto. Each in its Progress row in `docs/plans/stage-3c.md`.
 - **Stage 3c's plan's questions (the owner, 2026-11-27):** every question answered (2026-11-27): 1 to 4 and 7 to 11 as recommended; 12 (finding players, wrecks and containers: edge markers in 3c, the star map later); 5 and 6 as the owner put them (devices held by ships: the spawner everyone's, every other device one ship's and handed over close by, the bomb usable only aboard the host's ship, a leaver's devices left in a container; only the host can set the bomb off, the game over for everyone).
 - **Items 4's and 5's readings put to the owner (the owner, 2026-11-27): kept as built.** Item 4: any way `KOHR_AH_KILLED_ALL` is set, `--start-state` included, loses the game; only the host's player goes through the last talk's closing lines. Item 5: the Supox read an Ultron aboard another ship as given back; a talk's write too big for its field can give or take a device on the answering ship; the Chmmr see no bomb aboard a guest's ship until item 11; the bomb's pickup turning the Druuge hostile isn't told to every player (as UQM tells nobody; only the other landers on that world are told of the pickup).
@@ -73,11 +74,11 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Next step
 
-Wait for the owner's go-ahead for stage 3c item 9 (QuasiSpace), and their word on item 8's readings (below). Item 8 was reviewed in two rounds: round 1 (`52c6d73`..`a393145`; two reviewers: the menus and the client, the devices) found one real bug (Esc on the battle-won screen opening the menu) and smaller ones, fixed in `a04d11a`, one finding not holding (the gods' goodbye is peace); round 2 (`a04d11a`) found nothing that holds up (one soft spot: the wreck case of the refusals' test asserts less than the star entry's).
+Wait for the owner's go-ahead for stage 3c item 9 (QuasiSpace); item 8's readings were kept as built (2026-11-28, Decided). Item 8 was reviewed in two rounds: round 1 (`52c6d73`..`a393145`; two reviewers: the menus and the client, the devices) found one real bug (Esc on the battle-won screen opening the menu) and smaller ones, fixed in `a04d11a`, one finding not holding (the gods' goodbye is peace); round 2 (`a04d11a`) found nothing that holds up (one soft spot: the wreck case of the refusals' test asserts less than the star entry's).
 
 ## Decisions waiting on the owner
 
-**Stage 3c item 8's readings, to look over** (its Progress row, (ag) to (an)); kept as built unless the owner says otherwise. Those likeliest to matter in play: (ag) the menus are the player's own screen, the world going on and the ship coasting while one is open; (ai) the Ultron mended only aboard the ship holding it, a given-back Ultron mending nothing; (aj) the broadcaster's Ilwrath talk is a meeting with no group under their lock, no battle after it; (al) the bomb's game over and flash are everyone's, and a guest holding it is told it works only aboard the host's ship.
+None.
 
 ## Left for later (the owner, 2026-11-13: visual fidelity is fixed later)
 
