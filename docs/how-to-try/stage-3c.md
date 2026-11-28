@@ -414,6 +414,6 @@ Row 94 (the Talking Pet's world and its hypnosis with several players: `PLAYER_H
 - **The Pet at the Sa-Matra** only talks: what being ready to confuse the Ur-Quan does to the guards is the endgame's.
 - **The hypnotised ship** is moved and charged as the talk ends, before the fade (UQM charges the fuel after the days): nobody sees the difference, but a save made during the fade has the ship at the Ur-Quan's place and the days not passed.
 - **A hypnotised captain whose ship is in a system** (only `--start-state` makes one) meets no Dreadnought until it's in hyperspace, or orbits the Umgah's world again.
-- **The Pet's deal owed after the zombies are beaten** waits while another player talks to the Umgah (told who), and isn't saved: a save meanwhile has the zombies still the Pet's, and their next orbit brings the zombies again.
+- **The Pet's deal owed after the zombies are beaten** waits while another player talks to the Umgah (told who), each player's in turn, and isn't saved: a save meanwhile has the zombies still the Pet's, and their next orbit brings the zombies again.
 - **A ship kept in orbit at the Umgah's world** after the zombies come back (the Arilou at home) stays in orbit; a save loads it out of orbit by the world.
 
