@@ -1151,4 +1151,35 @@ public class TalkingPetTests
         Frames(world, 1);
         Assert.Empty(world.PetDealsFor);
     }
+
+    [ContentTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheZombiesBackBeatenByOneWithoutThePetGiveNoSecondPet(bool inContainer)
+    {
+        // The zombies back with the Pet taken (post_arilou_enc): a player without it but with the Taalo protector
+        // is refused the compulsion, fights the 10 and wins; the Pet's deal follows (genpet.c:126), its story writes
+        // as ever, but no second Pet: one is aboard another ship, or in the container of a player who left with it.
+        var world = NoGroups(NewGame("g", "k"));
+        var story = world.Story!;
+        story.Set("TALKING_PET", 1);
+        story.Set("UMGAH_ZOMBIE_BLOBBIES", 1);
+        story.Set("TALKING_PET_HOME_VISITS", 1);
+        world.SetDevice("k", "TALKING_PET_ON_SHIP");
+        if (inContainer)
+            world.Leave("k");
+        var m = FightTheZombies(world, "g");
+        WorldTalkTests.WinTheBattle(world, m);
+        Frames(world, 1);
+        var deal = Assert.IsType<Meeting>(world.MeetingOf("g"));
+        Assert.Equal(new[] { "LETS_MAKE_A_DEAL" }, Lines(deal.Talk!));
+        Choose(world, "g", "what_kind_of_deal", "ok_lets_do_it");
+        Assert.Equal((1, 0), (story.Get("TALKING_PET"), story.Get("UMGAH_ZOMBIE_BLOBBIES")));
+        Assert.Equal(0, world.Device("g", "TALKING_PET_ON_SHIP"));
+        Assert.Equal(inContainer ? 0 : 1, world.Device("k", "TALKING_PET_ON_SHIP"));
+        Assert.Equal(inContainer ? 1 : 0, world.Containers.Count);
+        // One Pet in the game: the save loads (a device held twice is refused).
+        var loaded = HostSave.FromJson(HostSave.ToJson(world), world.Systems!, TestContent.Shapes);
+        Assert.Equal(0, loaded.Device("g", "TALKING_PET_ON_SHIP"));
+    }
 }

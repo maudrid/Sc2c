@@ -208,7 +208,7 @@ internal sealed class AnswererTalkShip : ITalkShip
     // from the opening's starter meanwhile (Give refuses it).
     public int Device(string field) => PlayerTalkShip.DeviceOf(_world, Answerer, field);
 
-    public void SetDevice(string field, int value) => PlayerTalkShip.SetDeviceOf(_world, Answerer, field, value);
+    public void SetDevice(string field, int value) => PlayerTalkShip.SetTalkDeviceOf(_world, Answerer, field, value);
 
     public bool IsHost => Answerer.IsHost;
 

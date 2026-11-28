@@ -1757,11 +1757,23 @@ public sealed partial class GameWorld
     /// </summary>
     private void GiveFound(Player finder, string field)
     {
-        var devices = Story!.Rules.Devices;
-        if (_players.Any(p => devices.ValueOf(p.Ship.Hold.Devices, field) != 0)
-                || _containers.Any(c => devices.ValueOf(c.Devices, field) != 0))
+        if (HeldInGame(field))
             return;
         PlayerTalkShip.SetDeviceOf(this, finder, field, 1);
+    }
+
+    /// <summary>
+    /// Whether a ship (but <paramref name="except"/>'s, if given) or a
+    /// leaver's container in the game holds a device of a field held by
+    /// ships: a device being one of a kind (the stage 3c plan's question 5),
+    /// none is given while one is (item 5's reading (n) for pickups, item
+    /// 10's review round 2 for the talks' gifts).
+    /// </summary>
+    internal bool HeldInGame(string field, Player? except = null)
+    {
+        var devices = Story!.Rules.Devices;
+        return _players.Any(p => p != except && devices.ValueOf(p.Ship.Hold.Devices, field) != 0)
+               || _containers.Any(c => devices.ValueOf(c.Devices, field) != 0);
     }
 
     private readonly List<(string PlayerId, LanderReport Report)> _reports = new();

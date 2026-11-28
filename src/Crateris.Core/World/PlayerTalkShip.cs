@@ -165,13 +165,30 @@ internal sealed class PlayerTalkShip : ITalkShip
     // The answering ship's devices held by ships (stage 3c item 5), read and changed live.
     public int Device(string field) => DeviceOf(_world, _player, field);
 
-    public void SetDevice(string field, int value) => SetDeviceOf(_world, _player, field, value);
+    public void SetDevice(string field, int value) => SetTalkDeviceOf(_world, _player, field, value);
 
     public bool IsHost => _player.IsHost;
 
     /// <summary>The value a held device's field has on a player's ship (none without the story).</summary>
     internal static int DeviceOf(GameWorld world, Player player, string field) =>
         world.Story is { } story ? story.Rules.Devices.ValueOf(player.Ship.Hold.Devices, field) : 0;
+
+    /// <summary>
+    /// A talk's write of a held device's field on its answerer's ship
+    /// (stage 3c item 10, review round 2): as <see cref="SetDeviceOf"/>, but
+    /// a device the ship doesn't hold yet isn't given while another ship or
+    /// a leaver's container in the game holds one of that field (one of a
+    /// kind, the plan's question 5; item 5's reading (n) for the pickups):
+    /// the talk's other writes go on as ever. So the Talking Pet's deal with
+    /// a player who hasn't it, the zombies back, gives no second Pet, and no
+    /// save is refused for a device held twice.
+    /// </summary>
+    internal static void SetTalkDeviceOf(GameWorld world, Player player, string field, int value)
+    {
+        if (value != 0 && DeviceOf(world, player, field) == 0 && world.HeldInGame(field, player))
+            return;
+        SetDeviceOf(world, player, field, value);
+    }
 
     /// <summary>A held device's field set on a player's ship: its devices of that field as the value says.</summary>
     internal static void SetDeviceOf(GameWorld world, Player player, string field, int value)
