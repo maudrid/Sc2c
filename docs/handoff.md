@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-11-29. Stage 3c built: items 1 to 12 built, reviewed and reported (item 12, the docs, reviewed in five rounds, docs and comments only; round 5's two comment nits fixed and not reviewed again); items 9's and 10's readings kept; item 11's readings waiting on the owner, and the next stage.
+**Last updated:** 2026-11-29. Stage 3c built: items 1 to 12 built, reviewed and reported (item 12, the docs, reviewed in five rounds, docs and comments only; round 5's two comment nits fixed and not reviewed again); items 9's, 10's and 11's readings kept; the next stage waiting on the owner.
 
 ## Where things are
 
@@ -43,6 +43,7 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Decided
 
+- **Stage 3c item 11's readings put to the owner (the owner, 2026-11-29): kept as built** ("Item 11's readings accepted"). (ch) to (cr) in its Progress row in `docs/plans/stage-3c.md`: without the starbase what no longer fits cut, commonest minerals first; the bomb ship moved at once and held at the starbase while another player talks to the commander; a guest talking to him meanwhile hears his bomb lines and installs nothing; the Sun Device's flash over the Chmmr's talk already begun; an escort's lander and storage bay still on sale at their one price (500 and 750 RU) after the bomb, the Chmmr's 0 (off sale) the bomb ship's alone (reading (cp)'s wording made plainer the same day); the systems following the story.
 - **Stage 3c items 9's and 10's readings put to the owner (the owner, 2026-11-29): kept as built** ("keep all"). Item 9's (ao) to (az), QuasiSpace's green background among them; item 10's (ba) to (cg), those replaced by the owner's decisions of 2026-11-29 ((ba), (bd), (bf), (bx)'s last part) as replaced, and the `#` for the log's ▒. Each in its Progress row in `docs/plans/stage-3c.md`.
 - **A guest joining while the host is hypnotised (the owner, 2026-11-29): appears with the host when the host arrives at the Ur-Quan**, replacing the change's reading (bx) (undocking where the flagship waits unseen). Built with review round 1's fixes (`39559b5`, reading (cc)).
 
@@ -77,11 +78,11 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Next step
 
-Stage 3c is built. Wait for the owner's word on item 11's readings (below) and on what comes next (`design.md`'s build order: the endgame, or the star map stage, `docs/plans/stage-3c.md`'s "Left for the endgame"). No plan is drafted for it yet.
+Stage 3c is built. Wait for the owner's word on what comes next (`design.md`'s build order: the endgame, or the star map stage, `docs/plans/stage-3c.md`'s "Left for the endgame"). No plan is drafted for it yet.
 
 ## Decisions waiting on the owner
 
-**Item 11's readings, to look over** (its Progress row, (ch) to (cr)). Those likeliest to need a yes: (ch) without the starbase, a rebuilt ship that holds less than is aboard has its crew, fuel and minerals cut to fit, commonest minerals first (UQM keeps them past full; the port's saves refuse that); (cj) the bomb ship is moved at once as the Chmmr's talk ends and held by the starbase in the Chmmr's hands (no keys, meetings, devices or gifts; a status line saying so) until its visit can begin, waiting while another player talks to the commander; (cl) a guest talking to the commander while the bomb ship is on its way hears his bomb lines and installs nothing; (cm) the Sun Device's white flash plays over the Chmmr's talk, already begun (UQM fades the talk in after it); (cp) after the bomb an escort's lander and storage bay cost their starting prices, no slot locked. With item 11 came a fix: saves whose story changed a system (after the Spathi shield themselves, or the Chmmr are freed) were refused on load, and now load (reading (ci)).
+What comes after stage 3c (Next step, above).
 
 ## Left for later (the owner, 2026-11-13: visual fidelity is fixed later)
 
