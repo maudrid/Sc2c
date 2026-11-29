@@ -700,7 +700,15 @@ public class ChmmrTests
         world.VisitStarbase(guest);
         Assert.True(guest.Ship.Visit!.AtMenu);
         Assert.Equal(GameWorld.CommanderTalk.Started, world.TalkToCommander("g", out _));
-        Proceed(world);
+        // At the Chmmr's closing lines (CHMMR_BOMB_STATE 2 already, no pause) the ship is in its talk: not held yet.
+        var hostScreen = new PlayerSession(SystemGroupTests.Systems.Value, null, "h", TestContent.Shapes.HyperFlagship.Count);
+        var m = Orbit(world, "h")!;
+        Choose(world, "h", "proceed");
+        Assert.Equal(MeetingStep.Closing, m.Step);
+        hostScreen.Observe(world.Snapshot());
+        Assert.Equal((2, Activity.Talk), (world.Story!.Get("CHMMR_BOMB_STATE"), hostScreen.Me!.Activity));
+        Assert.False(hostScreen.BombShipHeld);
+        MeetingTests.HearClosing(world, "h");
         Frames(world, 1);
         var host = world.Host.Ship;
         Assert.Equal(sol, host.SystemStar);
@@ -729,10 +737,20 @@ public class ChmmrTests
         Assert.Equal(1, world.Device("h", "TALKING_PET_ON_SHIP"));
         Assert.Equal("The Chmmr hold the flagship at the starbase: nothing goes to or from it.", Gift.Why(TradeRefusal.BombShipHeld));
         // Its player's screen says so (review round 2): the host's client, from the snapshot.
-        var hostScreen = new PlayerSession(SystemGroupTests.Systems.Value, null, "h", TestContent.Shapes.HyperFlagship.Count);
         hostScreen.Observe(world.Snapshot());
         Assert.True(hostScreen.BombShipHeld);
         Assert.Contains(PlayerSession.BombShipHeldLine, hostScreen.StatusLines());
+        // Not while another story pause holds everyone (review round 3): its screen shows the pause.
+        var other = world.StartStoryPause(guest, "a test's skip", 1)!;
+        Frames(world, 1);
+        hostScreen.Observe(world.Snapshot());
+        Assert.True(hostScreen.StoryPaused);
+        Assert.Equal(Activity.InnerSystem, hostScreen.Me!.Activity);
+        Assert.False(hostScreen.BombShipHeld);
+        ThroughTheFade(world, () => world.Pause == other);
+        Assert.True(world.BombShipHeld(world.Host));
+        hostScreen.Observe(world.Snapshot());
+        Assert.True(hostScreen.BombShipHeld);
         // Another player flying in Sol meanwhile isn't held.
         Assert.Equal(JoinResult.Joined, world.Join("g2", "g2"));
         world.UndockShown("g2");

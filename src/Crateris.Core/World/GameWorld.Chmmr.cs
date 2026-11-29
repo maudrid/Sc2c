@@ -141,7 +141,8 @@ public sealed partial class GameWorld
     /// battle or entry, its lander aboard) it's moved at once, as UQM's
     /// "proceed" moves it: by the starbase in Earth's inner system, or by
     /// Earth without the starbase; from then it's in the Chmmr's hands
-    /// (<see cref="BombShipHeld"/>: no keys, no group meets it, no device)
+    /// (<see cref="BombShipHeld"/>: no keys, no group meets it, no device,
+    /// no gift to or from it)
     /// until its 14 days begin: with the starbase its visit, once no other
     /// opening goes on and nobody else talks to the commander (whose
     /// opening passes the 14 days, everyone's story pause, and has the
@@ -188,8 +189,9 @@ public sealed partial class GameWorld
     /// <summary>
     /// Whether a player's ship is the bomb ship moved to Earth and waiting
     /// for its 14 days to begin (<see cref="StepBomb"/>): its player's keys
-    /// are dropped, no group meets it and no device is used aboard, as UQM
-    /// has no such time (review round 1).
+    /// are dropped, no group meets it, no device is used aboard (review
+    /// round 1) and nothing is given to or from it (<see cref="Give"/>,
+    /// review round 2), as UQM has no such time.
     /// </summary>
     internal bool BombShipHeld(Player player) =>
         _bombHeld && player.IsHost && Story?.Get("CHMMR_BOMB_STATE") == 2 && player.Ship.Visit is null;

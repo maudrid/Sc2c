@@ -1871,7 +1871,8 @@ public sealed partial class GameWorld
     /// close by, by fuel's rule (stage 3c item 5; question 5), unless the
     /// receiver holds one of its kind or either is in a talk. Both must be in the game; not while the
     /// game waits for a story talk or is over, nor to or from a ship in a
-    /// battle or a wreck. A player in a talk (a meeting's, the starbase's
+    /// battle, a wreck, or the bomb ship held by the starbase while its
+    /// visit waits (<see cref="BombShipHeld"/>, stage 3c item 11). A player in a talk (a meeting's, the starbase's
     /// menu talk) can be given anything but a device: a Melnorme trader topped up with
     /// credits, a stranded player with fuel. Given, the gift goes on the
     /// list the receivers are told of (<see cref="TakeGifts"/>).
