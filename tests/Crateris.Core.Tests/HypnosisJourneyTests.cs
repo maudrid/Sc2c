@@ -226,6 +226,12 @@ public class HypnosisJourneyTests
         Assert.DoesNotContain("F1: about and credits", me.StatusLines());
         me.ShowJourney(-1);
         Assert.Equal((null, (int?)2, PlayerScreen.HypnosisLog), (me.Journey, me.JourneyShown, me.Screen));
+        // Its keys still the log's meanwhile (review round 2): no giving screen, no ship's keys, no "T:".
+        me.ToggleTrade();
+        Assert.Null(me.Trade);
+        Assert.Equal(ShipInput.None, me.NextInput(ShipInput.Thrust));
+        Assert.DoesNotContain("T: give another player something", me.StatusLines());
+        Assert.Contains("The captain's log:", me.StatusLines());
         var fade = new ScreenFade();
         fade.Follow(null, false, false, 0, me.JourneyShown);
         Assert.Equal(1, fade.Black(0));
@@ -265,6 +271,28 @@ public class HypnosisJourneyTests
         Assert.NotNull(journey);
     }
 
+    [ContentFact]
+    public void AGuestGoingAboardIsWelcomedAboardTheFlagship()
+    {
+        // Review round 2: a guest joining while the host is on its journey is told its escort is aboard (not
+        // undocking), the log saying no more; back while it waits, the same.
+        var systems = SystemGroupTests.Systems.Value;
+        var host = HostSession.New(new GameSettings(), NewGameData.Load(Path.Combine(AppContext.BaseDirectory, "data"), systems.Map),
+            "h", "Host", systems, TestContent.Shapes);
+        host.World.MeetingTalks = MeetingTests.SilentTalks(host.World);
+        host.StartAt(5000, 5000);
+        host.Hello(1, "g", "Guest", Protocol.Version);
+        SetOff(host.World, "h");
+        var welcome = host.Hello(2, "k", "K", Protocol.Version);
+        Assert.Equal((JoinResult.Joined, "Joined. Your escort is aboard the flagship."), (welcome.Result, welcome.Message));
+        host.GuestLeft(2);
+        welcome = host.Hello(3, "k", "K", Protocol.Version);
+        Assert.Equal((JoinResult.Rejoined, "Welcome back. Your escort is aboard the flagship."), (welcome.Result, welcome.Message));
+        // A guest who was in the game before is welcomed back as ever.
+        host.GuestLeft(1);
+        Assert.Equal(Protocol.Describe(JoinResult.Rejoined), host.Hello(4, "g", "Guest", Protocol.Version).Message);
+    }
+
     [Fact]
     public void TheJourneysFadeTheLogHoldsBlackAndTheUrquansTalkFadesInFromIt()
     {
@@ -287,6 +315,21 @@ public class HypnosisJourneyTests
         var back = new ScreenFade();
         back.Follow(null, false, false, 0, journey: 3);
         Assert.Equal(1, back.Black(0));
+        // The journey over with no talk (a guest aboard undocking, a ship waiting for the lock): back in over the
+        // two seconds it faded out in (review round 2).
+        back.Follow(null, false, false, 100, journey: null);
+        Assert.Equal(1, back.Black(100));
+        back.Follow(null, false, false, 940, journey: null);
+        Assert.Equal(0.5, back.Black(940), 3);
+        Assert.Equal(0, back.Black(1780));
+        // A story talk shown over the log (no intro) comes at once, and the log after it is black at once again.
+        var over = new ScreenFade();
+        over.Follow(null, false, false, 0, journey: 3);
+        var story = new TalkView(VisitStep.Story, "starbas", new[] { "..." }, Array.Empty<string>(), Replier: "h");
+        over.Follow(story, true, true, 10, journey: 3);
+        Assert.Equal(0, over.Black(10));
+        over.Follow(null, false, false, 20, journey: 3);
+        Assert.Equal(1, over.Black(20));
     }
 
     [ContentFact]

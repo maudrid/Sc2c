@@ -622,6 +622,58 @@ public class TalkingPetTests
     }
 
     [ContentFact]
+    public void GuestsAboardAreSavedInTheFadeAndUndockTogetherOneAwayComingBackWhereItUndocked()
+    {
+        // Review round 2: two new guests aboard during the host's fade; a save then loads them aboard, the host's fade
+        // done; one away as the journey ends undocks all the same, and coming back is where it undocked, its
+        // undocking scene to show; the other undocks with it.
+        var world = NewGame("g");
+        world.Story!.Set("UMGAH_ZOMBIE_BLOBBIES", 1);
+        Hypnotised(world, "h");
+        Assert.Equal(JoinResult.Joined, world.Join("k", "k"));
+        Assert.Equal(JoinResult.Joined, world.Join("m", "m"));
+        string json = HostSave.ToJson(world);
+        var saved = HostSave.FromJson(json, world.Systems!, TestContent.Shapes);
+        Assert.Equal((true, true, true, (int?)1), (saved.Host.Ship.Away, saved.Find("k")!.Ship.Aboard, saved.Find("m")!.Ship.Aboard,
+            saved.JourneyEntries("k")));
+        // The save's refusals: aboard in a version 17 save; a flagship or a wreck aboard.
+        var node = System.Text.Json.Nodes.JsonNode.Parse(json)!;
+        node["version"] = 17;
+        foreach (var p in node["players"]!.AsArray())
+            p!["journey"] = null;
+        var old = Assert.Throws<InvalidDataException>(() => HostSave.FromJson(node.ToJsonString(), world.Systems!, TestContent.Shapes));
+        Assert.Contains("version 17", old.Message);
+        foreach (var (field, player) in new[] { ("aboard", "h"), ("wrecked", "k") })
+        {
+            var bad = System.Text.Json.Nodes.JsonNode.Parse(json)!;
+            var p = bad["players"]!.AsArray().Single(q => (string)q!["id"]! == player)!;
+            p[field] = true;
+            var e = Assert.Throws<InvalidDataException>(() => HostSave.FromJson(bad.ToJsonString(), world.Systems!, TestContent.Shapes));
+            Assert.Contains("a bad escort aboard the flagship", e.Message);
+        }
+        // A group made beside them while they wait is kept for nobody aboard as the save loads (LoadedInHyperspace).
+        world.AddEncounterNear("k", Rules.RaceIndex("SPATHI_SHIP"), 1);
+        var withGroup = HostSave.FromJson(HostSave.ToJson(world), world.Systems!, TestContent.Shapes);
+        Frames(withGroup, 1);
+        Assert.All(withGroup.Encounters!.List, e => Assert.False(e.KeptFor.ContainsKey("k") || e.KeptFor.ContainsKey("m")));
+        // The live game: k away as the journey ends.
+        ThroughTheFade(world, "h");
+        world.Leave("k");
+        Days(world, 15);
+        var (k, m) = (world.Find("k")!, world.Find("m")!);
+        Assert.Null(world.Host.Ship.Journey);
+        var at = (world.Host.Ship.Flight.LogX, world.Host.Ship.Flight.LogY);
+        Assert.Equal((false, false, at, at), (k.Ship.Aboard, m.Ship.Aboard, (k.Ship.Flight.LogX, k.Ship.Flight.LogY), (m.Ship.Flight.LogX, m.Ship.Flight.LogY)));
+        Assert.Contains(world.Snapshot().Ships, s => s.Id == "m" && s.UndockPending);
+        Assert.DoesNotContain(world.Snapshot().Ships, s => s.Id == "k");
+        Assert.Equal(JoinResult.Rejoined, world.Join("k", "k"));
+        Frames(world, 1);
+        Assert.Contains(world.Snapshot().Ships, s => s.Id == "k" && s.UndockPending
+                                                     && (s.UniverseX, s.UniverseY) == (PetsWorld.UrquanX, PetsWorld.UrquanY));
+        Assert.True(k.InWorld);
+    }
+
+    [ContentFact]
     public void ThePetsTalkLeftBeforeItsEndHypnotisesNobody()
     {
         var world = NewGame("g");

@@ -240,6 +240,15 @@ public static class Protocol
     public static T Decode<T>(byte[] bytes) =>
         JsonSerializer.Deserialize<T>(bytes, Options) ?? throw new InvalidDataException("Empty message.");
 
+    /// <summary>
+    /// A join's answer to a guest whose escort is aboard the hypnotised
+    /// host's flagship (stage 3c item 10, the owner's decision of
+    /// 2026-11-29): it undocks later, the log saying no more.
+    /// </summary>
+    public static string DescribeAboard(JoinResult result) => result == JoinResult.Rejoined
+        ? "Welcome back. Your escort is aboard the flagship."
+        : "Joined. Your escort is aboard the flagship.";
+
     /// <summary>A join's answer in words; <paramref name="loss"/>: how a game over came (GameWorld.Loss).</summary>
     public static string Describe(JoinResult result, GameLoss loss = GameLoss.None) => result switch
     {

@@ -529,7 +529,7 @@ public static class HostSave
         if (save.Version < 17 && (save.Players ?? new()).Any(p => p.Hypnotized))
             throw new InvalidDataException($"A version {save.Version} save can't have a hypnotised captain.");
         if (save.Version < 18 && (save.Players ?? new()).Any(p => p.Journey is not null || p.Aboard))
-            throw new InvalidDataException($"A version {save.Version} save can't have a ship on the hypnosis's journey.");
+            throw new InvalidDataException($"A version {save.Version} save can't have a ship on the hypnosis's journey or aboard its flagship.");
         if ((save.Fleet ?? new()).Any(s => s is null || s.Race is null))
             throw new InvalidDataException("The save has a fleet ship that is null or of no race.");
         // A setting a save leaves out is the default, and so is the ship's

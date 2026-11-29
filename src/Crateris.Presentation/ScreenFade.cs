@@ -33,7 +33,8 @@ namespace Crateris.Presentation;
 /// their screen alone to black over the same two seconds as the Pet's
 /// talk ends (ZapToUrquanEncounter's FadeScreen), and holds it black under
 /// the captain's log (drawn over the fade) until the journey's end, when
-/// the Ur-Quan's talk fades in from black. Timed by the client's own
+/// the Ur-Quan's talk fades in from black (over its 5 s), or with no talk
+/// the screen does over the same two seconds. Timed by the client's own
 /// clock, in UQM's ticks (ONE_SECOND 840), from when it's first shown.
 /// </summary>
 public sealed class ScreenFade
@@ -73,6 +74,7 @@ public sealed class ScreenFade
             _journey = true;
             return;
         }
+        bool journeyOver = _journey && journey is null;
         _journey = false;
         if (talkShown && talk?.Screen?.Intro is { Mode: CommIntroMode.FadeInScreen } intro)
         {
@@ -84,6 +86,14 @@ public sealed class ScreenFade
                 FadeTo(0, intro.Time, now);
                 return;
             }
+        }
+        if (journeyOver && !talkShown)
+        {
+            // The journey over with no talk to fade in (a guest aboard the flagship undocking, a hypnotised ship
+            // waiting for the Ur-Quan's lock): its screen fades back in from the black over the two seconds it
+            // faded out in (review round 2; FadeAllToColor, as UQM's fade back after a skip).
+            FadeTo(0, TimePassingTicks, now);
+            return;
         }
         if (_to > 0)
             (_from, _to, _length) = (0, 0, 0);   // nothing fades it back: shown as it is

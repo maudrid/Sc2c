@@ -587,7 +587,9 @@ public sealed class HostSession
         else
         {
             result = World.Join(playerId, name);
-            message = Protocol.Describe(result, World.Loss);
+            message = Protocol.Accepted(result) && World.Find(playerId)?.Ship.Aboard == true
+                ? Protocol.DescribeAboard(result)   // aboard the hypnotised host's flagship (stage 3c item 10)
+                : Protocol.Describe(result, World.Loss);
         }
         // A repeated hello is answered (and logged) with the player already on the connection.
         string answered = already ?? playerId;
