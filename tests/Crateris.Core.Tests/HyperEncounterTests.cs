@@ -42,7 +42,7 @@ public class HyperEncounterTests
     {
         var systems = Systems.Value;
         int dayTicks = input.GetProperty("day_ticks").GetInt32();
-        var settings = new GameSettings { SecondsPerGameDay = dayTicks / 24.0 };
+        var settings = new GameSettings { SecondsPerGameDay = dayTicks / 24.0, SecondsPerEncounterRoll = dayTicks / 24.0 };
         var data = NewGameData.Load(DataDir, systems.Map);
         var world = GameWorld.NewGame(settings, data, "h", "Host", systems, TestContent.Shapes);
         world.MeetingTalks = MeetingTests.SilentTalks(world);
@@ -61,6 +61,7 @@ public class HyperEncounterTests
             story.SetFleet(race, story.Fleet(race) with { ActualStrength = v[1], LocX = v[2], LocY = v[3] });
         }
         world.Clock.FramesIntoDay = dayTicks - input.GetProperty("tick_count").GetInt32();
+        world.Clock.FramesIntoRoll = world.Clock.FramesIntoDay;   // UQM's roll comes with its day
         var flight = world.Host.Ship.Flight;
         flight.PlaceAtUniverse((short)input.GetProperty("x").GetInt32(), (short)input.GetProperty("y").GetInt32());
         flight.Facing = (ushort)input.GetProperty("facing").GetInt32();
@@ -182,7 +183,7 @@ public class HyperEncounterTests
             // meeting at its encounter screen (no race's talk ported yet).
             // UQM's clock stops from here (the encounter); the port's runs
             // (docs/differences.md row 1): put back below.
-            var clock = (world.Clock.Year, world.Clock.Month, world.Clock.Day, world.Clock.FramesIntoDay);
+            var clock = (world.Clock.Year, world.Clock.Month, world.Clock.Day, world.Clock.FramesIntoDay, world.Clock.FramesIntoRoll);
             world.Step();
             var meeting = world.MeetingOf("h")!;
             Assert.Equal(MeetingStep.Encounter, meeting.Step);
@@ -206,7 +207,7 @@ public class HyperEncounterTests
             if (after.GetProperty("status").GetInt32() == 0)
             {
                 Assert.True(world.EncounterChoice("h", EncounterAction.Hail));
-                (world.Clock.Year, world.Clock.Month, world.Clock.Day, world.Clock.FramesIntoDay) = clock;
+                (world.Clock.Year, world.Clock.Month, world.Clock.Day, world.Clock.FramesIntoDay, world.Clock.FramesIntoRoll) = clock;
             }
             else if (destructed)
             {
@@ -222,13 +223,14 @@ public class HyperEncounterTests
                 Assert.Null(meeting.Battle);
                 Assert.Equal(units + meeting.Salvage, world.Host.Ship.Hold.ResourceUnits);
                 Assert.True(meeting.Salvage > 0);
-                (world.Clock.Year, world.Clock.Month, world.Clock.Day, world.Clock.FramesIntoDay) = clock;
+                (world.Clock.Year, world.Clock.Month, world.Clock.Day, world.Clock.FramesIntoDay, world.Clock.FramesIntoRoll) = clock;
             }
             else
             {
                 // No day ends in the battle (its events would run, as UQM's
                 // stopped clock doesn't).
                 world.Clock.FramesIntoDay = -100000;
+                world.Clock.FramesIntoRoll = -100000;
                 Assert.True(world.EncounterChoice("h", EncounterAction.Attack));
                 var wb = meeting.Battle!;
                 for (int i = 0; i < crews.Length; ++i)
@@ -242,8 +244,8 @@ public class HyperEncounterTests
                 // player out of the battle, its frame's encounters flown):
                 // the clock as UQM's, a frame on from the meeting's.
                 Assert.True(clock.FramesIntoDay + 1 < input.GetProperty("day_ticks").GetInt32(), $"{name}: a day ends as it's back");
-                (world.Clock.Year, world.Clock.Month, world.Clock.Day, world.Clock.FramesIntoDay) =
-                    (clock.Year, clock.Month, clock.Day, clock.FramesIntoDay + 1);
+                (world.Clock.Year, world.Clock.Month, world.Clock.Day, world.Clock.FramesIntoDay, world.Clock.FramesIntoRoll) =
+                    (clock.Year, clock.Month, clock.Day, clock.FramesIntoDay + 1, clock.FramesIntoRoll + 1);
                 Match(world, afterFrames[0], $"{name}, back, frame 1", ref drawn);
                 first = 1;
             }
@@ -378,7 +380,7 @@ public class HyperEncounterTests
         world.Find("c")!.Present = false;
         world.EndOfFrame();
         for (int day = 0; day < 20 && world.Encounters!.List.Select(e => e.Roller).Distinct().Count() < 2; ++day)
-            world.MoveClockDays(1);
+            RollDay(world);
         var list = world.Encounters!.List;
         Assert.Contains(list, e => e.Roller == "a");
         Assert.Contains(list, e => e.Roller == "b");
@@ -387,7 +389,7 @@ public class HyperEncounterTests
         // holds them (the Ur-Quan, the Kohr-Ah, and the races met anywhere).
         var rolls = world.HyperspaceRandomOf("a").Places!.Count(p => p == "check_hyperspace_encounter");
         Assert.Equal(rolls, world.HyperspaceRandomOf("b").Places!.Count(p => p == "check_hyperspace_encounter"));
-        Assert.True(rolls >= world.HyperspaceEncounterDays * 3, $"{rolls} rolls in {world.HyperspaceEncounterDays} days");
+        Assert.True(rolls >= world.HyperspaceEncounterRollCount * 3, $"{rolls} rolls in {world.HyperspaceEncounterRollCount} days");
         Assert.DoesNotContain(world.HyperspaceRandomOf("c").Places!, p => p == "check_hyperspace_encounter");
         // Their elements made: each round the player whose roll made it.
         world.Step();
@@ -406,7 +408,7 @@ public class HyperEncounterTests
         var world = Players(new GameSettings { MaxHyperspaceEncounters = 3 }, ("a", 5800, 6100), ("b", 6000, 6300));
         world.EncounterRaces = new HashSet<string>();   // not made yet: rolled only
         for (int day = 0; day < 30; ++day)
-            world.MoveClockDays(1);
+            RollDay(world);
         Assert.Equal(3, world.Encounters!.List.Count);
         Assert.Throws<ArgumentOutOfRangeException>(() => new GameWorld(new GameSettings { MaxHyperspaceEncounters = 0 }, new GameClock(2155, 2, 17)));
         Assert.Throws<ArgumentOutOfRangeException>(() => new GameWorld(
@@ -420,7 +422,7 @@ public class HyperEncounterTests
         world.EncounterRaces = new HashSet<string> { "SPATHI_SHIP" };
         world.EndOfFrame();
         while (world.Encounters!.List.Count == 0)
-            world.MoveClockDays(1);
+            RollDay(world);
         var random = world.HyperspaceRandomOf("a");
         int before = random.Places!.Count;
         world.Step();
@@ -505,7 +507,7 @@ public class HyperEncounterTests
         world.Story!.Set("STARBASE_AVAILABLE", 0);   // a probe every day
         world.EncounterRaces = new HashSet<string>();
         for (int day = 0; day < 5; ++day)
-            world.MoveClockDays(1);
+            RollDay(world);
         int probe = Race("SLYLANDRO_SHIP");
         Assert.Equal(new[] { "a", "b" }, world.Encounters!.List.Where(e => e.Race == probe).Select(e => e.Roller).OrderBy(r => r));
         Assert.All(world.Encounters.List, e => Assert.Equal(HyperEncounter.OneShot, e.Flags));
@@ -523,6 +525,7 @@ public class HyperEncounterTests
         world.Story.Set("STARBASE_AVAILABLE", 1);
         world.Story.Set("SLYLANDRO_MULTIPLIER", 0);
         world.Clock.FramesIntoDay = -100000;   // no day's roll meanwhile
+        world.Clock.FramesIntoRoll = -100000;
         var host = world.Host.Ship.Flight;
         host.PlaceAtUniverse(5800, 6100);
         host.StarJustLeft = null;
@@ -669,7 +672,7 @@ public class HyperEncounterTests
         Frames(world, 60);
         Assert.True(between.LocX < 5600, $"at {between.LocX}: flying at the wreck, not at a");
         for (int day = 0; day < 5; ++day)
-            world.MoveClockDays(1);
+            RollDay(world);
         Assert.DoesNotContain("check_hyperspace_encounter", world.HyperspaceRandomOf("b").Places!);
         Assert.Contains("check_hyperspace_encounter", world.HyperspaceRandomOf("a").Places!);
         Assert.DoesNotContain(world.Encounters.List, e => e.Roller == "b");
@@ -683,7 +686,7 @@ public class HyperEncounterTests
         world.Find("a")!.Ship.Flight.Fuel = 1000;
         world.Find("b")!.Ship.Flight.Fuel = 0;
         for (int day = 0; day < 30; ++day)
-            world.MoveClockDays(1);
+            RollDay(world);
         int melnorme = Race("MELNORME_SHIP");
         Assert.Contains(world.Encounters!.List, e => e.Race == melnorme && e.Roller == "b");
         Assert.DoesNotContain(world.Encounters.List, e => e.Race == melnorme && e.Roller == "a");
@@ -703,6 +706,7 @@ public class HyperEncounterTests
         world.Story.Set("STARBASE_AVAILABLE", 1);
         world.Story.Set("SLYLANDRO_MULTIPLIER", 0);
         world.Clock.FramesIntoDay = -100000;   // no day's roll meanwhile
+        world.Clock.FramesIntoRoll = -100000;
         var f = world.Host.Ship.Flight;
         f.PlaceAtUniverse(6126, 6000);
         f.StarJustLeft = null;
@@ -811,7 +815,7 @@ public class HyperEncounterTests
             });
             var random = world.HyperspaceRandomOf("h");
             int before = random.Places!.Count(p => p == "check_hyperspace_encounter");
-            world.MoveClockDays(1);
+            RollDay(world);
             return random.Places!.Count(p => p == "check_hyperspace_encounter") - before;
         }
         Assert.Equal(Draws(false) + 1, Draws(true));
@@ -939,5 +943,14 @@ public class HyperEncounterTests
         Assert.Equal(star.Number, world.Host.Ship.SystemStar);
         Assert.Empty(world.HyperspaceMeetings);
         Assert.Contains(e, world.Encounters!.List);
+    }
+
+    // A day and a roll: the clock's day (its events, the fleets grown) and
+    // then the encounters' roll, as UQM's encounter event runs them; the
+    // port's rolls are on their own beat (docs/differences.md row 67).
+    private static void RollDay(GameWorld world)
+    {
+        world.MoveClockDays(1);
+        world.HyperspaceEncounterRolls();
     }
 }

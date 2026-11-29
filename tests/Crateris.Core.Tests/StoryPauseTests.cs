@@ -66,7 +66,7 @@ public class StoryPauseTests
         var guest = world.Find("g")!;
         var at = (guest.Ship.Flight.UniverseX, guest.Ship.Flight.UniverseY);
         uint seed = world.HyperspaceRandomOf("g").Seed;
-        int rolls = world.HyperspaceEncounterDays;
+        int rolls = world.HyperspaceEncounterRollCount;
         var date = Date(world);
         // The Shofixti come back on the skip's second day.
         Assert.True(story.Events.Add(true, 0, 2, 0, "SHOFIXTI_RETURN_EVENT", world.Clock));
@@ -99,7 +99,7 @@ public class StoryPauseTests
         Assert.Equal(0, world.Clock.FramesIntoDay);
         Assert.Equal(Allied.Good, story.Alliance("SHOFIXTI_SHIP"));
         Assert.Empty(world.Encounters!.List);
-        Assert.Equal((seed, rolls), (world.HyperspaceRandomOf("g").Seed, world.HyperspaceEncounterDays));
+        Assert.Equal((seed, rolls), (world.HyperspaceRandomOf("g").Seed, world.HyperspaceEncounterRollCount));
         // Over: the game goes on, the sequence that took it told once.
         Assert.True(pause.Done);
         Assert.False(world.StoryPaused);
@@ -242,6 +242,7 @@ public class StoryPauseTests
         var world = NewGame(talks);
         world.DialogueLocks = DialogueLocks.Load(DataDir);
         world.Clock.FramesIntoDay = -100000;
+        world.Clock.FramesIntoRoll = -100000;
         world.MeetingTalks = (_, _, seed) => MeetingTests.TestTalk(world.Story!, Segue.Peace, Segue.Peace, seed).Talk;
         return world;
     }

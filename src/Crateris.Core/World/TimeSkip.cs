@@ -67,7 +67,7 @@ public sealed class TimeSkip
         FadeLeft = 0;
         var story = world.Story!;
         var before = story.Save();
-        world.MoveClockDays(Days, rolls: false);
+        world.MoveClockDays(Days);
         Changes = StoryState.Changes.Between(before, story.Save());
         Skipped = true;
         return true;

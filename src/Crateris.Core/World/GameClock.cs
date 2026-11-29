@@ -27,6 +27,12 @@ public sealed class GameClock
     /// <summary>Frames counted towards the next day.</summary>
     public int FramesIntoDay { get; set; }
 
+    /// <summary>
+    /// Frames counted towards the next hyperspace encounter roll, a beat of
+    /// real time apart from the days (docs/differences.md row 67).
+    /// </summary>
+    public int FramesIntoRoll { get; set; }
+
     public bool Paused { get; set; }
 
     public GameClock(int year, int month, int day)
@@ -55,6 +61,22 @@ public sealed class GameClock
             return false;
         FramesIntoDay = 0;
         NextDay();
+        return true;
+    }
+
+    /// <summary>
+    /// Advance the encounter roll's beat one frame, a roll every
+    /// <paramref name="secondsPerRoll"/>; stopped when the clock is, by the
+    /// host's pause. Returns true when a roll is due.
+    /// </summary>
+    public bool TickRoll(double secondsPerRoll)
+    {
+        if (Paused)
+            return false;
+        int framesPerRoll = Math.Max(1, (int)Math.Round(secondsPerRoll * FramesPerSecond));
+        if (++FramesIntoRoll < framesPerRoll)
+            return false;
+        FramesIntoRoll = 0;
         return true;
     }
 

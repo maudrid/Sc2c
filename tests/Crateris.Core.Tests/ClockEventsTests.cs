@@ -94,13 +94,15 @@ public class ClockEventsTests
                     $"{where}: ran {string.Join(", ", ran)}");
                 // Since stage 3c item 4 the port runs every event: none is set aside.
                 Assert.Empty(story.Events.SetAside);
-                // check_hyperspace_encounter: called as each encounter event
-                // runs, a draw if in hyperspace (the world's, for each player
-                // there: item 3).
-                int asked = world.HyperspaceEncounterDays - rollsBefore;
-                rollsBefore = world.HyperspaceEncounterDays;
-                Assert.Equal(ran.Count(e => e.Event == "HYPERSPACE_ENCOUNTER_EVENT"), asked);
-                Assert.Equal(hyper ? asked : 0, step[2].GetInt32());
+                // check_hyperspace_encounter: UQM's encounter event rolls
+                // if in hyperspace (step[2], its count); the port's days
+                // roll none, its rolls on their own beat of real time
+                // (docs/differences.md row 67), so UQM's count is one per
+                // encounter event run in hyperspace and the port's none.
+                int asked = world.HyperspaceEncounterRollCount - rollsBefore;
+                rollsBefore = world.HyperspaceEncounterRollCount;
+                Assert.Equal(0, asked);
+                Assert.Equal(hyper ? ran.Count(e => e.Event == "HYPERSPACE_ENCOUNTER_EVENT") : 0, step[2].GetInt32());
                 Assert.True(step[3].GetInt32() == story.Get("SLYLANDRO_MULTIPLIER"), where);
                 // The queue: UQM's.
                 var queue = step[4].EnumerateArray().Select(Event).ToList();
@@ -170,7 +172,7 @@ public class ClockEventsTests
                         var story = world!.Story!;
                         string evt = names[a[3]];
                         bool atOnce = n != 0 && a[0] == 0 && a[1] == 0 && a[2] == 0;
-                        story.AddEvent(n != 0, a[0], a[1], a[2], evt, world.Clock, null, special => world.PlayerInSystem(special));
+                        story.AddEvent(n != 0, a[0], a[1], a[2], evt, world.Clock, special => world.PlayerInSystem(special));
                         Check(atOnce ? new() { new(At(evt, world.Clock.Year, world.Clock.Month, world.Clock.Day)) } : new());
                         break;
                     }
@@ -250,10 +252,10 @@ public class ClockEventsTests
             var next = new DateTime(world.Clock.Year, world.Clock.Month, world.Clock.Day).AddDays(1);
             Assert.Single(world.Story!.Events, At("HYPERSPACE_ENCOUNTER_EVENT", next.Year, next.Month, next.Day));
         }
-        Assert.Equal(40, world.HyperspaceEncounterDays);
-        // A day with nothing due runs nothing; the draws are asked for once a day.
+        // The days roll no encounter: the rolls are on their own beat (docs/differences.md row 67).
+        Assert.Equal(0, world.HyperspaceEncounterRollCount);
+        // A day with nothing due runs nothing.
         Assert.Empty(world.RunDayEvents());
-        Assert.Equal(40, world.HyperspaceEncounterDays);
     }
 
     [Fact]
@@ -403,35 +405,79 @@ public class ClockEventsTests
             At("HYPERSPACE_ENCOUNTER_EVENT", 2155, 9, 2), At("ARILOU_EXIT_EVENT", 2155, 9, 4), At("SLYLANDRO_RAMP_UP", 2156, 3, 1),
             At("KOHR_AH_VICTORIOUS_EVENT", 2159, 2, 17),
         }, story.Events);
-        Assert.Equal(1, loaded.HyperspaceEncounterDays);
+        Assert.Equal(0, loaded.HyperspaceEncounterRollCount);   // the event rolls none: the rolls have their own beat
         Assert.Equal((2155, 9, 1), Date(loaded.Clock));
         // A save made today has nothing due: nothing runs on loading it.
         var again = HostSave.FromJson(HostSave.ToJson(loaded), systems, TestContent.Shapes);
         Assert.Equal(story.Events, again.Story!.Events);
-        Assert.Equal(0, again.HyperspaceEncounterDays);
+        Assert.Equal(0, again.HyperspaceEncounterRollCount);
     }
 
     // ---- the world's days
 
     [Fact]
+    public void TheEncounterRollsComeOnTheirOwnBeatOfRealTimeNotOnTheDays()
+    {
+        // The defaults: 45 s a day, a roll every 5 s (UQM's hyperspace day).
+        var world = NewWorld();
+        int perRoll = (int)Math.Round(world.Settings.SecondsPerEncounterRoll * GameClock.FramesPerSecond);
+        Assert.Equal(5 * GameClock.FramesPerSecond, perRoll);
+        for (int i = 0; i < perRoll * 3; ++i)
+            world.Step();
+        Assert.Equal(3, world.HyperspaceEncounterRollCount);
+        Assert.Equal((2155, 2, 17), Date(world.Clock));   // no day yet: a third of one
+        // The host's pause holds the beat as it holds the days.
+        Assert.True(world.SetHostPause(true));
+        for (int i = 0; i < perRoll * 2; ++i)
+            world.Step();
+        Assert.Equal(3, world.HyperspaceEncounterRollCount);
+        Assert.True(world.SetHostPause(false));
+        for (int i = 0; i < perRoll - 1; ++i)
+            world.Step();
+        Assert.Equal(3, world.HyperspaceEncounterRollCount);
+        world.Step();
+        Assert.Equal(4, world.HyperspaceEncounterRollCount);
+        // Days skipped at once roll none.
+        world.MoveClockDays(10);
+        Assert.Equal(4, world.HyperspaceEncounterRollCount);
+    }
+
+    [ContentFact]
+    public void ASaveKeepsWhereTheRollsBeatIsAndAnOlderOneStartsItAfresh()
+    {
+        var systems = SystemCatalog.Load(DataDir);
+        var world = GameWorld.NewGame(new GameSettings(), NewGameData.Load(DataDir, systems.Map), "h", "Host", systems, TestContent.Shapes);
+        world.Clock.FramesIntoRoll = 77;
+        var node = JsonNode.Parse(HostSave.ToJson(world))!;
+        Assert.Equal(77, HostSave.FromJson(node.ToJsonString(), systems, TestContent.Shapes).Clock.FramesIntoRoll);
+        Assert.Equal(5.0, HostSave.FromJson(node.ToJsonString(), systems, TestContent.Shapes).Settings.SecondsPerEncounterRoll);
+        // A save from before the beat: none saved, and none in its settings.
+        node["clock"]!.AsObject().Remove("frames_into_roll");
+        node["settings"]!.AsObject().Remove("seconds_per_encounter_roll");
+        var older = HostSave.FromJson(node.ToJsonString(), systems, TestContent.Shapes);
+        Assert.Equal(0, older.Clock.FramesIntoRoll);
+        Assert.Equal(new GameSettings().SecondsPerEncounterRoll, older.Settings.SecondsPerEncounterRoll);
+    }
+
+    [Fact]
     public void ADayPassingInTheWorldRunsItsEventsAndAPauseHoldsThem()
     {
-        // A day a frame.
-        var world = NewWorld(new GameSettings { SecondsPerGameDay = 1.0 / GameClock.FramesPerSecond });
+        // A day a frame, and a roll a frame.
+        var world = NewWorld(new GameSettings { SecondsPerGameDay = 1.0 / GameClock.FramesPerSecond, SecondsPerEncounterRoll = 1.0 / GameClock.FramesPerSecond });
         world.Step();
         Assert.Equal((2155, 2, 18), Date(world.Clock));
-        Assert.Equal(1, world.HyperspaceEncounterDays);
+        Assert.Equal(1, world.HyperspaceEncounterRollCount);
         Assert.Equal(At("HYPERSPACE_ENCOUNTER_EVENT", 2155, 2, 19), world.Story!.Events[0]);
         Assert.True(world.SetHostPause(true));
         for (int i = 0; i < 5; ++i)
             world.Step();
         Assert.Equal((2155, 2, 18), Date(world.Clock));
-        Assert.Equal(1, world.HyperspaceEncounterDays);
+        Assert.Equal(1, world.HyperspaceEncounterRollCount);
         Assert.True(world.SetHostPause(false));
         for (int i = 0; i < 30; ++i)
             world.Step();
         Assert.Equal((2155, 3, 20), Date(world.Clock));
-        Assert.Equal(31, world.HyperspaceEncounterDays);
+        Assert.Equal(31, world.HyperspaceEncounterRollCount);
         Assert.Empty(world.Story.Events.SetAside);
         Assert.Equal(StoryState.ArilouClosing, world.Story.Get("ARILOU_SPACE"));   // opened on the 17th, closed on the 20th
         Assert.Contains(At("ARILOU_ENTRANCE_EVENT", 2155, 4, 17), world.Story.Events);

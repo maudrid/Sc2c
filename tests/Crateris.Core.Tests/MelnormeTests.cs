@@ -53,6 +53,7 @@ public class MelnormeTests
         world.Story!.Set("STARBASE_AVAILABLE", 1);
         world.Story.Set("SLYLANDRO_MULTIPLIER", 0);
         world.Clock.FramesIntoDay = -100000;   // no day's roll meanwhile
+        world.Clock.FramesIntoRoll = -100000;
         return world;
     }
 
@@ -518,13 +519,13 @@ public class MelnormeTests
         world.PutInHyperspace("h");
         world.PutInHyperspace("g");
         world.Find("g")!.Ship.UsedBroadcaster = true;
-        // A day's roll: the guest's Melnorme at 100%, the host's not (fuel aboard); each use spent.
-        world.Clock.FramesIntoDay = 0;
+        // A roll: the guest's Melnorme at 100%, the host's not (fuel aboard); each use spent.
+        world.Clock.FramesIntoRoll = 0;
         int before = world.Encounters!.List.Count(e => e.Race == Melnorme(world) && e.Roller == "g");
-        int framesPerDay = (int)Math.Round(world.Settings.SecondsPerGameDay * GameClock.FramesPerSecond);
-        for (int i = 0; i < framesPerDay + 10 && world.HyperspaceEncounterDays == 0; ++i)
+        int framesPerRoll = (int)Math.Round(world.Settings.SecondsPerEncounterRoll * GameClock.FramesPerSecond);
+        for (int i = 0; i < framesPerRoll + 10 && world.HyperspaceEncounterRollCount == 0; ++i)
             Frames(world, 1);
-        Assert.True(world.HyperspaceEncounterDays > 0);
+        Assert.True(world.HyperspaceEncounterRollCount > 0);
         Assert.Equal(before + 1, world.Encounters.List.Count(e => e.Race == Melnorme(world) && e.Roller == "g"));
         Assert.DoesNotContain(world.Encounters.List, e => e.Race == Melnorme(world) && e.Roller == "h");
         Assert.False(world.Find("g")!.Ship.UsedBroadcaster);

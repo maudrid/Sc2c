@@ -208,6 +208,7 @@ public class KohrAhTests
         guest.Ship.Flight.StarJustLeft = null;
         world.Story!.Set("STARBASE_AVAILABLE", 1);
         world.Clock.FramesIntoDay = -100000;   // the days only as a test passes them
+        world.Clock.FramesIntoRoll = -100000;
         return world;
     }
 

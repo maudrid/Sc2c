@@ -32,19 +32,19 @@ public sealed partial class GameWorld
     /// player (<see cref="TellStoryEvent"/>), with any news left from events
     /// run outside a talk since the last day. What
     /// was taken off the queue, in order (none without a story).
-    /// <paramref name="rolls"/>: whether the day's hyperspace encounters
-    /// are rolled (not for <c>--start-date</c>'s days); <paramref name="loading"/>:
+    /// The hyperspace encounters aren't rolled on the days but on their own
+    /// beat (<see cref="EndOfFrame"/>). <paramref name="loading"/>:
     /// a save is loading, nobody in the game yet, so the location gates
     /// ask where every saved player's ship is (<see cref="PlayerInSystem"/>).
     /// A day whose events have the Kohr-Ah kill the last race makes the
     /// game lost from then (<see cref="KohrAhVictorious"/>); the days after
     /// it in a skip still run, as UQM's MoveGameClockDays runs them all.
     /// </summary>
-    internal List<StoryState.DueEvent> RunDayEvents(bool rolls = true, bool loading = false)
+    internal List<StoryState.DueEvent> RunDayEvents(bool loading = false)
     {
         if (Story is not { } story)
             return new();
-        var done = story.RunDueEvents(Clock, rolls ? HyperspaceEncounterRolls : null,
+        var done = story.RunDueEvents(Clock,
             loading ? special => PlayerInSystem(special, everyone: true) : special => PlayerInSystem(special));
         foreach (var news in story.TakeNews())
             TellStoryEvent(news, "");
@@ -94,16 +94,16 @@ public sealed partial class GameWorld
     /// MoveGameClockDays (clock.c): days pass at once, each running its
     /// events, and the day after starts afresh (tick_count = day_in_ticks),
     /// as the starbase's two weeks pass. What was taken off the queue, in
-    /// order, the days' one after another. <paramref name="rolls"/>: as
-    /// <see cref="RunDayEvents"/>'s.
+    /// order, the days' one after another. No encounter is rolled: the
+    /// rolls are on real time (<see cref="EndOfFrame"/>).
     /// </summary>
-    internal List<StoryState.DueEvent> MoveClockDays(int days, bool rolls = true)
+    internal List<StoryState.DueEvent> MoveClockDays(int days)
     {
         var done = new List<StoryState.DueEvent>();
         for (; days > 0; --days)
         {
             Clock.NextDay();
-            done.AddRange(RunDayEvents(rolls));
+            done.AddRange(RunDayEvents());
             DayForTests?.Invoke();
         }
         Clock.FramesIntoDay = 0;

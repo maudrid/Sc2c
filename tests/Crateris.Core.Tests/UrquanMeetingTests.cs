@@ -58,6 +58,7 @@ public class UrquanMeetingTests
         world.Story!.Set("STARBASE_AVAILABLE", 1);
         world.Story.Set("SLYLANDRO_MULTIPLIER", 0);
         world.Clock.FramesIntoDay = -100000;   // no day's roll meanwhile
+        world.Clock.FramesIntoRoll = -100000;
         world.MeetingTalks = (p, race, seed) =>
         {
             var talk = world.RaceTalk(p, race, seed);

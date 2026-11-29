@@ -59,6 +59,7 @@ public class ChmmrTests
         story.SetFleet("ILWRATH_SHIP", story.Fleet("ILWRATH_SHIP") with { ActualStrength = 0 });
         story.SetAlliance("ILWRATH_SHIP", Allied.Dead);
         world.Clock.FramesIntoDay = -100000;   // no day's roll meanwhile
+        world.Clock.FramesIntoRoll = -100000;
         return world;
     }
 
@@ -86,6 +87,7 @@ public class ChmmrTests
         world.CommanderMet = true;
         world.Story!.Set("SLYLANDRO_MULTIPLIER", 0);
         world.Clock.FramesIntoDay = -100000;
+        world.Clock.FramesIntoRoll = -100000;
         return new Net { Host = host, Guest = new PlayerSession(systems, null, "g", TestContent.Shapes.HyperFlagship.Count) };
     }
 
@@ -531,6 +533,7 @@ public class ChmmrTests
         Assert.Null(loaded.Visit);
         Assert.Equal(1000000u, loaded.Host.Ship.Hold.ResourceUnits);
         loaded.Clock.FramesIntoDay = -100000;
+        loaded.Clock.FramesIntoRoll = -100000;
         Assert.Equal(JoinResult.Rejoined, loaded.Join("h", "Host"));
         Frames(loaded, 1);
         Assert.Equal(VisitStep.TimePassing, loaded.Host.Ship.Visit!.Step);

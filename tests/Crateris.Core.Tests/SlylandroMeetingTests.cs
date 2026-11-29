@@ -52,6 +52,7 @@ public class SlylandroMeetingTests
         world.Story!.Set("STARBASE_AVAILABLE", 1);
         world.Story.Set("SLYLANDRO_MULTIPLIER", 0);
         world.Clock.FramesIntoDay = -100000;   // no day's roll meanwhile
+        world.Clock.FramesIntoRoll = -100000;
         return world;
     }
 
@@ -377,7 +378,7 @@ public class SlylandroMeetingTests
         world.EndOfFrame();
         for (int day = 0; day < 3; ++day)
         {
-            world.MoveClockDays(1);
+            RollDay(world);
             var probes = world.Encounters!.List.Where(e => e.Race == Probe(world)).ToList();
             Assert.Equal(new[] { "g", "h" }, probes.Select(e => e.Roller).Order());
         }
@@ -388,7 +389,7 @@ public class SlylandroMeetingTests
         world.Story.Set("STARBASE_AVAILABLE", 1);
         world.Story.Set("SLYLANDRO_MULTIPLIER", 0);
         for (int day = 0; day < 5; ++day)
-            world.MoveClockDays(1);
+            RollDay(world);
         Assert.DoesNotContain(world.Encounters.List, e => e.Race == Probe(world));
     }
 
@@ -464,5 +465,14 @@ public class SlylandroMeetingTests
         guarded.Step(ShipInput.None);
         Assert.Contains("host's meeting with the Slylandro is over: an instant victory that wins nothing (the Ur-Quan guard the Sa-Matra), no ships destroyed", log3);
         Assert.DoesNotContain(log3, l => l.Contains("ships destroyed,", StringComparison.Ordinal));
+    }
+
+    // A day and a roll: the clock's day (its events, the fleets grown) and
+    // then the encounters' roll, as UQM's encounter event runs them; the
+    // port's rolls are on their own beat (docs/differences.md row 67).
+    private static void RollDay(GameWorld world)
+    {
+        world.MoveClockDays(1);
+        world.HyperspaceEncounterRolls();
     }
 }

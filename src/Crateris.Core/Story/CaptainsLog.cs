@@ -11,7 +11,7 @@ namespace Crateris.Core.Story;
 /// <summary>
 /// The hypnotised captain's log (the owner's decision of 2026-11-29, stage
 /// 3c item 10): what the hypnotised player's screen shows while their ship
-/// is on its 15 days' journey to the Ur-Quan, an entry every 3 game days,
+/// is on its 5 days' journey to the Ur-Quan, an entry each game day,
 /// each added below the ones before, so they see time pass and don't think
 /// the game has stopped. The owner's words, kept here alone so they can be
 /// reworded: the date is scrambled (▒, which a screen whose font can't draw
@@ -30,9 +30,9 @@ public static class CaptainsLog
     public static readonly IReadOnlyList<Entry> Entries = new Entry[]
     {
         new(0, "Captain's log, ▒▒▒ ▒▒.▒▒▒▒: There is no more time to wait. We end this war today!"),
-        new(3, "Captain's log, ▒▒▒ ▒▒.▒▒▒▒: We plotted a new course to... um..."),
-        new(6, "Captain's log, ▒▒▒ ▒▒.▒▒▒▒: The crew keep asking where we're going. I told them. I'm sure I told them."),
-        new(9, "Captain's log, ▒▒▒ ▒▒.▒▒▒▒: There is something I must... do... Ah, yes. Kill the Ur-Quan!"),
-        new(12, "...answer our transmissions...", Faint: true),
+        new(1, "Captain's log, ▒▒▒ ▒▒.▒▒▒▒: We plotted a new course to... um..."),
+        new(2, "Captain's log, ▒▒▒ ▒▒.▒▒▒▒: The crew keep asking where we're going. I told them. I'm sure I told them."),
+        new(3, "Captain's log, ▒▒▒ ▒▒.▒▒▒▒: There is something I must... do... Ah, yes. Kill the Ur-Quan!"),
+        new(4, "...answer our transmissions...", Faint: true),
     };
 }

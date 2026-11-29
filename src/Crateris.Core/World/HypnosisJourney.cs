@@ -23,7 +23,7 @@ namespace Crateris.Core.World;
 /// the Talking Pet's talk ends, its player's screen fades to black over
 /// UQM's two seconds (<see cref="FadeLeft"/>, world frames; the ship still
 /// where it was, stopped), then the ship is gone from everyone else's
-/// screens for 15 game days on the shared clock, which runs on for
+/// screens for <see cref="Days"/> game days on the shared clock, which runs on for
 /// everyone, while its player reads the captain's log
 /// (<see cref="CaptainsLog"/>); then it's put at the Ur-Quan and charged
 /// the fuel for the way (<see cref="GameWorld"/>'s journey's end). Counted
@@ -34,8 +34,13 @@ namespace Crateris.Core.World;
 /// </summary>
 public sealed class HypnosisJourney
 {
-    /// <summary>The journey's length in game days (LOST_DAYS).</summary>
-    public const int Days = PetsWorld.LostDays;
+    /// <summary>
+    /// The journey's length in game days: 5, not UQM's LOST_DAYS 15
+    /// (<see cref="PetsWorld.LostDays"/>; the owner's decision of 2026-11-29,
+    /// docs/differences.md row 98): at the shared clock's 45 s a day, UQM's
+    /// 15 would keep its player on the log for over 11 minutes.
+    /// </summary>
+    public const int Days = 5;
 
     /// <param name="from">The star whose system the ship left (the Umgah's), whose way to the Ur-Quan is charged at the end.</param>
     /// <param name="fadeLeft">World frames of the fade still to come (0: done, <paramref name="start"/> given).</param>

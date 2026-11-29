@@ -20,7 +20,7 @@ namespace Crateris.Core.Hyperspace;
 
 /// <summary>
 /// UQM's random numbers for one player in hyperspace (TFB_Random, which
-/// Battle seeds on every entry into hyperspace): their daily rolls, the
+/// Battle seeds on every entry into hyperspace): their rolls, the
 /// groups their rolls make and the ambient stars round them draw on it.
 /// <see cref="Places"/>, if set, lists where each number was drawn (tests).
 /// </summary>
@@ -59,7 +59,8 @@ public readonly record struct HyperspacePlayer(string Id, short X, short Y);
 /// <summary>
 /// The hyperspace encounters the players share (docs/plans/stage-3b.md,
 /// item 3): UQM's encounter_q, at most <see cref="Cap"/> (UQM's 16, a
-/// setting), rolled each day for each player in hyperspace
+/// setting), rolled for each player in hyperspace on the rolls' beat
+/// (<see cref="Crateris.Core.World.GameSettings.SecondsPerEncounterRoll"/>, UQM's each day)
 /// (<see cref="Roll"/>: check_hyperspace_encounter, decision 3), each
 /// given an element while any player is in hyperspace, near the player
 /// whose roll made it, and flying at the nearest player in hyperspace

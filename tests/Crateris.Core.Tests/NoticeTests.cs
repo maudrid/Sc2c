@@ -47,6 +47,7 @@ public class NoticeTests
         world.Story.Set("STARBASE_AVAILABLE", 1);   // a retreat allowed, no probes daily
         world.Story.Set("SLYLANDRO_MULTIPLIER", 0);
         world.Clock.FramesIntoDay = -100000;   // no day's roll meanwhile
+        world.Clock.FramesIntoRoll = -100000;
         world.BattleKit = WorldBattleTests.Kit();
         world.DialogueLocks = DialogueLocks.Load(DataDir);
     }

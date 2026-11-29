@@ -197,13 +197,13 @@ public class FleetMissionsTests
         world.TakeNotices();
         // The Mycon's mission queued for tomorrow, as the clock runs it: told to the host and the guest.
         Assert.True(story.Events.Add(true, 0, 1, 0, "ADVANCE_MYCON_MISSION", world.Clock));
-        world.MoveClockDays(1, rolls: false);
+        world.MoveClockDays(1);
         var told = world.TakeNotices();
         Assert.Equal(new[] { "g", "h" }, told.Select(n => n.PlayerId).OrderBy(p => p));
         Assert.All(told, n => Assert.Equal("The Mycon have set off for Organon.", n.Text));
         // Their arrival at Organon 30 days on runs the mission, listed as an arrival
         // after its day's event, and is told.
-        var done = world.MoveClockDays(30, rolls: false);
+        var done = world.MoveClockDays(30);
         var arrived = Assert.Single(done, e => e.Arrival);
         Assert.Equal(("ADVANCE_MYCON_MISSION", true), (arrived.Event.Event, arrived.News));
         Assert.Equal("HYPERSPACE_ENCOUNTER_EVENT", done[done.IndexOf(arrived) - 1].Event.Event);

@@ -249,6 +249,7 @@ public class StoryPickupsTests
             TestContent.Shapes);
         world.EncounterRaces = new HashSet<string>();   // no groups in the systems
         world.Clock.FramesIntoDay = -100000;   // no day's events meanwhile
+        world.Clock.FramesIntoRoll = -100000;
         for (int i = 1; i <= guests; ++i)
         {
             string id = guests == 1 ? "guest" : $"g{i}";
@@ -607,6 +608,7 @@ public class StoryPickupsTests
         var world = session.World;
         world.EncounterRaces = new HashSet<string>();
         world.Clock.FramesIntoDay = -100000;
+        world.Clock.FramesIntoRoll = -100000;
         Assert.Equal(JoinResult.Joined, world.Join("guest", "guest"));
         world.UndockShown("guest");
         session.StartWithDevices(new[] { Rules.Devices.All[DeviceOf("MAIDENS_ON_SHIP")].Name });

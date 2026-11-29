@@ -90,7 +90,7 @@ public sealed partial class GameWorld
     /// <summary>Whether each player's random numbers note where each is drawn (tests).</summary>
     internal bool TraceHyperspaceRandom { get; set; }
 
-    /// <summary>A player's random numbers in hyperspace, made as their stay begins (or as a day's roll first needs them).</summary>
+    /// <summary>A player's random numbers in hyperspace, made as their stay begins (or as a roll first needs them).</summary>
     internal HyperspaceRandom HyperspaceRandomOf(string id)
     {
         if (!_hyperRandom.TryGetValue(id, out var random))
@@ -141,16 +141,18 @@ public sealed partial class GameWorld
     }
 
     /// <summary>
-    /// HYPERSPACE_ENCOUNTER_EVENT's check_hyperspace_encounter, called as
-    /// the event runs each day: in UQM, the roll for the flagship if it's
-    /// in hyperspace; here, for each player in hyperspace, in the game's
-    /// order, each with their own numbers (stage 3b, decision 3). Not
-    /// during a time skip (the stage 3c plan's question 3: UQM's player is
-    /// never in hyperspace during one; <see cref="TimeSkip"/>).
+    /// HYPERSPACE_ENCOUNTER_EVENT's check_hyperspace_encounter: in UQM, the
+    /// roll for the flagship if it's in hyperspace, as each day's event
+    /// runs; here, for each player in hyperspace, in the game's order, each
+    /// with their own numbers (stage 3b, decision 3), on the rolls' own beat
+    /// of real time (<see cref="GameSettings.SecondsPerEncounterRoll"/>, the
+    /// owner's decision of 2026-11-29, docs/differences.md row 67), not on
+    /// the clock's days. So none during a time skip's days, nor a story
+    /// pause's (UQM's player is never in hyperspace during one).
     /// </summary>
-    private void HyperspaceEncounterRolls()
+    internal void HyperspaceEncounterRolls()
     {
-        ++HyperspaceEncounterDays;
+        ++HyperspaceEncounterRollCount;
         if (Encounters is not { } encounters)
             return;
         foreach (var p in _players.Where(InHyperspace))
@@ -162,13 +164,15 @@ public sealed partial class GameWorld
         }
     }
 
-    /// <summary>How many times the clock's encounter event has asked for the day's rolls (tests).</summary>
-    internal int HyperspaceEncounterDays { get; private set; }
+    /// <summary>How many times the rolls' beat has come (tests).</summary>
+    internal int HyperspaceEncounterRollCount { get; private set; }
 
     /// <summary>
     /// The end of a world frame: the encounters' elements' part of the
     /// frame just flown (their vortices, RedrawQueue's), then the clock
-    /// (a new day rolls for each player in hyperspace), then the encounters
+    /// (a new day's events) and the rolls' beat (each player in hyperspace
+    /// rolls; after the day's events when both come, as UQM's event grows
+    /// the fleets before it rolls), then the encounters
     /// fly (SeedUniverse's ProcessEncounters) and each player in hyperspace
     /// draws for an ambient star, as UQM's next frame begins. A player
     /// coming into hyperspace gets new numbers; one leaving it keeps the
@@ -195,6 +199,8 @@ public sealed partial class GameWorld
         // counter, shared, stepped once a world frame.
         if (Clock.Tick(Settings.SecondsPerGameDay))
             RunDayEvents();
+        if (Clock.TickRoll(Settings.SecondsPerEncounterRoll))
+            HyperspaceEncounterRolls();
         Story?.StepArilouGate();
         // SeedUniverse's portals (stage 3c item 9), before its groups.
         MakePortalElements();

@@ -516,6 +516,7 @@ public class ShipDevicesTests
         world.BattleKit = Kit();
         world.Story!.Set("STARBASE_AVAILABLE", 1);
         world.Clock.FramesIntoDay = -100000;   // no day's roll meanwhile
+        world.Clock.FramesIntoRoll = -100000;
         var f = world.Find("g")!.Ship.Flight;
         f.PlaceAtUniverse(5800, 6100);   // far from the others
         f.Stop();

@@ -58,7 +58,7 @@ public enum PlayerScreen
     /// The captain's log on black (the owner's decision of 2026-11-29, stage
     /// 3c item 10): this player's ship is on its journey to the Ur-Quan,
     /// gone from every other screen; its entries (<see cref="PlayerSession.Journey"/>)
-    /// come every 3 game days. The game over and a story talk are shown over it.
+    /// come one each game day. The game over and a story talk are shown over it.
     /// </summary>
     HypnosisLog,
 }

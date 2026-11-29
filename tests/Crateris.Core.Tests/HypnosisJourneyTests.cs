@@ -194,7 +194,7 @@ public class HypnosisJourneyTests
         Assert.Contains(log, l => l.StartsWith("g's captain's log (") && l.EndsWith(CaptainsLog.Entries[0].Text));
         Assert.Empty(host.JourneyUpdates());
         Assert.Null(host.JourneyFor("h"));
-        host.World.MoveClockDays(3, rolls: false);
+        host.World.MoveClockDays(1);
         host.Step(ShipInput.None);
         Assert.Equal(new[] { (1L, 2) }, host.JourneyUpdates());
 
@@ -356,9 +356,9 @@ public class HypnosisJourneyTests
     }
 
     [Fact]
-    public void TheLogsEntriesComeEveryThreeDaysTheLastFaint()
+    public void TheLogsEntriesComeEachDayTheLastFaint()
     {
-        Assert.Equal(new[] { 0, 3, 6, 9, 12 }, CaptainsLog.Entries.Select(e => e.Day));
+        Assert.Equal(new[] { 0, 1, 2, 3, 4 }, CaptainsLog.Entries.Select(e => e.Day));
         Assert.Equal(new[] { false, false, false, false, true }, CaptainsLog.Entries.Select(e => e.Faint));
         Assert.All(CaptainsLog.Entries.Take(4), e => Assert.StartsWith("Captain's log, ▒▒▒ ▒▒.▒▒▒▒: ", e.Text));
         Assert.Equal("...answer our transmissions...", CaptainsLog.Entries[4].Text);
@@ -367,15 +367,15 @@ public class HypnosisJourneyTests
         var j = new HypnosisJourney(PetStar, 0, (new GameDate(2155, 2, 28), 50));
         Assert.Equal((1, false), (j.Entries(clock), j.Over(clock)));
         clock.NextDay();
-        clock.NextDay();
-        clock.NextDay();
         clock.FramesIntoDay = 49;
         Assert.Equal(1, j.Entries(clock));
         clock.FramesIntoDay = 50;
         Assert.Equal(2, j.Entries(clock));
-        for (int i = 0; i < 12; ++i)
+        // 5 days, not UQM's LOST_DAYS 15 (the owner's decision of 2026-11-29).
+        Assert.Equal(5, HypnosisJourney.Days);
+        for (int i = 0; i < 4; ++i)
             clock.NextDay();
-        Assert.Equal((2155, 3, 15), (clock.Year, clock.Month, clock.Day));
+        Assert.Equal((2155, 3, 5), (clock.Year, clock.Month, clock.Day));
         Assert.Equal((5, true), (j.Entries(clock), j.Over(clock)));
         clock.FramesIntoDay = 49;
         Assert.False(j.Over(clock));

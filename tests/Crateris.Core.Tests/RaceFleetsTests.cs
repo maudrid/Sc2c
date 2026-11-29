@@ -97,7 +97,7 @@ public class RaceFleetsTests
         var fleets = world.Story!.Fleets.ToList();
         world.MoveClockDays(400);
         Assert.Equal(fleets, world.Story.Fleets);
-        Assert.Equal(400, world.HyperspaceEncounterDays);
+        Assert.Equal(0, world.HyperspaceEncounterRollCount);   // days roll none (the rolls have their own beat)
     }
 
     // ---- check_race_growth's arrivals, SetRaceDest, StartSphereTracking

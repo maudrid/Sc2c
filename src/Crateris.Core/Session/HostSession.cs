@@ -372,7 +372,7 @@ public sealed class HostSession
         int days = (new DateTime(y, m, d) - new DateTime(c.Year, c.Month, c.Day)).Days;
         if (days < 0)
             throw new ArgumentException($"{date}: the clock only goes forward, from {c.Year:D4}-{c.Month:D2}-{c.Day:D2}");
-        var done = World.MoveClockDays(days, rolls: false);
+        var done = World.MoveClockDays(days);
         var ran = done.Where(e => !e.Held && e.Event.Event != "HYPERSPACE_ENCOUNTER_EVENT").Select(e => e.Event.Event).ToList();
         var held = done.Where(e => e.Held).Select(e => e.Event.Event).ToList();
         static string Listed(List<string> events, string what) =>

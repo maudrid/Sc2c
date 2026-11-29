@@ -180,7 +180,12 @@ public static class HostSave
     /// (PlayerState.Aboard, the owner's decision of 2026-11-29: a guest
     /// joining for the first time during the host's journey rides along and
     /// undocks at its end), an optional part (a version 18 save without it
-    /// has none); one aboard a flagship on no journey is refused.
+    /// has none); one aboard a flagship on no journey is refused. Version 18
+    /// also has the frames into the hyperspace encounters' roll
+    /// (ClockState.FramesIntoRoll, the owner's decision of 2026-11-29: the
+    /// rolls on real time), an optional part: a save without it starts the
+    /// beat afresh, and a save's settings without
+    /// GameSettings.SecondsPerEncounterRoll take the default.
     /// </summary>
     public const int Version = 18;
     public const int OldestReadableVersion = 1;
@@ -252,7 +257,7 @@ public static class HostSave
     public sealed record WorldState(
         int Star, int Planet, int? Moon, uint MineralTaken, uint EnergyTaken, uint BiologicalTaken);
 
-    public sealed record ClockState(int Year, int Month, int Day, int FramesIntoDay);
+    public sealed record ClockState(int Year, int Month, int Day, int FramesIntoDay, int FramesIntoRoll = 0);
 
     public sealed record FlightState(
         int LogX, int LogY, int Facing, uint Fuel, int Status, int TurnWait, int ThrustWait,
@@ -419,7 +424,7 @@ public static class HostSave
                 w.Value[ScanType.Mineral], w.Value[ScanType.Energy], w.Value[ScanType.Biological]))
             .ToList();
         var (year, month, day) = visit?.DateWithout() ?? (c.Year, c.Month, c.Day);
-        var save = new SaveFile(Version, world.Settings, new ClockState(year, month, day, c.FramesIntoDay),
+        var save = new SaveFile(Version, world.Settings, new ClockState(year, month, day, c.FramesIntoDay, c.FramesIntoRoll),
             world.Frame, players, worlds, visit is null ? (world.Story is null ? null : world.StoryForSave()) : visit.StoryWithout(),
             visit?.MetBefore ?? world.CommanderMet,
             // A fleet ship of no crew (the shipyard's, its crew all sent away and its cost given back) is saved
@@ -552,6 +557,7 @@ public static class HostSave
         var clock = new GameClock(save.Clock.Year, save.Clock.Month, save.Clock.Day)
         {
             FramesIntoDay = save.Clock.FramesIntoDay,
+            FramesIntoRoll = save.Clock.FramesIntoRoll,
         };
         try
         {

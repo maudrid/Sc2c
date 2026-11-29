@@ -620,7 +620,7 @@ public class OpeningTests
         Assert.Equal(events, saved.Story.Events);
         Assert.Equal(setAside, saved.Story.Events.SetAside);
         Assert.Equal(1, saved.Story.Get("SLYLANDRO_MULTIPLIER"));
-        Assert.Equal(0, saved.HyperspaceEncounterDays);
+        Assert.Equal(0, saved.HyperspaceEncounterRollCount);
         world.Leave("host");
         Assert.Equal(date, (world.Clock.Year, world.Clock.Month, world.Clock.Day));
         Assert.Equal((0u, 1), (world.Host.Ship.Hold.ResourceUnits, story.Get("MOONBASE_ON_SHIP")));
@@ -654,17 +654,17 @@ public class OpeningTests
         var spathi = story.Fleet("SPATHI_SHIP");
         story.SetFleet("SPATHI_SHIP", spathi with { DestLocX = (short)(spathi.LocX + 1000), DestLocY = spathi.LocY, DaysLeft = 100 });
         uint seed = world.HyperspaceRandomOf("guest").Seed;
-        int days = world.HyperspaceEncounterDays;
+        int days = world.HyperspaceEncounterRollCount;
         var fleets = story.Rules.Races.Select(story.Fleet).ToList();
         // What the same days do to the fleets run outside a pause (rolling for nobody: the fleets don't depend on it).
         var twin = HostSave.FromJson(HostSave.ToJson(world), Systems, TestContent.Shapes);
-        twin.MoveClockDays(StarbaseVisit.LostDays, rolls: false);
+        twin.MoveClockDays(StarbaseVisit.LostDays);
         world.VisitStarbase(world.Host);
         Run(world, StarbaseVisit.TimePassingFrames);
         Assert.Equal(VisitStep.StarbaseReady, world.Visit!.Step);
         Assert.Empty(world.Encounters!.List);
         Assert.Equal(seed, world.HyperspaceRandomOf("guest").Seed);
-        Assert.Equal(days, world.HyperspaceEncounterDays);
+        Assert.Equal(days, world.HyperspaceEncounterRollCount);
         // The fleets moved over the two weeks (check_race_growth), as the same days move them outside a pause.
         var after = story.Rules.Races.Select(story.Fleet).ToList();
         Assert.NotEqual(fleets, after);

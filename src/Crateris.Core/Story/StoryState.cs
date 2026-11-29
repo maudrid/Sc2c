@@ -596,11 +596,11 @@ public sealed class StoryState
     /// (<see cref="RunEvent"/>).
     /// </summary>
     public bool AddEvent(bool relative, int months, int days, int years, string evt, GameClock clock,
-        Action? hyperspaceRoll = null, Func<string, bool>? playerInSystem = null)
+        Func<string, bool>? playerInSystem = null)
     {
         if (relative && months == 0 && days == 0 && years == 0)
         {
-            Run(evt, clock, hyperspaceRoll, playerInSystem);
+            Run(evt, clock, playerInSystem);
             return false;
         }
         return Events.Add(relative, months, days, years, evt, clock);
@@ -636,13 +636,10 @@ public sealed class StoryState
     /// having fallen due first), once, from where the clock is
     /// (docs/plans/stage-3.md's "Story events" row): what they queue is
     /// counted from today (a distress run late gives the Zoq-Fot-Pik six
-    /// months from now). <paramref name="hyperspaceRoll"/> is the world's
-    /// check_hyperspace_encounter (each player in hyperspace, decision 3),
-    /// called as each day's HYPERSPACE_ENCOUNTER_EVENT runs;
-    /// <paramref name="playerInSystem"/> the location gates' question
+    /// months from now). <paramref name="playerInSystem"/> is the location gates' question
     /// (<see cref="RunEvent"/>). What was taken off, in order.
     /// </summary>
-    public List<DueEvent> RunDueEvents(GameClock clock, Action? hyperspaceRoll = null, Func<string, bool>? playerInSystem = null)
+    public List<DueEvent> RunDueEvents(GameClock clock, Func<string, bool>? playerInSystem = null)
     {
         var done = new List<DueEvent>();
         while (true)
@@ -651,7 +648,7 @@ public sealed class StoryState
             if (Events.SetAside.Count > 0 && (!due || !EventQueue.Before(Events[0], Events.SetAside[0])))
             {
                 var late = Events.TakeSetAside();
-                var (news, held) = Run(late.Event, clock, hyperspaceRoll, playerInSystem);
+                var (news, held) = Run(late.Event, clock, playerInSystem);
                 done.Add(new DueEvent(late, news, held));
                 done.AddRange(_arrivals);
                 _arrivals.Clear();
@@ -660,7 +657,7 @@ public sealed class StoryState
             if (!due)
                 break;
             var e = Events.TakeHead();
-            var (ran, wasHeld) = Run(e.Event, clock, hyperspaceRoll, playerInSystem);
+            var (ran, wasHeld) = Run(e.Event, clock, playerInSystem);
             done.Add(new DueEvent(e, ran, wasHeld));
             done.AddRange(_arrivals);
             _arrivals.Clear();
@@ -687,19 +684,19 @@ public sealed class StoryState
     /// ZOQFOT_DEFINED, SAMATRA_DEFINED), says so (null: nobody is).
     /// </para>
     /// </summary>
-    public bool RunEvent(string evt, GameClock clock, Action? hyperspaceRoll = null, Func<string, bool>? playerInSystem = null)
+    public bool RunEvent(string evt, GameClock clock, Func<string, bool>? playerInSystem = null)
     {
-        bool news = Run(evt, clock, hyperspaceRoll, playerInSystem).News;
+        bool news = Run(evt, clock, playerInSystem).News;
         // The arrivals it ran are listed only by RunDueEvents: not kept for a later day's list.
         _arrivals.Clear();
         return news;
     }
 
     // RunEvent's work: whether the event changed a race (told news), and whether its location gate held it (queued again).
-    private (bool News, bool Held) Run(string evt, GameClock clock, Action? hyperspaceRoll, Func<string, bool>? playerInSystem)
+    private (bool News, bool Held) Run(string evt, GameClock clock, Func<string, bool>? playerInSystem)
     {
         int told = _news.Count, byArrivals = _toldByArrivals;
-        bool held = RunHandler(evt, clock, hyperspaceRoll, playerInSystem);
+        bool held = RunHandler(evt, clock, playerInSystem);
         // A fleet's arrival's news is its own (its DueEvent's), not the day's event's.
         return (_news.Count - told - (_toldByArrivals - byArrivals) > 0, held);
     }
@@ -708,13 +705,13 @@ public sealed class StoryState
     private int _toldByArrivals;
 
     // EventHandler's cases: true if the event's location gate held it (queued again).
-    private bool RunHandler(string evt, GameClock clock, Action? hyperspaceRoll, Func<string, bool>? playerInSystem)
+    private bool RunHandler(string evt, GameClock clock, Func<string, bool>? playerInSystem)
     {
         bool Waits(string special)
         {
             if (playerInSystem?.Invoke(special) != true)
                 return false;
-            AddEvent(true, 0, 7, 0, evt, clock, hyperspaceRoll, playerInSystem);
+            AddEvent(true, 0, 7, 0, evt, clock, playerInSystem);
             return true;
         }
 
@@ -723,7 +720,7 @@ public sealed class StoryState
             case "ARILOU_ENTRANCE_EVENT":
                 // arilou_entrance_event: the portal opens, for three days.
                 Set("ARILOU_SPACE", ArilouOpening);
-                AddEvent(true, 0, 3, 0, "ARILOU_EXIT_EVENT", clock, hyperspaceRoll, playerInSystem);
+                AddEvent(true, 0, 3, 0, "ARILOU_EXIT_EVENT", clock, playerInSystem);
                 return false;
             case "ARILOU_EXIT_EVENT":
             {
@@ -733,21 +730,23 @@ public sealed class StoryState
                     ++year;
                 ++month;
                 Set("ARILOU_SPACE", ArilouClosing);
-                AddEvent(false, month, 17, year, "ARILOU_ENTRANCE_EVENT", clock, hyperspaceRoll, playerInSystem);
+                AddEvent(false, month, 17, year, "ARILOU_ENTRANCE_EVENT", clock, playerInSystem);
                 return false;
             }
             case "HYPERSPACE_ENCOUNTER_EVENT":
-                CheckRaceGrowth(clock, hyperspaceRoll, playerInSystem);
-                // if (inHyperSpace ()) check_hyperspace_encounter (): the
-                // world's, for each player in hyperspace (stage 3b item 3).
-                hyperspaceRoll?.Invoke();
+                CheckRaceGrowth(clock, playerInSystem);
+                // if (inHyperSpace ()) check_hyperspace_encounter (): not
+                // here. The port rolls on real time, a roll every
+                // GameSettings.SecondsPerEncounterRoll (UQM's hyperspace
+                // day), not on the shared clock's days (docs/differences.md
+                // row 67; GameWorld.EndOfFrame).
                 AddEvent(true, 0, 1, 0, "HYPERSPACE_ENCOUNTER_EVENT", clock);
                 return false;
             case "ZOQFOT_DISTRESS_EVENT":
                 if (Waits("ZOQFOT_DEFINED"))
                     return true;
                 Set("ZOQFOT_DISTRESS", 1);
-                AddEvent(true, 6, 0, 0, "ZOQFOT_DEATH_EVENT", clock, hyperspaceRoll, playerInSystem);
+                AddEvent(true, 6, 0, 0, "ZOQFOT_DEATH_EVENT", clock, playerInSystem);
                 Tell(NoticeEvent.Distress, "ZOQFOTPIK_SHIP");
                 return false;
             case "ZOQFOT_DEATH_EVENT":
@@ -807,7 +806,7 @@ public sealed class StoryState
                 PkunkMission(clock);
                 return false;
             case "ADVANCE_THRADD_MISSION":
-                ThraddMission(clock, hyperspaceRoll, playerInSystem);
+                ThraddMission(clock, playerInSystem);
                 return false;
             case "ADVANCE_ILWRATH_MISSION":
                 IlwrathMission();
@@ -825,7 +824,7 @@ public sealed class StoryState
                 // they're home).
                 if (Get("UTWIG_SUPOX_MISSION") != 0)
                 {
-                    AddEvent(true, 0, 0, 1, "KOHR_AH_GENOCIDE_EVENT", clock, hyperspaceRoll, playerInSystem);
+                    AddEvent(true, 0, 0, 1, "KOHR_AH_GENOCIDE_EVENT", clock, playerInSystem);
                     return false;
                 }
                 goto case "KOHR_AH_GENOCIDE_EVENT";   // FALLTHROUGH, gate and all
@@ -833,7 +832,7 @@ public sealed class StoryState
                 // Before the frenzy, held while a player is at the Sa-Matra (queued again as the genocide).
                 if (Get("KOHR_AH_FRENZY") == 0 && playerInSystem?.Invoke("SAMATRA_DEFINED") == true)
                 {
-                    AddEvent(true, 0, 7, 0, "KOHR_AH_GENOCIDE_EVENT", clock, hyperspaceRoll, playerInSystem);
+                    AddEvent(true, 0, 7, 0, "KOHR_AH_GENOCIDE_EVENT", clock, playerInSystem);
                     return true;
                 }
                 BlackUrquanGenocide();
@@ -938,7 +937,7 @@ public sealed class StoryState
     /// days (1), then home in 14 (2), and home (3, then 4): with the
     /// Ilwrath's war begun, the Ilwrath's mission runs at once.
     /// </summary>
-    private void ThraddMission(GameClock clock, Action? hyperspaceRoll, Func<string, bool>? playerInSystem)
+    private void ThraddMission(GameClock clock, Func<string, bool>? playerInSystem)
     {
         int i = Rules.RaceIndex("THRADDASH_SHIP");
         var f = _fleets[i];
@@ -971,7 +970,7 @@ public sealed class StoryState
         state = (byte)(state + 1);
         Set("THRADD_MISSION", state);
         if (state == 4 && Get("ILWRATH_FIGHT_THRADDASH") != 0)
-            AddEvent(true, 0, 0, 0, "ADVANCE_ILWRATH_MISSION", clock, hyperspaceRoll, playerInSystem);   // returned home: notify the Ilwrath
+            AddEvent(true, 0, 0, 0, "ADVANCE_ILWRATH_MISSION", clock, playerInSystem);   // returned home: notify the Ilwrath
     }
 
     /// <summary>
@@ -1264,7 +1263,7 @@ public sealed class StoryState
     /// (<see cref="SetRaceDest"/>, <see cref="SetFleet"/>). UQM's sums are kept:
     /// the strength's in a SIZE, the places' in COORDs.
     /// </summary>
-    private void CheckRaceGrowth(GameClock clock, Action? hyperspaceRoll, Func<string, bool>? playerInSystem)
+    private void CheckRaceGrowth(GameClock clock, Func<string, bool>? playerInSystem)
     {
         for (int i = 0; i < _fleets.Length; ++i)
         {
@@ -1303,7 +1302,7 @@ public sealed class StoryState
                 // Run at once (gameev.c's own EventHandler call: no location gate), listed after the day's event.
                 var arrived = new StoryEvent(arrival, clock.Year, clock.Month, clock.Day);
                 int told = _news.Count;
-                var (news, held) = Run(arrival, clock, hyperspaceRoll, playerInSystem);
+                var (news, held) = Run(arrival, clock, playerInSystem);
                 _toldByArrivals += _news.Count - told;
                 _arrivals.Add(new DueEvent(arrived, news, held, Arrival: true));
             }

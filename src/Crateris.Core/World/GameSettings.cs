@@ -28,6 +28,15 @@ public sealed record GameSettings
     public double SecondsPerGameDay { get; init; } = 45;
 
     /// <summary>
+    /// Real seconds between hyperspace encounter rolls (docs/differences.md
+    /// row 67): each player in hyperspace rolls on this beat, not on the
+    /// clock's days, so the encounters come as often as UQM's whatever the
+    /// day's length. UQM rolls once a day, and a day in its hyperspace is 5 s
+    /// (HYPERSPACE_CLOCK_RATE).
+    /// </summary>
+    public double SecondsPerEncounterRoll { get; init; } = 5;
+
+    /// <summary>
     /// Frames between a client pressing a key and the host applying it, like
     /// UQM's netplay input delay (default 2 frames, about 83 ms).
     /// </summary>
@@ -105,7 +114,7 @@ public sealed record GameSettings
 
     /// <summary>
     /// The most groups of alien ships in hyperspace at once, for the whole
-    /// game (stage 3b, decision 3): UQM's MAX_ENCOUNTERS, 16. A day's roll
+    /// game (stage 3b, decision 3): UQM's MAX_ENCOUNTERS, 16. A roll
     /// that hits with the list full adds none.
     /// </summary>
     public int MaxHyperspaceEncounters { get; init; } = 16;

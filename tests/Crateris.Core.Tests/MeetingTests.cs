@@ -156,6 +156,7 @@ public class MeetingTests
         world.Story.Set("STARBASE_AVAILABLE", 1);
         world.Story.Set("SLYLANDRO_MULTIPLIER", 0);
         world.Clock.FramesIntoDay = -100000;   // no day's roll meanwhile
+        world.Clock.FramesIntoRoll = -100000;
         world.BattleKit = WorldBattleTests.Kit();
         world.DialogueLocks = DialogueLocks.Load(DataDir);
         world.MeetingTalks = (_, _, seed) =>

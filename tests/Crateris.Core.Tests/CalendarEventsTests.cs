@@ -61,6 +61,7 @@ public class CalendarEventsTests
         world.Story!.Set("STARBASE_AVAILABLE", 1);
         world.Story.Set("SLYLANDRO_MULTIPLIER", 0);
         world.Clock.FramesIntoDay = -100000;   // no day's roll meanwhile
+        world.Clock.FramesIntoRoll = -100000;
         return world;
     }
 
@@ -608,6 +609,7 @@ public class CalendarEventsTests
         var world = BareWorld();
         var story = world.Story!;
         world.Clock.FramesIntoDay = -100000;   // no new day meanwhile
+        world.Clock.FramesIntoRoll = -100000;
         story.Set("ARILOU_SPACE", StoryState.ArilouOpening);
         var counts = new List<int>();
         for (int i = 0; i < 12; ++i)
@@ -719,7 +721,7 @@ public class CalendarEventsTests
         Assert.Equal("Starting on 2155-03-18: 29 days passed, 1 event run (ARILOU_ENTRANCE_EVENT)", host.StartDate("2155-03-18"));
         Assert.Equal((2155, 3, 18), (world.Clock.Year, world.Clock.Month, world.Clock.Day));
         Assert.Equal(StoryState.ArilouOpening, story.Get("ARILOU_SPACE"));
-        Assert.Equal(0, world.HyperspaceEncounterDays);
+        Assert.Equal(0, world.HyperspaceEncounterRollCount);
         Assert.Equal("Starting on 2155-03-21: 3 days passed, 2 events run (SHOFIXTI_RETURN_EVENT, ARILOU_EXIT_EVENT)",
             host.StartDate("2155-03-21"));
         Assert.Equal(Allied.Good, story.Alliance("SHOFIXTI_SHIP"));

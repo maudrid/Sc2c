@@ -39,7 +39,7 @@ public class QuasiSpaceTests
     {
         var systems = Systems.Value;
         int dayTicks = input.GetProperty("day_ticks").GetInt32();
-        var settings = new GameSettings { SecondsPerGameDay = dayTicks / 24.0 };
+        var settings = new GameSettings { SecondsPerGameDay = dayTicks / 24.0, SecondsPerEncounterRoll = dayTicks / 24.0 };
         var world = GameWorld.NewGame(settings, NewGameData.Load(DataDir, systems.Map), "h", "Host", systems, TestContent.Shapes);
         world.MeetingTalks = MeetingTests.SilentTalks(world);
         var story = world.Story!;
@@ -48,6 +48,7 @@ public class QuasiSpaceTests
         story.Set("ARILOU_SPACE", input.GetProperty("arilou").GetInt32());
         story.Set("ARILOU_SPACE_COUNTER", input.GetProperty("counter").GetInt32());
         world.Clock.FramesIntoDay = dayTicks - input.GetProperty("tick_count").GetInt32();
+        world.Clock.FramesIntoRoll = world.Clock.FramesIntoDay;   // UQM's roll comes with its day
         var ship = world.Host.Ship;
         var flight = ship.Flight;
         flight.PlaceAtUniverse((short)input.GetProperty("x").GetInt32(), (short)input.GetProperty("y").GetInt32());
@@ -229,6 +230,7 @@ public class QuasiSpaceGameTests
         world.Story!.Set("STARBASE_AVAILABLE", 1);
         world.Story.Set("SLYLANDRO_MULTIPLIER", 0);
         world.Clock.FramesIntoDay = -100000;   // no day's roll meanwhile
+        world.Clock.FramesIntoRoll = -100000;
         return world;
     }
 
@@ -661,6 +663,7 @@ public class QuasiSpaceGameTests
         var loaded = HostSave.FromJson(HostSave.ToJson(world), Systems.Value, TestContent.Shapes);
         loaded.Story!.Set("STARBASE_AVAILABLE", 1);
         loaded.Clock.FramesIntoDay = -100000;
+        loaded.Clock.FramesIntoRoll = -100000;
         Assert.Equal(JoinResult.Rejoined, loaded.Join("h", "Host"));
         Frames(loaded, 3);
         Assert.Equal(JoinResult.Rejoined, loaded.Join("g1", "Guest 1"));

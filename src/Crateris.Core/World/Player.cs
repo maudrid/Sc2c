@@ -209,7 +209,7 @@ public sealed class PlayerShip
 
     /// <summary>
     /// USED_BROADCASTER: this player used the broadcaster since their last
-    /// day's roll in hyperspace (each player's own, the stage 3b-2 plan's
+    /// roll in hyperspace (each player's own, the stage 3b-2 plan's
     /// scope): their next roll brings the Melnorme at 100%, and spends it, as
     /// entering or leaving a system does. The device is stage 3c's;
     /// <c>--start-state USED_BROADCASTER=1</c> sets the host's. Saved
