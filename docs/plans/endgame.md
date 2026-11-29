@@ -1,6 +1,6 @@
 # Endgame plan: the Sa-Matra, the last battle and the ending
 
-**Status:** drafted 2026-11-29 (the owner's go-ahead of 2026-11-29: "start drafting the end game plan"); review rounds 1 to 4's findings fixed (2026-11-29), not yet reviewed again; questions waiting on the owner. Nothing is built before an item has its go-ahead.
+**Status:** drafted 2026-11-29 (the owner's go-ahead of 2026-11-29: "start drafting the end game plan"); reviewed in five rounds (2026-11-29), each round's findings fixed; round 5 found no error, its two nits (row 51 in the Scope, item 5's last-battle and no-cavalry saves) fixed and not reviewed again, the rounds having reached five (`CLAUDE.md`); questions waiting on the owner. Nothing is built before an item has its go-ahead.
 
 Build order item: the last stage `docs/design.md` lists: "The Sa-Matra and the final battle go with the endgame, after 3c" (stage 4's decision 1 left the Sa-Matra to it). Stage 3c built everything that reaches it: the bomb ship (the host's flagship, rebuilt by the Chmmr and fitted at Earth), the Talking Pet's talk at the Sa-Matra, the Kohr-Ah's victory and its gate at the Sa-Matra, every race's script with its endgame branches recorded but not reachable. Its "Left for the endgame" section (`docs/plans/stage-3c.md`) is this plan's starting list. The endgame makes the Sa-Matra's system real, fights the last battle, and ends the game in victory with UQM's slides, credits and out-takes.
 
@@ -138,6 +138,7 @@ The port's clock runs everywhere (row 1). The owner decided that the calendar ru
   - 27 (the Sa-Matra's touch, its last world) and 72 (the Sa-Matra's groups), both temporary until now;
   - 36 (`URQUAN_PROTECTING_SAMATRA` made the meeting's own);
   - 69 (a save from an encounter screen's menu an ordinary save, the meeting not in it: the finale's exception, if question 7 is answered as recommended);
+  - 51 (a save during the last battle loads the host at its encounter screen, a guest outside it: the finale's exception, if question 7 is answered as recommended);
   - 52 (the gate, only the bomb ship);
   - 2 (the finale's story talks, question 3; they take no lock; under question 7's recommendation the finale's step is saved, not the pause, so a load replays the step's story pause: the cavalry's talk, or the pep talk after the encounter screen);
   - 50 (the bomb ship lost in the last battle is the flagship's loss);
@@ -258,7 +259,7 @@ Each item is ported, recorded from UQM where UQM has the code, and reviewed as 3
    - The bomb ship lost: the game over as now.
    - The gate reached: the victory, which item 6 carries to everyone; until then the host's log and a notice.
    - Recorded: `encounter-screens.json` extended with the last battle's screen. The talks are recorded already.
-   - Tests: a new `LastBattleTests` (topic `world`), including a guest holding the Yehat's lock as the remnants die, the world running while the host's encounter screen is up, and question 7's save and load (a save before the cavalry's ships going on from the cavalry's talk, one after them from the encounter screen, no ships given twice); `EncounterScreenTests`; `MeetingWireTests` and `BattleWireTests` (the protocol); `KohrAhTests`.
+   - Tests: a new `LastBattleTests` (topic `world`), including a guest holding the Yehat's lock as the remnants die, the world running while the host's encounter screen is up, and question 7's save and load (a save before the cavalry's ships going on from the cavalry's talk, one after them from the encounter screen, no ships given twice; a save during the last battle, the host at its encounter screen, a guest outside it, fleet ships destroyed before the save gone as row 51 has them; a save with no cavalry due, its step the last battle); `EncounterScreenTests`; `MeetingWireTests` and `BattleWireTests` (the protocol); `KohrAhTests`.
 6. **The victory.**
    - `WON_LAST_BATTLE` as the game's end for everyone (question 4): the world stops; every player, wherever they are, is sent the victory and the host's flagship's slots; nothing is saved; late guests are refused.
    - Each client goes to the ending's screens (items 7, 8 and 10; until they're built, the victory's words on the game over's screen).
