@@ -2,7 +2,7 @@
 
 Stage 3c makes the story move: the events UQM's talks queue run, the story worlds give up what's on them, the devices do what they do, and the places 3b-2 left shut open (`docs/plans/stage-3c.md`). It's built: eleven items and the docs. What's left is the endgame's (the plan's "Left for the endgame", and the end of this page).
 
-**The clock's rate in these runs:** the headless runs below were tried at 5 s a game day, the default until 2026-11-29 (now 45 s). To repeat one as it was tried, give its new game `--seconds-per-day 5` where the command names no rate; a run that loads a save keeps the rate the save was made with.
+**The clock's rate in these runs:** the runs below were tried at 5 s a game day, the default until 2026-11-29 (now 45 s), unless the command names another rate. To repeat one as it was tried, give the host's new game `--seconds-per-day 5` where its command names no rate; a run that loads a save keeps the rate the save was made with.
 
 What you can try, each in its item's section below:
 

@@ -2,7 +2,7 @@
 
 A guest's escort can now buy crew pods, fuel tanks, fusion thrusters and turning jets at the starbase, as the flagship can, each up to a cap the host sets below the flagship: 8 thrusters, 6 turning jets, 4 fuel tanks and 2 crew pods for now (placeholders, to be tuned in playtesting), the escort's kit's own counted. They cost what the flagship's cost, sell back as the flagship's do (the kit's too), and do what the flagship's do: 50 crew a crew pod, 50 units of fuel a tank, and more thrust and quicker turning in flight and in battle. The flagship keeps only the high-efficiency fuel system and the bomb's parts. The plan, with the readings it chose, is `docs/plans/escort-upgrades.md`; what differs from UQM is in `docs/differences.md` (row 9).
 
-**The clock's rate in these runs:** the headless runs below were tried at 5 s a game day, the default until 2026-11-29 (now 45 s). To repeat one as it was tried, give its new game `--seconds-per-day 5` where the command names no rate; a run that loads a save keeps the rate the save was made with.
+**The clock's rate in these runs:** the runs below were tried at 5 s a game day, the default until 2026-11-29 (now 45 s), unless the command names another rate. To repeat one as it was tried, give the host's new game `--seconds-per-day 5` where its command names no rate; a run that loads a save keeps the rate the save was made with.
 
 ## Set up
 

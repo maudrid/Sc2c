@@ -2,7 +2,7 @@
 
 Stage 3b-2 ports the races' talks left after stage 3b-1, the worlds that start them and what they do to the game (`docs/plans/stage-3b-2.md`). It's built: every race's ships fly and talk as in UQM, every world whose orbit starts a talk starts it, alliances change the shipyard, talks give and take the host's fleet's ships, and the Melnorme trade with each player's own credits and rescue a stranded ship. What waits on stage 3c's devices and events (the plan's "Left for 3c") is ported and recorded too, and was reached with `--start-devices` and `--start-state` until 3c; stage 3c reaches it in play (`docs/how-to-try/stage-3c.md`).
 
-**The clock's rate in these runs:** the headless runs below were tried at 5 s a game day, the default until 2026-11-29 (now 45 s). To repeat one as it was tried, give its new game `--seconds-per-day 5` where the command names no rate; a run that loads a save keeps the rate the save was made with.
+**The clock's rate in these runs:** the runs below were tried at 5 s a game day, the default until 2026-11-29 (now 45 s), unless the command names another rate. To repeat one as it was tried, give the host's new game `--seconds-per-day 5` where its command names no rate; a run that loads a save keeps the rate the save was made with.
 
 This page goes item by item, in the plan's order. Each item says what to try, the headless runs that show it (each checked by hand as the item was built; a few again as the stage was finished), what's different from UQM and what's left.
 

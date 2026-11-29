@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-11-29. Stage 3c built: items 1 to 12 built, reviewed and reported (item 12, the docs, reviewed in five rounds, docs and comments only; round 5's two comment nits fixed and not reviewed again); items 9's, 10's and 11's readings kept. The endgame's plan (`docs/plans/endgame.md`) drafted at the owner's word and reviewed in five rounds; every question answered (2026-11-29) and written in, the answers reviewed in three rounds; question 6's reading confirmed. The clock's default raised from 5 s to 45 s a game day (the owner, 2026-11-29; still a placeholder for playtesting). Waiting on the owner's go-ahead for endgame item 1.
+**Last updated:** 2026-11-29. Stage 3c built: items 1 to 12 built, reviewed and reported (item 12, the docs, reviewed in five rounds, docs and comments only; round 5's two comment nits fixed and not reviewed again); items 9's, 10's and 11's readings kept. The endgame's plan (`docs/plans/endgame.md`) drafted at the owner's word and reviewed in five rounds; every question answered (2026-11-29) and written in, the answers reviewed in three rounds; question 6's reading confirmed. The clock's default raised from 5 s to 45 s a game day (the owner, 2026-11-29; still a placeholder for playtesting), reviewed in five rounds (the how-to-try guides' runs pinned to the 5 s they were tried at; round 5's two doc fixes not reviewed again). Waiting on the owner's go-ahead for endgame item 1.
 
 ## Where things are
 
@@ -84,7 +84,7 @@ All the endgame plan's questions are answered (2026-11-29) and written through t
 
 ## Decisions waiting on the owner
 
-None.
+- **The hypnosis journey's length at 45 s a day** (asked 2026-11-29): its 15 game days now take about 11¼ minutes of the hypnotised player's black screen. Options put: keep 15 days; shorten it to 5 (about 3¾ minutes, a log entry a day, a new differences.md row; recommended); or a fixed real time. Also raised: at 45 s hyperspace's daily encounter roll comes 9 times less often per real minute than UQM's; if playtesting finds it quiet, roll on real time instead.
 
 ## Left for later (the owner, 2026-11-13: visual fidelity is fixed later)
 
