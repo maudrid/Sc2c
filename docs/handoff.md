@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-11-29. Stage 3c items 1 to 10 built, reviewed and reported; item 10 changed at the owner's decision of 2026-11-29 (the Pet's 15 days the hypnotised ship's own journey with a captain's log; a guest joining then rides aboard the flagship), reviewed in five rounds and reported; waiting on the owner for item 11 and items 9's and 10's readings.
+**Last updated:** 2026-11-29. Stage 3c items 1 to 10 built, reviewed and reported (item 10 with its change of 2026-11-29); item 11 (the Chmmr) being built at the owner's go-ahead of 2026-11-29 ("yes, go ahead"); items 9's and 10's readings still waiting on the owner.
 
 ## Where things are
 
@@ -78,7 +78,7 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Next step
 
-Item 10's change (Decided, 2026-11-29; the owner's go-ahead the same day) is done: built (`0f766fc`..`3c9bb92`; item 10's Progress row, its change of 2026-11-29 and readings (bq) to (cb); protocol 41, save version 18; `#` for the date's ▒, which no UQM font has; `docs/screenshots/stage3c-hypnosis-log.png`); review round 1 (two reviewers) found two minor bugs (the waiting ship left with no star just left; a guest's black dropping before the Ur-Quan's fade-in if a snapshot comes late), a test gap and nits, fixed in `39559b5`..`c1eea11` with the owner's rule for a guest joining mid-journey (aboard the flagship, undocking beside it at the Ur-Quan; reading (cc)); review round 2 found no bug (no fade-in yet for a riding guest's undocking though the docs said so, two nits, test gaps), fixed in `84452b9` (readings (cf), (cg)); review round 3 found no bug (reading (cf)'s 5 s fade-in claim narrowed, docs only); review round 4 found one wrong clause in that sentence, fixed; review round 5 found only loose wording, fixed and not reviewed again: the change is reviewed and reported. Wait for the owner's go-ahead for stage 3c item 11 (the Chmmr), and their word on items 9's and 10's readings (below), the `#` standing for the log's ▒ among them.
+Build stage 3c item 11 (the Chmmr; the owner's go-ahead of 2026-11-29): a builder subagent, then review rounds until clean, then report and wait (item 12 needs its own go-ahead). Items 9's and 10's readings (below) still wait on the owner's word.
 
 ## Decisions waiting on the owner
 
