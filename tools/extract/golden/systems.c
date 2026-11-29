@@ -2514,6 +2514,7 @@ story_main (void)
  * recorder keeps, is reused. NotifyOthers is UQM's own (ipdisp.c), with
  * no groups here. */
 static int pet_mode, pet_alive, pet_hypnotize, pet_destroy, pet_talks, pet_full;
+static int chmmr_mode;   /* the Chmmr's world (chmmr mode, below): pet mode's stand-ins, the flags too */
 static DWORD pet_random, pet_capacity;
 static char pet_calls[4096];
 static ENCOUNTER pet_encounter;
@@ -2592,6 +2593,9 @@ InitCommunication (CONVERSATION which_comm)
 	if (!pet_mode)
 		return 0;
 	pet_call ("[\"comm\", %u]", (unsigned) which_comm);
+	/* Chmmr mode: the talk's GLOBAL_FLAGS_AND_DATA as it starts. */
+	if (chmmr_mode)
+		pet_call ("[\"flags\", %d]", GET_GAME_STATE (GLOBAL_FLAGS_AND_DATA));
 	/* The first talk's doing, as the case says: the Pet's compulsion,
 	 * and its battle won. */
 	if (pet_talks++ == 0)
@@ -2839,6 +2843,108 @@ pet_main (void)
 	return 0;
 }
 
+/* ---- Chmmr mode: genchmmr.c's GenerateChmmr_generateOrbital at the
+ * Chmmr's world (stage 3c item 11). For each case Procyon's second planet
+ * (CHMMR_DEFINED, planet 1) is orbited as pet mode orbits the Umgah's
+ * world, with the case's story fields (CHMMR_UNLEASHED, CHMMR_BOMB_STATE,
+ * SUN_DEVICE_ON_SHIP, ILWRATH_DECEIVED) and the answer StartSphereTracking
+ * (ILWRATH_SHIP) gives (alive), and generateOrbital runs whole. Its calls
+ * are pet mode's (sphere, put, get, reinit, clone, comm), and with each
+ * comm the GLOBAL_FLAGS_AND_DATA its talk starts with (flags). The talks
+ * do nothing here. */
+typedef struct
+{
+	const char *name;
+	int unleashed, bomb, sun, deceived;   /* CHMMR_UNLEASHED, CHMMR_BOMB_STATE, SUN_DEVICE_ON_SHIP, ILWRATH_DECEIVED */
+	int alive;                            /* StartSphereTracking (ILWRATH_SHIP)'s answer */
+} CHMMR_CASE;
+
+static const CHMMR_CASE chmmr_cases[] =
+{
+	{ "shielded", 0, 0, 0, 0, 1 },
+	{ "shielded-advice", 0, 1, 0, 0, 1 },
+	{ "shielded-sun-device", 0, 0, 1, 0, 1 },
+	{ "shielded-sun-device-ilwrath-gone", 0, 0, 1, 0, 0 },
+	{ "shielded-sun-device-deceived", 0, 0, 1, 1, 1 },
+	{ "unleashed", 1, 0, 0, 0, 1 },
+	{ "unleashed-sun-device", 1, 0, 1, 0, 1 },
+	{ "unleashed-advice", 1, 1, 1, 0, 1 },
+	{ "unleashed-bomb-ship", 1, 2, 0, 0, 1 },
+	{ "unleashed-bomb-installed", 1, 3, 0, 0, 1 },
+};
+
+static int
+chmmr_main (void)
+{
+	size_t c;
+	COUNT s;
+	int first_case = 1;
+
+	for (s = 0; s < NUM_SOLAR_SYSTEMS; ++s)
+		if (star_array[s].Index == CHMMR_DEFINED)
+			break;
+	printf ("{\"star\": %u, \"planet\": 1, \"conversations\": {\"CHMMR\": %d, "
+			"\"ILWRATH\": %d}, \"races\": {\"CHMMR_SHIP\": %d, \"ILWRATH_SHIP\": %d}, "
+			"\"activity\": {\"END_INTERPLANETARY\": %d, \"START_INTERPLANETARY\": %d}, "
+			"\"cases\": [", s, CHMMR_CONVERSATION, ILWRATH_CONVERSATION, CHMMR_SHIP,
+			ILWRATH_SHIP, END_INTERPLANETARY, START_INTERPLANETARY);
+	for (c = 0; c < sizeof chmmr_cases / sizeof chmmr_cases[0]; ++c)
+	{
+		const CHMMR_CASE *cc = &chmmr_cases[c];
+		PLANET_DESC *world;
+		int entered;
+
+		memset (&SolarSysState, 0, sizeof SolarSysState);
+		pSolarSysState = &SolarSysState;
+		CurStarDescPtr = &star_array[s];
+		SolarSysState.genFuncs = getGenerateFunctions (CurStarDescPtr->Index);
+		GLOBAL (ip_planet) = 0;
+		GLOBAL (in_orbit) = 0;
+		GLOBAL (ShipFacing) = 1;
+		memset (GLOBAL (GameState), 0, sizeof (GLOBAL (GameState)));
+		SET_GAME_STATE (CHMMR_UNLEASHED, cc->unleashed);
+		LoadSolarSys ();
+		world = &SolarSysState.PlanetDesc[1];
+
+		SET_GAME_STATE (CHMMR_BOMB_STATE, cc->bomb);
+		SET_GAME_STATE (SUN_DEVICE_ON_SHIP, cc->sun);
+		SET_GAME_STATE (ILWRATH_DECEIVED, cc->deceived);
+		pet_alive = cc->alive;
+		pet_hypnotize = 0;
+		pet_destroy = 0;
+		pet_talks = 0;
+		pet_full = 0;
+		SetHeadLink (&GLOBAL (npc_built_ship_q), 0);
+		SetHeadLink (&GLOBAL (ip_group_q), 0);
+		pet_calls[0] = '\0';
+		GLOBAL (CurrentActivity) = IN_INTERPLANETARY;
+		memset (&pSolarSysState->SysInfo, 0, sizeof pSolarSysState->SysInfo);
+		pSolarSysState->TopoFrame = 0;
+		pSolarSysState->pOrbitalDesc = world;
+		pSolarSysState->InOrbit = TRUE;
+		pet_mode = 1;
+		chmmr_mode = 1;
+		(*pSolarSysState->genFuncs->generateOrbital) (pSolarSysState, world);
+		chmmr_mode = 0;
+		pet_mode = 0;
+		entered = pSolarSysState->TopoFrame != 0
+				&& !(GLOBAL (CurrentActivity) & (CHECK_ABORT | CHECK_LOAD
+				| START_ENCOUNTER));
+
+		printf ("%s\n{\"name\": \"%s\", \"state\": {\"CHMMR_UNLEASHED\": %d, "
+				"\"CHMMR_BOMB_STATE\": %d, \"SUN_DEVICE_ON_SHIP\": %d, "
+				"\"ILWRATH_DECEIVED\": %d, \"alive\": %d}, \"shielded\": %d, "
+				"\"calls\": [%s], \"entered\": %d, \"activity\": %u}",
+				first_case ? "" : ",", cc->name, cc->unleashed, cc->bomb, cc->sun,
+				cc->deceived, cc->alive, (world->data_index & PLANET_SHIELDED) != 0,
+				pet_calls, entered, (unsigned) GLOBAL (CurrentActivity));
+		first_case = 0;
+		pSolarSysState->InOrbit = FALSE;
+	}
+	printf ("]}\n");
+	return 0;
+}
+
 int
 main (int argc, char *argv[])
 {
@@ -2860,6 +2966,8 @@ main (int argc, char *argv[])
 		return story_main ();
 	if (argc > 1 && strcmp (argv[1], "pet") == 0)
 		return pet_main ();
+	if (argc > 1 && strcmp (argv[1], "chmmr") == 0)
+		return chmmr_main ();
 	if (argc > 1 && strcmp (argv[1], "landing") == 0)
 		return landing_main ();
 	if (argc > 1 && strcmp (argv[1], "ip") == 0)

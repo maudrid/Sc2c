@@ -981,6 +981,34 @@ def record_pet_world(uqm, exe):
     return data
 
 
+def record_chmmr_world(uqm, exe):
+    out = subprocess.run([exe, "chmmr"], capture_output=True, text=True,
+                         check=True).stdout
+    data = header(uqm, ["tools/extract/golden/systems.c",
+                        "tools/extract/golden/stubs.c",
+                        "src/uqm/planets/generate/genchmmr.c",
+                        "src/uqm/planets/generate/gendefault.c"], [
+        "The Chmmr's world's orbit, genchmmr.c's GenerateChmmr_generateOrbital "
+        "whole (stage 3c item 11), recorded by orbiting the CHMMR_DEFINED "
+        "system's second planet with each case's story. See tools/extract/"
+        "golden/systems.c's chmmr mode.",
+        "state: the story fields set (CHMMR_UNLEASHED, also as the system "
+        "was made; CHMMR_BOMB_STATE, SUN_DEVICE_ON_SHIP, ILWRATH_DECEIVED) and "
+        "alive (what StartSphereTracking (ILWRATH_SHIP) answers). shielded: "
+        "the planet's PLANET_SHIELDED as generatePlanets made it.",
+        "calls: in order, as pet-world.json's: [sphere, race, answer], [put, "
+        "offset, mode], [get, offset, mode], [reinit, ip or npc], [clone, "
+        "race, crew_level] (65535 INFINITE_FLEET), [comm, conversation] "
+        "(conversations at the top), each comm followed by [flags, n], the "
+        "GLOBAL_FLAGS_AND_DATA its talk starts with. The talks do nothing.",
+        "entered: the orbit reached (generateOrbital loaded the surface). "
+        "activity: CurrentActivity after it (END_INTERPLANETARY with the bomb "
+        "ship made, CHMMR_BOMB_STATE 2; the flags' values at the top).",
+    ])
+    data.update(json.loads(out))
+    return data
+
+
 def record_ip(uqm, exe):
     out = subprocess.run([exe, "ip"], capture_output=True, text=True,
                          check=True).stdout
@@ -10323,6 +10351,7 @@ def main():
                 ("world-surfaces", lambda: record_surfaces(uqm, systems)),
                 ("story-nodes", lambda: record_story_nodes(uqm, systems)),
                 ("pet-world", lambda: record_pet_world(uqm, systems)),
+                ("chmmr-world", lambda: record_chmmr_world(uqm, systems)),
                 ("ip-geometry", lambda: record_ip(uqm, systems)),
                 ("system-layout", lambda: record_layout(uqm, systems)),
                 ("system-sprites", lambda: record_sprites(uqm, systems)),

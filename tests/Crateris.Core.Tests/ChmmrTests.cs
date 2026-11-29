@@ -131,6 +131,80 @@ public class ChmmrTests
         Assert.False(passing());
     }
 
+    // ------------------------------------------------------------ genchmmr.c, against UQM
+
+    [Fact]
+    public void TheChmmrsWorldIsGenchmmrs()
+    {
+        // tests/golden/chmmr-world.json: GenerateChmmr_generateOrbital at Procyon's second planet, by the story.
+        // The port's TalkWorlds entries there (the Chmmr's own once unleashed, Procyon's Ilwrath before) start
+        // the same talk with the same flags, ships and groups put aside, asking StartSphereTracking as often;
+        // with none the world is orbited; the system (SystemCatalog.ForStory) shields the planet as UQM's does;
+        // and END_INTERPLANETARY (the bomb ship taken to Earth: GameWorld.StepBomb) comes with CHMMR_BOMB_STATE 2.
+        var golden = Golden.Load("chmmr-world");
+        var catalog = SystemCatalog.Load(DataDir);
+        int star = catalog.Map.Stars.Single(s => s.Special == "CHMMR_DEFINED").Number;
+        Assert.Equal(golden.GetProperty("star").GetInt32(), star);
+        Assert.Equal(1, golden.GetProperty("planet").GetInt32());
+        var conversations = golden.GetProperty("conversations");
+        var conversationOf = new Dictionary<string, int>
+        {
+            ["CHMMR_SHIP"] = conversations.GetProperty("CHMMR").GetInt32(),
+            ["ILWRATH_SHIP"] = conversations.GetProperty("ILWRATH").GetInt32(),
+        };
+        int endInterplanetary = golden.GetProperty("activity").GetProperty("END_INTERPLANETARY").GetInt32();
+        var entries = GameWorld.TalkWorlds.Where(w => w.Special == "CHMMR_DEFINED" && w.Planet == 1 && w.Moon is null).ToList();
+        Assert.Equal(new[] { "CHMMR_SHIP", "ILWRATH_SHIP" }, entries.Select(w => w.Race));
+        var cases = golden.GetProperty("cases").EnumerateArray().ToList();
+        Assert.Equal(10, cases.Count);
+        foreach (var c in cases)
+        {
+            string name = c.GetProperty("name").GetString()!;
+            var state = c.GetProperty("state");
+            var story = StoryState.NewGame(Rules, new GameClock(2155, 2, 17));
+            foreach (var f in new[] { "CHMMR_UNLEASHED", "CHMMR_BOMB_STATE", "ILWRATH_DECEIVED" })
+                story.Set(f, state.GetProperty(f).GetInt32());
+            bool sun = state.GetProperty("SUN_DEVICE_ON_SHIP").GetInt32() == 1;
+            story.AnyShipHolds = f => f == "SUN_DEVICE_ON_SHIP" && sun;
+            bool alive = state.GetProperty("alive").GetInt32() == 1;
+            var system = catalog.ForStory(story.SystemStory)[star];
+            Assert.True(((system.Planets[1].DataIndex & WorldTypes.Shielded) != 0) == (c.GetProperty("shielded").GetInt32() == 1), name);
+            int asked = 0;
+            bool Live()
+            {
+                ++asked;
+                return alive;
+            }
+
+            var started = entries.Where(w => w.Matches?.Invoke(story) ?? true).FirstOrDefault(w => w.Guarded(story, Live));
+            var calls = c.GetProperty("calls").EnumerateArray().ToList();
+            string Kind(System.Text.Json.JsonElement k) => k[0].GetString()!;
+            Assert.True(calls.Count(k => Kind(k) == "sphere") == asked, name);
+            Assert.All(calls.Where(k => Kind(k) == "sphere"), k => Assert.Equal(Rules.RaceIndex("ILWRATH_SHIP"), k[1].GetInt32()));
+            Assert.True((started is null) == (c.GetProperty("entered").GetInt32() == 1), name);
+            var comms = calls.Where(k => Kind(k) == "comm").Select(k => k[1].GetInt32()).ToList();
+            var flags = calls.Where(k => Kind(k) == "flags").Select(k => k[1].GetInt32()).ToList();
+            var clones = calls.Where(k => Kind(k) == "clone").Select(k => (k[1].GetInt32(), k[2].GetInt32())).ToList();
+            if (started is null)
+            {
+                Assert.Empty(comms);
+                Assert.True(system.EnterOrbit(1, null, false).Entered, name);
+                continue;
+            }
+            Assert.Equal(new[] { conversationOf[started.Race] }, comms);
+            Assert.Equal(new[] { started.GlobalFlags }, flags);
+            int fleet = started.Fleet(story);
+            Assert.Equal(fleet == TalkWorld.InfiniteFleet ? new[] { (Rules.RaceIndex(started.Race), 65535) }
+                : Enumerable.Repeat((Rules.RaceIndex(started.Race), 0), fleet).ToArray(), clones);
+            Assert.Equal(started.PutAside, calls.Any(k => Kind(k) == "put"));
+            Assert.Equal(started.StandDown, false);   // genchmmr.c calls no NotifyOthers
+            Assert.True(((c.GetProperty("activity").GetInt32() & endInterplanetary) != 0)
+                        == (started.Race == "CHMMR_SHIP" && story.Get("CHMMR_BOMB_STATE") == 2), name);
+            if (started.Race == "CHMMR_SHIP")
+                Assert.False(system.EnterOrbit(1, null, false).Entered, name);
+        }
+    }
+
     // ------------------------------------------------------------ the shielded talk
 
     [ContentFact]
