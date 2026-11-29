@@ -138,7 +138,7 @@ Rows 2 (story pauses outside the starbase), 3 (the skip: every player's whole sc
 
 ### Known limits of item 2
 
-- **The story pauses in play** are the starbase's two weeks, the Black Ur-Quan's last talk (item 4) and the bomb's 14 days (item 11). The Pet's jump took one in item 10 until the owner's decision of 2026-11-29 made its 15 days the hypnotised ship's own journey, no pause (item 10).
+- **The story pauses in play** are the starbase's two weeks, the Black Ur-Quan's last talk (item 4) and the bomb's 14 days (item 11). The Pet's jump took one in item 10 until the owner's decision of 2026-11-29 made its 15 days (5 since 2026-11-30) the hypnotised ship's own journey, no pause (item 10).
 - **The crossfades** (UQM's default for every talk, 31/60 s over the space window, and the commander's whole-screen ones before the alliance) are sent but cut at once, as before.
 - **A story pause isn't saved**: a save made during one is of the game as it stands (its days in it once they've passed); the starbase's opening is still saved as before it began.
 
