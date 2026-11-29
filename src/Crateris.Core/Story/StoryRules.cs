@@ -87,7 +87,7 @@ public sealed class StoryRules
 
     public int CrewExpenseThreshold { get; }
 
-    /// <summary>The devices the group may carry (data/devices.json; none if the rules are made otherwise).</summary>
+    /// <summary>The devices there are, held by ships or shared (data/devices.json; none if the rules are made otherwise).</summary>
     public DeviceTable Devices { get; init; } = new(Array.Empty<Device>());
 
     /// <summary>

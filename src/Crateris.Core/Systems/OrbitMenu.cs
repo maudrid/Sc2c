@@ -503,7 +503,8 @@ public sealed class OrbitScan
 
 /// <summary>
 /// The Manifest's Devices list (devices.c's DevicesMenu and
-/// DoManipulateDevices): the devices the group carries, the one lit
+/// DoManipulateDevices): the player's own ship's devices and the shared
+/// ones (stage 3c item 5), the one lit
 /// (CurState) and the first of the five rows shown (topIndex). Up and
 /// left go back one, down and right on one, page up and down by a screen,
 /// within the list; the rows shown follow the cursor a page at a time.
