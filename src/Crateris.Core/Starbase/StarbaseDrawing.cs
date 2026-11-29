@@ -17,8 +17,10 @@ namespace Crateris.Core.Starbase;
 /// (sis.h's numbers), the crew, the fuel in hundredths, the landers, the
 /// resource units, the minerals' mass, the names (null: the flagship's
 /// UQM names, which the client reads from its content),
-/// CHMMR_BOMB_STATE, the ship's lander shields (LANDER_SHIELDS), the
-/// prices (a module's by its number, before
+/// CHMMR_BOMB_STATE as the ship has it (the bomb's the flagship's alone,
+/// stage 3c item 11: Outfitting.BombStateFor), the ship's lander shields
+/// (LANDER_SHIELDS), the prices as the ship pays them (Outfitting.CostFor;
+/// a module's by its number, before
 /// <see cref="ModuleCostScale"/>); and the host's fleet (stage 4b item
 /// 10: built_ship_q, which the shipyard's hangar and the status area's
 /// support ships show, every player's screen the host's; null for none).

@@ -17,13 +17,13 @@ namespace Crateris.Core.Systems;
 
 /// <summary>
 /// The story flags the system layouts and orbits read. All false at the
-/// start of a new game. Stage 3 connects these to the real story state.
+/// start of a new game, read from the story state since stage 3a.
 /// Both the layout (<see cref="SystemGenerator"/>) and entering orbit
 /// (<see cref="Surface"/>) follow them: SpathiShieldedSelves shields
 /// Spathiwa (so it can't be scanned), ChmmrUnleashed unshields the Chmmr
-/// world and turns orbiting it into a conversation. The other story flags
-/// orbit code reads (pickups, homeworld conversations) are taken at their
-/// new-game values until stage 3.
+/// world and turns orbiting it into a conversation. The game's systems
+/// follow them as the story changes (stage 3c item 11:
+/// <see cref="SystemCatalog.ForStory"/>, GameWorld.FollowSystemStory).
 /// </summary>
 public sealed record SystemStoryState(bool ChmmrUnleashed = false, bool SpathiShieldedSelves = false)
 {

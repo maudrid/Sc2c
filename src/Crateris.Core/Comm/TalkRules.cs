@@ -93,10 +93,12 @@ public static class TalkRules
         ["talkpet"] = _ => false,
         // Stage 3b-2 item 11: the Arilou (in hyperspace; at home in
         // QuasiSpace since stage 3c item 9), the Syreen (at their starbase) and the
-        // Chmmr (a group --start-encounter brings, until 3c's worlds and
-        // devices), ordinary, each under its race's lock. The Chmmr's bomb
-        // branch is ordinary too until stage 3c settles whose ship carries
-        // the bomb (the plan's question 8).
+        // Chmmr (at their world and by the devices there since stage 3c item 11,
+        // or a group --start-encounter brings), ordinary, each under its race's
+        // lock; their bomb branch too: it rebuilds the host's flagship alone
+        // (their readiness reads the host answering), and the bomb's 14 days
+        // that follow are a story pause of the world's (the stage 3c plan's
+        // question 9).
         ["arilou"] = _ => false,
         ["syreen"] = _ => false,
         ["chmmr"] = _ => false,

@@ -1422,8 +1422,8 @@ public sealed class HostSession
                 _toJoinBattle.Remove(id);
         }
         LogJourneys();
-        LogBomb();
         LogMeetings();   // the encounter screen before a choice made at once (the talk is logged by Hailed)
+        LogBomb();   // after the meeting that made the bomb ship is logged over
         if (EncounterChoice is { } choice && World.MeetingOf(HostId) is { Step: MeetingStep.Encounter })
             World.EncounterChoice(HostId, choice);
         // Not while the host has paused or a story talk holds the game: a
