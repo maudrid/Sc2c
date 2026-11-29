@@ -873,7 +873,9 @@ public sealed class StarbaseScript : CommScript
         var worth = T.Story.ElementWorth;
         // The hold as it was: the seller's client counts it down (the counting is the client's to draw).
         T.SoldMinerals(new MineralSale(Sis.Minerals.ToArray(), worth.Take(MineralSale.Categories).ToArray(), Sis.BioData,
-            Sis.StorageCapacity, Sis.ResourceUnits, GetGameState("CHMMR_BOMB_STATE")));
+            Sis.StorageCapacity, Sis.ResourceUnits,
+            // The resource units UNLIMITED from the bomb's state 2 are the bomb ship's, the host's (stage 3c item 11).
+            Sis.IsHost ? GetGameState("CHMMR_BOMB_STATE") : Math.Min(GetGameState("CHMMR_BOMB_STATE"), 1)));
         for (int i = 0; i < Sis.Minerals.Count; ++i)
         {
             int amount = Sis.Minerals[i];
@@ -909,7 +911,10 @@ public sealed class StarbaseScript : CommScript
     protected internal override void PostEncounter()
     {
         SetGameState("MOONBASE_ON_SHIP", 0);
-        if (GetGameState("CHMMR_BOMB_STATE") == 2)
+        // The bomb installed by the bomb ship's talk, the host's flagship's (stage 3c item 11: the commander's
+        // talk after the bomb's two weeks); a guest's talk with him meanwhile installs nothing. UQM's one player
+        // is the host.
+        if (GetGameState("CHMMR_BOMB_STATE") == 2 && Sis.IsHost)
             SetGameState("CHMMR_BOMB_STATE", 3);
     }
 

@@ -168,10 +168,9 @@ public sealed partial class GameWorld
     /// entry starts nothing while its talk's script isn't ported
     /// (<see cref="WorldScript"/>): the world is orbited as before; every
     /// entry's is since stage 3b-2 item 11 (the Syreen's starbase the
-    /// last), so that's only without the content. Left
-    /// out: the Chmmr's own talk at Procyon once they're unleashed and
-    /// the bomb ship (genchmmr.c:96, 3c's: the plan's question 8); the
-    /// Sa-Matra (gensam.c, the endgame). genpet.c's whole (stage 3c item
+    /// last), so that's only without the content. The Chmmr's own talk at
+    /// Procyon once they're unleashed (genchmmr.c:96, stage 3c item 11).
+    /// Left out: the Sa-Matra (gensam.c, the endgame). genpet.c's whole (stage 3c item
     /// 10): the Umgah's talk, the zombies' with the Pet, the Pet alone with
     /// the Umgah gone, and after them what genpet.c does next
     /// (<see cref="TalkWorld.PetsWorldAfter"/>).
@@ -300,6 +299,18 @@ public sealed partial class GameWorld
         new("SYREEN_DEFINED", 0, 0, "SYREEN_SHIP", 0, "GenerateSyreen_generateOrbital")
         {
             Conversation = "SYREEN_CONVERSATION",
+            Guarded = (_, _) => true,
+            Fleet = _ => 0,
+            StandDown = false,
+            PutAside = false,
+        },
+        // genchmmr.c:96: the Chmmr's own talk at their world once they're unleashed (stage 3c item 11), with no ships
+        // (InitCommunication alone), nothing put aside or standing down, the ship staying by the world; after
+        // "proceed" (CHMMR_BOMB_STATE 2: END_INTERPLANETARY) the bomb ship is taken to Earth (GameWorld.StepBomb).
+        // Their sphere isn't tested (they have none to track: InitCommunication tracks it as every talk does).
+        new("CHMMR_DEFINED", 1, null, "CHMMR_SHIP", 1 << 7, "GenerateChmmr_generateOrbital")
+        {
+            Matches = s => Flag(s, "CHMMR_UNLEASHED") != 0,
             Guarded = (_, _) => true,
             Fleet = _ => 0,
             StandDown = false,

@@ -133,6 +133,7 @@ public class WorldTalkTests
         [("TALKING_PET_DEFINED", "UMGAH_SHIP", "TALKING_PET_CONVERSATION")] = "talkpet",   // the zombies' and the Pet alone
         [("SLYLANDRO_DEFINED", "SLYLANDRO_SHIP", null)] = "slyhome",
         [("SYREEN_DEFINED", "SYREEN_SHIP", null)] = "syreen",
+        [("CHMMR_DEFINED", "CHMMR_SHIP", null)] = "chmmr",   // once they're unleashed (stage 3c item 11)
         [("CHMMR_DEFINED", "ILWRATH_SHIP", null)] = "ilwrath",
     };
 
@@ -161,9 +162,9 @@ public class WorldTalkTests
             var before = story.Bits.ToArray();
             var started = world.WorldTalkAt(star, w.Planet, w.Moon);
             // The bomb's Druuge guard after the Utwig, the Kohr-Ah's ship only in the Zoq-Fot-Pik's distress, the
-            // Talking Pet's talks only with the Umgah its zombies or gone.
+            // Talking Pet's talks only with the Umgah its zombies or gone, the Chmmr's own only once they're unleashed.
             if (w is { Special: "BOMB_DEFINED", Race: "DRUUGE_SHIP" } or { Special: "ZOQFOT_DEFINED", Race: "BLACK_URQUAN_SHIP" }
-                    or { Conversation: "TALKING_PET_CONVERSATION" })
+                    or { Conversation: "TALKING_PET_CONVERSATION" } or { Special: "CHMMR_DEFINED", Race: "CHMMR_SHIP" })
                 continue;
             Assert.Equal(ported ? w : null, started);
             if (!ported)
@@ -369,12 +370,12 @@ public class WorldTalkTests
         Retreat(world, m);
         Assert.Null(world.Host.Ship.Ip!.Orbit);   // genchmmr.c returns: never an orbit after it
 
-        // Deceived, or the Chmmr unleashed (their own talk, 3c's): no Ilwrath there.
+        // Deceived, or the Chmmr unleashed (their own talk, stage 3c item 11: ChmmrTests): no Ilwrath there.
         story.Set("ILWRATH_DECEIVED", 1);
         Assert.Null(world.WorldTalkAt(star, 1, null));
         story.Set("ILWRATH_DECEIVED", 0);
         story.Set("CHMMR_UNLEASHED", 1);
-        Assert.Null(world.WorldTalkAt(star, 1, null));
+        Assert.Equal("CHMMR_SHIP", world.WorldTalkAt(star, 1, null)!.Race);
     }
 
     // A new game's story with these fields set; a device held by ships held by some player's ship (stage 3c item 5).
@@ -443,7 +444,7 @@ public class WorldTalkTests
         Plain(Listed("UTWIG_DEFINED", "UTWIG_SHIP"), 1 << 7, "genutw.c:111-139 (UTWIG_DEFINED ||)");
         Plain(Listed("SUPOX_DEFINED", "SUPOX_SHIP"), 1 << 7, "gensup.c:82-102");
         Plain(Listed("THRADD_DEFINED", "THRADDASH_SHIP"), 1 << 7, "genthrad.c:99-133 (THRADD_DEFINED ||)");
-        Assert.Equal(25, GameWorld.TalkWorlds.Count);
+        Assert.Equal(26, GameWorld.TalkWorlds.Count);
 
         // genspa.c:123-124: !SPATHI_SHIELDED_SELVES first, then StartSphereTracking.
         var spa = Listed("SPATHI_DEFINED", "SPATHI_SHIP");
@@ -630,9 +631,17 @@ public class WorldTalkTests
             Assert.Null(w.Unguarded);
         }
 
-        // genchmmr.c:94-110: planet 1, the Chmmr's own talk first once CHMMR_UNLEASHED (:96, 3c's), else
+        // genchmmr.c:94-110: planet 1, the Chmmr's own talk first once CHMMR_UNLEASHED (:96-99, stage 3c item 11:
+        // no test, no ship cloned, no group touched, bit 7, returning at once), else
         // the Ilwrath while SUN_DEVICE_ON_SHIP and !ILWRATH_DECEIVED, then StartSphereTracking; :112
         // PutGroupInfo with no NotifyOthers, :116 infinite, :119 bit 6, :130 returning.
+        var chmmr = Listed("CHMMR_DEFINED", "CHMMR_SHIP");
+        Assert.Equal(((int, int?))(1, null), (chmmr.Planet, chmmr.Moon));
+        Assert.True(chmmr.Matches!(StoryWith(("CHMMR_UNLEASHED", 1))));
+        Assert.False(chmmr.Matches(s0));
+        Assert.Equal((true, false), Guard(chmmr, s0, lives: false));
+        Assert.Equal((1 << 7, 0, false, false, (Func<StoryState, bool, bool>?)null, (string?)null),
+            (chmmr.GlobalFlags, chmmr.Fleet(s0), chmmr.StandDown, chmmr.PutAside, chmmr.Stays, chmmr.Conversation));
         var procyon = Listed("CHMMR_DEFINED", "ILWRATH_SHIP");
         Assert.Equal(((int, int?))(1, null), (procyon.Planet, procyon.Moon));
         Assert.False(procyon.Matches!(StoryWith(("CHMMR_UNLEASHED", 1))));

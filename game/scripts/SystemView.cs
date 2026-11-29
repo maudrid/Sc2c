@@ -248,7 +248,8 @@ public partial class SystemView : Control
         var me = _snapshot?.Ships.FirstOrDefault(s => s.Id == _me);
         if (Sprites == null || me?.SystemStar is not int star || me.Activity is not (Activity.OuterSystem or Activity.InnerSystem or Activity.Talk or Activity.Starbase or Activity.Battle))
             return;
-        SolarSystem system = _systems[star];
+        // The system as the host's story makes it (stage 3c item 11: Procyon's world once the Chmmr are free).
+        SolarSystem system = _systems.ForStory(SystemStoryState.Of(_snapshot!.Story, _systems.StoryRules?.Table))[star];
         var font = ThemeDB.FallbackFont;
 
         // DrawSystem: the star background, the orbits, then the sun and worlds.
@@ -460,10 +461,12 @@ public partial class OrbitView : Control
 
     public void Show(OrbitMenu? menu, Func<ScanType, uint> taken, WorldSnapshot? snapshot, string me, string message)
     {
+        // The systems as the host's story makes them (stage 3c item 11: Spathiwa's shield, Procyon's world).
+        var systems = _systems.ForStory(SystemStoryState.Of(snapshot?.Story, _systems.StoryRules?.Table));
         if (menu != null && menu != _menu)
         {
             WorldId w = menu.World;
-            _world = w.Moon is int m ? _systems[w.Star].Moons(w.Planet)[m] : _systems[w.Star].Planets[w.Planet];
+            _world = w.Moon is int m ? systems[w.Star].Moons(w.Planet)[m] : systems[w.Star].Planets[w.Planet];
             _surface = null;
             _sphere = null;
             _sphereStep = -1;
@@ -474,7 +477,7 @@ public partial class OrbitView : Control
             {
                 // Made off the main thread (some milliseconds), so entering orbit
                 // doesn't hold up a frame; the placeholder shows until it's ready.
-                var (system, surfaces, planet, moon) = (_systems[w.Star], Surfaces, w.Planet, w.Moon);
+                var (system, surfaces, planet, moon) = (systems[w.Star], Surfaces, w.Planet, w.Moon);
                 _building = Task.Run(() => surfaces!.Orbited(system, planet, moon, report));
             }
         }
@@ -518,7 +521,7 @@ public partial class OrbitView : Control
         if (_menu is null || Text is null)
             return;   // not in orbit, or nothing to draw with (a headless run)
         WorldId w = _menu.World;
-        SolarSystem system = _systems[w.Star];
+        SolarSystem system = _systems.ForStory(SystemStoryState.Of(_snapshot?.Story, _systems.StoryRules?.Table))[w.Star];
         WorldDesc desc = _world;
         OrbitData orbit = _menu.Orbit;
 

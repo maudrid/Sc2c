@@ -90,7 +90,10 @@ public sealed partial class GameWorld
         };
         if (globalFlags != 0)
             own["GLOBAL_FLAGS_AND_DATA"] = globalFlags;
-        return TalkLibrary!.Create(script, Story!, own, new PlayerTalkShip(player, TalkLibrary.Strings, this), Clock, seed);
+        var talk = TalkLibrary!.Create(script, Story!, own, new PlayerTalkShip(player, TalkLibrary.Strings, this), Clock, seed);
+        // Whether the host answers, the talk's own too (the Chmmr's readiness: the stage 3c plan's question 9).
+        talk.HostAnswering = player.IsHost;
+        return talk;
     }
 
     // The ported script a race's talk runs (init_race), or null: none
@@ -512,6 +515,8 @@ public sealed partial class GameWorld
         // nothing back, as the plan's question 10 has it.
         if (m.Talk?.OwnFields.TryGetValue("PLAYER_HYPNOTIZED", out int hypnotized) == true)
             m.Player.Ship.Hypnotized = hypnotized != 0;
+        // The Chmmr's bomb ship rebuilt: no more crew, fuel or minerals than it holds now (stage 3c item 11).
+        FitBombShip(m);
         if (m.Hailed && m.Player.Present && !GameOver && TalkView.Of(m) is { Lines.Count: > 0 })
         {
             m.Step = MeetingStep.Closing;
@@ -818,7 +823,7 @@ public sealed partial class GameWorld
         // comm.c:1539: after a talk with a Chmmr group (not one aborted), ReinitQueue
         // (&npc_built_ship_q): the group is written back with no ships, and goes, with no
         // battle (their talk is at peace from init). Only a group --start-encounter brings
-        // meets it before stage 3c.
+        // meets one (UQM never makes them); their talks at their world have no group.
         bool emptied = !fought && m.RaceId == "CHMMR_SHIP";
         List<(int Crew, int Captain)> left;
         if (instantLeft is not null)

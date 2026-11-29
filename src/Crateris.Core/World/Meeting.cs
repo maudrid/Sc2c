@@ -223,9 +223,10 @@ public sealed class Meeting
     public bool Fwiffo { get; internal init; }
 
     /// <summary>
-    /// A broadcaster's talk with the Ilwrath (stage 3c item 8): its
-    /// GLOBAL_FLAGS_AND_DATA (bit 4 their home system's "gods", bit 5 a ship
-    /// of theirs in the system), 0 for any other meeting. No group and no
+    /// A broadcaster's talk with the Ilwrath (stage 3c item 8) or the
+    /// shielded Chmmr (item 11): its GLOBAL_FLAGS_AND_DATA (bit 4 the
+    /// Ilwrath's home system's "gods", bit 5 a ship of theirs in the system,
+    /// bit 7 the Chmmr's world), 0 for any other meeting. No group and no
     /// ships: no battle follows; a ship in orbit stays in orbit through it.
     /// </summary>
     public int CasterFlags { get; internal init; }
@@ -255,8 +256,18 @@ public sealed class Meeting
     /// </summary>
     public bool Hypnosis { get; internal init; }
 
+    /// <summary>
+    /// Whether this is the Chmmr's talk as the Sun Device frees them (stage
+    /// 3c item 11: devices.c's SUN_EFFICIENCY_DEVICE in orbit of their world,
+    /// CHMMR_EMERGING set, RaceCommunication with their one ship, which
+    /// comm.c empties after the talk): a meeting with no group and no ships,
+    /// under the Chmmr's lock, the ship out of orbit by their world (the
+    /// orbit not saved: UQM's comes back by the world).
+    /// </summary>
+    public bool SunDevice { get; internal init; }
+
     /// <summary>Whether the meeting has no group of the system's (Fwiffo's, a device's) or of hyperspace's (the Arilou at home, the Pet's): none stands down for it.</summary>
-    internal bool NoGroup => Fwiffo || CasterFlags != 0 || ArilouHome || PetDevice;
+    internal bool NoGroup => Fwiffo || CasterFlags != 0 || ArilouHome || PetDevice || SunDevice;
 
     // How a saved copy's stand-in for a meeting at its closing lines ended its talk (no Talk there: question 13).
     internal Segue? EndedAs;

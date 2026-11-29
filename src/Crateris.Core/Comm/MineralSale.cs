@@ -20,8 +20,9 @@ namespace Crateris.Core.Comm;
 /// category's worth a unit (ElementWorth), <see cref="BioData"/> and
 /// <see cref="StorageCapacity"/> what the cargo display shows beside them,
 /// <see cref="ResourceUnits"/> the seller's before the sale and
-/// <see cref="BombState"/> CHMMR_BOMB_STATE (from 2 the status message
-/// says the resource units are unlimited).
+/// <see cref="BombState"/> CHMMR_BOMB_STATE as the seller's ship has it
+/// (from 2 the status message says the resource units are unlimited: the
+/// bomb ship's, the host's, alone since stage 3c item 11).
 /// </summary>
 public sealed record MineralSale(IReadOnlyList<int> Amounts, IReadOnlyList<int> Worth, int BioData, int StorageCapacity,
     uint ResourceUnits, int BombState)

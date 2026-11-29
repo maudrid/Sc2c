@@ -1362,6 +1362,20 @@ public sealed class HostSession
     // The Talking Pet's hypnosis (stage 3c item 10; the owner's decision of 2026-11-29): the hypnotised ship's own
     // journey to the Ur-Quan, and the captain's log its player is shown meanwhile; before the meetings (the Ur-Quan's
     // meets the ship as its journey ends).
+    // The Chmmr's bomb ship (stage 3c item 11): taken to Earth, and the bomb installed.
+    private void LogBomb()
+    {
+        foreach (var (_, news) in World.TakeBombNews())
+            Logged?.Invoke(news switch
+            {
+                GameWorld.BombNews.AtStarbase => $"The Chmmr take {HostId}'s flagship, the bomb ship, to Earth's starbase: "
+                                                + "its visit begins, two weeks to pass",
+                GameWorld.BombNews.AtEarth => $"The Chmmr take {HostId}'s flagship, the bomb ship, to Earth (no starbase): "
+                                             + "two weeks to pass",
+                _ => $"The Chmmr's bomb is installed in {HostId}'s flagship ({World.Clock})",
+            });
+    }
+
     private void LogJourneys()
     {
         foreach (var (_, player, news) in World.TakeJourneyNews())
@@ -1408,6 +1422,7 @@ public sealed class HostSession
                 _toJoinBattle.Remove(id);
         }
         LogJourneys();
+        LogBomb();
         LogMeetings();   // the encounter screen before a choice made at once (the talk is logged by Hailed)
         if (EncounterChoice is { } choice && World.MeetingOf(HostId) is { Step: MeetingStep.Encounter })
             World.EncounterChoice(HostId, choice);

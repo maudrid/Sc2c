@@ -738,6 +738,11 @@ public sealed class SystemGroups
         Flush(d);
         if (battleRace >= 0)
             d.EncounterRace = battleRace;
+        if (d.Defined == "SOL_DEFINED" && story?.Get("CHMMR_BOMB_STATE") == 3)
+        {
+            ClearAfterBomb(d);   // GenerateSol_reinitNpcs after the bomb: no group, no probe check
+            return;
+        }
         CheckYehatRebellion(d, story);
         if (d.Defined == "SOL_DEFINED" && d.Groups.Count > 0 && d.Groups[0] is var head
             && head.Race == _drone && (head.Task & IpGroup.ReformGroup) != 0)
@@ -746,6 +751,26 @@ public sealed class SystemGroups
             head.DestLoc = 0;
         }
         SendOffOwnGroup(d, story);
+    }
+
+    /// <summary>
+    /// GenerateSol_reinitNpcs once the Chmmr's bomb is installed
+    /// (CHMMR_BOMB_STATE 3, stage 3c item 11): as UQM's game comes back into
+    /// Sol (after a meeting there, or the bomb's installing), its groups
+    /// are gone (ReinitQueue (&amp;GLOBAL (ip_group_q))), but for a group
+    /// another player is meeting, which goes as that meeting ends. A new
+    /// entry with nobody there draws them afresh, as initNpcs does.
+    /// </summary>
+    public void ClearAfterBomb(SystemDraw d)
+    {
+        foreach (var g in d.Groups.Where(g => g.InMeeting is null).ToList())
+        {
+            if (ShipsOf(d, g) is { } ships)
+                ships.Kill();
+            d.Groups.Remove(g);
+            d.Elements?.Remove(g);
+            g.Element = null;
+        }
     }
 
     // GenerateDefault_reinitNpcs' check_yehat_rebellion (gendefault.c:338),

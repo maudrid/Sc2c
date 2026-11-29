@@ -214,7 +214,11 @@ public static class Protocol
     /// a reliable message when it changes (ShowJourney: -1 for none, 0 while
     /// their screen fades, else the captain's log's entries shown); once its
     /// fade is done the ship is in no snapshot.
-    public const int Version = 41;
+    /// 42: the Chmmr (stage 3c item 11): DeviceOutcome.ChmmrFreed (the Sun
+    /// Device's flash at the Chmmr's world, their talk begun) where
+    /// FlashChmmrLater was, and DeviceOutcome.Later gone (the values after
+    /// it one lower).
+    public const int Version = 42;
     public const int DefaultPort = 24642;
 
     /// <summary>

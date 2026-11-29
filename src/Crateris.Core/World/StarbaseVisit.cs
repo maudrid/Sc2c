@@ -159,6 +159,9 @@ public sealed class StarbaseVisit : TalkSequence
     // fleets as before it, to be taken back with the opening.
     private readonly Dictionary<string, RaceFleet> _trackedBefore = new();
 
+    // Whether this is the bomb ship's visit (CHMMR_BOMB_STATE 2 as the two weeks began: stage 3c item 11).
+    private bool _bomb;
+
     // STARBASE_VISITED while docked: whether the allied commander has
     // greeted this player on this visit (decision 11), as his talks leave it.
     private int _greeted;
@@ -338,6 +341,10 @@ public sealed class StarbaseVisit : TalkSequence
                 break;
             case VisitStep.StarbaseReady:
                 _greeted = talk.OwnFields.GetValueOrDefault("STARBASE_VISITED");
+                // The Chmmr's bomb installed by his talk (starbas.c's post-encounter: CHMMR_BOMB_STATE 2 to 3, stage
+                // 3c item 11): Sol's groups gone as the game comes back there.
+                if (_bomb && story.Get("CHMMR_BOMB_STATE") == 3)
+                    _world.AfterBombInstalled();
                 Dock();
                 break;
             case VisitStep.MenuTalk:
@@ -359,13 +366,14 @@ public sealed class StarbaseVisit : TalkSequence
             CommanderCrossfade);
     }
 
-    // With the Lunar base aboard (or the Chmmr's bomb just installed, in
-    // 3c), time passes and the allied commander talks; else the starbase's
-    // menu.
+    // With the Lunar base aboard (or the Chmmr's bomb ship just brought,
+    // CHMMR_BOMB_STATE 2: stage 3c item 11), time passes and the allied
+    // commander talks; else the starbase's menu.
     private void AfterAlliance()
     {
         var story = _world.Story!;
-        if (story.Get("MOONBASE_ON_SHIP") != 0 || story.Get("CHMMR_BOMB_STATE") == 2)
+        _bomb = story.Get("CHMMR_BOMB_STATE") == 2;
+        if (story.Get("MOONBASE_ON_SHIP") != 0 || _bomb)
         {
             Step = VisitStep.TimePassing;
             WasStory = true;

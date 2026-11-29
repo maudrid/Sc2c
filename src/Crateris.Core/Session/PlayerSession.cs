@@ -205,9 +205,11 @@ public sealed class PlayerSession
             return;
         }
         string message = DeviceMessage(outcome);
-        if (outcome is DeviceOutcome.Used or DeviceOutcome.Flash or DeviceOutcome.FlashChmmrLater)
+        if (outcome is DeviceOutcome.Used or DeviceOutcome.Flash or DeviceOutcome.ChmmrFreed)
             OpenMenu?.CloseDevices();
-        if (outcome is DeviceOutcome.Flash or DeviceOutcome.FlashChmmrLater)
+        // The Sun Device's flash; at the Chmmr's world their talk begins under it, which the screen comes back to
+        // from the white (stage 3c item 11: UQM's CIM_FADE_IN_SCREEN from the flash's white).
+        if (outcome is DeviceOutcome.Flash or DeviceOutcome.ChmmrFreed)
             _flashFrom = _time;
         if (OrbitMenu is not null)
             OrbitMessage = message;
@@ -221,12 +223,11 @@ public sealed class PlayerSession
         DeviceOutcome.Used => "",
         DeviceOutcome.Portal => "",
         DeviceOutcome.Flash => "",
-        DeviceOutcome.FlashChmmrLater => "The Chmmr's freeing comes with a later item (3c item 11).",
+        DeviceOutcome.ChmmrFreed => "",
         DeviceOutcome.Failed => "Nothing happens.",
         DeviceOutcome.NotHeld => "The ship doesn't hold that device.",
         DeviceOutcome.HostShipOnly => "The bomb can be set off only aboard the host's ship.",
-        DeviceOutcome.Later => "Using it here comes with a later item of stage 3c.",
-        DeviceOutcome.Talking => "Another player is talking to the Ilwrath.",
+        DeviceOutcome.Talking => "Another player is talking to them.",
         _ => "Not now.",
     };
 
@@ -2045,6 +2046,13 @@ public sealed class PlayerSession
     }
 
     /// <summary>
+    /// The systems as the story the host sends makes them (stage 3c item 11:
+    /// Procyon's world once the Chmmr are unleashed, Spathiwa's shield), as
+    /// the host's world has them (<see cref="SystemCatalog.ForStory"/>).
+    /// </summary>
+    public SystemCatalog SystemsNow => _systems.ForStory(SystemStoryState.Of(Snapshot?.Story, _systems.StoryRules?.Table));
+
+    /// <summary>
     /// Keeps the orbit menu for the current visit to a world, through a
     /// landing too (UQM comes back to the scan screen with what was found);
     /// none when not in orbit.
@@ -2059,7 +2067,7 @@ public sealed class PlayerSession
             {
                 // A new visit: the menu starts afresh, nothing found yet.
                 // In orbit as the host has it: the Umgah's world too, once the story opens it (stage 3c item 10).
-                OrbitMenu = new OrbitMenu(world, _systems[star].EnterOrbit(planet, me.OrbitMoon, petsWorldOpen: true))
+                OrbitMenu = new OrbitMenu(world, SystemsNow[star].EnterOrbit(planet, me.OrbitMoon, petsWorldOpen: true))
                 {
                     Inventory = Devices, Fleet = Fleet, SiteStart = SiteStart,
                 };

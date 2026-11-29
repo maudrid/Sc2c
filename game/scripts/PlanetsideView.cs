@@ -150,7 +150,7 @@ public partial class PlanetsideView : Control
             // Made off the main thread (some milliseconds), as the orbit view's planet is.
             _world = menu.World;
             _mapTexture = _planetsideTexture = null;
-            var (system, surfaces, planet, moon) = (_systems[menu.World.Star], Surfaces, menu.World.Planet, menu.World.Moon);
+            var (system, surfaces, planet, moon) = (player.SystemsNow[menu.World.Star], Surfaces, menu.World.Planet, menu.World.Moon);
             _building = Task.Run(() =>
             {
                 var surface = surfaces!.For(system, planet, moon, report);

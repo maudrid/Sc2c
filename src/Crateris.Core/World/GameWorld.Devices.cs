@@ -26,10 +26,11 @@ public enum DeviceOutcome : byte
     Flash,
 
     /// <summary>
-    /// The Sun Device used in orbit of the Chmmr's world: the flash as
-    /// <see cref="Flash"/>, the Chmmr's emerging left for stage 3c item 11.
+    /// The Sun Device used in orbit of the Chmmr's world (stage 3c item 11):
+    /// the flash as <see cref="Flash"/>, the Chmmr freed (CHMMR_EMERGING),
+    /// their talk begun, which the user's screen comes to from the white.
     /// </summary>
-    FlashChmmrLater,
+    ChmmrFreed,
 
     /// <summary>DEVICE_FAILURE: nothing happens here; the list stays open.</summary>
     Failed,
@@ -40,10 +41,12 @@ public enum DeviceOutcome : byte
     /// <summary>The Utwig bomb aboard a guest's ship: it can be set off only aboard the host's (the stage 3c plan's questions 5 and 6).</summary>
     HostShipOnly,
 
-    /// <summary>Its use here comes with a later item: the broadcaster's shielded talk with the Chmmr (item 11).</summary>
-    Later,
-
-    /// <summary>A broadcaster's talk with the Ilwrath, or the Talking Pet's, while another player talks to that race (its lock): the list stays open.</summary>
+    /// <summary>
+    /// A device's talk (a broadcaster's with the Ilwrath or the shielded
+    /// Chmmr, the Talking Pet's, the Sun Device's Chmmr) while another
+    /// player talks to that race (its lock): nothing happens, the list stays
+    /// open, the user told who's talking.
+    /// </summary>
     Talking,
 
     /// <summary>Not now: the ship is in a talk, a battle, docked, entering a star, a wreck, its lander down, or the game is paused or over.</summary>
@@ -75,9 +78,10 @@ public sealed partial class GameWorld
     /// Sun Device flashes the user's screen in orbit; the bomb ends the
     /// game; the portal spawner opens the user's own portal in hyperspace
     /// (item 9, question 7); the Talking Pet starts its talk, under the
-    /// Umgah's lock (item 10). The Chmmr's halves of the broadcaster and the
-    /// Sun Device (item 11) come later: nothing they'd write is written.
-    /// Otherwise nothing happens, as UQM's failure.
+    /// Umgah's lock (item 10); in orbit of the Chmmr's world before they're
+    /// freed, a broadcaster starts their shielded talk and the Sun Device
+    /// frees them, its flash and their talk, each under the Chmmr's lock
+    /// (item 11). Otherwise nothing happens, as UQM's failure.
     /// </summary>
     public DeviceOutcome UseDevice(string id, int device)
     {
@@ -122,9 +126,9 @@ public sealed partial class GameWorld
             case DeviceAction.PetTalk:
                 return MeetPetByDevice(player, writes);
             case DeviceAction.ChmmrTalk:
-                return DeviceOutcome.Later;
+                return MeetChmmrByDevice(player, writes, emerging: false);
             case DeviceAction.ChmmrEmerging:
-                return DeviceOutcome.FlashChmmrLater;
+                return MeetChmmrByDevice(player, writes, emerging: true);
             case DeviceAction.SunFlash:
                 return DeviceOutcome.Flash;
             case DeviceAction.IlwrathHomeTalk or DeviceAction.IlwrathShipTalk:

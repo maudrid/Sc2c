@@ -562,24 +562,25 @@ public class ArilouSyreenChmmrTests
     [ContentFact]
     public void TheChmmrsBombBranchBySetUpRebuildsTheAnsweringShip()
     {
-        // chmmrc.c's ExitConversation "proceed" (the Chmmr unleashed, the Pet and the bomb aboard: stage 3c's,
-        // set up here; the plan's question 8): their alliance (everyone told), the bomb's state, and the
-        // answering ship (the host's: since stage 3c item 5 the bomb is no bomb to the Chmmr aboard a guest's
-        // ship, question 5) rebuilt as chmmrc.c rebuilds the flagship: 1,000,000 RU, no landers,
-        // with the starbase only the reserve's fuel, no crew, no minerals, the modules past the bomb's
-        // cleared, thrusters and jets in every slot and the bomb's ten modules; the landers' and the storage
-        // bays' prices 0 for everyone (shared). The move to the starbase and the 14 days are stage 3c's.
+        // chmmrc.c's ExitConversation "proceed" (the Chmmr unleashed, the Pet and the bomb aboard: set up here,
+        // met as a group; the stage 3b-2 plan's question 8): their alliance (everyone told), the bomb's state,
+        // and the answering ship (the host's: since stage 3c item 11 their readiness asks for the host
+        // answering, the stage 3c plan's question 9) rebuilt as chmmrc.c rebuilds the flagship: 1,000,000 RU,
+        // no landers, with the starbase only the reserve's fuel, no crew, no minerals, the modules past the
+        // bomb's cleared, thrusters and jets in every slot and the bomb's ten modules; the landers' and the
+        // storage bays' prices 0 (shared). The move to the starbase and the 14 days: ChmmrTests.
         var world = NewGame("g");
         var story = world.Story!;
         story.Set("CHMMR_UNLEASHED", 1);
-        // The Pet and the bomb aboard a guest's ship (stage 3c item 5): the bomb fits only the host's (question 5),
-        // so to the Chmmr it's not there: not ready, the weapon asked after.
+        // The Pet and the bomb aboard a guest's ship (stage 3c item 5): the bomb ship is the host's (question 9),
+        // so the Chmmr aren't ready for a guest, though they see both aboard (the weapon not asked after).
         world.SetDevice("g", "TALKING_PET_ON_SHIP");
         world.SetDevice("g", "UTWIG_BOMB_ON_SHIP");
         var (m, _) = MeetInHyperspace(world, "g", "CHMMR_SHIP", x: 4000);
         Assert.False(Said(m.Talk!, "YOU_ARE_READY"));
         Assert.True(Said(m.Talk!, "RETURN_WHEN_READY"));
         Assert.Contains(m.Talk!.Replies, r => r.Function == "NotReady");
+        Assert.DoesNotContain(m.Talk!.Replies, r => r.Phrase == Scripts[m.Talk!.Script.Phrases.Name].PhraseNumber("where_weapon"));
         Choose(world, "g", "bye");
         MeetingTests.HearClosing(world, "g");
         Assert.Equal((1, 1), (world.Device("g", "TALKING_PET_ON_SHIP"), world.Device("g", "UTWIG_BOMB_ON_SHIP")));

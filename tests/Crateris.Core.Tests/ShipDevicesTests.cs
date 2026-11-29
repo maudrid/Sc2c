@@ -102,12 +102,13 @@ public class ShipDevicesTests
             Assert.Equal(0, starbase.Get("MAIDENS_ON_SHIP"));
             ((TalkTests.TestShip)starbase.Ship).HeldDevices = new SortedSet<int> { Maidens };
             Assert.Equal(1, starbase.Get("MAIDENS_ON_SHIP"));
-            // The Chmmr see no bomb aboard a guest's ship (question 5: only the host's can be the bomb ship).
+            // The Chmmr read the bomb aboard a guest's ship as aboard (since stage 3c item 11: only their
+            // readiness asks whether the host answers, Talk.HostAnswering; ChmmrTests).
             var chmmr = Started(package, "chmmr", ("UTWIG_BOMB_ON_SHIP", 1), ("TALKING_PET_ON_SHIP", 1));
             var chmmrShip = (TalkTests.TestShip)chmmr.Ship;
             Assert.Equal((1, 1), (chmmr.Get("UTWIG_BOMB_ON_SHIP"), chmmr.Get("TALKING_PET_ON_SHIP")));
             chmmrShip.IsHost = false;
-            Assert.Equal((0, 1), (chmmr.Get("UTWIG_BOMB_ON_SHIP"), chmmr.Get("TALKING_PET_ON_SHIP")));
+            Assert.Equal((1, 1), (chmmr.Get("UTWIG_BOMB_ON_SHIP"), chmmr.Get("TALKING_PET_ON_SHIP")));
         });
     }
 

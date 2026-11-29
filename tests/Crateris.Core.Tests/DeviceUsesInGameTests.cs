@@ -25,8 +25,8 @@ namespace Crateris.Core.Tests;
 /// host's ship (the game over for everyone); the Ultron mended aboard the
 /// ship that holds it and the piece; the broadcaster's call (the user's own
 /// USED_BROADCASTER) and its talks with the Ilwrath (a meeting with no group
-/// and no ships, under their lock); the Sun Device's flash; the Pet's, the
-/// spawner's and the Chmmr's halves left for later items, writing nothing.
+/// and no ships, under their lock); the Sun Device's flash; the Chmmr's
+/// halves (item 11: ChmmrTests has them whole).
 /// What each use does by where the ship is is UQM's own
 /// (DeviceUseTests, tests/golden/device-uses.json).
 /// </summary>
@@ -395,20 +395,23 @@ public class DeviceUsesInGameTests
     }
 
     [ContentFact]
-    public void ABroadcasterInOrbitOfTheChmmrsWorldIsItem11s()
+    public void ABroadcasterInOrbitOfTheChmmrsWorldStartsTheirShieldedTalk()
     {
+        // Stage 3c item 11 (ChmmrTests has the rest): UseCaster's Chmmr branch, their talk at bit 7.
         var world = NewGame();
         world.SetDevice("host", "UMGAH_BROADCASTERS_ON_SHIP");
         world.PutInOrbit("host", Star(world, "CHMMR_DEFINED"), 1);
         Assert.Null(world.MeetingOf("host"));
-        Assert.Equal(DeviceOutcome.Later, world.UseDevice("host", Id("UMGAH_HYPERWAVE_DEVICE")));
-        Assert.Null(world.MeetingOf("host"));
+        Assert.Equal(DeviceOutcome.Used, world.UseDevice("host", Id("UMGAH_HYPERWAVE_DEVICE")));
+        var m = world.MeetingOf("host")!;
+        Assert.IsType<ChmmrScript>(m.Talk!.Script);
+        Assert.Equal(1 << 7, m.CasterFlags);
     }
 
     // ------------------------------------------------------------ the Sun Device
 
     [ContentFact]
-    public void TheSunDeviceFlashesInOrbitAndAtTheChmmrsWorldLeavesTheRestToItem11()
+    public void TheSunDeviceFlashesInOrbitAndAtTheChmmrsWorldFreesThem()
     {
         var world = NewGame();
         world.SetDevice("host", "SUN_DEVICE_ON_SHIP");
@@ -418,14 +421,16 @@ public class DeviceUsesInGameTests
         world.PutInOrbit("host", sol, 3);
         Assert.Equal(DeviceOutcome.Flash, world.UseDevice("host", Id("SUN_EFFICIENCY_DEVICE")));
         Assert.Equal(1, world.Device("host", "SUN_DEVICE_ON_SHIP"));   // never used up
+        Assert.Equal(0, world.Story!.Get("CHMMR_EMERGING"));
         // Procyon's Ilwrath guard meet a ship with the Sun Device aboard while they live (genchmmr.c): gone.
         world.Story!.SetFleet("ILWRATH_SHIP", world.Story.Fleet("ILWRATH_SHIP") with { ActualStrength = 0 });
         world.Story.SetAlliance("ILWRATH_SHIP", Allied.Dead);
         world.PutInOrbit("host", Star(world, "CHMMR_DEFINED"), 1);
         Assert.Null(world.MeetingOf("host"));
-        Assert.Equal(DeviceOutcome.FlashChmmrLater, world.UseDevice("host", Id("SUN_EFFICIENCY_DEVICE")));
-        Assert.Equal(0, world.Story.Get("CHMMR_EMERGING"));
-        Assert.Null(world.MeetingOf("host"));
+        // Stage 3c item 11 (ChmmrTests has the rest): CHMMR_EMERGING, their talk.
+        Assert.Equal(DeviceOutcome.ChmmrFreed, world.UseDevice("host", Id("SUN_EFFICIENCY_DEVICE")));
+        Assert.Equal(1, world.Story.Get("CHMMR_UNLEASHED"));   // their talk's intro, at once
+        Assert.IsType<ChmmrScript>(world.MeetingOf("host")!.Talk!.Script);
     }
 
     // ------------------------------------------------------------ the bomb

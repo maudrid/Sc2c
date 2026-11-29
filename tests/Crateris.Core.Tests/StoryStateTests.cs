@@ -377,10 +377,12 @@ public class StoryStateTests
         node.AsObject().Remove("story");
         Assert.Throws<InvalidDataException>(() => HostSave.FromJson(node.ToJsonString(), systems, TestContent.Shapes));
 
-        // A story that makes other systems than the ones loaded is refused.
+        // A story that makes other systems than the ones given is loaded in its own (stage 3c item 11: the
+        // systems follow the story, SystemCatalog.ForStory).
         node = JsonNode.Parse(json)!;
         node["story"]!["fields"]!["CHMMR_UNLEASHED"] = 1;
-        Assert.Throws<InvalidDataException>(() => HostSave.FromJson(node.ToJsonString(), systems, TestContent.Shapes));
+        var unleashed = HostSave.FromJson(node.ToJsonString(), systems, TestContent.Shapes);
+        Assert.Same(systems.ForStory(new SystemStoryState(ChmmrUnleashed: true)), unleashed.Systems);
         // And a save with a story can't be loaded without the data to read it.
         Assert.Throws<InvalidDataException>(() => HostSave.FromJson(json));
     }

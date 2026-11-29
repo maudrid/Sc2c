@@ -20,12 +20,46 @@ public sealed class SystemCatalog
     private readonly SolarSystem?[] _systems;
 
     public SystemCatalog(StarMap map, SystemGenerator generator, Lifeforms? lifeforms = null, Story.StoryRules? storyRules = null)
+        : this(map, generator, lifeforms, storyRules, new Dictionary<SystemStoryState, SystemCatalog>())
+    {
+    }
+
+    private SystemCatalog(StarMap map, SystemGenerator generator, Lifeforms? lifeforms, Story.StoryRules? storyRules,
+        Dictionary<SystemStoryState, SystemCatalog> family)
     {
         Map = map;
         Generator = generator;
         Lifeforms = lifeforms;
         StoryRules = storyRules;
         _systems = new SolarSystem?[map.Stars.Count];
+        _family = family;
+        lock (family)
+            family.TryAdd(generator.Story, this);
+    }
+
+    // The catalogs of the same map and data for each story the systems follow (ForStory).
+    private readonly Dictionary<SystemStoryState, SystemCatalog> _family;
+
+    /// <summary>
+    /// The systems as a story makes them (Procyon's world shielded until
+    /// the Chmmr are unleashed, Spathiwa's once the Spathi shield
+    /// themselves: <see cref="SystemStoryState"/>): this catalog if it's
+    /// that story's, else the one of the same map and data for it, made
+    /// once and kept (stage 3c item 11: the game's systems follow its story
+    /// as UQM's generate theirs from it on each entry).
+    /// </summary>
+    public SystemCatalog ForStory(SystemStoryState story)
+    {
+        if (story == Generator.Story)
+            return this;
+        lock (_family)
+        {
+            if (_family.TryGetValue(story, out var catalog))
+                return catalog;
+        }
+        _ = new SystemCatalog(Map, new SystemGenerator(Generator.Types, story), Lifeforms, StoryRules, _family);
+        lock (_family)
+            return _family[story];
     }
 
     public StarMap Map { get; }

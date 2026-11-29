@@ -16,34 +16,37 @@ namespace Crateris.Core.Comm.Scripts;
 
 /// <summary>
 /// The Chmmr (chmmrc.c), whole, at peace from init: no encounter screen
-/// and no fight. Every way to them is stage 3c's (the broadcaster's talk
-/// from orbit, the Sun Device that frees them, their world once
-/// unleashed: the stage 3b-2 plan's question 8), so before 3c only a
-/// group --start-encounter brings meets them, with --start-state for the
-/// story; after its talk the group is emptied, with no battle (comm.c's
-/// ReinitQueue for CHMMR_SHIP: GameWorld). Shielded (CHMMR_EMERGING
-/// not set): the shielded colour map, their greetings by visit
-/// (CHMMR_HOME_VISITS), their stack (CHMMR_STACK), what's going on and
-/// their advice (the Ur-Quan's defeat, CHMMR_BOMB_STATE 1; the Pet, the
-/// bomb, the Sun Device and the Sa-Matra by what's aboard and known).
+/// and no fight. Met at their world (genchmmr.c: the broadcaster's
+/// shielded talk from orbit, the Sun Device that frees them, their world
+/// once unleashed: stage 3c item 11, GameWorld), or as a group
+/// --start-encounter brings; after its talk a group is emptied, with no
+/// battle (comm.c's ReinitQueue for CHMMR_SHIP: GameWorld). Shielded
+/// (CHMMR_EMERGING not set): the shielded colour map, their greetings by
+/// visit (CHMMR_HOME_VISITS), their stack (CHMMR_STACK), what's going on
+/// and their advice (the Ur-Quan's defeat, CHMMR_BOMB_STATE 1; the Pet,
+/// the bomb, the Sun Device and the Sa-Matra by what's aboard and known).
 /// Emerging: the screen faded in, their freedom, the captain's
-/// introductions (the captain's and the ship's names spliced), the
-/// logs, the Sa-Matra (AWARE_OF_SAMATRA), what's still needed (the Pet,
-/// the bomb) and CHMMR_UNLEASHED; unleashed, not ready (their alliance
-/// asked for, SetRaceAllied) or ready to improve the bomb, its
-/// questions, and "proceed": the alliance, their counters, the bomb's
-/// state (CHMMR_BOMB_STATE 2, UTWIG_BOMB_ON_SHIP 0) and the answering
-/// ship rebuilt as the bomb ship as chmmrc.c rebuilds the flagship
-/// (1,000,000 resource units, no landers, the landers' and with the
-/// starbase the storage bays' prices 0, for everyone as prices are
-/// shared; with the starbase no fuel but the reserve, no crew and no
-/// minerals and the modules past the bomb's cleared, else the modules
-/// moved up to the back; thrusters and jets in every slot and the bomb's
-/// ten modules). The move to Earth (or the starbase) and the 14 days
-/// (genchmmr.c's END_INTERPLANETARY), and whose ship carries the bomb,
-/// are stage 3c's (question 8). After the bomb: their greetings, news
+/// introductions (the captain's and the ship's names spliced), the logs,
+/// the Sa-Matra (AWARE_OF_SAMATRA), what's still needed (the Pet, the
+/// bomb) and CHMMR_UNLEASHED; unleashed, not ready (their alliance asked
+/// for, SetRaceAllied) or ready to improve the bomb, its questions, and
+/// "proceed": the alliance, their counters, the bomb's state
+/// (CHMMR_BOMB_STATE 2, UTWIG_BOMB_ON_SHIP 0) and the answering ship
+/// rebuilt as chmmrc.c rebuilds the flagship (1,000,000 resource units,
+/// no landers, the landers' and with the starbase the storage bays'
+/// prices 0, shared; with the starbase no fuel but the reserve, no crew
+/// and no minerals and the modules past the bomb's cleared, else the
+/// modules moved up to the back; thrusters and jets in every slot and the
+/// bomb's ten modules). Ready reads the Pet and the bomb aboard and the
+/// host answering (<see cref="Talk.HostAnswering"/>, the talk's own: the
+/// stage 3c plan's question 9, the bomb ship the host's flagship), in
+/// both places it's asked (Intro once unleashed, and ChmmrFree), so only
+/// the host's ship is rebuilt; a guest with both aboard hears "return
+/// when ready". The move to the starbase (or Earth) and the 14 days
+/// (genchmmr.c's END_INTERPLANETARY, starbase.c) are the world's after
+/// the talk (GameWorld.StepBomb). After the bomb: their greetings, news
 /// and advice. Every path is checked against UQM's own script
-/// (tests/golden/talks-chmmr.json).
+/// (tests/golden/talks-chmmr.json), whose one player is the host.
 /// </summary>
 public sealed class ChmmrScript : CommScript
 {
@@ -83,7 +86,8 @@ public sealed class ChmmrScript : CommScript
 
             // (The flagship moved to Earth's system, by Earth or the
             // starbase: log_x, log_y, ShipFacing, ip_planet, in_orbit,
-            // ip_location, ShipStamp. Stage 3c's, with the bomb ship.)
+            // ip_location, ShipStamp: the world's, after the talk, stage 3c
+            // item 11: GameWorld.StepBomb.)
             var modules = Sis.OwnModuleSlots;
             if (GetGameState("STARBASE_AVAILABLE") != 0)
             {
@@ -133,6 +137,13 @@ public sealed class ChmmrScript : CommScript
                 modules[i] = (byte)(ShipModules.BombModule0 + bomb[i]);
         }
     }
+
+    // Ready for the bomb: the Pet and the bomb aboard (chmmrc.c's two
+    // checks), and the host answering (the stage 3c plan's question 9:
+    // the bomb ship is the host's flagship; the talk's own, as
+    // GLOBAL_FLAGS_AND_DATA is). UQM's one player is the host.
+    private bool Ready => GetGameState("TALKING_PET_ON_SHIP") != 0 && GetGameState("UTWIG_BOMB_ON_SHIP") != 0
+                          && T.HostAnswering;
 
     private void NotReady(int r)
     {
@@ -249,7 +260,7 @@ public sealed class ChmmrScript : CommScript
             else
                 NPCPhrase("NEED_WEAPON");
 
-            if (GetGameState("TALKING_PET_ON_SHIP") == 0 || GetGameState("UTWIG_BOMB_ON_SHIP") == 0)
+            if (!Ready)
                 NotReady(0);
             else
                 ImproveBomb(0);
@@ -425,7 +436,7 @@ public sealed class ChmmrScript : CommScript
         }
         else if (GetGameState("CHMMR_UNLEASHED") != 0)
         {
-            if (GetGameState("TALKING_PET_ON_SHIP") == 0 || GetGameState("UTWIG_BOMB_ON_SHIP") == 0)
+            if (!Ready)
                 NotReady(0);
             else
             {

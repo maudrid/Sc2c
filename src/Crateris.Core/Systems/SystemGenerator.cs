@@ -28,6 +28,17 @@ namespace Crateris.Core.Systems;
 public sealed record SystemStoryState(bool ChmmrUnleashed = false, bool SpathiShieldedSelves = false)
 {
     public static readonly SystemStoryState NewGame = new();
+
+    /// <summary>
+    /// The systems' story as a client's snapshot of the story has it
+    /// (stage 3c item 11: its screens draw the systems the host's world
+    /// flies, <see cref="SystemCatalog.ForStory"/>); a new game's without
+    /// one.
+    /// </summary>
+    public static SystemStoryState Of(Story.StorySnapshot? story, Story.GameStateTable? table) =>
+        story is null || table is null ? NewGame
+            : new(ChmmrUnleashed: story.Get(table, "CHMMR_UNLEASHED") != 0,
+                SpathiShieldedSelves: story.Get(table, "SPATHI_SHIELDED_SELVES") != 0);
 }
 
 /// <summary>A generated star system: the sun and its planets, as LoadSolarSys leaves them.</summary>

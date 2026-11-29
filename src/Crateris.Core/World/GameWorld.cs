@@ -268,8 +268,28 @@ public sealed partial class GameWorld
     // The world can't be changed now: the host's pause or the game's end.
     private bool Held => HostPaused || GameOver;
 
-    /// <summary>The star map and its systems, when the world has them (always in the game; optional in tests).</summary>
-    public SystemCatalog? Systems { get; }
+    /// <summary>
+    /// The star map and its systems, when the world has them (always in the
+    /// game; optional in tests), as the story makes them
+    /// (<see cref="SystemCatalog.ForStory"/>: <see cref="FollowSystemStory"/>).
+    /// </summary>
+    public SystemCatalog? Systems { get; private set; }
+
+    /// <summary>
+    /// The systems follow the story (Procyon's world unshielded once the
+    /// Chmmr are unleashed, stage 3c item 11; Spathiwa shielded once the
+    /// Spathi shield themselves, item 1), as UQM's generatePlanets reads it
+    /// on each entry: at each frame's start the world's systems are the
+    /// story's (<see cref="SystemCatalog.ForStory"/>). A ship already in
+    /// such a system flies on in it as it was made (its flight's) until it
+    /// leaves and comes back, as UQM's makes it again only then (reading
+    /// (ci)); every entry, orbit and load after is the story's.
+    /// </summary>
+    internal void FollowSystemStory()
+    {
+        if (Systems is { } systems && Story is { } story && story.SystemStory != systems.Generator.Story)
+            Systems = systems.ForStory(story.SystemStory);
+    }
 
     public IReadOnlyList<Player> Players => _players;
 
@@ -549,6 +569,7 @@ public sealed partial class GameWorld
         if (GameOver)
             return;   // the world stops (decision 12)
         Frame++;
+        FollowSystemStory();   // the systems as the story makes them now (stage 3c item 11)
         // The Kohr-Ah's victory seen since the last frame (a game started so: --start-date's days, a save's,
         // --start-state's KOHR_AH_KILLED_ALL): the game's end begins.
         StartTheEndIfDue();
@@ -718,6 +739,7 @@ public sealed partial class GameWorld
         StepSurfaces();
         StepFwiffo();   // Fwiffo's talk, once its ship's lander is back aboard (stage 3c item 7)
         StepHypnosis();   // a hypnotised ship's journey and its Ur-Quan meeting (stage 3c item 10)
+        StepBomb();   // the Chmmr's bomb ship taken to Earth (stage 3c item 11)
         BeforeEndOfFrameForTests?.Invoke();
         // The clock, and hyperspace's encounters (GameWorld.Encounters.cs).
         EndOfFrame();
@@ -975,6 +997,10 @@ public sealed partial class GameWorld
             return;   // the story pause holds every ship (none touches the starbase meanwhile)
         bool opening = Story.Get("STARBASE_AVAILABLE") == 0 || Story.Get("MOONBASE_ON_SHIP") != 0
             || Story.Get("CHMMR_BOMB_STATE") == 2;
+        // The bomb's opening is the bomb ship's, the host's flagship (stage 3c item 11, StepBomb): another ship
+        // touching the starbase meanwhile stays in flight, as one does while another opening goes on.
+        if (Story.Get("CHMMR_BOMB_STATE") == 2 && !player.IsHost && Story.Get("STARBASE_AVAILABLE") != 0)
+            return;
         if (opening)
         {
             if (Visit is not null)
@@ -1281,11 +1307,12 @@ public sealed partial class GameWorld
             ship.Hold.MineralMass,
             // The flagship's UQM names are the client's to read (null); a guest's captain is the name they joined with.
             ship.Name ?? (flagship ? null : ""), player.CaptainName ?? (flagship ? null : ShipNames.Fit(player.Name)),
-            story.Get("CHMMR_BOMB_STATE"),
+            Starbase.Outfitting.BombStateFor(story, ship.Kind),
             (int)(ship.Hold.Upgrades & (LanderUpgrades.BioShield | LanderUpgrades.QuakeShield
                 | LanderUpgrades.LightningShield | LanderUpgrades.LavaShield)),
             story.FuelCost, story.CrewCost,
-            ShipModules.Names.Select(n => story.Rules.Modules.Contains(n) ? story.ModuleCost(n) : 0).ToArray(),
+            ShipModules.Names.Select(n => story.Rules.Modules.Contains(n) ? Starbase.Outfitting.CostFor(story, ship.Kind, n) : 0)
+                .ToArray(),
             story.Rules.ModuleCostScale,
             // The host's fleet, which every player's hangar and status area show (stage 4b item 10).
             Fleet.Count == 0 ? null

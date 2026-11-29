@@ -150,11 +150,32 @@ public sealed class Outfitting
     /// <summary>A module's price in resource units (GLOBAL (ModuleCost[piece]) * MODULE_COST_SCALE).</summary>
     public int Price(byte piece) => Cost(piece) * Story.Rules.ModuleCostScale;
 
-    /// <summary>A module's cost as the story keeps it (0: not for sale).</summary>
-    public int Cost(byte piece) => Story.ModuleCost(ShipModules.Names[piece]);
+    /// <summary>A module's cost as the story keeps it for this ship (0: not for sale): <see cref="CostFor"/>.</summary>
+    public int Cost(byte piece) => CostFor(Story, Ship.Kind, ShipModules.Names[piece]);
 
-    /// <summary>The Chmmr's bomb is in the flagship (CHMMR_BOMB_STATE 3): its module slots and no landers.</summary>
-    public bool BombInstalled => Story.Get("CHMMR_BOMB_STATE") == 3;
+    /// <summary>
+    /// A module's cost for a ship of a kind (0: not for sale): the story's
+    /// (GLOBAL (ModuleCost)), but that once the Chmmr have made the bomb
+    /// ship (CHMMR_BOMB_STATE 2 or more) the planet lander and the storage
+    /// bay they took off sale (their cost 0, chmmrc.c) are the bomb ship's
+    /// alone to lose: an escort buys and sells them at their starting cost
+    /// (the stage 3c plan's question 9: guests' ships outfit as before).
+    /// </summary>
+    public static int CostFor(StoryState story, ShipKind kind, string module) =>
+        kind != ShipKind.Flagship && module is "PLANET_LANDER" or "STORAGE_BAY" && story.Get("CHMMR_BOMB_STATE") >= 2
+            ? story.Rules.ModuleCost.GetValueOrDefault(module)
+            : story.ModuleCost(module);
+
+    /// <summary>
+    /// The Chmmr's bomb is in this ship (CHMMR_BOMB_STATE 3, the flagship's:
+    /// the stage 3c plan's question 9): its module slots and no landers. An
+    /// escort outfits as before.
+    /// </summary>
+    public bool BombInstalled => Ship.Kind == ShipKind.Flagship && Story.Get("CHMMR_BOMB_STATE") == 3;
+
+    /// <summary>CHMMR_BOMB_STATE as a ship of a kind is drawn at the starbase (the bomb's slots, UNLIMITED resource units): the story's for the flagship, before the bomb's (at most 1) for an escort.</summary>
+    public static int BombStateFor(StoryState story, ShipKind kind) =>
+        kind == ShipKind.Flagship ? story.Get("CHMMR_BOMB_STATE") : Math.Min(story.Get("CHMMR_BOMB_STATE"), 1);
 
     /// <summary>What's in a slot now (old_slot_piece): a lander slot holds one if it's among the landers aboard.</summary>
     public byte Piece(SlotKind kind, int slot) => kind switch

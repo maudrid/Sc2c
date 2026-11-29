@@ -578,6 +578,11 @@ public static class HostSave
         {
             throw new InvalidDataException($"Bad settings: escort caps: {e.Message}", e);
         }
+        // The systems as the save's story makes them (stage 3c item 11: Procyon's world once the Chmmr are
+        // unleashed, Spathiwa's shield), which the ships in systems are put back in; the story itself is
+        // loaded and checked below.
+        if (systems?.StoryRules is { } systemRules && save.Version >= 6 && save.Story is { } storyForSystems)
+            systems = systems.ForStory(StoryState.Restore(systemRules, storyForSystems).SystemStory);
         GameWorld world;
         try
         {
@@ -764,11 +769,11 @@ public static class HostSave
                 holder.Ship.Hold.SetDevices(held);
             }
             CheckDevices(world, rules, save.Containers);
-            // The systems are made from the story state (Procyon's starbase, Spathiwa's
-            // shield). Nothing in stage 3a changes what they read; the save must agree.
-            if (world.Story.SystemStory != systems.Generator.Story)
+            // The systems are made from the story state (Procyon's world, Spathiwa's shield): the world's
+            // follow it (stage 3c item 11), so the loaded ships were put in the save's story's (above).
+            if (world.Story.SystemStory != world.Systems!.Generator.Story)
                 throw new InvalidDataException(
-                    $"The save's story ({world.Story.SystemStory}) makes different systems from the ones loaded ({systems.Generator.Story}).");
+                    $"The save's story ({world.Story.SystemStory}) makes different systems from the ones loaded ({world.Systems.Generator.Story}).");
         }
         else if (save.Story is not null)
             throw new InvalidDataException("The save has a story state, but no data was given to load it with.");

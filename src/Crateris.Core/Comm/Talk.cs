@@ -421,9 +421,23 @@ public sealed class Talk : ITalkStory
         set => _cyborgEnabled = !Started ? value : throw new InvalidOperationException("the talk has started");
     }
 
+    /// <summary>
+    /// Whether the host answers the talk: the talk's own, given it by its
+    /// maker as GLOBAL_FLAGS_AND_DATA is (UQM's one player, so true unless
+    /// set). The Chmmr's readiness reads it with the Pet and the bomb
+    /// aboard (the stage 3c plan's question 9: the bomb ship is the host's
+    /// flagship, built when the host answers; <see cref="Scripts.ChmmrScript"/>).
+    /// Set before the talk loads.
+    /// </summary>
+    public bool HostAnswering
+    {
+        get => _hostAnswering;
+        set => _hostAnswering = !Started ? value : throw new InvalidOperationException("the talk has started");
+    }
+
     private TalkActivity _activity;
     private string? _battleGroup;
-    private bool _enemyShips, _cyborgEnabled;
+    private bool _enemyShips, _cyborgEnabled, _hostAnswering = true;
 
     /// <summary>GLOBAL (BattleGroupRef) &amp;&amp; GLOBAL (BattleGroupRef) == GET_GAME_STATE_32 (field): the system's own group met is this one.</summary>
     public bool BattleGroupIs(string offsetField) => _battleGroup is not null && _battleGroup == offsetField;
@@ -1024,15 +1038,13 @@ public sealed class Talk : ITalkStory
     /// Supox's ULTRON_CONDITION, a found Ultron elsewhere read as
     /// <see cref="UltronElsewhere"/>, so no second is given and none of its
     /// repairs is asked about; the Druuge's Trident and Rod, so neither is
-    /// sold twice); and the Chmmr read the bomb aboard a guest's ship as
-    /// none, since only aboard the host's can it be built into the bomb ship
-    /// (question 5; their talk's readiness by the host's answering is item 11's).
+    /// sold twice). The Chmmr read the bomb aboard a guest's ship as aboard
+    /// (since stage 3c item 11): only their readiness asks who answers
+    /// (<see cref="HostAnswering"/>, the plan's question 9).
     /// </summary>
     private int HeldDevice(string field)
     {
         _ = _story.Table[field];
-        if (field == "UTWIG_BOMB_ON_SHIP" && _script is Scripts.ChmmrScript && !Ship.IsHost)
-            return 0;
         int held = Ship.Device(field);
         if (held != 0)
             return held;
