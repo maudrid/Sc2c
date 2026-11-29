@@ -20,10 +20,12 @@ public sealed record GameSettings
     public int MaxPlayers { get; init; } = 4;
 
     /// <summary>
-    /// Constant clock rate (docs/differences.md row 1). Placeholder: UQM's
-    /// hyperspace rate.
+    /// Constant clock rate (docs/differences.md row 1). Placeholder until
+    /// playtesting sets it: slower than UQM's interplanetary 30 s a day, as
+    /// this clock also runs where UQM's stops (battles, talks, orbit,
+    /// planets, the starbase).
     /// </summary>
-    public double SecondsPerGameDay { get; init; } = 5;
+    public double SecondsPerGameDay { get; init; } = 45;
 
     /// <summary>
     /// Frames between a client pressing a key and the host applying it, like

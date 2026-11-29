@@ -42,7 +42,7 @@ What should happen:
 - Your ship (cyan triangle) starts at Sol, 175.2 : 145.0, with 10.00 fuel of 60.
 - Thrusting moves you across the stars and burns fuel: about 0.1 per map unit, as in UQM.
 - Letting go of thrust slows you to a stop, as UQM's flagship does in hyperspace.
-- The date at the top advances one day every 5 seconds. That's a placeholder rate; the real one is still to be set.
+- The date at the top advances one day every 45 seconds (5 seconds when this stage was built; raised by the owner on 2026-11-29). That's a placeholder rate; the real one is still to be set.
 - Turning and top speed feel like UQM's starting flagship. They come from the same code, checked frame by frame.
 
 **With a friend:** the host runs `godot --path game -- --host`, and the friend runs `godot --path game -- --join HOST_ADDRESS`. The port is 24642 (UDP). The host's game asks the router to open it (UPnP) and shows the address to share in the top-left. If that fails, forward UDP 24642 on the host's router, or use Tailscale or ZeroTier and join with the host's private address.

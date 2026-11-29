@@ -112,7 +112,7 @@ UQM mixes several unit systems. The engine keeps UQM's units internally, so port
 | Ship waits (turn, thrust, weapon, energy) | Battle frames | Divide by 24 for seconds | ship files |
 | Fuel | 1/100 of a fuel unit (`FUEL_TANK_SCALE` 100) | 1000 is the 10 units shown | `sis.h` |
 | Module prices | Units of 50 resource units (`MODULE_COST_SCALE`) | Price = cost x 50 | `sis.h` |
-| Game clock | Seconds of real time per game day | Hyperspace 5, solar system 30 in UQM; Crateris uses one constant rate | `clock.h` |
+| Game clock | Seconds of real time per game day | Hyperspace 5, solar system 30 in UQM; Crateris uses one constant rate (default 45) | `clock.h` |
 
 ## Data files
 

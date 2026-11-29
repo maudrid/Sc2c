@@ -521,7 +521,8 @@ public class MelnormeTests
         // A day's roll: the guest's Melnorme at 100%, the host's not (fuel aboard); each use spent.
         world.Clock.FramesIntoDay = 0;
         int before = world.Encounters!.List.Count(e => e.Race == Melnorme(world) && e.Roller == "g");
-        for (int i = 0; i < 400 && world.HyperspaceEncounterDays == 0; ++i)
+        int framesPerDay = (int)Math.Round(world.Settings.SecondsPerGameDay * GameClock.FramesPerSecond);
+        for (int i = 0; i < framesPerDay + 10 && world.HyperspaceEncounterDays == 0; ++i)
             Frames(world, 1);
         Assert.True(world.HyperspaceEncounterDays > 0);
         Assert.Equal(before + 1, world.Encounters.List.Count(e => e.Race == Melnorme(world) && e.Roller == "g"));

@@ -239,7 +239,7 @@ Bugs found in play go back to the code session with the error text, a screenshot
 
 - [x] Pick an original name for the engine: Attack on Crateris (checked for collisions 2026-10-31; still search the USPTO and EUIPO registers and register the domain before going public)
 - [x] Decide whether the engine downloads the UQM content itself or players point it at their own copy: it downloads on first run, after a click; a copy the player already has can be used instead, with the same check
-- [ ] Set the constant clock rate (seconds per game day) by playtesting
+- [ ] Set the constant clock rate (seconds per game day) by playtesting (default 45 s per day meanwhile, the owner's choice of 2026-11-29: 5 s, UQM's hyperspace rate, gave too little play before the deadlines, as this clock also runs where UQM's stops)
 - [x] Decide whether a rescuer must keep more than 1 crew: no, 1 is enough
 - [x] Decide whether cargo can be traded between players: yes, within the same solar system
 - [x] Decide who can use the devices and whether the group must be present: devices are held by ships (the owner, 2026-11-27, the stage 3c plan's question 5): the portal spawner every player's once anyone has it, every other device one ship's, used by its holder and handed over close by, the bomb usable only aboard the host's ship; held by ships since stage 3c item 5, their uses in item 8
