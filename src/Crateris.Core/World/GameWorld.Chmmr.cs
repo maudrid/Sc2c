@@ -66,6 +66,11 @@ public sealed partial class GameWorld
         if (!HasTalk(race) || ConversationOf(race) is not { } conversation || ship.SystemStar is not int star
             || ship.OrbitedWorld is not { } world)
             return DeviceOutcome.Failed;
+        // Freed already (another player's Sun Device, before this ship's flight followed the story out of orbit:
+        // GameWorld.FollowSystemStory): UQM's ship is never in that orbit once they're unleashed (their talk
+        // starts instead), so they aren't freed again: a plain flash, nothing written (review round 1).
+        if (emerging && Story.Get("CHMMR_UNLEASHED") != 0)
+            return DeviceOutcome.Flash;
         if (!DialogueLocks!.TryTake(conversation, player.Id, out _))
         {
             TellWhoIsTalking(player, conversation, race);
@@ -130,38 +135,64 @@ public sealed partial class GameWorld
     /// The bomb ship taken to Earth (chmmrc.c's "proceed", then starcon.c's
     /// loop: VisitStarBase, or InstallBombAtEarth with no starbase), each
     /// frame while CHMMR_BOMB_STATE is 2 (set by the Chmmr's talk, or by a
-    /// save that was made before the bomb was installed) and the host's
+    /// save that was made before the bomb was installed), the game not
+    /// paused for the story or lost. The first such frame the host's
     /// flagship is free (in the world, not a wreck, in no meeting, visit,
-    /// battle or entry, its lander aboard), the game not paused for the
-    /// story or lost: with the starbase, once no other opening goes on and
-    /// nobody else talks to the commander, the ship is put by the starbase
-    /// in Earth's inner system and its visit begins, whose opening passes
-    /// the 14 days (everyone's story pause, the visit's two weeks) and has
-    /// the commander install the bomb (starbas.c: CHMMR_BOMB_STATE 3);
-    /// without the starbase the ship is put by Earth and the 14 days pass
-    /// as a story pause with no talk, the bomb installed as it ends
-    /// (<see cref="AfterBombInstalled"/>). Until then the ship flies on as ever,
-    /// and a guest touching the starbase docks at no opening (VisitStarbase).
+    /// battle or entry, its lander aboard) it's moved at once, as UQM's
+    /// "proceed" moves it: by the starbase in Earth's inner system, or by
+    /// Earth without the starbase; from then it's in the Chmmr's hands
+    /// (<see cref="BombShipHeld"/>: no keys, no group meets it, no device)
+    /// until its 14 days begin: with the starbase its visit, once no other
+    /// opening goes on and nobody else talks to the commander (whose
+    /// opening passes the 14 days, everyone's story pause, and has the
+    /// commander install the bomb, starbas.c: CHMMR_BOMB_STATE 3); without
+    /// it at once, a story pause with no talk, the bomb installed as it ends
+    /// (<see cref="AfterBombInstalled"/>). A guest touching the starbase
+    /// meanwhile docks at no opening (VisitStarbase). Review round 1: the
+    /// ship was left to fly, meet and fight while its visit waited.
     /// </summary>
     private void StepBomb()
     {
-        if (Story is not { } story || story.Get("CHMMR_BOMB_STATE") != 2 || GameOver || GameLost || StoryPaused
-            || Systems is null || _players.FirstOrDefault(p => p.IsHost) is not { InWorld: true } host || !BombShipFree(host.Ship))
+        if (Story is not { } story || story.Get("CHMMR_BOMB_STATE") != 2)
+        {
+            _bombHeld = false;
             return;
-        if (story.Get("STARBASE_AVAILABLE") != 0)
+        }
+        if (GameOver || GameLost || StoryPaused || Systems is null
+            || _players.FirstOrDefault(p => p.IsHost) is not { InWorld: true } host || !BombShipFree(host.Ship))
+            return;
+        bool starbase = story.Get("STARBASE_AVAILABLE") != 0;
+        if (!_bombHeld)
+        {
+            MoveBombShip(host, starbase ? StarbaseMoon : null);
+            _bombHeld = true;
+            _bombNews.Add((Frame, starbase ? BombNews.AtStarbase : BombNews.AtEarth));
+        }
+        if (starbase)
         {
             if (TalkLibrary is null || Visit is not null
                 || DialogueLocks?.Holder("COMMANDER_CONVERSATION") is { } holder && holder != host.Id)
-                return;
-            MoveBombShip(host, StarbaseMoon);
-            _bombNews.Add((Frame, BombNews.AtStarbase));
+                return;   // held by the starbase until it can begin
             VisitStarbase(host);
+            if (host.Ship.Visit is not null)
+                _bombHeld = false;
             return;
         }
-        MoveBombShip(host, null);
-        _bombNews.Add((Frame, BombNews.AtEarth));
-        StartStoryPause(host, "the Chmmr install the bomb", StarbaseVisit.LostDays, then: _ => InstallBombAtEarth());
+        if (StartStoryPause(host, "the Chmmr install the bomb", StarbaseVisit.LostDays, then: _ => InstallBombAtEarth()) is not null)
+            _bombHeld = false;
     }
+
+    // The bomb ship moved and waiting for its 14 days (StepBomb): the Chmmr's, not its player's.
+    private bool _bombHeld;
+
+    /// <summary>
+    /// Whether a player's ship is the bomb ship moved to Earth and waiting
+    /// for its 14 days to begin (<see cref="StepBomb"/>): its player's keys
+    /// are dropped, no group meets it and no device is used aboard, as UQM
+    /// has no such time (review round 1).
+    /// </summary>
+    internal bool BombShipHeld(Player player) =>
+        _bombHeld && player.IsHost && Story?.Get("CHMMR_BOMB_STATE") == 2 && player.Ship.Visit is null;
 
     // A ship the Chmmr can take to Earth now.
     private static bool BombShipFree(PlayerShip ship) =>

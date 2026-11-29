@@ -279,16 +279,40 @@ public sealed partial class GameWorld
     /// The systems follow the story (Procyon's world unshielded once the
     /// Chmmr are unleashed, stage 3c item 11; Spathiwa shielded once the
     /// Spathi shield themselves, item 1), as UQM's generatePlanets reads it
-    /// on each entry: at each frame's start the world's systems are the
-    /// story's (<see cref="SystemCatalog.ForStory"/>). A ship already in
-    /// such a system flies on in it as it was made (its flight's) until it
-    /// leaves and comes back, as UQM's makes it again only then (reading
-    /// (ci)); every entry, orbit and load after is the story's.
+    /// on each entry and each reload: the world's systems are the story's
+    /// (<see cref="SystemCatalog.ForStory"/>), asked at each frame's start
+    /// and before a ship is put in a system. A ship already in a system
+    /// whose worlds changed has its flight made again in the new one, where
+    /// it is (as UQM's game reloads the system after the Sun Device's talk,
+    /// or a loaded game's), so its orbits are the story's as its player's
+    /// screens are; one in orbit of a world that changed comes out of orbit
+    /// by it (the world's talk, or its shield, is the story's next orbit's),
+    /// but one with its lander out, which keeps its flight until it's back
+    /// (review round 1; reading (ci)).
     /// </summary>
     internal void FollowSystemStory()
     {
-        if (Systems is { } systems && Story is { } story && story.SystemStory != systems.Generator.Story)
-            Systems = systems.ForStory(story.SystemStory);
+        if (Systems is not { } systems || Story is not { } story || story.SystemStory == systems.Generator.Story)
+            return;
+        Systems = systems.ForStory(story.SystemStory);
+        foreach (var p in _players)
+        {
+            var ship = p.Ship;
+            if (ship.Ip is not { } ip || ship.SystemStar is not int star || ship.Lander is not null || ship.Hold.LanderOut is not null)
+                continue;
+            var now = Systems[star];
+            if (ip.System.Planets.Select(w => w.DataIndex).SequenceEqual(now.Planets.Select(w => w.DataIndex)))
+                continue;
+            var remade = IpFlight.Restore(now, ip.Save(), ship.Modules.Thrusters, ship.Modules.Jets, Shapes!);
+            remade.PetsWorldOpen = ip.PetsWorldOpen;
+            remade.EscapeCounter = ip.EscapeCounter;
+            if (remade.Orbit is { } orbit && ip.System.Planets[orbit.Planet].DataIndex != now.Planets[orbit.Planet].DataIndex)
+            {
+                remade.ReturnFromOrbit();
+                ship.Discovery = null;
+            }
+            ship.Ip = remade;
+        }
     }
 
     public IReadOnlyList<Player> Players => _players;
@@ -674,6 +698,8 @@ public sealed partial class GameWorld
                 continue;   // a wreck doesn't fly (decision 7)
             if (p.Ship.Journey is not null || p.Ship.Aboard)
                 continue;   // on the Talking Pet's journey, or aboard its flagship: its input dropped, out of the world (stage 3c item 10)
+            if (BombShipHeld(p))
+                continue;   // the bomb ship in the Chmmr's hands until its 14 days begin (stage 3c item 11): its input dropped
             switch (p.Ship.Activity)
             {
                 case Activity.Hyperspace:
@@ -1534,6 +1560,7 @@ public sealed partial class GameWorld
 
     private void EnterSystem(PlayerShip ship, Star star)
     {
+        FollowSystemStory();   // a story changed since the frame began (a start option's, a talk's): its systems
         ship.Entry = null;
         // ExploreSolarSys: the hyperspace position becomes the star's, so the
         // ship comes back out on it.
@@ -1568,6 +1595,7 @@ public sealed partial class GameWorld
         var player = Find(id) ?? throw new ArgumentException($"no player {id}");
         if (Systems is null)
             throw new InvalidOperationException("this world has no systems");
+        FollowSystemStory();   // the world as the story makes it now (a start option's story, stage 3c item 11)
         if (!Systems.HasWorld(star, planet, moon))
             throw new ArgumentException($"star {star} has no planet {planet}" + (moon is int m ? $" moon {m}" : ""));
         if (!Systems[star].EnterOrbit(planet, moon, PetsWorldOpenNow()).Entered && !StartsATalk(star, planet, moon)

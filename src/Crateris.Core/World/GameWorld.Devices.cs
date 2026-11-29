@@ -89,7 +89,8 @@ public sealed partial class GameWorld
             return DeviceOutcome.NotNow;
         var ship = player.Ship;
         if (StoryPaused || Held || ship.Destroyed || ship.Meeting is not null || ship.Visit is not null || ship.Battle is not null
-            || ship.Entry is not null || ship.Lander is not null || ship.Hold.LanderOut is not null || ship.AppearFrames > 0)
+            || ship.Entry is not null || ship.Lander is not null || ship.Hold.LanderOut is not null || ship.AppearFrames > 0
+            || BombShipHeld(player))
             return DeviceOutcome.NotNow;
         var table = story.Rules.Devices;
         if (!table.Inventory(story.Get, ship.Hold.Devices).Contains(device))

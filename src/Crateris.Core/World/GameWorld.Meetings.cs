@@ -163,7 +163,7 @@ public sealed partial class GameWorld
     /// (<see cref="HasTalk"/>): the group passes through them.
     /// </summary>
     internal bool MayMeetOrRescue(Player player, int race) =>
-        HasTalk(race) && (MayMeet(player, race) || RescueOnly(player, race));
+        HasTalk(race) && !BombShipHeld(player) && (MayMeet(player, race) || RescueOnly(player, race));
 
     /// <summary>
     /// The Melnorme's rescue-only talk (the owner's question 7): a group of

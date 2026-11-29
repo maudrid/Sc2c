@@ -1960,7 +1960,12 @@ public sealed class PlayerSession
                 yield return $"Landers: {Slots(SlotKind.Lander)}";
                 if (state < ShipModules.EmptySlot)
                 {
-                    int cost = Snapshot?.Story?.ModuleCost[state] ?? 0;
+                    // The ship's own price (an escort's lander and bay after the bomb: Outfitting.CostFor; stage 3c item
+                    // 11, review round 1), as the host charges it.
+                    int cost = Snapshot?.Story is { } st && _systems.StoryRules is { } rules
+                        ? Outfitting.CostFor(st.ModuleCost[state], rules.ModuleCost.GetValueOrDefault(ShipModules.Names[state]),
+                            st.Get(rules.Table, "CHMMR_BOMB_STATE"), me.Kind, ShipModules.Names[state])
+                        : Snapshot?.Story?.ModuleCost[state] ?? 0;
                     yield return $"Buy: {ModuleName(state)}, {cost * ModuleCostScale} RU (left, right: choose; Enter: buy; Esc: back)";
                 }
                 else

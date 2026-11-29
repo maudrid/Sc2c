@@ -1369,7 +1369,7 @@ public sealed class HostSession
             Logged?.Invoke(news switch
             {
                 GameWorld.BombNews.AtStarbase => $"The Chmmr take {HostId}'s flagship, the bomb ship, to Earth's starbase: "
-                                                + "its visit begins, two weeks to pass",
+                                                + "its visit, two weeks to pass, as soon as nobody else talks to the commander",
                 GameWorld.BombNews.AtEarth => $"The Chmmr take {HostId}'s flagship, the bomb ship, to Earth (no starbase): "
                                              + "two weeks to pass",
                 _ => $"The Chmmr's bomb is installed in {HostId}'s flagship ({World.Clock})",

@@ -162,9 +162,17 @@ public sealed class Outfitting
     /// (the stage 3c plan's question 9: guests' ships outfit as before).
     /// </summary>
     public static int CostFor(StoryState story, ShipKind kind, string module) =>
-        kind != ShipKind.Flagship && module is "PLANET_LANDER" or "STORAGE_BAY" && story.Get("CHMMR_BOMB_STATE") >= 2
-            ? story.Rules.ModuleCost.GetValueOrDefault(module)
-            : story.ModuleCost(module);
+        CostFor(story.ModuleCost(module), story.Rules.ModuleCost.GetValueOrDefault(module), story.Get("CHMMR_BOMB_STATE"),
+            kind, module);
+
+    /// <summary>
+    /// <see cref="CostFor(StoryState, ShipKind, string)"/> from the parts a
+    /// client has (its story snapshot: the shared cost and the bomb's state;
+    /// the rules' starting cost): what the starbase's buy line says
+    /// (PlayerSession's status lines; review round 1).
+    /// </summary>
+    public static int CostFor(int storyCost, int startingCost, int bombState, ShipKind kind, string module) =>
+        kind != ShipKind.Flagship && module is "PLANET_LANDER" or "STORAGE_BAY" && bombState >= 2 ? startingCost : storyCost;
 
     /// <summary>
     /// The Chmmr's bomb is in this ship (CHMMR_BOMB_STATE 3, the flagship's:

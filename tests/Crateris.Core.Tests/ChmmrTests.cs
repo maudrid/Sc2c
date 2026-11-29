@@ -10,6 +10,7 @@ using Crateris.Core.Comm;
 using Crateris.Core.Comm.Scripts;
 using Crateris.Core.Data;
 using Crateris.Core.Hyperspace;
+using Crateris.Core.Session;
 using Crateris.Core.Starbase;
 using Crateris.Core.Story;
 using Crateris.Core.Systems;
@@ -62,6 +63,39 @@ public class ChmmrTests
     }
 
     private static int Star(GameWorld world, string special) => world.Systems!.Map.Stars.Single(s => s.Special == special).Number;
+
+    // A host session with one guest, g, whose client is fed its snapshots.
+    private sealed class Net
+    {
+        public required HostSession Host;
+        public required PlayerSession Guest;
+        public GameWorld World => Host.World;
+    }
+
+    private static Net NewNet()
+    {
+        var systems = SystemGroupTests.Systems.Value;
+        var host = HostSession.New(new GameSettings(), NewGameData.Load(DataDir, systems.Map), "h", "Host", systems, TestContent.Shapes);
+        Assert.Equal(JoinResult.Joined, host.Hello(1, "g", "g", Crateris.Core.Net.Protocol.Version).Result);
+        var world = host.World;
+        world.UndockShown("g");
+        world.TalkLibrary = UrquanMeetingTests.Library.Value;
+        world.DialogueLocks = DialogueLocks.Load(DataDir);
+        foreach (var f in new[] { "STARBASE_AVAILABLE", "RADIOACTIVES_PROVIDED", "MOONBASE_DESTROYED" })
+            world.Story!.Set(f, 1);
+        world.CommanderMet = true;
+        world.Story!.Set("SLYLANDRO_MULTIPLIER", 0);
+        world.Clock.FramesIntoDay = -100000;
+        return new Net { Host = host, Guest = new PlayerSession(systems, null, "g", TestContent.Shapes.HyperFlagship.Count) };
+    }
+
+    private static void Frame(Net net)
+    {
+        var snapshot = net.Host.Step(ShipInput.None);
+        if (net.Host.SnapshotFor(1) is { } data)
+            net.Guest.ReceiveSnapshot(data);
+        net.Host.GuestInput(1, snapshot.Frame + 1, 0, net.Guest.Snapshot?.Frame ?? -1);
+    }
 
     private static GameDate Today(GameWorld world) => new(world.Clock.Year, world.Clock.Month, world.Clock.Day);
 
@@ -324,7 +358,8 @@ public class ChmmrTests
     {
         // genchmmr.c and genspa.c make Procyon's world unshielded once the Chmmr are unleashed and Spathiwa
         // shielded once the Spathi shield themselves, on each entry: the world's systems are the story's from the
-        // next frame (SystemCatalog.ForStory, reading (ci)), and a save is loaded in its story's.
+        // next frame (SystemCatalog.ForStory, reading (ci)), a ship's flight there made again in them, and a save is
+        // loaded in its story's.
         var world = NewGame();
         int procyon = Star(world, "CHMMR_DEFINED"), spathi = Star(world, "SPATHI_DEFINED");
         var given = world.Systems!;
@@ -338,8 +373,9 @@ public class ChmmrTests
         Assert.NotEqual(0, given[procyon].Planets[1].DataIndex & WorldTypes.Shielded);   // the catalog given is a new game's still
         Assert.Same(world.Systems, given.ForStory(world.Story.SystemStory));
         Assert.Same(given, world.Systems.ForStory(SystemStoryState.NewGame));
-        // A ship already there flies on in the system as it was made; one coming in is in the story's.
-        Assert.Same(flown, world.Host.Ship.Ip!.System);
+        // A ship already there has its flight made again in the story's system (review round 1), as one coming in.
+        Assert.NotSame(flown, world.Host.Ship.Ip!.System);
+        Assert.Same(world.Systems[procyon], world.Host.Ship.Ip!.System);
         world.PutInSystem("g", procyon);
         Assert.Same(world.Systems[procyon], world.Find("g")!.Ship.Ip!.System);
         var loaded = HostSave.FromJson(HostSave.ToJson(world), given, TestContent.Shapes);
@@ -641,29 +677,208 @@ public class ChmmrTests
     }
 
     [ContentFact]
-    public void TheBombShipWaitsForAnotherPlayersOpeningAndTheCommandersLock()
+    public void TheBombShipIsHeldByTheStarbaseWhileAnotherPlayerTalksToTheCommander()
     {
-        // The bomb's opening waits while another opening goes on or another player talks to the commander:
-        // the ship flies on meanwhile; then it's taken.
+        // The bomb ship is moved at once, as UQM's "proceed" moves it, and held in the Chmmr's hands (no keys, no
+        // group meets it, no device) while its visit waits for another player's talk with the commander; then the
+        // visit begins (review round 1: it flew, met and fought meanwhile, with no crew).
         var world = NewGame();
+        world.EncounterRaces = Rules.Races.ToHashSet();
         Unleashed(world, "h");
         var guest = world.Find("g")!;
-        world.PutInOrbit("g", Star(world, "SOL_DEFINED"), GameWorld.EarthPlanet, 1);
+        int sol = Star(world, "SOL_DEFINED");
+        world.PutInOrbit("g", sol, GameWorld.EarthPlanet, 1);
         world.VisitStarbase(guest);
         Assert.True(guest.Ship.Visit!.AtMenu);
         Assert.Equal(GameWorld.CommanderTalk.Started, world.TalkToCommander("g", out _));
         Proceed(world);
-        Frames(world, 2);
-        Assert.Equal(Star(world, "CHMMR_DEFINED"), world.Host.Ship.SystemStar);
-        Assert.Null(world.Host.Ship.Visit);
-        // The guest's talk with the commander over: the bomb ship goes.
+        Frames(world, 1);
+        var host = world.Host.Ship;
+        Assert.Equal(sol, host.SystemStar);
+        Assert.Equal((86, 113), ((int)host.Ip!.Screen.X, (int)host.Ip.Screen.Y));
+        Assert.Null(host.Visit);
+        Assert.True(world.BombShipHeld(world.Host));
+        // No keys: it doesn't move; no group meets it; no device is used aboard.
+        var at = host.Ip.Location;
+        int spathi = Rules.RaceIndex("SPATHI_SHIP");
+        Assert.False(world.MayMeetOrRescue(world.Host, spathi));   // a group touching it passes through
+        Assert.True(world.MayMeetOrRescue(guest, spathi));
+        for (int i = 0; i < 200; ++i)
+        {
+            foreach (var p in world.Players.Where(p => p.Present))
+                world.SubmitInput(p.Id, world.Frame + 1, p.IsHost ? ShipInput.Thrust | ShipInput.Left : ShipInput.None);
+            world.Step();
+        }
+        Assert.Equal(at, host.Ip.Location);
+        Assert.Equal(DeviceOutcome.NotNow, world.UseDevice("h", Id("TALKING_PET_DEVICE")));
+        Assert.Equal(2, world.Story!.Get("CHMMR_BOMB_STATE"));
+        // His talk with the guest installs nothing: the bomb is the bomb ship's.
         var talk = guest.Ship.Visit!.Talk!;
         int bye = talk.Replies.Select(r => r.Phrase).ToList().IndexOf(Scripts["starbas"].PhraseNumber("goodbye_commander"));
         Assert.True(world.ChooseReply("g", bye));
+        Assert.Equal((VisitStep.Menu, 2), (guest.Ship.Visit!.Step, world.Story.Get("CHMMR_BOMB_STATE")));
         Frames(world, 1);
-        // His talk with a guest installs nothing: the bomb is the bomb ship's.
-        Assert.Equal((VisitStep.Menu, 2), (guest.Ship.Visit!.Step, world.Story!.Get("CHMMR_BOMB_STATE")));
-        Assert.Equal(Star(world, "SOL_DEFINED"), world.Host.Ship.SystemStar);
-        Assert.Equal(VisitStep.TimePassing, world.Host.Ship.Visit!.Step);
+        Assert.Equal(VisitStep.TimePassing, host.Visit!.Step);
+        Assert.False(world.BombShipHeld(world.Host));
+    }
+
+    [ContentFact]
+    public void TheHostFreeingThemReadyProceedsAndIsTakenToTheStarbase()
+    {
+        // The Sun Device's talk (ChmmrFree) with the Pet and the bomb aboard the host's ship: ready, "proceed", the
+        // rebuild, then the move and the visit's two weeks, the Chmmr's lock let go.
+        var world = NewGame();
+        world.SetDevice("h", "SUN_DEVICE_ON_SHIP");
+        world.SetDevice("h", "TALKING_PET_ON_SHIP");
+        world.SetDevice("h", "UTWIG_BOMB_ON_SHIP");
+        Assert.Null(Orbit(world, "h"));
+        Assert.Equal(DeviceOutcome.ChmmrFreed, world.UseDevice("h", Id("SUN_EFFICIENCY_DEVICE")));
+        var m = world.MeetingOf("h")!;
+        Assert.True(m.SunDevice);
+        Choose(world, "h", "i_am_silly", "silly");
+        Assert.True(Said(m.Talk!, "HAVE_BOMB"));
+        Assert.True(Said(m.Talk!, "WE_WILL_IMPROVE_BOMB"));
+        Choose(world, "h", "proceed");
+        Assert.Equal(2, world.Story!.Get("CHMMR_BOMB_STATE"));
+        MeetingTests.HearClosing(world, "h");
+        Assert.Null(world.DialogueLocks!.Holder("CHMMR_CONVERSATION"));
+        Frames(world, 1);
+        var host = world.Host.Ship;
+        Assert.Equal((Star(world, "SOL_DEFINED"), VisitStep.TimePassing, 1000000u),
+            (host.SystemStar!.Value, host.Visit!.Step, host.Hold.ResourceUnits));
+        Assert.Equal(0, world.Device("h", "UTWIG_BOMB_ON_SHIP"));
+    }
+
+    [ContentFact]
+    public void TheKohrAhsEndDuringTheBombsDaysTakesOver()
+    {
+        // Without the starbase: the genocide's last race killed during the 14 days (KOHR_AH_KILLED_ALL) stops the
+        // bomb's pause there; its Then never runs (the bomb not installed), and the game's end takes over.
+        var world = NewGame(starbase: false);
+        Unleashed(world, "h");
+        Proceed(world);
+        world.DayForTests = () =>
+        {
+            if (world.Story!.Get("KOHR_AH_KILLED_ALL") == 0)
+                world.Story.Set("KOHR_AH_KILLED_ALL", 1);
+        };
+        Frames(world, 1);
+        var pause = world.Pause!;
+        Assert.Equal("the Chmmr install the bomb", pause.What);
+        ThroughTheFade(world, () => world.Pause == pause);
+        Assert.True(world.KohrAhVictorious);
+        Assert.NotSame(pause, world.Pause);
+        Assert.True(world.Pause!.TakesOver);
+        Frames(world, 5);
+        Assert.Equal(2, world.Story!.Get("CHMMR_BOMB_STATE"));
+        Assert.DoesNotContain(world.TakeBombNews(), n => n.News == GameWorld.BombNews.Installed);
+    }
+
+    [ContentFact]
+    public void AShipAlreadyInASystemFollowsTheStoryAsItsClientDoes()
+    {
+        // Spathiwa shielded while a guest's ship waits in the Spathi's system, its player away (the shield event's gate
+        // counts only players here): its flight is made again in the story's system, so the host refuses the landing
+        // its client's orbit menu shows shielded (review round 1).
+        var net = NewNet();
+        var world = net.World;
+        int kahr = Star(world, "SPATHI_DEFINED");
+        world.PutInSystem("g", kahr);
+        Frame(net);
+        world.Leave("g");
+        world.Story!.Set("SPATHI_SHIELDED_SELVES", 1);
+        Frame(net);
+        Assert.Equal(JoinResult.Rejoined, world.Join("g", "g"));
+        Assert.Equal(kahr, world.Find("g")!.Ship.SystemStar);
+        Assert.Same(world.Systems![kahr], world.Find("g")!.Ship.Ip!.System);
+        world.PutInOrbit("g", kahr, 0);
+        Assert.Null(world.Find("g")!.Ship.Ip!.OrbitData!.Nodes);
+        Assert.Equal(DispatchRefusal.Shielded, world.Dispatch("g", 100, 100));
+        for (int i = 0; i < 3; ++i)
+            Frame(net);
+        Assert.True(net.Guest.OrbitMenu!.Shielded);
+    }
+
+    [ContentFact]
+    public void AStartOptionsStoryIsTheSystemsAtOnce()
+    {
+        // --start-state then --start-orbit (or a ship coming into a system) with no frame between: the orbit and
+        // the system are the story's (review round 1).
+        var world = NewGame();
+        int kahr = Star(world, "SPATHI_DEFINED");
+        world.Story!.Set("SPATHI_SHIELDED_SELVES", 1);
+        world.PutInOrbit("h", kahr, 0);
+        Assert.Null(world.Host.Ship.Ip!.OrbitData!.Nodes);
+        Assert.Equal(DispatchRefusal.Shielded, world.Dispatch("h", 100, 100));
+        world = NewGame();
+        world.Story!.Set("SPATHI_SHIELDED_SELVES", 1);
+        world.PutInSystem("g", kahr);
+        Assert.NotEqual(0, world.Find("g")!.Ship.Ip!.System.Planets[0].DataIndex & WorldTypes.Shielded);
+    }
+
+    [ContentFact]
+    public void AShipInOrbitOfTheirWorldAsTheyreFreedLeavesItAndDoesntFreeThemAgain()
+    {
+        // The host frees them while a guest is in orbit of their world: the guest, handed the Sun Device before its
+        // flight follows the story, gets a plain flash (they aren't freed twice, CHMMR_EMERGING not set again); at the
+        // next frame its flight is made again in the story's system and it's out of orbit, by the world.
+        var world = NewGame();
+        world.SetDevice("h", "SUN_DEVICE_ON_SHIP");
+        Assert.Null(Orbit(world, "h"));
+        Assert.Null(Orbit(world, "g"));
+        Assert.Equal(DeviceOutcome.ChmmrFreed, world.UseDevice("h", Id("SUN_EFFICIENCY_DEVICE")));
+        Choose(world, "h", "i_am_silly", "silly");
+        Assert.Equal((0, 1), (world.Story!.Get("CHMMR_EMERGING"), world.Story.Get("CHMMR_UNLEASHED")));
+        world.SetDevice("h", "SUN_DEVICE_ON_SHIP", 0);
+        world.SetDevice("g", "SUN_DEVICE_ON_SHIP");
+        Assert.Equal(DeviceOutcome.Flash, world.UseDevice("g", Id("SUN_EFFICIENCY_DEVICE")));
+        Assert.Null(world.MeetingOf("g"));
+        Assert.Equal(0, world.Story.Get("CHMMR_EMERGING"));
+        Frames(world, 1);
+        var g = world.Find("g")!.Ship;
+        Assert.Null(g.Ip!.Orbit);
+        Assert.Equal(1, g.Ip.InnerPlanet);
+        Assert.Same(world.Systems![Star(world, "CHMMR_DEFINED")], g.Ip.System);
+    }
+
+    [ContentFact]
+    public void AGuestsBuyLineAfterTheBombIsItsOwnPrice()
+    {
+        // The starbase's buy line on a guest's client: a lander at its starting price, as the host charges it, not
+        // the Chmmr's 0 (review round 1).
+        var net = NewNet();
+        var world = net.World;
+        var story = world.Story!;
+        story.Set("CHMMR_BOMB_STATE", 3);
+        story.SetModuleCost("PLANET_LANDER", 0);
+        story.SetModuleCost("STORAGE_BAY", 0);
+        var guest = world.Find("g")!;
+        world.PutInOrbit("g", Star(world, "SOL_DEFINED"), GameWorld.EarthPlanet, 1);
+        world.VisitStarbase(guest);
+        Assert.True(guest.Ship.Visit!.AtMenu);
+        foreach (var key in new[] { MenuKey.Down, MenuKey.Select, MenuKey.Down, MenuKey.Select, MenuKey.Down })
+            world.StarbaseKey("g", key, out _);
+        for (int i = 0; i < guest.Ship.Hold.Landers; ++i)
+            world.StarbaseKey("g", MenuKey.Right, out _);
+        world.StarbaseKey("g", MenuKey.Select, out _);
+        var view = world.StarbaseFor("g")!;
+        Assert.Equal(ShipModules.PlanetLander, view.OutfitState);
+        Frame(net);
+        net.Guest.ShowStarbase(view);
+        int price = Rules.ModuleCost["PLANET_LANDER"] * Rules.ModuleCostScale;
+        Assert.Contains(net.Guest.StatusLines(), l => l.StartsWith("Buy: ", StringComparison.Ordinal) && l.Contains($", {price} RU"));
+    }
+
+    [Fact]
+    public void AClientShowsTheChmmrFreedFlashAndTheLocksWords()
+    {
+        // PlayerSession.DeviceUsed: the Sun Device at the Chmmr's world flashes like any, with no words.
+        var session = new PlayerSession(SystemGroupTests.Systems.Value, null, "g", TestContent.Shapes.HyperFlagship.Count);
+        Assert.Null(session.Flash);
+        session.DeviceUsed(DeviceOutcome.ChmmrFreed);
+        Assert.NotNull(session.Flash);
+        Assert.Equal("", session.FlightMessage);
+        Assert.Equal("", PlayerSession.DeviceMessage(DeviceOutcome.ChmmrFreed));
+        Assert.Equal("Another player is talking to them.", PlayerSession.DeviceMessage(DeviceOutcome.Talking));
     }
 }
