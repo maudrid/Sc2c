@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-11-29. Stage 3c built: items 1 to 12 built, reviewed and reported (item 12, the docs, reviewed in five rounds, docs and comments only; round 5's two comment nits fixed and not reviewed again); items 9's, 10's and 11's readings kept. The endgame's plan (`docs/plans/endgame.md`) drafted at the owner's word and reviewed in five rounds; its seven questions waiting on the owner.
+**Last updated:** 2026-11-29. Stage 3c built: items 1 to 12 built, reviewed and reported (item 12, the docs, reviewed in five rounds, docs and comments only; round 5's two comment nits fixed and not reviewed again); items 9's, 10's and 11's readings kept. The endgame's plan (`docs/plans/endgame.md`) drafted at the owner's word and reviewed in five rounds; questions 2, 4, 5, 6 and 7 answered (2026-11-29); 1 being discussed, 3 waiting on it.
 
 ## Where things are
 
@@ -79,11 +79,11 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Next step
 
-Put the endgame plan's seven questions (`docs/plans/endgame.md`, "Questions") to the owner and write their answers in; then wait for the go-ahead for item 1. Nothing is built before an item has its go-ahead.
+Settle the endgame plan's question 1 with the owner (being discussed), then 3, and write them in; confirm question 5's reading (the intro on a player's first join); then wait for the go-ahead for item 1. Nothing is built before an item has its go-ahead.
 
 ## Decisions waiting on the owner
 
-The endgame plan's seven questions (`docs/plans/endgame.md`): 1 who may approach the Sa-Matra; 2 who fights the last battle; 3 what others see of the finale's start; 4 the victory with several players; 5 the intro; 6 the calendar during the last battle; 7 saving in the finale.
+The endgame plan's (`docs/plans/endgame.md`) question 1 (who may approach the Sa-Matra: being discussed) and 3 (what others see of the finale's start: depends on 1); question 5's reading of "when a player joins the first time". Answered 2026-11-29: 2, 4 and 7 as recommended; 5 yes, plus on a player's first join; 6 hold the calendar during the last battle.
 
 ## Left for later (the owner, 2026-11-13: visual fidelity is fixed later)
 
