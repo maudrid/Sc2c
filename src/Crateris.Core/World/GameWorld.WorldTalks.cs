@@ -120,8 +120,8 @@ internal sealed record TalkWorld(string Special, int Planet, int? Moon, string R
 
     /// <summary>
     /// Whether genpet.c's code after the talk follows it (stage 3c item 10,
-    /// <see cref="Story.PetsWorld.After"/>): the jump to the Ur-Quan for a
-    /// hypnotised captain, or the Pet's deal once its zombies are beaten or
+    /// <see cref="Story.PetsWorld.After"/>): the journey to the Ur-Quan for
+    /// a hypnotised captain's ship, or the Pet's deal once its zombies are beaten or
     /// the Umgah are gone (GameWorld.AfterPetsWorld). The ship stays by the
     /// world (<see cref="Stays"/> null).
     /// </summary>
@@ -129,8 +129,8 @@ internal sealed record TalkWorld(string Special, int Planet, int? Moon, string R
 
     /// <summary>
     /// Whether this is genpet.c's talk with no first talk (the Umgah gone):
-    /// its code after the talk comes first, so a hypnotised captain is
-    /// taken to the Ur-Quan instead (stage 3c item 10).
+    /// its code after the talk comes first, so a hypnotised captain's ship
+    /// sets off on its journey to the Ur-Quan instead (stage 3c item 10).
     /// </summary>
     public bool PetsWorldAlone { get; init; }
 }
@@ -423,8 +423,8 @@ public sealed partial class GameWorld
         if (w.PetsWorldAlone && player.Ship.Hypnotized)
         {
             // genpet.c with the Umgah gone: no first talk, and its code after it takes a hypnotised captain to the
-            // Ur-Quan before any Pet's talk (stage 3c item 10).
-            Jump(player);
+            // Ur-Quan before any Pet's talk (stage 3c item 10): their ship's journey.
+            StartJourney(player);
             return;
         }
         var rules = Story!.Rules;

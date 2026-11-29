@@ -44,7 +44,7 @@ public sealed partial class GameWorld
     /// back it's stale), wrecks too, but the one who set it off.
     /// </summary>
     internal IEnumerable<Player> Others(string but) =>
-        _players.Where(p => p.Id != but && p.Present).ToList();
+        _players.Where(p => p.Id != but && p.InWorld).ToList();
 
     /// <summary>
     /// Whether an event touches a player, who is then told it in words of

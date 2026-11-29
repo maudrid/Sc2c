@@ -209,7 +209,12 @@ public static class Protocol
     /// place, three more numbers); a star entry says what it spins into
     /// (EntryKind) and where (a crossing's place); a container says whether
     /// it's in QuasiSpace; DeviceOutcome.Portal (the spawner used).
-    public const int Version = 40;
+    /// 41: the hypnotised ship's own journey (stage 3c item 10, the owner's
+    /// decision of 2026-11-29): the host sends its player their journey as
+    /// a reliable message when it changes (ShowJourney: -1 for none, 0 while
+    /// their screen fades, else the captain's log's entries shown); once its
+    /// fade is done the ship is in no snapshot.
+    public const int Version = 41;
     public const int DefaultPort = 24642;
 
     /// <summary>

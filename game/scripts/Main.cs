@@ -84,6 +84,7 @@ public partial class Main : Node2D
     private Label _paused = null!;
     // The whole screen's fade to black and back (a time skip's, a talk's fade-in: stage 3c item 2).
     private ColorRect _fadeRect = null!;
+    private HypnosisLogView _logView = null!;
     private readonly ScreenFade _fade = new();
     private BoxNoticeView _boxNotice = null!;   // the notice, below the cargo display or the Devices list (the panel hidden)
     private SystemCatalog _systems = null!;
@@ -245,6 +246,11 @@ public partial class Main : Node2D
         _flashRect = new ColorRect { Color = new Color(1, 1, 1, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
         _flashRect.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         fadeLayer.AddChild(_flashRect);
+        // The hypnotised player's captain's log (stage 3c item 10), over the fade that took them there.
+        var logLayer = new CanvasLayer { Layer = 45 };
+        AddChild(logLayer);
+        _logView = new HypnosisLogView { Visible = false };
+        logLayer.AddChild(_logView);
         // The game over (stage 4a item 12), over every screen but the pause's.
         var gameOverLayer = new CanvasLayer { Layer = 50 };
         AddChild(gameOverLayer);
@@ -393,6 +399,7 @@ public partial class Main : Node2D
                 _flightMenuView.Sprites = _orbitView.Sprites;
                 _flightMenuView.CategoryWorth = _systems.Generator.Types.CategoryWorth;
                 _commView.UseContent(content, sheets, scripts, _names);
+                _logView.UseContent(content);
                 _starbaseView.UseContent(content, sheets);
                 _reportView.UseContent(content, sheets);
                 _sellingView.UseContent(content, sheets);
@@ -797,6 +804,10 @@ public partial class Main : Node2D
         }
     }
 
+    // The player's ship's journey to the Ur-Quan (stage 3c item 10): -1 none, 0 fading, else the log's entries.
+    [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void ShowJourney(int entries) => _player?.ShowJourney(entries);
+
     [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void ShowStarbase(byte[] view)
     {
@@ -969,6 +980,7 @@ public partial class Main : Node2D
                 _player.Observe(snapshot);
                 _player.ShowMeeting(_host.MeetingFor(_host.HostId));
                 _player.ShowTalk(_host.TalkFor(_host.HostId));
+                _player.ShowJourney(_host.JourneyFor(_host.HostId));
                 _starbaseView.Receive(_host.HostStarbaseDrawing());
                 _player.ShowStarbase(_host.StarbaseFor(_host.HostId));
                 // Each guest gets its own: a delta from what it has, or in
@@ -983,6 +995,8 @@ public partial class Main : Node2D
                         RpcId(peer, MethodName.ShowMeeting, view);
                     foreach (var (peer, talk) in _host.TalkUpdates())
                         RpcId(peer, MethodName.ShowTalk, talk);
+                    foreach (var (peer, entries) in _host.JourneyUpdates())
+                        RpcId(peer, MethodName.ShowJourney, entries);
                     // The drawing before the screen it's for (both reliable, in order).
                     foreach (var (peer, drawing) in _host.StarbaseDrawings())
                         RpcId(peer, MethodName.DrawStarbase, drawing);
@@ -1385,7 +1399,7 @@ public partial class Main : Node2D
             _battleView.Leave();
         }
         // The time skip's fade and a talk's fade-in, over every screen.
-        _fade.Follow(player.Talk, player.StoryPaused, player.TalkShown, (long)(Time.GetTicksMsec() * 840 / 1000));
+        _fade.Follow(player.Talk, player.StoryPaused, player.TalkShown, (long)(Time.GetTicksMsec() * 840 / 1000), player.Journey);
         _fadeRect.Color = new Color(0, 0, 0, (float)_fade.Black((long)(Time.GetTicksMsec() * 840 / 1000)));
         // The Sun Device's flash on this player's screen (stage 3c item 8).
         _flashRect.Color = new Color(1, 1, 1, (float)DeviceFlashes.SunWhite(player.Flash));
@@ -1399,6 +1413,10 @@ public partial class Main : Node2D
         };
         _gameOverView.BombFlash = player.Loss == GameLoss.UtwigBomb;
         _gameOverView.Follow(screen == PlayerScreen.GameOver, 1.0 / Engine.PhysicsTicksPerSecond);
+        // The captain's log while the player's ship is on its journey to the Ur-Quan (stage 3c item 10).
+        _logView.Visible = screen == PlayerScreen.HypnosisLog && !Headless;
+        if (_logView.Visible)
+            _logView.Show(player.Journey ?? 0);
         if (_planetsideView.Visible)
             _planetsideView.Show(player);
         if (player.Snapshot != null && _systemView.Visible)

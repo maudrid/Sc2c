@@ -221,13 +221,28 @@ public sealed class PlayerShip
     /// PLAYER_HYPNOTIZED: the Talking Pet has hypnotised this ship's captain
     /// (each ship's own, the stage 3c plan's question 10; stage 3c item 10):
     /// set as the Pet's talk ends with its compulsion, read by this ship's
-    /// talks (the Ur-Quan's hypnosis branch) and by the jump after the Pet's
-    /// talk, cleared by this ship's Ur-Quan talk. While it's set and the ship
+    /// talks (the Ur-Quan's hypnosis branch) and by genpet.c's code after
+    /// the Pet's talk (the ship's journey to the Ur-Quan, <see cref="Journey"/>),
+    /// cleared by this ship's Ur-Quan talk. While it's set and the ship
     /// is free in hyperspace, the Ur-Quan's group is made beside it and meets
     /// it (<c>GameWorld.StepHypnosis</c>). <c>--start-state
     /// PLAYER_HYPNOTIZED=1</c> sets the host's. Saved (version 17).
     /// </summary>
     public bool Hypnotized { get; internal set; }
+
+    /// <summary>
+    /// The hypnotised ship's journey to the Ur-Quan while it's on it (the
+    /// owner's decision of 2026-11-29, stage 3c item 10), else null: from
+    /// the Pet's talk's end, its player's fade, then 15 game days gone from
+    /// every other player's screens. From its start the ship is out of the
+    /// world (<see cref="Player.InWorld"/>): it doesn't fly, meet, fight,
+    /// give or take; once its fade is done it's in no system and isn't in
+    /// the snapshot. Saved (version 18), its fade done.
+    /// </summary>
+    public HypnosisJourney? Journey { get; internal set; }
+
+    /// <summary>On its journey with its fade done: gone from every other player's screens (not in the snapshot).</summary>
+    public bool Away => Journey is { Faded: true };
 
     /// <summary>The battle this ship is in, fighting or watching (not saved: decision 14).</summary>
     public WorldBattle? Battle { get; internal set; }
@@ -316,6 +331,15 @@ public sealed class Player
     /// space, but for a wreck, which stays in space (stage 4a item 7).
     /// </summary>
     public bool Present { get; set; }
+
+    /// <summary>
+    /// Present and in the world: not on the Talking Pet's journey to the
+    /// Ur-Quan (<see cref="PlayerShip.Journey"/>; the owner's decision of
+    /// 2026-11-29). A player on it is connected and shown their log, the
+    /// story pauses and the game over, but meets, fights, gives, takes and
+    /// is near nothing, and isn't told the world's notices, as one away isn't.
+    /// </summary>
+    public bool InWorld => Present && Ship.Journey is null;
 
     /// <summary>
     /// The captain's name (CommanderName), or null for the default: the

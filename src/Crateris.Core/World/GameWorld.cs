@@ -469,6 +469,8 @@ public sealed partial class GameWorld
         _heldChoices.RemoveAll(h => h.Id == id);
         _heldClosings.RemoveAll(h => h.Id == id);
         LeaveQuasiSpace(player);   // a crossing dropped, its spawner's portal closed (stage 3c item 9)
+        if (player.Ship.Journey is { Faded: false })
+            LeaveForJourney(player);   // the hypnotised ship's fade done at once: out of its system, unseen (stage 3c item 10)
         EndSpin(player);   // out of hyperspace from where its spin had taken it
         player.Ship.Flight.Stop();
         player.Ship.Ip?.Stop();   // in orbit it stays in orbit
@@ -634,6 +636,8 @@ public sealed partial class GameWorld
                 _actionHeld.Remove(p.Id);
             if (p.Ship.Destroyed && p.Ship.Battle is null)
                 continue;   // a wreck doesn't fly (decision 7)
+            if (p.Ship.Journey is not null)
+                continue;   // on the Talking Pet's journey: its input dropped, the ship out of the world (stage 3c item 10)
             switch (p.Ship.Activity)
             {
                 case Activity.Hyperspace:
@@ -698,7 +702,7 @@ public sealed partial class GameWorld
             return;   // the world stops at once (decision 12): no surface's frame, no clock
         StepSurfaces();
         StepFwiffo();   // Fwiffo's talk, once its ship's lander is back aboard (stage 3c item 7)
-        StepHypnosis();   // a hypnotised captain's days and their Ur-Quan meeting (stage 3c item 10)
+        StepHypnosis();   // a hypnotised ship's journey and its Ur-Quan meeting (stage 3c item 10)
         BeforeEndOfFrameForTests?.Invoke();
         // The clock, and hyperspace's encounters (GameWorld.Encounters.cs).
         EndOfFrame();
@@ -1743,7 +1747,7 @@ public sealed partial class GameWorld
                 _reports.Add((player.Id, word));
         }
         if (found.ToEveryone)
-            foreach (var player in _players.Where(p => p.Present && told.Add(p)))
+            foreach (var player in _players.Where(p => p.InWorld && told.Add(p)))
                 _reports.Add((player.Id, word));
     }
 
@@ -1807,7 +1811,8 @@ public sealed partial class GameWorld
             return TradeRefusal.HostPaused;
         if (StoryPaused)
             return TradeRefusal.Paused;
-        if (gift.From == gift.To || Find(gift.From) is not { Present: true } giver || Find(gift.To) is not { Present: true } taker)
+        // A player on the Talking Pet's journey is out of the world (stage 3c item 10): nothing to or from them.
+        if (gift.From == gift.To || Find(gift.From) is not { InWorld: true } giver || Find(gift.To) is not { InWorld: true } taker)
             return TradeRefusal.NoOne;
         // A save during a battle keeps the hold as it joined (decision 14): nothing in or out meanwhile.
         if (giver.Ship.Battle is not null || taker.Ship.Battle is not null)
@@ -1970,7 +1975,7 @@ public sealed partial class GameWorld
     /// or no such category, or the ship is in a battle, a talk or a wreck.
     /// </summary>
     public bool DiscardCargo(string id, int category) =>
-        !StoryPaused && !Held && Find(id) is { Present: true, Ship: { Visit: null, Battle: null, Destroyed: false } } player
+        !StoryPaused && !Held && Find(id) is { InWorld: true, Ship: { Visit: null, Battle: null, Destroyed: false } } player
         && player.Ship.Hold.Discard(category);
 
     // A player's ship as outfitting sees it.
@@ -2035,13 +2040,15 @@ public sealed partial class GameWorld
 
     public WorldSnapshot Snapshot()
     {
-        var present = _players.Where(p => p.Present).ToList();
+        // A ship on the Talking Pet's journey, its fade done, is gone from every screen (the owner's decision of
+        // 2026-11-29, stage 3c item 10): not in the snapshot, whoever it's sent to (its own player is shown its log).
+        var present = _players.Where(p => p.Present && !p.Ship.Away).ToList();
         // The ships in space: the present players', and every wreck, an away player's too (stage 4a item 7).
         // At most the codec's ships (Net.SnapshotCodec.MostShips): every
         // present player's, and away players' wrecks up to the rest (those
         // of players who never come back would otherwise grow without end).
         int awayWrecks = Net.SnapshotCodec.MostShips - present.Count;
-        var ships = _players.Where(p => p.Present || p.Ship.Wreck && awayWrecks-- > 0).Select(p =>
+        var ships = _players.Where(p => present.Contains(p) || p.Ship.Wreck && awayWrecks-- > 0).Select(p =>
         {
             var f = p.Ship.Flight;
             var ip = p.Ship.Ip;

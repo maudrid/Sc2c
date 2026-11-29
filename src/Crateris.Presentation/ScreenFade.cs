@@ -28,7 +28,12 @@ namespace Crateris.Presentation;
 /// after the two weeks, 2 s; the Chmmr emerging, 2 s; the Ur-Quan before
 /// the hypnotised captain, 5 s) fades it back from where it stands
 /// (FadeAllToColor). With neither, the screen is shown as it is: a skip
-/// that no talk follows comes back at once. Timed by the client's own
+/// that no talk follows comes back at once. The hypnotised player's own
+/// journey (the owner's decision of 2026-11-29, stage 3c item 10) fades
+/// their screen alone to black over the same two seconds as the Pet's
+/// talk ends (ZapToUrquanEncounter's FadeScreen), and holds it black under
+/// the captain's log (drawn over the fade) until the journey's end, when
+/// the Ur-Quan's talk fades in from black. Timed by the client's own
 /// clock, in UQM's ticks (ONE_SECOND 840), from when it's first shown.
 /// </summary>
 public sealed class ScreenFade
@@ -38,24 +43,37 @@ public sealed class ScreenFade
 
     private double _from, _to;
     private long _start, _length;
-    private bool _passing;
+    private bool _passing, _journey;
     private string? _intro;
 
     /// <summary>
     /// Follows what the session shows, each frame: the talk shown (the
     /// story's while the game waits for it), whether the game is paused
-    /// for the story, and whether the communication screen shows the talk.
+    /// for the story, whether the communication screen shows the talk, and
+    /// the player's journey (<see cref="Crateris.Core.Session.PlayerSession.Journey"/>:
+    /// null for none, 0 while it fades, else the log's entries shown).
     /// </summary>
-    public void Follow(TalkView? talk, bool storyPaused, bool talkShown, long now)
+    public void Follow(TalkView? talk, bool storyPaused, bool talkShown, long now, int? journey = null)
     {
         if (storyPaused && talk?.Step == VisitStep.TimePassing)
         {
             if (!_passing)
                 FadeTo(1, TimePassingTicks, now);
             _passing = true;
+            _journey = false;
             return;
         }
         _passing = false;
+        if (journey is int entries && !talkShown)
+        {
+            // The hypnotised player's own fade to black as the Pet's talk ends; black at once for a log already
+            // going (a player back during the journey, or after a story talk shown over it).
+            if (!_journey)
+                FadeTo(1, entries == 0 ? TimePassingTicks : 0, now);
+            _journey = true;
+            return;
+        }
+        _journey = false;
         if (talkShown && talk?.Screen?.Intro is { Mode: CommIntroMode.FadeInScreen } intro)
         {
             // A talk's first view, its screen fading in: once for those lines.

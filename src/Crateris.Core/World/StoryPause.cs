@@ -25,9 +25,11 @@ namespace Crateris.Core.World;
 /// its events, no hyperspace encounter rolled), a story talk shown on
 /// everyone's screen that its starter answers (or who the replies pass to
 /// as they leave, decision 7), or both, the talk after the days (as the
-/// allied commander after the starbase's two weeks; the Talking Pet's 15
-/// days, the bomb's 14 and the Black Ur-Quan's last talk are stage 3c's
-/// later items'). When it ends, the sequence that took it goes on
+/// allied commander after the starbase's two weeks; the bomb's 14 days
+/// and the Black Ur-Quan's last talk are stage 3c's later items'; the
+/// Talking Pet's 15 days are the hypnotised ship's own journey, no pause,
+/// since the owner's decision of 2026-11-29: <see cref="HypnosisJourney"/>).
+/// When it ends, the sequence that took it goes on
 /// (<see cref="Then"/>). The starbase's opening has its own pause, its
 /// visit (<see cref="StarbaseVisit"/>), whose two weeks are the same
 /// <see cref="TimeSkip"/> and which can be taken back; a story pause's

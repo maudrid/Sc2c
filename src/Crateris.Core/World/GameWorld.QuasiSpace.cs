@@ -38,7 +38,7 @@ public sealed partial class GameWorld
     /// crossing (<see cref="PlayerShip.Spin"/>).
     /// </summary>
     internal static bool InHqSpace(Player p) =>
-        p.Present && !p.Ship.Destroyed && (p.Ship.Activity == Activity.Hyperspace || p.Ship.Spin is not null);
+        p.InWorld && !p.Ship.Destroyed && (p.Ship.Activity == Activity.Hyperspace || p.Ship.Spin is not null);
 
     /// <summary>Whether a ship's own spawner's portal is open and it hasn't gone through yet: it can't enter a star meanwhile (hyper_collision's PORTAL_COUNTER test, the user's own).</summary>
     private static bool KeptFromStars(PlayerShip ship) => ship.Portal is { ClosingFrames: null };
@@ -108,7 +108,7 @@ public sealed partial class GameWorld
     private List<PortalElement> PortalElementsFor(Player p)
     {
         var ship = p.Ship;
-        if (!p.Present || ship.Destroyed || ship.Activity != Activity.Hyperspace)
+        if (!p.InWorld || ship.Destroyed || ship.Activity != Activity.Hyperspace)
             return new();
         var f = ship.Spin ?? ship.Flight;
         bool death = ship.ArilouSpaceSide is 1 or 2;

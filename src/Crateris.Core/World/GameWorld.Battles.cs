@@ -207,7 +207,7 @@ public sealed partial class GameWorld
         var ship = player.Ship;
         if (GameOver || StoryPaused)
             throw new InvalidOperationException("the game is paused or over");
-        if (!player.Present || ship.Destroyed || ship.Battle is not null || ship.Entry is not null
+        if (!player.InWorld || ship.Destroyed || ship.Battle is not null || ship.Entry is not null
             || ship.Activity is not (Activity.Hyperspace or Activity.OuterSystem or Activity.InnerSystem)
                && !(ship.Activity == Activity.Orbit && ship.Meeting is { Fwiffo: true, Step: MeetingStep.Battle }))
             throw new InvalidOperationException($"{id}'s ship isn't in flight, free to fight ({ship.Activity})");
@@ -432,7 +432,7 @@ public sealed partial class GameWorld
     // A present player's ship flying (in hyperspace or a system, not entering
     // a star, not spinning into a group it met or back in after a meeting,
     // not in a battle, not destroyed): one that may fly into a marker.
-    private static bool Flying(Player player) => player.Present && !player.Ship.Destroyed && player.Ship.Battle is null
+    private static bool Flying(Player player) => player.InWorld && !player.Ship.Destroyed && player.Ship.Battle is null
         && player.Ship.Entry is null && player.Ship.Spin is null && player.Ship.AppearFrames == 0
         && player.Ship.Activity is Activity.Hyperspace or Activity.OuterSystem or Activity.InnerSystem;
 

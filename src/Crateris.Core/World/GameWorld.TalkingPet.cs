@@ -27,24 +27,21 @@ namespace Crateris.Core.World;
 /// the Umgah are gone, and the world orbited once the Pet is taken and the
 /// Umgah are gone (their ruins). The hypnosis: PLAYER_HYPNOTIZED is each
 /// ship's own (<see cref="PlayerShip.Hypnotized"/>), set by the Pet's talk
-/// on its answerer; the jump that follows moves and charges only that ship
-/// (to the Ur-Quan at (5288, 4892), the fuel for the way, topped up to a
-/// random 5 to 9 units under 5) and passes the 15 days as everyone's story
-/// pause (item 2's); the Ur-Quan's group is that ship's alone, made beside
-/// it once it's free in hyperspace (the pause over, or as it comes back:
-/// the group isn't saved), meeting it under the Ur-Quan's lock or waiting
-/// for it; their talk clears the field. The Pet used as a device: its talk,
-/// a meeting with no group and no ships under the Umgah's lock, "a ship to
+/// on its answerer; what follows is that ship's own journey (the owner's
+/// decision of 2026-11-29, <see cref="HypnosisJourney"/>): its player's
+/// screen fades to black, then the ship is gone from everyone else's for 15
+/// game days on the shared clock, which runs on for everyone, its player
+/// reading the captain's log; then it's put at the Ur-Quan at (5288, 4892)
+/// and charged the fuel for the way (topped up to a random 5 to 9 units
+/// under 5). The Ur-Quan's group is that ship's alone, made beside it once
+/// it's free in hyperspace (the journey over, or as it comes back: the
+/// group isn't saved), meeting it under the Ur-Quan's lock or waiting for
+/// it; their talk clears the field. The Pet used as a device: its talk, a
+/// meeting with no group and no ships under the Umgah's lock, "a ship to
 /// compel" by the groups near its user.
 /// </summary>
 public sealed partial class GameWorld
 {
-    // The players whose jump's 15 days are still to be taken as a story pause (another was going on), in order.
-    private readonly List<string> _hypnosisDaysDue = new();
-
-    /// <summary>The players whose jump's days wait for a story pause (for tests and the host's log).</summary>
-    internal IReadOnlyList<string> HypnosisDaysDue => _hypnosisDaysDue;
-
     /// <summary>
     /// Whether the story lets the Umgah's world be orbited now (genpet.c's
     /// test failing: the Pet taken, the Umgah gone and not its zombies;
@@ -70,10 +67,10 @@ public sealed partial class GameWorld
     /// <summary>
     /// After the Umgah's or the zombies' talk and its battle at their world
     /// (genpet.c:117-137, <see cref="PetsWorld.After"/>): a hypnotised
-    /// captain (the meeting's ship's PLAYER_HYPNOTIZED) is taken to the
-    /// Ur-Quan (<see cref="Jump"/>), whether or not its player is still here
-    /// (one leaving at the talk's closing lines, or a saved copy's: the ship
-    /// moved, the days taken only for a player here); else, with the player
+    /// captain (the meeting's ship's PLAYER_HYPNOTIZED) sets off on its
+    /// journey to the Ur-Quan (<see cref="StartJourney"/>), whether or not
+    /// its player is still here (one leaving at the talk's closing lines, or
+    /// a saved copy's: its fade done at once); else, with the player
     /// here and its ship by the world and free, the Pet's deal once its
     /// zombies have no ship left or the Umgah are gone; else nothing.
     /// </summary>
@@ -88,7 +85,7 @@ public sealed partial class GameWorld
         if (after == PetsWorldAfter.Zap)
         {
             if (ship.SystemStar == star && FreeToJump(ship))
-                Jump(player);
+                StartJourney(player);
             return;
         }
         if (after != PetsWorldAfter.PetTalk || m.LeftBattleEarly || !player.Present || ship.Destroyed
@@ -119,7 +116,9 @@ public sealed partial class GameWorld
     /// the first whose ship is free in that system out of orbit (no meeting,
     /// visit, battle, entry or lander) while nobody else holds the Umgah's
     /// lock begins: the Pet's talk with no ships there (genpet.c:126-131),
-    /// the others waiting on (each player told who's talking, once).
+    /// the others waiting on (each player told who's talking, once). A
+    /// player whose ship sets off on the hypnosis's journey is no longer here
+    /// for theirs (<see cref="Player.InWorld"/>): it's dropped.
     /// </summary>
     private void StepPetDeal()
     {
@@ -127,7 +126,7 @@ public sealed partial class GameWorld
             return;
         var start = PetsWorld.Start(story.Get, () => story.WouldTrackSphere("UMGAH_SHIP"));
         bool guarded = start is PetsWorldStart.Zombies or PetsWorldStart.None;
-        _petDeals.RemoveAll(d => !guarded || Find(d.Player) is not { Present: true, Ship.Destroyed: false } p || p.Ship.SystemStar != d.Star);
+        _petDeals.RemoveAll(d => !guarded || Find(d.Player) is not { InWorld: true, Ship.Destroyed: false } p || p.Ship.SystemStar != d.Star);
         foreach (var (id, star, planet, moon) in _petDeals.ToList())
         {
             var player = Find(id)!;
@@ -152,31 +151,67 @@ public sealed partial class GameWorld
         && ship.Ip is not null;
 
     /// <summary>
-    /// ZapToUrquanEncounter, the ship's half: the hypnotised captain's ship
-    /// out of its system into hyperspace at the Ur-Quan's place (5288, 4892),
-    /// stopped, its fuel for the way from the star charged and, under 5
-    /// units, topped up to a random 5 to 9 (<see cref="PetsWorld.Fuel"/>);
-    /// then, for a player here, the 15 days as everyone's story pause (the
-    /// fade, then the days: item 2's), its starter the hypnotised player,
-    /// or due until no other pause is going on (<see cref="StepHypnosis"/>).
-    /// The Ur-Quan's group meets the ship once it's free in hyperspace, the
-    /// pause over (<see cref="StepHypnosis"/>). Only that ship is moved and
-    /// charged (the plan's question 10).
+    /// ZapToUrquanEncounter's start, the hypnotised ship's own (the owner's
+    /// decision of 2026-11-29): its journey begins (<see cref="HypnosisJourney"/>)
+    /// with its player's fade to black (FadeAllToBlack, two seconds of world
+    /// frames), the ship stopped where it is and out of the world from now
+    /// (<see cref="Player.InWorld"/>); for a player away (one who left at the
+    /// talk's closing lines, or a saved copy's) the fade is done at once.
+    /// Nobody else's screen fades and the clock runs on.
     /// </summary>
-    private void Jump(Player player)
+    private void StartJourney(Player player)
     {
         var ship = player.Ship;
-        if (Systems is null || ship.SystemStar is not int star || !FreeToJump(ship))
+        if (ship.SystemStar is not int star || !FreeToJump(ship) || ship.Journey is not null)
             return;
-        var s = Systems.Map.Stars[star];
-        uint seed = unchecked((uint)Frame * 2_654_435_761u + 0x5A50u);
-        foreach (char ch in player.Id)
-            seed = unchecked(seed * 31 + ch);
-        var random = new TfbRandom(seed);
-        var (fuel, _, _) = PetsWorld.Fuel(s.X, s.Y, ship.Flight.Fuel, ship.Flight.FuelCapacity, random.Next);
+        ship.Ip!.Stop();
+        ship.Flight.Stop();
+        ship.Journey = new HypnosisJourney(star, TimeSkip.FadeFrames);
+        _journeyNews.Add((Frame, player.Id, JourneyNews.Began));
+        if (!player.Present)
+            LeaveForJourney(player);
+    }
+
+    // The journey's fade done: the ship out of its system, where it waits unseen (its hyperspace place the star's),
+    // gone from every other player's screens; its 15 days counted from the clock's now (day 0 of the log).
+    private void LeaveForJourney(Player player)
+    {
+        var ship = player.Ship;
+        ship.Journey!.EndFade(Clock);
         ship.Ip = null;
         ship.SystemStar = null;
         ship.Discovery = null;
+        ship.Flight.Stop();
+        ship.Flight.StarJustLeft = null;
+        ship.ArilouSpaceSide = 0;
+        _journeyNews.Add((Frame, player.Id, JourneyNews.Gone));
+    }
+
+    /// <summary>
+    /// ZapToUrquanEncounter's end, once the journey's 15 days have passed on
+    /// the clock (its player here or away): the ship put in hyperspace at
+    /// the Ur-Quan's place (5288, 4892), stopped, its fuel for the way from
+    /// the star it left charged and, under 5 units, topped up to a random 5
+    /// to 9 (<see cref="PetsWorld.Fuel"/>, as UQM charges after the days),
+    /// back in the world as a loaded game's ship. The Ur-Quan's group then
+    /// meets it while its player is here (<see cref="StepHypnosis"/>, the
+    /// same frame), or as they come back.
+    /// </summary>
+    private void EndJourney(Player player)
+    {
+        var ship = player.Ship;
+        var journey = ship.Journey!;
+        if (Systems is { } systems && journey.From >= 0 && journey.From < systems.Map.Stars.Count)
+        {
+            var s = systems.Map.Stars[journey.From];
+            uint seed = unchecked((uint)Frame * 2_654_435_761u + 0x5A50u);
+            foreach (char ch in player.Id)
+                seed = unchecked(seed * 31 + ch);
+            var random = new TfbRandom(seed);
+            (ship.Flight.Fuel, _, _) = PetsWorld.Fuel(s.X, s.Y, ship.Flight.Fuel, ship.Flight.FuelCapacity, random.Next);
+        }
+        uint fuel = ship.Flight.Fuel;
+        ship.Journey = null;
         ship.Flight.PlaceAtUniverse(PetsWorld.UrquanX, PetsWorld.UrquanY);
         ship.Flight.Stop();
         ship.Flight.StarJustLeft = null;
@@ -184,65 +219,88 @@ public sealed partial class GameWorld
         ship.Flight.Fuel = fuel;
         ship.ArilouSpaceSide = 0;
         AppearsAsLoaded(player);
-        _jumps.Add((Frame, player.Id));
-        if (player.Present)
+        _journeyNews.Add((Frame, player.Id, JourneyNews.Ended));
+    }
+
+    /// <summary>What happened to a journey, for the host's log.</summary>
+    internal enum JourneyNews
+    {
+        /// <summary>The captain hypnotised: their screen fading, the ship stopped.</summary>
+        Began,
+
+        /// <summary>The fade done: the ship gone from every other screen.</summary>
+        Gone,
+
+        /// <summary>The 15 days passed: the ship at the Ur-Quan, charged.</summary>
+        Ended,
+    }
+
+    private readonly List<(long Frame, string Player, JourneyNews News)> _journeyNews = new();
+
+    /// <summary>The journeys' news since last asked (the host's log and tests): the frame, whose ship and what.</summary>
+    internal IReadOnlyList<(long Frame, string Player, JourneyNews News)> TakeJourneyNews()
+    {
+        var news = _journeyNews.ToList();
+        _journeyNews.Clear();
+        return news;
+    }
+
+    /// <summary>
+    /// How many of the captain's log's entries a player is shown: null when
+    /// their ship is on no journey, 0 during its fade, else those whose day
+    /// the clock has reached (the client's log screen, <see cref="CaptainsLog"/>).
+    /// </summary>
+    public int? JourneyEntries(string id) =>
+        Find(id)?.Ship.Journey is { } j ? j.Entries(Clock) : null;
+
+    // The journeys going on, each frame the world runs (not during a pause): each fade a frame on (done at once for
+    // a player away), and each journey whose 15 days have passed ended.
+    private void StepJourneys()
+    {
+        foreach (var p in _players)
         {
-            _hypnosisDaysDue.Add(player.Id);
-            TakeHypnosisDays();
+            if (p.Ship.Journey is not { } journey)
+                continue;
+            if (!journey.Faded)
+            {
+                if (!p.Present || journey.FadeFrame(Clock))
+                    LeaveForJourney(p);
+                continue;
+            }
+            if (journey.Over(Clock))
+                EndJourney(p);
         }
-    }
-
-    // The jumps made (for the host's log and tests): the frame and whose ship.
-    private readonly List<(long Frame, string Player)> _jumps = new();
-
-    /// <summary>The jumps to the Ur-Quan made since last asked (the host's log).</summary>
-    internal IReadOnlyList<(long Frame, string Player)> TakeJumps()
-    {
-        var made = _jumps.ToList();
-        _jumps.Clear();
-        return made;
-    }
-
-    // The first jump's days due taken as a story pause, if none is going on (StartStoryPause gives null then:
-    // tried again each frame). Its starter is the hypnotised player while here, else the host.
-    private void TakeHypnosisDays()
-    {
-        if (_hypnosisDaysDue.Count == 0)
-            return;
-        var starter = Find(_hypnosisDaysDue[0]) is { Present: true } p ? p : Host;
-        if (StartStoryPause(starter, "the Talking Pet's hypnosis: 15 days lost", PetsWorld.LostDays) is not null)
-            _hypnosisDaysDue.RemoveAt(0);
     }
 
     // ---- the Ur-Quan's meeting
 
     /// <summary>
-    /// Each frame after the surfaces: the jumps' days still due taken as a
-    /// story pause (one at a time); then each hypnotised captain here whose
-    /// ship is free in hyperspace (not QuasiSpace; no meeting, visit,
-    /// battle, entry or spin, not spinning back in, not a wreck, its own
-    /// days not still due) meets
+    /// Each frame after the surfaces: the Pet's deals waiting, the journeys
+    /// going on (<see cref="StepJourneys"/>); then each hypnotised captain
+    /// here whose ship is free in hyperspace (in the world, not on its
+    /// journey; not QuasiSpace; no meeting, visit, battle, entry or spin,
+    /// not spinning back in, not a wreck) meets
     /// the Ur-Quan: their group made beside the ship (ZapToUrquanEncounter's:
     /// one ship of theirs, one-shot, at the ship's place, their sphere's
     /// centre and strength as rolled), under their lock, the ship stopped;
     /// while another player holds the lock, it waits (told who's talking,
     /// once). The group is the ship's alone: not saved, and gone if the
     /// meeting is dropped; a ship coming back hypnotised (its player leaving
-    /// during the days, or a save made before the meeting loaded) meets one
-    /// made afresh (the plan's question 10).
+    /// after the journey's end, or a save made before the meeting loaded)
+    /// meets one made afresh (the plan's question 10).
     /// </summary>
     private void StepHypnosis()
     {
         StepPetDeal();
-        TakeHypnosisDays();
         if (StoryPaused || GameOver || Story is null)
             return;
+        StepJourneys();
         foreach (var p in _players)
         {
             var ship = p.Ship;
-            if (!p.Present || !ship.Hypnotized || ship.Destroyed || ship.Activity != Activity.Hyperspace || ship.InQuasiSpace
+            if (!p.InWorld || !ship.Hypnotized || ship.Destroyed || ship.Activity != Activity.Hyperspace || ship.InQuasiSpace
                 || ship.Meeting is not null || ship.Visit is not null || ship.Battle is not null || ship.Entry is not null
-                || ship.Spin is not null || ship.AppearFrames > 0 || _hypnosisDaysDue.Contains(p.Id))
+                || ship.Spin is not null || ship.AppearFrames > 0)
                 continue;
             MeetTheUrquanHypnotised(p);
         }

@@ -755,8 +755,8 @@ public sealed class HostSession
     /// </summary>
     public bool ClosingDone(string id, int meeting)
     {
-        // Held for the pause's end if the game is paused as they're heard (a pause the meeting's own end takes, the
-        // Talking Pet's jump, isn't one: stage 3c item 10).
+        // Held for the pause's end if the game is paused as they're heard (the Talking Pet's journey its talk's end
+        // starts is no pause: stage 3c item 10).
         bool held = World.HostPaused || World.StoryPaused;
         bool done = World.ClosingDone(id, meeting);
         if (done)
@@ -974,6 +974,37 @@ public sealed class HostSession
     /// <summary>What a player in a talk is shown now: null if they're in none.</summary>
     public TalkView? TalkFor(string id) => World.TalkFor(id);
 
+    // The captain's log's entries each player has had logged (stage 3c item 10).
+    private readonly Dictionary<string, int> _logEntriesLogged = new();
+
+    private readonly Dictionary<string, int?> _journeySent = new();
+
+    /// <summary>
+    /// A player's journey to the Ur-Quan as they're shown it (stage 3c item
+    /// 10; the owner's decision of 2026-11-29): null when their ship is on
+    /// none, 0 during its fade, else how many of the captain's log's
+    /// entries are shown (<see cref="GameWorld.JourneyEntries"/>).
+    /// </summary>
+    public int? JourneyFor(string id) => World.JourneyEntries(id);
+
+    /// <summary>
+    /// The journeys to send the guests: each guest whose journey's view has
+    /// changed since it was last sent (-1 for none), as reliable messages.
+    /// </summary>
+    public List<(long Peer, int Entries)> JourneyUpdates()
+    {
+        var updates = new List<(long, int)>();
+        foreach (var (peer, id) in _peers)
+        {
+            var view = JourneyFor(id);
+            if (view == _journeySent.GetValueOrDefault(id))
+                continue;
+            _journeySent[id] = view;
+            updates.Add((peer, view ?? -1));
+        }
+        return updates;
+    }
+
     /// <summary>
     /// The talks to send the guests: each guest whose talk view has changed
     /// since it was last sent (empty for none), as reliable messages.
@@ -1001,6 +1032,7 @@ public sealed class HostSession
         {
             _talkSent.Remove(id);
             _meetingSent.Remove(id);
+            _journeySent.Remove(id);
             _starbaseSent.Remove(id);
             World.Leave(id);
             Logged?.Invoke($"{id} left");
@@ -1289,13 +1321,6 @@ public sealed class HostSession
                 EntryKind.Vortex => $"{c.Player} went through a vortex out to hyperspace, at {c.X / 10.0:0.0} : {c.Y / 10.0:0.0}",
                 _ => $"{c.Player} came to the Arilou's homeworld",
             });
-        // The Talking Pet's hypnosis (stage 3c item 10): a captain taken to the Ur-Quan.
-        foreach (var (_, player) in World.TakeJumps())
-        {
-            var f = World.Find(player)!.Ship.Flight;
-            Logged?.Invoke($"{player}'s captain is hypnotised by the Talking Pet: the ship is taken to the Ur-Quan at "
-                           + $"{f.UniverseX / 10.0:0.0} : {f.UniverseY / 10.0:0.0}, {f.Fuel / 100.0:0.##} units of fuel aboard");
-        }
         LogMeetings();
         LogStory();
         if (World.GameOver && !_gameOverLogged)
@@ -1332,6 +1357,36 @@ public sealed class HostSession
         _notices.Clear();
         return (host, guests);
     }
+    // The Talking Pet's hypnosis (stage 3c item 10; the owner's decision of 2026-11-29): the hypnotised ship's own
+    // journey to the Ur-Quan, and the captain's log its player is shown meanwhile; before the meetings (the Ur-Quan's
+    // meets the ship as its journey ends).
+    private void LogJourneys()
+    {
+        foreach (var (_, player, news) in World.TakeJourneyNews())
+        {
+            var f = World.Find(player)!.Ship.Flight;
+            Logged?.Invoke(news switch
+            {
+                GameWorld.JourneyNews.Began => $"{player}'s captain is hypnotised by the Talking Pet: their screen fades to black",
+                GameWorld.JourneyNews.Gone => $"{player}'s ship sets off for the Ur-Quan: gone from every other screen for "
+                                              + $"{HypnosisJourney.Days} days, the clock running on",
+                _ => $"{player}'s ship comes out at the Ur-Quan at {f.UniverseX / 10.0:0.0} : {f.UniverseY / 10.0:0.0}, "
+                     + $"{f.Fuel / 100.0:0.##} units of fuel aboard",
+            });
+        }
+        foreach (var p in World.Players)
+        {
+            int entries = World.JourneyEntries(p.Id) ?? 0;
+            int logged = _logEntriesLogged.GetValueOrDefault(p.Id);
+            for (int i = logged; i < entries && p.Present; ++i)
+                Logged?.Invoke($"{p.Id}'s captain's log ({World.Clock}): {CaptainsLog.Entries[i].Text}");
+            if (entries == 0)
+                _logEntriesLogged.Remove(p.Id);
+            else if (p.Present)
+                _logEntriesLogged[p.Id] = entries;
+        }
+    }
+
     private WorldSnapshot? _lastSnapshot;
     private bool _gameOverSnapshot;
 
@@ -1346,6 +1401,7 @@ public sealed class HostSession
             if (World.Find(id) is not { Present: true } p || p.Ship.Battle is not null || !World.LetIntoBattle(id))
                 _toJoinBattle.Remove(id);
         }
+        LogJourneys();
         LogMeetings();   // the encounter screen before a choice made at once (the talk is logged by Hailed)
         if (EncounterChoice is { } choice && World.MeetingOf(HostId) is { Step: MeetingStep.Encounter })
             World.EncounterChoice(HostId, choice);

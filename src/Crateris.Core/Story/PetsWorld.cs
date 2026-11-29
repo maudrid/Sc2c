@@ -49,7 +49,8 @@ public enum PetsWorldAfter
 /// orbiting the Umgah's world (TALKING_PET_DEFINED's first planet) starts,
 /// what follows its talk, and the jump to the Ur-Quan (ZapToUrquanEncounter:
 /// the ship moved to the Ur-Quan at (5288, 4892), the fuel for the way
-/// charged and, under 5 units, topped up to a random 5 to 9, 15 days lost).
+/// charged and, under 5 units, topped up to a random 5 to 9, 15 days lost:
+/// in the game the hypnotised ship's own journey, World.HypnosisJourney).
 /// Pure: <c>get</c> reads the story as UQM's one ship sees it (the
 /// answering ship's PLAYER_HYPNOTIZED among it), <c>umgahLive</c> is
 /// StartSphereTracking (UMGAH_SHIP), asked where and as often as genpet.c

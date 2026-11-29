@@ -26,7 +26,9 @@ namespace Crateris.Core.World;
 /// (<see cref="StoryState.Changes"/>), so a sequence that can be taken
 /// back takes the days back with it (the starbase's opening). Part of a
 /// story pause: the starbase visit's two weeks (<see cref="StarbaseVisit"/>)
-/// and any other sequence's (<see cref="StoryPause"/>).
+/// and any other sequence's (<see cref="StoryPause"/>). The Talking Pet's
+/// hypnosis takes only its fade's length, for its player's screen alone
+/// (<see cref="HypnosisJourney"/>).
 /// </summary>
 public sealed class TimeSkip
 {
@@ -41,7 +43,7 @@ public sealed class TimeSkip
         FadeLeft = FadeFrames;
     }
 
-    /// <summary>The days it skips (LOST_DAYS: the starbase's and the bomb's 14, the Talking Pet's 15).</summary>
+    /// <summary>The days it skips (LOST_DAYS: the starbase's and the bomb's 14; the Talking Pet's 15 are its ship's own journey, <see cref="HypnosisJourney"/>).</summary>
     public int Days { get; }
 
     /// <summary>World frames left of the fade (0 once the days have passed).</summary>

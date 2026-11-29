@@ -81,7 +81,7 @@ public sealed partial class GameWorld
     /// </summary>
     public DeviceOutcome UseDevice(string id, int device)
     {
-        if (Story is not { } story || Find(id) is not { Present: true } player)
+        if (Story is not { } story || Find(id) is not { InWorld: true } player)
             return DeviceOutcome.NotNow;
         var ship = player.Ship;
         if (StoryPaused || Held || ship.Destroyed || ship.Meeting is not null || ship.Visit is not null || ship.Battle is not null

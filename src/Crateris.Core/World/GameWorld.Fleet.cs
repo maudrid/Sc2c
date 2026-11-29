@@ -70,7 +70,7 @@ public sealed partial class GameWorld
     public bool MoveRosterCrew(string id, int index, int delta)
     {
         if (StoryPaused || Held || Story is null
-                || Find(id) is not { Present: true, IsHost: true, Ship: { Visit: null, Battle: null, Lander: null, Destroyed: false } } host)
+                || Find(id) is not { InWorld: true, IsHost: true, Ship: { Visit: null, Battle: null, Lander: null, Destroyed: false } } host)
             return false;
         var hold = host.Ship.Hold;
         if (!Fleet.MoveRosterCrew(FleetRules, index, delta, hold.Crew, hold.CrewCapacity))

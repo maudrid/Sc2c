@@ -125,7 +125,7 @@ public sealed partial class GameWorld
             return RescueRefusal.HostPaused;
         if (StoryPaused)
             return RescueRefusal.Paused;
-        if (rescuerId == wreckId || Find(rescuerId) is not { Present: true } rescuer || Find(wreckId) is not { } wreck)
+        if (rescuerId == wreckId || Find(rescuerId) is not { InWorld: true } rescuer || Find(wreckId) is not { } wreck)
             return RescueRefusal.NoOne;
         if (!IsWreck(wreck))
             return RescueRefusal.NotAWreck;

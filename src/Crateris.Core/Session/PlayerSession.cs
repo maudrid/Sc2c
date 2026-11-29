@@ -53,6 +53,14 @@ public enum PlayerScreen
     /// at its win: the ship waits until it's over.
     /// </summary>
     BattleWon,
+
+    /// <summary>
+    /// The captain's log on black (the owner's decision of 2026-11-29, stage
+    /// 3c item 10): this player's ship is on its journey to the Ur-Quan,
+    /// gone from every other screen; its entries (<see cref="PlayerSession.Journey"/>)
+    /// come every 3 game days. The game over and a story talk are shown over it.
+    /// </summary>
+    HypnosisLog,
 }
 
 /// <summary>
@@ -532,8 +540,8 @@ public sealed class PlayerSession
                     || Rescue is not null || _waitForRelease
                 ? ShipInput.None : keys;   // on the surface, the lander's keys
         }
-        if (Entering)
-            return ShipInput.None;
+        if (Entering || Journey is not null)
+            return ShipInput.None;   // (on the hypnosis's journey the ship takes no keys)
         // A Navigate chosen just before a story pause, or the host's, leaves orbit after it.
         if (StoryPaused || HostPaused)
             return ShipInput.None;
@@ -550,6 +558,33 @@ public sealed class PlayerSession
     /// communication screen, item 11, in words); null if none.
     /// </summary>
     public TalkView? Talk { get; private set; }
+
+    /// <summary>
+    /// This player's ship's journey to the Ur-Quan as the host last sent it
+    /// (the owner's decision of 2026-11-29, stage 3c item 10): null for
+    /// none, 0 while their screen fades to black as the Pet's talk ends,
+    /// else how many of the captain's log's entries are shown
+    /// (<see cref="Story.CaptainsLog"/>). Meanwhile the ship takes no keys.
+    /// </summary>
+    public int? Journey { get; private set; }
+
+    /// <summary>The host sent this player's journey (null, or a negative number on the wire: none).</summary>
+    public void ShowJourney(int? entries)
+    {
+        if (entries < 0)
+            entries = null;
+        if (entries == Journey)
+            return;
+        if (Journey is null && entries is not null)
+        {
+            // The ship is out of the world: the giving and rescue screens close, as the keys are no longer the ship's.
+            if (Trade is not null)
+                CloseTrade();
+            if (Rescue is not null)
+                CloseRescue();
+        }
+        Journey = entries;
+    }
 
     /// <summary>Whether the game is paused for a story talk (the host's last snapshot says so).</summary>
     public bool StoryPaused => Snapshot?.StoryPause is not null;
@@ -1053,6 +1088,8 @@ public sealed class PlayerSession
             Notify("Not during a talk.");
         else if (FlashHolding)
             return;   // the Sun Device's flash holds the screen (SleepThreadUntil), its keys too
+        else if (Journey is not null)
+            return;   // on the hypnosis's journey: nobody to give to, nothing to give (stage 3c item 10)
         else if (FlightMenu is not null)
             Notify("Close the menu first.");
         else if (OrbitMenu?.CargoOpen == true)
@@ -1294,6 +1331,8 @@ public sealed class PlayerSession
     /// </summary>
     public void PressMenu(MenuKey key, bool repeat = false)
     {
+        if (Journey is not null && Rescue is null && Trade is null && !TalkShown)
+            return;   // on the hypnosis's journey: the log takes no keys, nor does the ship (a story talk over it does)
         if (Rescue is { } rescue)
         {
             if (key == MenuKey.Cancel)
@@ -1658,6 +1697,9 @@ public sealed class PlayerSession
                 return PlayerScreen.GameOver;
             if (TalkShown)
                 return PlayerScreen.Comm;
+            // The captain's log once the fade is done (or the ship already gone from the snapshot).
+            if (Journey is int entries && (entries > 0 || Me is null))
+                return PlayerScreen.HypnosisLog;
             var me = Me;
             if (me?.Activity == Activity.Talk && Meeting is { Step: MeetingStep.Encounter or MeetingStep.Talk or MeetingStep.Closing })
                 return PlayerScreen.Encounter;
@@ -1744,7 +1786,14 @@ public sealed class PlayerSession
             var host = Snapshot?.Ships.FirstOrDefault(s => s.IsHost);
             lines.Add($"Undocking from {host?.Name ?? "the"}'s flagship...");
         }
-        if (TalklessSkip && StoryPaused)
+        if (Journey is int entries && !TalkShown)
+        {
+            // The hypnosis's journey (stage 3c item 10): the log screen covers the panel; said here for the record.
+            lines.Add(entries == 0 ? "Everything fades to black..." : "The captain's log:");
+            foreach (var entry in Story.CaptainsLog.Entries.Take(entries))
+                lines.Add("  " + entry.Text);
+        }
+        else if (TalklessSkip && StoryPaused)
             lines.Add("Time passes...");   // no talk: nothing to answer or page
         else if (Talk is { } talk && (Me?.Activity == Activity.Talk || StoryPaused))
         {

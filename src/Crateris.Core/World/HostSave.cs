@@ -166,8 +166,18 @@ public static class HostSave
     /// story. The Ur-Quan's group the hypnosis brings isn't saved: a
     /// hypnotised ship in hyperspace meets one made beside it on coming back
     /// (GameWorld.StepHypnosis).
+    /// 18 has the hypnotised ship's journey to the Ur-Quan (the owner's
+    /// decision of 2026-11-29, stage 3c item 10: PlayerState.Journey, the
+    /// star it left and the day and frames into it its fade ended on), saved
+    /// with the ship at any time during it: one saved during its player's
+    /// fade is saved with the fade done then (out of its system, unseen, its
+    /// days counted from the save's now). An older save loads with no ship
+    /// on a journey (a version 17 save's hypnotised ship, at the Ur-Quan's
+    /// place, meets their group on coming back as before), and one with a
+    /// journey is refused, as is a journey on a ship not hypnotised, in a
+    /// system or QuasiSpace, a wreck, or from a star that isn't one.
     /// </summary>
-    public const int Version = 17;
+    public const int Version = 18;
     public const int OldestReadableVersion = 1;
 
     private static readonly JsonSerializerOptions Options = new()
@@ -248,7 +258,15 @@ public static class HostSave
         string Id, string Name, bool IsHost, ShipKind Kind, ShipLoadout Loadout, bool UndockPending,
         FlightState Flight, int? SystemStar = null, IpFlightState? System = null, HoldState? Hold = null,
         string? ShipName = null, string? CaptainName = null, ModulesState? Modules = null, bool Wrecked = false,
-        MelnormeState? Melnorme = null, QuasiState? Quasi = null, bool Hypnotized = false);
+        MelnormeState? Melnorme = null, QuasiState? Quasi = null, bool Hypnotized = false, JourneyState? Journey = null);
+
+    /// <summary>
+    /// A hypnotised ship's journey to the Ur-Quan (version 18): the star it
+    /// left (whose way is charged at its end) and the day its fade ended on,
+    /// with the frames into that day (day 0 of the captain's log). Its fade
+    /// is always done in a save.
+    /// </summary>
+    public sealed record JourneyState(int From, int Year, int Month, int Day, int FramesIntoDay);
 
     /// <summary>
     /// A ship's QuasiSpace state (stage 3c item 9, version 16): its side
@@ -366,6 +384,12 @@ public static class HostSave
             // battle change none, but its player may have left them in a container meanwhile (a starter who
             // left mid-opening, a ship destroyed in a battle still running), or handed one over before.
             hold = hold with { Devices = p.Ship.Hold.Save().Devices };
+            // The hypnotised ship's journey (stage 3c item 10, version 18): one still in its fade is saved with it
+            // done now, out of its system (its hyperspace place the star's, kept while it's in the system).
+            var journey = p.Ship.Journey;
+            bool leaving = journey is { Faded: false };
+            (GameDate Date, int Frames) start = journey?.Start ?? (new GameDate(world.Clock.Year, world.Clock.Month, world.Clock.Day),
+                world.Clock.FramesIntoDay);
             return new PlayerState(p.Id, p.Name, p.IsHost, p.Ship.Kind, p.Ship.Loadout, p.UndockPending,
                 new FlightState(inHyperspace ? wb!.Place.X : f.LogX, inHyperspace ? wb!.Place.Y : f.LogY, f.Facing,
                     fuel, f.Status, f.TurnWait, f.ThrustWait,
@@ -373,12 +397,13 @@ public static class HostSave
                     new int[] { v.TravelAngle, v.VectorWidth, v.VectorHeight, v.FractWidth, v.FractHeight,
                         v.ErrorWidth, v.ErrorHeight, v.IncrWidth, v.IncrHeight },
                     inHyperspace ? wb!.PlaceStarJustLeft : f.StarJustLeft),
-                p.Ship.SystemStar, inSystem ? wb!.PlaceIp : p.Ship.Ip?.Save(),
+                leaving ? null : p.Ship.SystemStar, leaving ? null : inSystem ? wb!.PlaceIp : p.Ship.Ip?.Save(),
                 wreck ? hold with { Crew = 0 } : hold,
                 p.Ship.Name, p.CaptainName, p.Ship.Modules.Save(), wreck,
                 p.Ship is { MelnormeRescueRefused: 0, MelnormeRescueCount: 0, UsedBroadcaster: false } ? null
                     : new MelnormeState(p.Ship.MelnormeRescueRefused, p.Ship.MelnormeRescueCount, p.Ship.UsedBroadcaster),
-                QuasiFor(p.Ship), p.Ship.Hypnotized);
+                QuasiFor(p.Ship), p.Ship.Hypnotized,
+                journey is null ? null : new JourneyState(journey.From, start.Date.Year, start.Date.Month, start.Date.Day, start.Frames));
         }).ToList();
         var c = world.Clock;
         var worlds = world.Planets.Worlds
@@ -496,6 +521,8 @@ public static class HostSave
             throw new InvalidDataException($"A version {save.Version} save can't have QuasiSpace or a spawner's portal.");
         if (save.Version < 17 && (save.Players ?? new()).Any(p => p.Hypnotized))
             throw new InvalidDataException($"A version {save.Version} save can't have a hypnotised captain.");
+        if (save.Version < 18 && (save.Players ?? new()).Any(p => p.Journey is not null))
+            throw new InvalidDataException($"A version {save.Version} save can't have a ship on the hypnosis's journey.");
         if ((save.Fleet ?? new()).Any(s => s is null || s.Race is null))
             throw new InvalidDataException("The save has a fleet ship that is null or of no race.");
         // A setting a save leaves out is the default, and so is the ship's
@@ -647,6 +674,16 @@ public static class HostSave
                 ship.UsedBroadcaster = mel.UsedBroadcaster;
             }
             ship.Hypnotized = ps.Hypnotized;   // the Talking Pet's hypnosis (version 17)
+            if (ps.Journey is { } j)
+            {
+                // Its journey to the Ur-Quan (version 18), its fade done: a hypnotised ship out of every system, in
+                // hyperspace's side, from a star, on a date the calendar has.
+                if (!ps.Hypnotized || ps.SystemStar is not null || ps.Wrecked || ship.ArilouSpaceSide != 0
+                        || j.From < 0 || j.From >= StarMap.SolarSystemCount
+                        || j.Month is < 1 or > 12 || j.Day < 1 || j.Day > GameClock.DaysInMonth(j.Month, j.Year))
+                    throw new InvalidDataException($"Player {ps.Id}: a bad journey to the Ur-Quan.");
+                ship.Journey = new HypnosisJourney(j.From, 0, (new GameDate(j.Year, j.Month, j.Day), j.FramesIntoDay));
+            }
             // An escort from before names were kept gets the settings' name.
             ship.Name = ps.ShipName ?? (ps.Kind == ShipKind.Escort ? ShipNames.Fit(settings.EscortShipName) : null);
             if (ps.Wrecked)

@@ -297,6 +297,6 @@ public sealed partial class GameWorld
     /// <summary>A loaded game: the players whose ships were in hyperspace left it as it was saved (they're away), keeping the groups round them.</summary>
     internal void LoadedInHyperspace() =>
         _inHyperspaceBefore = _players.Where(p => p.Ship.Activity == Activity.Hyperspace && !p.Ship.Destroyed
-                                                  && !p.Ship.InQuasiSpace)
+                                                  && !p.Ship.InQuasiSpace && p.Ship.Journey is null)
             .Select(p => p.Id).ToHashSet();
 }
