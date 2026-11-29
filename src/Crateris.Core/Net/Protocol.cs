@@ -218,7 +218,10 @@ public static class Protocol
     /// Device's flash at the Chmmr's world, their talk begun) where
     /// FlashChmmrLater was, and DeviceOutcome.Later gone (the values after
     /// it one lower).
-    public const int Version = 42;
+    /// 43: the Chmmr, review round 2: a gift may be refused as
+    /// TradeRefusal.BombShipHeld (to or from the bomb ship held by the
+    /// starbase while its visit waits).
+    public const int Version = 43;
     public const int DefaultPort = 24642;
 
     /// <summary>

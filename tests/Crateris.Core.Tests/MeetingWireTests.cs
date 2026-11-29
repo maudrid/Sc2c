@@ -650,10 +650,11 @@ public class MeetingWireTests
         // game over (item 8), 40 QuasiSpace: the ships' sides, the spawners' portals, the crossings, the
         // containers' sides and the spawner's use (item 9), 41 the hypnotised ship's own journey and its captain's
         // log (item 10, the owner's decision of 2026-11-29), 42 the Sun Device's use at the Chmmr's world
-        // (DeviceOutcome.ChmmrFreed) and the later uses' outcome gone (item 11).
-        Assert.Equal(42, Protocol.Version);
+        // (DeviceOutcome.ChmmrFreed) and the later uses' outcome gone (item 11), 43 a gift refused to or from the
+        // bomb ship held by the starbase (item 11, review round 2).
+        Assert.Equal(43, Protocol.Version);
         var game = NewGame(guests: 0);
-        var refused = game.Host.Hello(9, "old", "Old", 41);
+        var refused = game.Host.Hello(9, "old", "Old", 42);
         Assert.False(Protocol.Accepted(refused.Result));
         Assert.Contains("Version mismatch", refused.Message);
     }

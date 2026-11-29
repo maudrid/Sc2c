@@ -1787,6 +1787,8 @@ public sealed class PlayerSession
                     lines.Add($"Crew {h.Crew}, landers {h.Landers}, minerals {h.MineralMass} / {h.StorageCapacity}, bio {h.BioData}, {h.ResourceUnits} RU, {h.Credits} Cr");
                 if (MyLander is { } l)
                     lines.Add($"Lander: {l.Phase.ToString().ToLowerInvariant()}, crew {l.Crew}, minerals {l.MineralMass}, bio {l.BioData}");
+                if (BombShipHeld)
+                    lines.Add(BombShipHeldLine);
             }
             // The ships in space: the players here, and the wrecks, whose players may be away (stage 4a item 7).
             lines.Add($"Ships ({Snapshot.Ships.Count}):");
@@ -2049,6 +2051,23 @@ public sealed class PlayerSession
             _ => $"the {cluster} system",
         };
     }
+
+    /// <summary>
+    /// Whether this player's ship is the bomb ship held by the starbase
+    /// while its visit waits (stage 3c item 11: GameWorld.BombShipHeld, its
+    /// keys doing nothing), as the snapshot shows it: the host's flagship in
+    /// a system's flight with CHMMR_BOMB_STATE 2 and the starbase there,
+    /// no story pause on (the ship is moved the frame its talk is over, and
+    /// its visit, or a pause, takes it out of flight as it begins). Review
+    /// round 2: nothing on its screen said so.
+    /// </summary>
+    public bool BombShipHeld =>
+        Me is { IsHost: true, Activity: Activity.OuterSystem or Activity.InnerSystem } && Snapshot is { StoryPause: null, Story: { } story }
+        && _systems.StoryRules is { } rules && story.Get(rules.Table, "CHMMR_BOMB_STATE") == 2
+        && story.Get(rules.Table, "STARBASE_AVAILABLE") != 0;
+
+    /// <summary>The status line while the bomb ship is held (<see cref="BombShipHeld"/>).</summary>
+    public const string BombShipHeldLine = "The Chmmr hold the flagship at the starbase until the commander is free.";
 
     /// <summary>
     /// The systems as the story the host sends makes them (stage 3c item 11:

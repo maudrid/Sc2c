@@ -459,6 +459,15 @@ public class ChmmrTests
         Frames(world, 3);
         Assert.Equal(VisitStep.Menu, visit.Step);
         Assert.Equal(3, world.Story.Get("CHMMR_BOMB_STATE"));
+        // Off from the starbase, in flight after the bomb: not held (review round 2).
+        world.StarbaseKey("h", MenuKey.Up, out _);
+        world.StarbaseKey("h", MenuKey.Select, out _);
+        Assert.Null(host.Visit);
+        Frames(world, 1);
+        var hostScreen = new PlayerSession(SystemGroupTests.Systems.Value, null, "h", TestContent.Shapes.HyperFlagship.Count);
+        hostScreen.Observe(world.Snapshot());
+        Assert.True(world.Host.Ship.Activity is Activity.OuterSystem or Activity.InnerSystem);
+        Assert.False(hostScreen.BombShipHeld);
     }
 
     [ContentFact]
@@ -711,6 +720,27 @@ public class ChmmrTests
         }
         Assert.Equal(at, host.Ip.Location);
         Assert.Equal(DeviceOutcome.NotNow, world.UseDevice("h", Id("TALKING_PET_DEVICE")));
+        // Nothing goes to or from it (review round 2).
+        var none = new int[ShipHold.Categories];
+        guest.Ship.Hold.ResourceUnits = 100;
+        Assert.Equal(TradeRefusal.BombShipHeld, world.Give(new Gift("h", "g", 10, none, 0)));
+        Assert.Equal(TradeRefusal.BombShipHeld, world.Give(new Gift("g", "h", 10, none, 0)));
+        Assert.Equal(TradeRefusal.BombShipHeld, world.Give(new Gift("h", "g", 0, none, 0, Device: Id("TALKING_PET_DEVICE"))));
+        Assert.Equal(1, world.Device("h", "TALKING_PET_ON_SHIP"));
+        Assert.Equal("The Chmmr hold the flagship at the starbase: nothing goes to or from it.", Gift.Why(TradeRefusal.BombShipHeld));
+        // Its player's screen says so (review round 2): the host's client, from the snapshot.
+        var hostScreen = new PlayerSession(SystemGroupTests.Systems.Value, null, "h", TestContent.Shapes.HyperFlagship.Count);
+        hostScreen.Observe(world.Snapshot());
+        Assert.True(hostScreen.BombShipHeld);
+        Assert.Contains(PlayerSession.BombShipHeldLine, hostScreen.StatusLines());
+        // Another player flying in Sol meanwhile isn't held.
+        Assert.Equal(JoinResult.Joined, world.Join("g2", "g2"));
+        world.UndockShown("g2");
+        world.PutInSystem("g2", sol);
+        var g2Screen = new PlayerSession(SystemGroupTests.Systems.Value, null, "g2", TestContent.Shapes.HyperFlagship.Count);
+        g2Screen.Observe(world.Snapshot());
+        Assert.True(world.Find("g2")!.Ship.Activity is Activity.OuterSystem or Activity.InnerSystem);
+        Assert.False(g2Screen.BombShipHeld);
         Assert.Equal(2, world.Story!.Get("CHMMR_BOMB_STATE"));
         // His talk with the guest installs nothing: the bomb is the bomb ship's.
         var talk = guest.Ship.Visit!.Talk!;
@@ -720,6 +750,9 @@ public class ChmmrTests
         Frames(world, 1);
         Assert.Equal(VisitStep.TimePassing, host.Visit!.Step);
         Assert.False(world.BombShipHeld(world.Host));
+        hostScreen.Observe(world.Snapshot());
+        Assert.False(hostScreen.BombShipHeld);
+        Assert.DoesNotContain(PlayerSession.BombShipHeldLine, hostScreen.StatusLines());
     }
 
     [ContentFact]
@@ -814,6 +847,40 @@ public class ChmmrTests
         world.Story!.Set("SPATHI_SHIELDED_SELVES", 1);
         world.PutInSystem("g", kahr);
         Assert.NotEqual(0, world.Find("g")!.Ship.Ip!.System.Planets[0].DataIndex & WorldTypes.Shielded);
+        // A ship already in the system as the story changes, put in orbit with no frame between (review round 2).
+        world = NewGame();
+        world.PutInSystem("h", kahr);
+        world.Story!.Set("SPATHI_SHIELDED_SELVES", 1);
+        world.PutInOrbit("h", kahr, 0);
+        Assert.Null(world.Host.Ship.Ip!.OrbitData!.Nodes);
+        Assert.Equal(DispatchRefusal.Shielded, world.Dispatch("h", 100, 100));
+    }
+
+    [ContentFact]
+    public void AShipWithItsLanderOutAsTheStoryChangesFollowsItOnceTheLanderIsBack()
+    {
+        // A guest's lander down on Procyon's first planet as the Chmmr are freed: its flight is kept while the lander
+        // is out, then made again in the story's system once it's back (review round 2: it was kept for good).
+        var world = NewGame();
+        int procyon = Star(world, "CHMMR_DEFINED");
+        world.PutInOrbit("g", procyon, 0);
+        StoryPickupsTests.Land(world, "g", 100, 100);
+        var g = world.Find("g")!.Ship;
+        var old = g.Ip!.System;
+        world.Story!.Set("CHMMR_UNLEASHED", 1);
+        Frames(world, 1);
+        Assert.Same(old, g.Ip!.System);
+        for (int i = 0; i < 600 && (g.Lander is not null || g.Hold.LanderOut is not null); ++i)
+        {
+            foreach (var p in world.Players.Where(p => p.Present))
+                world.SubmitInput(p.Id, world.Frame + 1, p.Id == "g" ? ShipInput.TakeOff : ShipInput.None);
+            world.Step();
+        }
+        Assert.Null(g.Hold.LanderOut);
+        Frames(world, 1);
+        Assert.Same(world.Systems![procyon], g.Ip!.System);
+        Assert.Equal(0, g.Ip.System.Planets[1].DataIndex & WorldTypes.Shielded);
+        Assert.Equal(((int, int?)?)(0, null), g.Ip.Orbit);   // still in orbit of the world that didn't change
     }
 
     [ContentFact]

@@ -281,28 +281,31 @@ public sealed partial class GameWorld
     /// Spathi shield themselves, item 1), as UQM's generatePlanets reads it
     /// on each entry and each reload: the world's systems are the story's
     /// (<see cref="SystemCatalog.ForStory"/>), asked at each frame's start
-    /// and before a ship is put in a system. A ship already in a system
-    /// whose worlds changed has its flight made again in the new one, where
-    /// it is (as UQM's game reloads the system after the Sun Device's talk,
-    /// or a loaded game's), so its orbits are the story's as its player's
-    /// screens are; one in orbit of a world that changed comes out of orbit
-    /// by it (the world's talk, or its shield, is the story's next orbit's),
-    /// but one with its lander out, which keeps its flight until it's back
-    /// (review round 1; reading (ci)).
+    /// and before a ship is put in a system. A ship in a system made for
+    /// another story whose worlds differ has its flight made again in the
+    /// story's, where it is (as UQM's game reloads the system after the Sun
+    /// Device's talk, or a loaded game's), so its orbits are the story's as
+    /// its player's screens are; one in orbit of a world that changed comes
+    /// out of orbit by it (the world's talk, or its shield, is the story's
+    /// next orbit's). A ship with its lander out keeps its flight until the
+    /// lander is back aboard, then has it made again (each frame's asking,
+    /// review round 2; reading (ci)).
     /// </summary>
     internal void FollowSystemStory()
     {
-        if (Systems is not { } systems || Story is not { } story || story.SystemStory == systems.Generator.Story)
+        if (Systems is not { } systems || Story is not { } story)
             return;
-        Systems = systems.ForStory(story.SystemStory);
+        if (story.SystemStory != systems.Generator.Story)
+            Systems = systems = systems.ForStory(story.SystemStory);
         foreach (var p in _players)
         {
             var ship = p.Ship;
-            if (ship.Ip is not { } ip || ship.SystemStar is not int star || ship.Lander is not null || ship.Hold.LanderOut is not null)
+            if (ship.Ip is not { } ip || ship.SystemStar is not int star || ip.System.Generator.Story == systems.Generator.Story
+                || ship.Lander is not null || ship.Hold.LanderOut is not null)
                 continue;
-            var now = Systems[star];
+            var now = systems[star];
             if (ip.System.Planets.Select(w => w.DataIndex).SequenceEqual(now.Planets.Select(w => w.DataIndex)))
-                continue;
+                continue;   // its worlds the same: the flight stands
             var remade = IpFlight.Restore(now, ip.Save(), ship.Modules.Thrusters, ship.Modules.Jets, Shapes!);
             remade.PetsWorldOpen = ip.PetsWorldOpen;
             remade.EscapeCounter = ip.EscapeCounter;
@@ -1890,6 +1893,9 @@ public sealed partial class GameWorld
         // A wreck has no one aboard to give or take anything (item 7); it keeps its hold for its revival.
         if (giver.Ship.Destroyed || taker.Ship.Destroyed)
             return TradeRefusal.Wrecked;
+        // The bomb ship held by the starbase while its visit waits is in the Chmmr's hands (stage 3c item 11).
+        if (BombShipHeld(giver) || BombShipHeld(taker))
+            return TradeRefusal.BombShipHeld;
         // The opening's starter's hold can be taken back (StarbaseVisit.Undo,
         // and a save is of it as before): no gifts to or from them meanwhile,
         // unless their part of it is settled (they left the Ilwrath's fight).

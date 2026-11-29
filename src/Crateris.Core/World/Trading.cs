@@ -79,6 +79,13 @@ public enum TradeRefusal : byte
     /// 3c item 5, review round 1).
     /// </summary>
     InTalk,
+
+    /// <summary>
+    /// The giver or the receiver is the bomb ship held by the starbase while
+    /// its visit waits (stage 3c item 11, review round 2: <see cref="GameWorld.BombShipHeld"/>):
+    /// it's in the Chmmr's hands.
+    /// </summary>
+    BombShipHeld,
 }
 
 /// <summary>
@@ -219,6 +226,7 @@ public sealed record Gift(string From, string To, uint ResourceUnits, IReadOnlyL
         TradeRefusal.DeviceTooFar => "A device goes only to a player close by: within a screen in hyperspace, or in the same system.",
         TradeRefusal.HasOne => "They already hold one of those.",
         TradeRefusal.InTalk => "A device doesn't change ships during a talk.",
+        TradeRefusal.BombShipHeld => "The Chmmr hold the flagship at the starbase: nothing goes to or from it.",
         _ => "",
     };
 }
