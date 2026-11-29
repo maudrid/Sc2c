@@ -46,8 +46,8 @@ public class NoticeTests
         world.EncounterRaces = world.Story!.Rules.Races.ToHashSet();
         world.Story.Set("STARBASE_AVAILABLE", 1);   // a retreat allowed, no probes daily
         world.Story.Set("SLYLANDRO_MULTIPLIER", 0);
-        world.Clock.FramesIntoDay = -100000;   // no day's roll meanwhile
-        world.Clock.FramesIntoRoll = -100000;
+        world.Clock.FramesIntoDay = -100000;   // no day meanwhile
+        world.Clock.FramesIntoRoll = -100000;   // nor roll
         world.BattleKit = WorldBattleTests.Kit();
         world.DialogueLocks = DialogueLocks.Load(DataDir);
     }
@@ -411,7 +411,7 @@ public class NoticeTests
 
     // A game in hyperspace: the host at (5800, 6100) in the Ur-Quan's
     // sphere, the guests "g" near (200 east), "n" near (100 east) and "k"
-    // far (1200 east, outside the span), every race's groups kept, no day's roll.
+    // far (1200 east, outside the span), every race's groups kept, no day nor roll.
     private static GameWorld InHyperspace(params string[] guests)
     {
         var systems = SystemGroupTests.Systems.Value;

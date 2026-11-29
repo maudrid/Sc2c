@@ -173,7 +173,7 @@ public sealed partial class GameWorld
     }
 
     // The journey's fade done: the ship out of its system, where it waits unseen (its hyperspace place the star's),
-    // gone from every other player's screens; its 15 days counted from the clock's now (day 0 of the log).
+    // gone from every other player's screens; its days counted from the clock's now (day 0 of the log).
     private void LeaveForJourney(Player player)
     {
         var ship = player.Ship;
@@ -190,7 +190,7 @@ public sealed partial class GameWorld
     }
 
     /// <summary>
-    /// ZapToUrquanEncounter's end, once the journey's 15 days have passed on
+    /// ZapToUrquanEncounter's end, once the journey's days have passed on
     /// the clock (its player here or away): the ship put in hyperspace at
     /// the Ur-Quan's place (5288, 4892), stopped, its fuel for the way from
     /// the star it left charged and, under 5 units, topped up to a random 5
@@ -252,7 +252,7 @@ public sealed partial class GameWorld
         /// <summary>The fade done: the ship gone from every other screen.</summary>
         Gone,
 
-        /// <summary>The 15 days passed: the ship at the Ur-Quan, charged.</summary>
+        /// <summary>The journey's days passed: the ship at the Ur-Quan, charged.</summary>
         Ended,
 
         /// <summary>A new guest's escort, aboard the hypnotised host's flagship, undocked beside it at the Ur-Quan.</summary>
@@ -282,7 +282,7 @@ public sealed partial class GameWorld
         : null;
 
     // The journeys going on, each frame the world runs (not during a pause): each fade a frame on (done at once for
-    // a player away), and each journey whose 15 days have passed ended.
+    // a player away), and each journey whose days have passed ended.
     private void StepJourneys()
     {
         foreach (var p in _players)

@@ -132,7 +132,7 @@ public class MeetingTests
     };
 
     // A game in hyperspace: the host at (5800, 6100) in the Ur-Quan's
-    // sphere and guests far off, every race's groups kept, no day's roll,
+    // sphere and guests far off, every race's groups kept, no day nor roll,
     // the battles' content and the dialogue locks; each race's talk the
     // test's (init and end), the last made kept in Scripts.
     private sealed class Game
@@ -155,8 +155,8 @@ public class MeetingTests
         world.EncounterRaces = world.Story!.Rules.Races.ToHashSet();
         world.Story.Set("STARBASE_AVAILABLE", 1);
         world.Story.Set("SLYLANDRO_MULTIPLIER", 0);
-        world.Clock.FramesIntoDay = -100000;   // no day's roll meanwhile
-        world.Clock.FramesIntoRoll = -100000;
+        world.Clock.FramesIntoDay = -100000;   // no day meanwhile
+        world.Clock.FramesIntoRoll = -100000;   // nor roll
         world.BattleKit = WorldBattleTests.Kit();
         world.DialogueLocks = DialogueLocks.Load(DataDir);
         world.MeetingTalks = (_, _, seed) =>

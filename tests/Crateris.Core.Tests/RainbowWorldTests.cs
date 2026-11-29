@@ -34,8 +34,8 @@ public class RainbowWorldTests
         var world = SystemGroupTests.NewWorld();
         Assert.Equal(JoinResult.Joined, world.Join("g", "Guest"));
         world.UndockShown("g");
-        world.Clock.FramesIntoDay = -100000;   // no day's roll meanwhile
-        world.Clock.FramesIntoRoll = -100000;
+        world.Clock.FramesIntoDay = -100000;   // no day meanwhile
+        world.Clock.FramesIntoRoll = -100000;   // nor roll
         return world;
     }
 

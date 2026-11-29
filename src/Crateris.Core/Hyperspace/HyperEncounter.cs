@@ -23,7 +23,7 @@ namespace Crateris.Core.Hyperspace;
 /// (<see cref="OriginX"/>, <see cref="OriginY"/>, <see cref="Radius"/>),
 /// where it is (loc_pt in universe units, log_x and log_y in hyperspace's
 /// logical units) and its vortex's state (transition_state). The co-op
-/// game adds whose daily roll made it (<see cref="Roller"/>: it comes in
+/// game adds whose roll made it (<see cref="Roller"/>: it comes in
 /// near them, and the races met anywhere are one at a time for each
 /// player, stage 3b decision 3) and the players out of hyperspace it's
 /// kept for (<see cref="KeptFor"/>, with where they left), and has one
@@ -55,7 +55,7 @@ public sealed class HyperEncounter
     public int LogY { get; internal set; }
     public short TransitionState { get; internal set; }
 
-    /// <summary>The player whose daily roll made it.</summary>
+    /// <summary>The player whose roll made it.</summary>
     public string Roller { get; internal set; } = "";
 
     /// <summary>

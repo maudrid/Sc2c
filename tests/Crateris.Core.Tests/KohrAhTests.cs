@@ -193,7 +193,7 @@ public class KohrAhTests
 
     // ---- the game's end
 
-    // The host and a guest (in hyperspace), with the talks, no day's roll meanwhile.
+    // The host and a guest (in hyperspace), with the talks, no day nor roll meanwhile.
     private static GameWorld NewGame()
     {
         var world = SystemGroupTests.NewWorld();

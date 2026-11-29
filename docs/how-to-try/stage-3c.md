@@ -428,7 +428,7 @@ Not tried by hand: the zombies beaten (a fight with ten ships), the Taalo protec
 
 ### What's different from UQM
 
-Row 94 (the Talking Pet's world and its hypnosis with several players: `PLAYER_HYPNOTIZED` each ship's own, the 15 days that ship's own journey with its captain's log since the owner's decision of 2026-11-29, the ship gone from everyone else's screens meanwhile, the Ur-Quan's group the ship's alone and made afresh on coming back, the Pet's talks under the Umgah's lock, a ship to compel by the groups near its user), row 3 (the Pet's days no longer a story pause), row 27 (`genpet.c` whole), row 36 (the field each ship's) and row 17 (the locks).
+Row 94 (the Talking Pet's world and its hypnosis with several players: `PLAYER_HYPNOTIZED` each ship's own, the days (5 since 2026-11-30) that ship's own journey with its captain's log since the owner's decision of 2026-11-29, the ship gone from everyone else's screens meanwhile, the Ur-Quan's group the ship's alone and made afresh on coming back, the Pet's talks under the Umgah's lock, a ship to compel by the groups near its user), row 3 (the Pet's days no longer a story pause), row 27 (`genpet.c` whole), row 36 (the field each ship's) and row 17 (the locks).
 
 ### Known limits of item 10
 

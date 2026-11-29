@@ -389,7 +389,7 @@ public class HyperEncounterTests
         // holds them (the Ur-Quan, the Kohr-Ah, and the races met anywhere).
         var rolls = world.HyperspaceRandomOf("a").Places!.Count(p => p == "check_hyperspace_encounter");
         Assert.Equal(rolls, world.HyperspaceRandomOf("b").Places!.Count(p => p == "check_hyperspace_encounter"));
-        Assert.True(rolls >= world.HyperspaceEncounterRollCount * 3, $"{rolls} rolls in {world.HyperspaceEncounterRollCount} days");
+        Assert.True(rolls >= world.HyperspaceEncounterRollCount * 3, $"{rolls} rolls in {world.HyperspaceEncounterRollCount} beats");
         Assert.DoesNotContain(world.HyperspaceRandomOf("c").Places!, p => p == "check_hyperspace_encounter");
         // Their elements made: each round the player whose roll made it.
         world.Step();
@@ -524,8 +524,8 @@ public class HyperEncounterTests
         world.EncounterRaces = world.Story!.Rules.Races.ToHashSet();
         world.Story.Set("STARBASE_AVAILABLE", 1);
         world.Story.Set("SLYLANDRO_MULTIPLIER", 0);
-        world.Clock.FramesIntoDay = -100000;   // no day's roll meanwhile
-        world.Clock.FramesIntoRoll = -100000;
+        world.Clock.FramesIntoDay = -100000;   // no day meanwhile
+        world.Clock.FramesIntoRoll = -100000;   // nor roll
         var host = world.Host.Ship.Flight;
         host.PlaceAtUniverse(5800, 6100);
         host.StarJustLeft = null;
@@ -705,8 +705,8 @@ public class HyperEncounterTests
         world.EncounterRaces = world.Story!.Rules.Races.ToHashSet();
         world.Story.Set("STARBASE_AVAILABLE", 1);
         world.Story.Set("SLYLANDRO_MULTIPLIER", 0);
-        world.Clock.FramesIntoDay = -100000;   // no day's roll meanwhile
-        world.Clock.FramesIntoRoll = -100000;
+        world.Clock.FramesIntoDay = -100000;   // no day meanwhile
+        world.Clock.FramesIntoRoll = -100000;   // nor roll
         var f = world.Host.Ship.Flight;
         f.PlaceAtUniverse(6126, 6000);
         f.StarJustLeft = null;
@@ -797,7 +797,7 @@ public class HyperEncounterTests
     {
         // The Spathi's sphere moved (as 3c's events move fleets) so that its
         // edge lies between where the spin has taken the host and the star:
-        // the day's roll draws for the Spathi only from the spin's place.
+        // the roll draws for the Spathi only from the spin's place.
         int Draws(bool edgeBetween)
         {
             var (world, _) = IntoAStar();

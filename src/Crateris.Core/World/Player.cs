@@ -233,7 +233,7 @@ public sealed class PlayerShip
     /// <summary>
     /// The hypnotised ship's journey to the Ur-Quan while it's on it (the
     /// owner's decision of 2026-11-29, stage 3c item 10), else null: from
-    /// the Pet's talk's end, its player's fade, then 15 game days gone from
+    /// the Pet's talk's end, its player's fade, then 5 game days gone from
     /// every other player's screens. From its start the ship is out of the
     /// world (<see cref="Player.InWorld"/>): it doesn't fly, meet, fight,
     /// give or take; once its fade is done it's in no system and isn't in

@@ -43,7 +43,7 @@ public sealed class TimeSkip
         FadeLeft = FadeFrames;
     }
 
-    /// <summary>The days it skips (LOST_DAYS: the starbase's and the bomb's 14; the Talking Pet's 15 are its ship's own journey, <see cref="HypnosisJourney"/>).</summary>
+    /// <summary>The days it skips (LOST_DAYS: the starbase's and the bomb's 14; UQM's Talking Pet's 15 are here its ship's own journey of 5, <see cref="HypnosisJourney"/>).</summary>
     public int Days { get; }
 
     /// <summary>World frames left of the fade (0 once the days have passed).</summary>

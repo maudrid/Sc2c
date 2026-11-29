@@ -442,21 +442,32 @@ public class ClockEventsTests
         Assert.Equal(4, world.HyperspaceEncounterRollCount);
     }
 
+    [Fact]
+    public void ARollOnADaysFrameComesAfterTheDaysEvents()
+    {
+        // A day and a roll every frame: each roll sees the new day, its events run (UQM's encounter event grows
+        // the fleets, then rolls): the encounter event already queued for the day after.
+        var world = NewWorld(new GameSettings { SecondsPerGameDay = 1.0 / GameClock.FramesPerSecond, SecondsPerEncounterRoll = 1.0 / GameClock.FramesPerSecond });
+        var seen = new List<((int, int, int) Date, StoryEvent Next)>();
+        world.BeforeRollsForTests = () => seen.Add((Date(world.Clock), world.Story!.Events.First(e => e.Event == "HYPERSPACE_ENCOUNTER_EVENT")));
+        world.Step();
+        world.Step();
+        Assert.Equal(new[]
+        {
+            ((2155, 2, 18), At("HYPERSPACE_ENCOUNTER_EVENT", 2155, 2, 19)),
+            ((2155, 2, 19), At("HYPERSPACE_ENCOUNTER_EVENT", 2155, 2, 20)),
+        }, seen);
+    }
+
     [ContentFact]
-    public void ASaveKeepsWhereTheRollsBeatIsAndAnOlderOneStartsItAfresh()
+    public void ASaveKeepsWhereTheRollsBeatIs()
     {
         var systems = SystemCatalog.Load(DataDir);
         var world = GameWorld.NewGame(new GameSettings(), NewGameData.Load(DataDir, systems.Map), "h", "Host", systems, TestContent.Shapes);
         world.Clock.FramesIntoRoll = 77;
-        var node = JsonNode.Parse(HostSave.ToJson(world))!;
-        Assert.Equal(77, HostSave.FromJson(node.ToJsonString(), systems, TestContent.Shapes).Clock.FramesIntoRoll);
-        Assert.Equal(5.0, HostSave.FromJson(node.ToJsonString(), systems, TestContent.Shapes).Settings.SecondsPerEncounterRoll);
-        // A save from before the beat: none saved, and none in its settings.
-        node["clock"]!.AsObject().Remove("frames_into_roll");
-        node["settings"]!.AsObject().Remove("seconds_per_encounter_roll");
-        var older = HostSave.FromJson(node.ToJsonString(), systems, TestContent.Shapes);
-        Assert.Equal(0, older.Clock.FramesIntoRoll);
-        Assert.Equal(new GameSettings().SecondsPerEncounterRoll, older.Settings.SecondsPerEncounterRoll);
+        var loaded = HostSave.FromJson(HostSave.ToJson(world), systems, TestContent.Shapes);
+        Assert.Equal(77, loaded.Clock.FramesIntoRoll);
+        Assert.Equal(5.0, loaded.Settings.SecondsPerEncounterRoll);
     }
 
     [Fact]

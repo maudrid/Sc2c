@@ -28,7 +28,7 @@ namespace Crateris.Core.World;
 /// allied commander after the starbase's two weeks; the Black Ur-Quan's
 /// last talk, stage 3c item 4, and the bomb's 14 days without the
 /// starbase, item 11, take one; the
-/// Talking Pet's 15 days are the hypnotised ship's own journey, no pause,
+/// Talking Pet's days are the hypnotised ship's own journey, no pause,
 /// since the owner's decision of 2026-11-29: <see cref="HypnosisJourney"/>).
 /// When it ends, the sequence that took it goes on
 /// (<see cref="Then"/>). The starbase's opening has its own pause, its

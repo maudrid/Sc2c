@@ -37,7 +37,7 @@ public sealed class HypnosisJourney
     /// <summary>
     /// The journey's length in game days: 5, not UQM's LOST_DAYS 15
     /// (<see cref="PetsWorld.LostDays"/>; the owner's decision of 2026-11-29,
-    /// docs/differences.md row 98): at the shared clock's 45 s a day, UQM's
+    /// docs/differences.md row 94): at the shared clock's 45 s a day, UQM's
     /// 15 would keep its player on the log for over 11 minutes.
     /// </summary>
     public const int Days = 5;
@@ -95,6 +95,6 @@ public sealed class HypnosisJourney
     /// <summary>How many of the captain's log's entries are shown at the clock's now (none during the fade).</summary>
     public int Entries(GameClock clock) => CaptainsLog.Entries.Count(e => Reached(clock, e.Day));
 
-    /// <summary>Whether its 15 days have passed on the clock.</summary>
+    /// <summary>Whether its <see cref="Days"/> days have passed on the clock.</summary>
     public bool Over(GameClock clock) => Reached(clock, Days);
 }

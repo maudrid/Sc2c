@@ -216,8 +216,11 @@ public class StoryPauseTests
         Assert.Null(world.Visit);
         Assert.Same(pause, world.StoryShown);
         world.Clock.FramesIntoDay = 1_000_000;   // a day due next frame, were the clock running
+        world.Clock.FramesIntoRoll = 1_000_000;   // and a roll
+        int rolls = world.HyperspaceEncounterRollCount;
         Run(world, 100);
         Assert.Equal(date, Date(world));   // the clock waits for the story
+        Assert.Equal(rolls, world.HyperspaceEncounterRollCount);   // and so do the encounters' rolls
         for (int i = 0; i < 100 && world.Pause is not null; ++i)
             Assert.True(world.ChooseReply("h", 0, pause.Round));
         Assert.Null(world.Pause);
@@ -236,7 +239,7 @@ public class StoryPauseTests
     // ------------------------------------------------------------ review round 1
 
     // NewGame with the test's talks for meetings (a line, one reply, then the end, MeetingTests.TestTalk: peaceful
-    // from init, so a meeting goes to its talk at once) and the dialogue locks, no day's roll meanwhile.
+    // from init, so a meeting goes to its talk at once) and the dialogue locks, no day nor roll meanwhile.
     private static GameWorld WithMeetings(bool talks = false)
     {
         var world = NewGame(talks);

@@ -19,7 +19,7 @@ namespace Crateris.Core.World;
 /// Encounters in hyperspace (docs/plans/stage-3b.md, item 3): the shared
 /// list (<see cref="Encounters"/>), each player's random numbers while
 /// they're in hyperspace (UQM's TFB_Random, seeded as each stay in
-/// hyperspace begins), the daily roll for each player in hyperspace, and
+/// hyperspace begins), the roll for each player in hyperspace on its beat of real time, and
 /// each frame's encounters (after the clock, as starcon.c's
 /// on_battle_frame runs SeedUniverse after GameClockTick).
 /// </summary>
@@ -152,6 +152,7 @@ public sealed partial class GameWorld
     /// </summary>
     internal void HyperspaceEncounterRolls()
     {
+        BeforeRollsForTests?.Invoke();
         ++HyperspaceEncounterRollCount;
         if (Encounters is not { } encounters)
             return;
@@ -163,6 +164,9 @@ public sealed partial class GameWorld
             p.Ship.UsedBroadcaster = false;
         }
     }
+
+    /// <summary>What a test does as each beat's rolls begin, or null.</summary>
+    internal Action? BeforeRollsForTests { get; set; }
 
     /// <summary>How many times the rolls' beat has come (tests).</summary>
     internal int HyperspaceEncounterRollCount { get; private set; }

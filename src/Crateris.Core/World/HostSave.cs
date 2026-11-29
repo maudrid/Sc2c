@@ -183,9 +183,7 @@ public static class HostSave
     /// has none); one aboard a flagship on no journey is refused. Version 18
     /// also has the frames into the hyperspace encounters' roll
     /// (ClockState.FramesIntoRoll, the owner's decision of 2026-11-29: the
-    /// rolls on real time), an optional part: a save without it starts the
-    /// beat afresh, and a save's settings without
-    /// GameSettings.SecondsPerEncounterRoll take the default.
+    /// rolls on real time).
     /// </summary>
     public const int Version = 18;
     public const int OldestReadableVersion = 1;
@@ -257,7 +255,7 @@ public static class HostSave
     public sealed record WorldState(
         int Star, int Planet, int? Moon, uint MineralTaken, uint EnergyTaken, uint BiologicalTaken);
 
-    public sealed record ClockState(int Year, int Month, int Day, int FramesIntoDay, int FramesIntoRoll = 0);
+    public sealed record ClockState(int Year, int Month, int Day, int FramesIntoDay, int FramesIntoRoll);
 
     public sealed record FlightState(
         int LogX, int LogY, int Facing, uint Fuel, int Status, int TurnWait, int ThrustWait,

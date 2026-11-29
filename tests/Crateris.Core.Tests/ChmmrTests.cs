@@ -58,8 +58,8 @@ public class ChmmrTests
         // Procyon's Ilwrath gone, so no guard meets a ship with the Sun Device (genchmmr.c).
         story.SetFleet("ILWRATH_SHIP", story.Fleet("ILWRATH_SHIP") with { ActualStrength = 0 });
         story.SetAlliance("ILWRATH_SHIP", Allied.Dead);
-        world.Clock.FramesIntoDay = -100000;   // no day's roll meanwhile
-        world.Clock.FramesIntoRoll = -100000;
+        world.Clock.FramesIntoDay = -100000;   // no day meanwhile
+        world.Clock.FramesIntoRoll = -100000;   // nor roll
         return world;
     }
 

@@ -85,8 +85,8 @@ public class CreditsAndFuelTests
         world.TalkLibrary = UrquanMeetingTests.Library.Value;
         world.DialogueLocks = DialogueLocks.Load(DataDir);
         world.Story!.Set("STARBASE_AVAILABLE", 1);
-        world.Clock.FramesIntoDay = -100000;   // no day's roll meanwhile
-        world.Clock.FramesIntoRoll = -100000;
+        world.Clock.FramesIntoDay = -100000;   // no day meanwhile
+        world.Clock.FramesIntoRoll = -100000;   // nor roll
         int star = world.Systems!.Map.Stars.First(s => s.Special == "SLYLANDRO_DEFINED").Number;
         world.PutInSystem("h", star);
         // The guest talks to the Slylandro at their gas giant; the host, in their system, tops them up.

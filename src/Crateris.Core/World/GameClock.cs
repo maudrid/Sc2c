@@ -66,8 +66,9 @@ public sealed class GameClock
 
     /// <summary>
     /// Advance the encounter roll's beat one frame, a roll every
-    /// <paramref name="secondsPerRoll"/>; stopped when the clock is, by the
-    /// host's pause. Returns true when a roll is due.
+    /// <paramref name="secondsPerRoll"/>. It stops where the clock does:
+    /// the frames the world doesn't step (the host's pause, a story pause,
+    /// the game over). Returns true when a roll is due.
     /// </summary>
     public bool TickRoll(double secondsPerRoll)
     {

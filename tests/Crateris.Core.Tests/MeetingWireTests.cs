@@ -33,7 +33,7 @@ public class MeetingWireTests
 
     // A host session with two guests (peers 1 and 2) in hyperspace, the
     // host at (5800, 6100) and each guest 600 units further east, every
-    // race's groups kept, no day's roll, the battles' content and the
+    // race's groups kept, no day nor roll, the battles' content and the
     // dialogue locks; each race's talk the test's (MeetingTests.TestTalk:
     // a line, one reply, then its end), the last made kept.
     private sealed class Game
@@ -61,8 +61,8 @@ public class MeetingWireTests
         }
         world.Story!.Set("STARBASE_AVAILABLE", 1);
         world.Story.Set("SLYLANDRO_MULTIPLIER", 0);
-        world.Clock.FramesIntoDay = -100000;   // no day's roll meanwhile
-        world.Clock.FramesIntoRoll = -100000;
+        world.Clock.FramesIntoDay = -100000;   // no day meanwhile
+        world.Clock.FramesIntoRoll = -100000;   // nor roll
         world.BattleKit = WorldBattleTests.Kit();
         world.DialogueLocks = DialogueLocks.Load(DataDir);
         if (testTalks)
