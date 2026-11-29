@@ -2,7 +2,7 @@
 
 Stage 3c makes the story move: the events UQM's talks queue run, the story worlds give up what's on them, the devices do what they do, and the places 3b-2 left shut open (`docs/plans/stage-3c.md`). It's built: eleven items and the docs. What's left is the endgame's (the plan's "Left for the endgame", and the end of this page).
 
-**The clock's rate in these runs:** the headless runs below were tried at 5 s a game day, the default until 2026-11-29 (now 45 s), so each new game's command names `--seconds-per-day 5`; a run that loads a save keeps the rate the save was made with, and one described as "the same with" another takes that one's options.
+**The clock's rate in these runs:** the headless runs below were tried at 5 s a game day, the default until 2026-11-29 (now 45 s). To repeat one as it was tried, start its new game with `--seconds-per-day 5`: most commands name it, but not every one (a few name another rate on purpose); a run that loads a save keeps the rate the save was made with.
 
 What you can try, each in its item's section below:
 
@@ -199,7 +199,7 @@ With several players:
 
 Tried headless, each with `--host --no-upnp --id host --name Host --save FILE` (a scratch file; the later runs `--load` the same file):
 
-- `--start-date 2159-02-17 --quit-after 48`: "Starting on 2159-02-17: 1461 days passed, 100 events run (ARILOU_ENTRANCE_EVENT, ...)", ending with the victory, and "host: The Kohr-Ah have won their war with the Ur-Quan and begun to wipe out every other race: they're heading for the Druuge."; the save has `KOHR_AH_FRENZY` 1 and the Kohr-Ah's fleet at (6112, 6139) on its way to (9500, 2792), 30 days left.
+- `--start-date 2159-02-17 --seconds-per-day 5 --quit-after 48`: "Starting on 2159-02-17: 1461 days passed, 100 events run (ARILOU_ENTRANCE_EVENT, ...)", ending with the victory, and "host: The Kohr-Ah have won their war with the Ur-Quan and begun to wipe out every other race: they're heading for the Druuge."; the save has `KOHR_AH_FRENZY` 1 and the Kohr-Ah's fleet at (6112, 6139) on its way to (9500, 2792), 30 days left.
 - `--load FILE --start-date 2159-03-19 --quit-after 48`: "3 events run (ARILOU_EXIT_EVENT, ARILOU_ENTRANCE_EVENT, KOHR_AH_GENOCIDE_EVENT)", "host: The Druuge have been destroyed by the Kohr-Ah.", "host: The Kohr-Ah are heading for the Mycon."
 - `--load FILE --start-date 2159-11-19 --quit-after 600`: "...; the Kohr-Ah have destroyed every race: the game is lost", each race destroyed and each course in turn (the Mycon, the VUX, the Orz, the Spathi, the Zoq-Fot-Pik, the Umgah, the Arilou, the Thraddash, the Supox, the Utwig, the Yehat, the Pkunk, the Ilwrath), "host: The Kohr-Ah have wiped out every other race: they're heading for Sol."; then "A story pause for everyone: the Kohr-Ah have destroyed every race", "The story's talk (blackur), host replying, shown to everyone", the talk's line, "host: the story's closing lines heard", "The story pause is over: ...", "Game over: the Kohr-Ah have destroyed every race". The save file is left as it was (2159-03-19).
 - `--start-state KOHR_AH_KILLED_ALL=1 --quit-after 200`: the same end as the game starts; no save is written.

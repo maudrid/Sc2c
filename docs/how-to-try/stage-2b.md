@@ -2,7 +2,7 @@
 
 Stage 2b lands you on worlds. From orbit you pick a landing site, the lander drops onto the world's surface and you drive it around: pick up minerals until it's full, stun creatures until they're canned and pick them up as bio data, and survive quakes, lightning and lava, or lose crew to them, and the whole lander if they all die. Take off and what you carried is in your ship's hold, shown in the Manifest's Cargo display. Players orbiting the same world land on the same surface together, see each other, and race for the same deposits: each is taken once. Everything on the surface is UQM 0.8.0's own lander code, checked frame by frame against recordings of UQM. The plan, with every decision, is `docs/plans/stage-2b.md`; what differs from UQM is in `docs/differences.md`.
 
-**The clock's rate in these runs:** the headless runs below were tried at 5 s a game day, the default until 2026-11-29 (now 45 s), so each new game's command names `--seconds-per-day 5`; a run that loads a save keeps the rate the save was made with, and one described as "the same with" another takes that one's options.
+**The clock's rate in these runs:** the headless runs below were tried at 5 s a game day, the default until 2026-11-29 (now 45 s). To repeat one as it was tried, start its new game with `--seconds-per-day 5`: most commands name it, but not every one (a few name another rate on purpose); a run that loads a save keeps the rate the save was made with.
 
 ![The lander on Luna, with the scan map below and its gauges at the left](../screenshots/stage-2b-landed.png)
 
