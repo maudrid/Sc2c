@@ -2,6 +2,8 @@
 
 Stage 2 adds star systems. Fly from hyperspace into any of the 502 stars, around its planets and moons, into orbit, and back out, alone or with friends. Every planet and moon, each world's planet report and its mineral, energy and life nodes are generated from the star's seed exactly as UQM 0.8.0 generates them. The plan, with every decision, is `docs/plans/stage-2.md`.
 
+**The clock's rate in these runs:** the headless runs below were tried at 5 s a game day, the default until 2026-11-29 (now 45 s), so each new game's command names `--seconds-per-day 5`; a run that loads a save keeps the rate the save was made with, and one described as "the same with" another takes that one's options.
+
 There's still no UQM content (the first-run download is the next stage), so the drawing is a placeholder: worlds are plain circles in a colour for their kind, the planet report's labels are our own wording, and scan dots are coloured circles. Positions, sizes, orbit colours, the menus and the timing of the scan are UQM's.
 
 ![Orbiting Earth's Moon after an auto scan: the planet report, and the Moon's minerals (small dots), its one energy node (red) and the 10 Brainbox Bulldozers (green)](../screenshots/stage2-orbit-scan.png)
@@ -107,7 +109,7 @@ The screenshots were taken under a virtual display, the same way you can:
 ```
 xvfb-run -a -s "-screen 0 1024x768x24" godot --rendering-driver opengl3 --path game -- \
   --host --no-upnp --name Host --start-orbit 82:2:1 \
-  --script "none:10,select:2,select:2,none:200" --quit-after 230 --screenshot scan.png
+  --script "none:10,select:2,select:2,none:200" --seconds-per-day 5 --quit-after 230 --screenshot scan.png
 ```
 
 `--script` drives the orbit menu with `up`, `down`, `select` and `cancel` (each pressed once as its step starts) as well as the flight keys (`left`, `right`, `thrust`, `action`, `none`).

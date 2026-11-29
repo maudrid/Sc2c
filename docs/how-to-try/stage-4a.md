@@ -2,6 +2,8 @@
 
 Stage 4a brings UQM's combat, for several players at once. In the opening, the Ilwrath ship's talk ends in a battle by Earth, as in UQM: the player who talked fights it on UQM's battle screen (the arena with its planet and asteroids, the stars, the status panel with each ship's captain, crew and energy), flying their own ship with its own guns against UQM's Ilwrath and its AI. A marker shows the battle by Earth, and the others fly into it to help: each sees the battle from their own ship, with a minimap of the arena. A guest's escort that dies becomes a wreck a friend can revive by flying into it and giving it crew; the flagship's death ends the game for everyone. A battle won pays its salvage, split between the players still in it. After the opening, a player can retreat as in UQM, for five units of their own fuel. The host can pause everything. The engine, the ships, the AI and the drawing are UQM 0.8.0's own, ported and checked frame by frame against recordings of UQM running them. The plan, with every decision, is `docs/plans/stage-4.md`; what differs from UQM is in `docs/differences.md`.
 
+**The clock's rate in these runs:** the headless runs below were tried at 5 s a game day, the default until 2026-11-29 (now 45 s), so each new game's command names `--seconds-per-day 5`; a run that loads a save keeps the rate the save was made with, and one described as "the same with" another takes that one's options.
+
 ![The host's battle screen: the flagship and the Ilwrath, the status panel with both ships](../screenshots/stage4a-battle-host.png)
 
 ## Set up
@@ -82,8 +84,8 @@ As in stage 3a (`docs/how-to-try/stage-3a.md`'s table), and new in 4a:
 What should happen with each (each was run this way, headless):
 
 - `--start-visit base-report --script "none:300,select:1,none:400,select:1,none:400"`: the first reply ("We found the base, but it was abandoned years ago."), the Ilwrath hails, its first reply ("Where the hell did you come from?"); the battle starts at about frame 700, the Ilwrath's last lines a notice. Left unflown, the flagship is destroyed: "Battle 1 against the ilwrath lost: ... destroyed", then "Game over: the flagship was lost."
-- `--start-battle ilwrath --script "none:40,takeoff:60,none:200" --quit-after 300`: the flagship warps in, retreats, and is out of the battle by frame 190: "You got away."; its fuel is 5 units, from 10.
-- `--start-battle ilwrath --script "none:40,pause:1,none:100" --quit-after 140`: "The host paused the game"; the report's `host_paused` is true.
+- `--start-battle ilwrath --script "none:40,takeoff:60,none:200" --seconds-per-day 5 --quit-after 300`: the flagship warps in, retreats, and is out of the battle by frame 190: "You got away."; its fuel is 5 units, from 10.
+- `--start-battle ilwrath --script "none:40,pause:1,none:100" --seconds-per-day 5 --quit-after 140`: "The host paused the game"; the report's `host_paused` is true.
 - `tools/test_network.py`: a host with `--start-battle ilwrath --guests-in-battle` and a guest through the lossy relay: the guest is told it joined and is sent its battle every frame.
 
 ## The parts, and what checks them
