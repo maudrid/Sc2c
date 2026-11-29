@@ -78,7 +78,7 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Next step
 
-Change item 10's 15 days to the hypnotised ship's alone with the captain's log (Decided, 2026-11-29; the owner's go-ahead the same day): built (`0f766fc`..`3c9bb92`; item 10's Progress row, its change of 2026-11-29 and readings (bq) to (cb); protocol 41, save version 18; `#` for the date's ▒, which no UQM font has; `docs/screenshots/stage3c-hypnosis-log.png`); review round 1 running (two reviewers). After that, wait for the owner's go-ahead for stage 3c item 11 (the Chmmr), and their word on items 9's and 10's readings (below).
+Change item 10's 15 days to the hypnotised ship's alone with the captain's log (Decided, 2026-11-29; the owner's go-ahead the same day): built (`0f766fc`..`3c9bb92`; item 10's Progress row, its change of 2026-11-29 and readings (bq) to (cb); protocol 41, save version 18; `#` for the date's ▒, which no UQM font has; `docs/screenshots/stage3c-hypnosis-log.png`); review round 1 (two reviewers) found two minor bugs (the waiting ship left with no star just left; a guest's black dropping before the Ur-Quan's fade-in if a snapshot comes late), a test gap and nits, being fixed by the builder with the owner's rule for a guest joining mid-journey. After that, wait for the owner's go-ahead for stage 3c item 11 (the Chmmr), and their word on items 9's and 10's readings (below).
 
 ## Decisions waiting on the owner
 
