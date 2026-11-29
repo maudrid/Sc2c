@@ -150,7 +150,7 @@ The rescue-only talk beside another player's, the bio data's count-down and gift
 ### Known limits of item 4
 
 - **The bio count-down** plays before the reply's lines (UQM's comes after the first of them), as the minerals' at the starbase does; a unit a millisecond (UQM's loop has no wait of its own).
-- **The broadcaster** is stage 3c's device: only `--start-state USED_BROADCASTER=1` (the host's) brings the Melnorme at 100% until then: one roll, fuel or not, while `MELNORME_ANGER` is below 3, the player has no Melnorme group already and the hyperspace encounter list has room; the roll spends it, as entering or leaving a system does.
+- **The broadcaster** is stage 3c's device (used in play since stage 3c item 8): only `--start-state USED_BROADCASTER=1` (the host's) brings the Melnorme at 100% until then: one roll, fuel or not, while `MELNORME_ANGER` is below 3, the player has no Melnorme group already and the hyperspace encounter list has room; the roll spends it, as entering or leaving a system does.
 - **Saves:** item 4's rescue fields and broadcaster's use are version 14's optional part (`players[].melnorme`); item 3's code loading such a save drops them.
 
 ## Item 5: the Shofixti and the Zoq-Fot-Pik

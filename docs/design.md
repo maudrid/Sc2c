@@ -60,7 +60,7 @@ Every rule below is decided. Values still to set are listed under Open items and
 | Disconnect mid-battle | Counts as a retreat, with the usual fuel cost | Never a loss, as in UQM. Also applies where UQM forbids retreat, because a disconnected ship has to leave |
 | Game clock | One shared clock | Story deadlines and fleet movement are shared threats |
 | Clock rate | Constant: one fixed rate (seconds per game day, a host setting) whatever players are doing. Only story pauses and the host's pause stop it | Simple and the same for solo and co-op; more players don't make deadlines come sooner. Differs from UQM, whose rate depends on the activity (see `docs/differences.md`) |
-| Story conversations and events | Pause the game for everyone and show it to all players | Replaces the old "crucial events interrupt all" rule. One exception: the Talking Pet's 15 days are the hypnotised ship's own journey, its player's screen black with a captain's log while everyone else plays on (the owner, 2026-11-29) |
+| Story conversations and events | Story conversations and time skips pause the game for everyone and show it to all players; the clock's events run on time and are told to every player (next row) | Replaces the old "crucial events interrupt all" rule. One exception: the Talking Pet's 15 days are the hypnotised ship's own journey, its player's screen black with a captain's log while everyone else plays on (the owner, 2026-11-29) |
 | Story events with several players | The clock's events run on their day whoever is where: an event UQM holds while "the player" is in a race's system waits while any player is there; one that changes a race being talked to runs anyway, the meeting going on as it began; every event that changes a race is told to every player (the stage 3c plan's questions 1 and 2, the owner, 2026-11-27) | `docs/differences.md` row 88 |
 | Who replies in story talks | Whoever started it; others watch | Anyone can make any choice; it affects everyone |
 | Dialogue lock | One player per alien race in conversation at a time | Applies to ordinary conversations |
@@ -117,7 +117,7 @@ Guests connect over the internet to the host's server; the host plays through th
 - **Client:** rendering, input, audio, the battle camera and minimap, player chat.
 - **Planets:** generated deterministically from seeds, so the server sends seeds, not planet data.
 - **Combat:** runs on the host's server, with clients sending inputs, since any fight can become multiplayer.
-- **Story pause:** a story conversation or event moves every player into a shared "watching" state until it ends.
+- **Story pause:** a story conversation or a time skip moves every player into a shared "watching" state until it ends (not the Talking Pet's 15 days, the hypnotised ship's own journey); the clock's events pause nobody.
 
 | Choice | Decision |
 | --- | --- |
@@ -245,7 +245,7 @@ Bugs found in play go back to the code session with the error text, a screenshot
 - [x] Decide who can use the devices and whether the group must be present: devices are held by ships (the owner, 2026-11-27, the stage 3c plan's question 5): the portal spawner every player's once anyone has it, every other device one ship's, used by its holder and handed over close by, the bomb usable only aboard the host's ship; held by ships since stage 3c item 5, their uses in item 8
 - [x] List the escort module set: escorts fight with the flagship's battle code and their own modules, their kit has a gun in the nose (a setting), and at the starbase they may buy every module the flagship may but the high-efficiency fuel system and the bomb's parts, at the flagship's prices and by its rules: landers, storage bays, the combat modules (stage 4, decision 3; built in stage 4a), and crew pods, fuel tanks, thrusters and turning jets, each capped below the flagship by a host setting (decided 2026-11-13; built, `docs/plans/escort-upgrades.md`)
 - [ ] Set the escorts' caps (`GameSettings.EscortCaps`; placeholders thrusters 8, turning jets 6, fuel tanks 4, crew pods 2) by playtesting
-- [x] Mark which conversations and events count as story (pause for all): each conversation's rule is in `src/Crateris.Core/Comm/TalkRules.cs` (stage 3, decision 6); 3b and 3c add theirs, and the events' with them
+- [x] Mark which conversations and events count as story (pause for all): each conversation's rule is in `src/Crateris.Core/Comm/TalkRules.cs` (stage 3, decision 6), 3b's and 3c's scripts with theirs; the clock's events pause nobody: they run on time and are told to every player (stage 3c, `docs/differences.md` row 88), and the time skips are story pauses but the Talking Pet's 15 days (the owner, 2026-11-29)
 - [ ] Draft the server data model and message protocol
 - [ ] Contact the UQM community before going public
 - [ ] Consult a lawyer before public release

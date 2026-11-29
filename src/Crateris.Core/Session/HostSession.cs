@@ -216,9 +216,10 @@ public sealed class HostSession
     /// loaded, and is saved with it. Needs the story
     /// (InvalidOperationException); a field that isn't one, one kept out of
     /// the shared story (<see cref="StoryState.NotShared"/>: each talk's,
-    /// ship's or player's own; but the broadcaster's use and the devices
-    /// held by ships, stage 3c item 5, are set on the host's ship, a
-    /// recorded device's shared record with it), or a value that isn't a number from 0 to
+    /// ship's or player's own; but the broadcaster's use, the devices held
+    /// by ships (stage 3c item 5, a recorded device's shared record with
+    /// them) and the Talking Pet's hypnosis (PLAYER_HYPNOTIZED, item 10) are
+    /// set on the host's ship), or a value that isn't a number from 0 to
     /// what the field's bits hold is an ArgumentException, before anything
     /// changes. A field given twice takes the last value.
     /// </summary>
