@@ -29,8 +29,8 @@ namespace Crateris.Core.World;
 /// ship's own (<see cref="PlayerShip.Hypnotized"/>), set by the Pet's talk
 /// on its answerer; what follows is that ship's own journey (the owner's
 /// decision of 2026-11-29, <see cref="HypnosisJourney"/>): its player's
-/// screen fades to black, then the ship is gone from everyone else's for 15
-/// game days on the shared clock, which runs on for everyone, its player
+/// screen fades to black, then the ship is gone from everyone else's for 5
+/// game days (<see cref="HypnosisJourney.Days"/>) on the shared clock, which runs on for everyone, its player
 /// reading the captain's log; then it's put at the Ur-Quan at (5288, 4892)
 /// and charged the fuel for the way (topped up to a random 5 to 9 units
 /// under 5). The Ur-Quan's group is that ship's alone, made beside it once

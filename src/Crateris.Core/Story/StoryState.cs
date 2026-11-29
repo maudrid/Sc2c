@@ -518,7 +518,7 @@ public sealed class StoryState
 
     /// <summary>
     /// The events the port runs (EventHandler's cases): since stage 3c
-    /// item 4, every one gameev.h has. The daily hyperspace encounters and
+    /// item 4, every one gameev.h has. The daily hyperspace encounter event and
     /// the Slylandro ramps came with stage 3b-1, the events with no mission
     /// (the Arilou's portal opening and closing, their look at the Umgah,
     /// the Shofixti's return, the Spathi's shield, the Zoq-Fot-Pik's

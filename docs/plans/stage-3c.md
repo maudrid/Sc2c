@@ -24,7 +24,7 @@ The decisions of stage 3a, stage 4, stage 4b, 3b-1 and 3b-2 hold here unless a q
 - Hand a device to a friend close by, and find a leaver's devices in the container they left behind. Follow the arrows at the screen's edge to other players, wrecks and containers.
 - Open the Devices list in hyperspace, in a system or in orbit, and use what your ship holds: mend the Ultron, call the Melnorme with the broadcaster, talk to the Ilwrath's "gods", set off the Utwig bomb aboard the host's ship (question 6).
 - On the 17th of a month, find the Arilou's portal and fly through to QuasiSpace; fly to the Arilou at home, or out through a vortex. Open a portal of your own with the spawner (question 7).
-- Orbit the Umgah's world once the Arilou have told you about the zombies; take the Talking Pet aboard, or be hypnotised and wake up 15 days later in front of the Ur-Quan (5 days since the owner's decision of 2026-11-29).
+- Orbit the Umgah's world once the Arilou have told you about the zombies; take the Talking Pet aboard, or be hypnotised and wake up 15 days later in front of the Ur-Quan (5 days since 2026-11-30, the owner's decision of 2026-11-29).
 - Free the Chmmr with the Sun Device and come back with the Pet and the bomb in the host's flagship: it's rebuilt as the bomb ship and flown to Earth, two weeks pass (question 9).
 - Reach every one of these with the testing flags too: `--start-state`, `--start-devices`, and a new `--start-date` to put the clock where an event falls (item 1).
 
