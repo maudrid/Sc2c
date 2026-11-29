@@ -221,6 +221,7 @@ public class StoryPauseTests
         Run(world, 100);
         Assert.Equal(date, Date(world));   // the clock waits for the story
         Assert.Equal(rolls, world.HyperspaceEncounterRollCount);   // and so do the encounters' rolls
+        Assert.Equal(1_000_000, world.Clock.FramesIntoRoll);   // their beat where it was
         for (int i = 0; i < 100 && world.Pause is not null; ++i)
             Assert.True(world.ChooseReply("h", 0, pause.Round));
         Assert.Null(world.Pause);
