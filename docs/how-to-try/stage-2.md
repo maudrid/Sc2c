@@ -2,7 +2,7 @@
 
 Stage 2 adds star systems. Fly from hyperspace into any of the 502 stars, around its planets and moons, into orbit, and back out, alone or with friends. Every planet and moon, each world's planet report and its mineral, energy and life nodes are generated from the star's seed exactly as UQM 0.8.0 generates them. The plan, with every decision, is `docs/plans/stage-2.md`.
 
-**The clock's rate in these runs:** the headless runs below were tried at 5 s a game day, the default until 2026-11-29 (now 45 s). To repeat one as it was tried, start its new game with `--seconds-per-day 5`: most commands name it, but not every one (a few name another rate on purpose); a run that loads a save keeps the rate the save was made with.
+**The clock's rate in these runs:** the headless runs below were tried at 5 s a game day, the default until 2026-11-29 (now 45 s). To repeat one as it was tried, give its new game `--seconds-per-day 5` where the command names no rate; a run that loads a save keeps the rate the save was made with.
 
 There's still no UQM content (the first-run download is the next stage), so the drawing is a placeholder: worlds are plain circles in a colour for their kind, the planet report's labels are our own wording, and scan dots are coloured circles. Positions, sizes, orbit colours, the menus and the timing of the scan are UQM's.
 
