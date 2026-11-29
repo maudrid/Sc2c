@@ -312,7 +312,7 @@ public sealed class SupoxScript : CommScript
         {
             NPCPhrase("TAKE_ULTRON");
 
-            // The broken Ultron handed over: the group's.
+            // The broken Ultron handed over: aboard the answering ship (since stage 3c item 5); ULTRON_CONDITION the story's shared record.
             SetGameState("SUPOX_WAR_NEWS", 0);
             SetGameState("ULTRON_CONDITION", 1);
 
