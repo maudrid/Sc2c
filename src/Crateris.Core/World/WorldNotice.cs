@@ -13,9 +13,10 @@ namespace Crateris.Core.World;
 /// (docs/plans/stage-3b.md, decision 11), or one of the clock's events that
 /// changed a race (the owner, 2026-11-21: every such event is told to every
 /// player). Stage 3b-1 brought the first and 3b-2 its talks' (alliances,
-/// ships given, prices raised); 3c adds its story events' here (item 1:
-/// the Shofixti's return, the Spathi's shield, the Zoq-Fot-Pik's distress
-/// and death, the Yehat's civil war).
+/// ships given, prices raised); 3c its story events' (item 1: the
+/// Shofixti's return, the Spathi's shield, the Zoq-Fot-Pik's distress and
+/// death, the Yehat's civil war; item 3 the missions' steps; item 4 the
+/// genocide's) and the leavers' containers (item 5).
 /// </summary>
 public enum NoticeEvent : byte
 {

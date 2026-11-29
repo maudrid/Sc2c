@@ -211,8 +211,8 @@ public sealed class HostSession
     /// <summary>
     /// --start-state NAME=VALUE,... (testing, the stage 3b-2 plan's item 1):
     /// these story fields set (SET_GAME_STATE, by globdata.h's name as
-    /// data/game-state.json has them), to reach what waits on stage 3c's
-    /// devices and events. Like --start-devices it changes whatever game is
+    /// data/game-state.json has them), to reach a story state without
+    /// playing to it. Like --start-devices it changes whatever game is
     /// loaded, and is saved with it. Needs the story
     /// (InvalidOperationException); a field that isn't one, one kept out of
     /// the shared story (<see cref="StoryState.NotShared"/>: each talk's,

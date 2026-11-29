@@ -33,7 +33,8 @@ public sealed record Device(string Name, int Id, string? Field, int? Value, bool
 /// also the story's only record that the thing was found, sold or given
 /// (<see cref="RecordedFields"/>): those keep their shared field as that
 /// record, apart from the holding. Each player's Manifest lists the
-/// shared devices and their own ship's. Using them is stage 3c item 8.
+/// shared devices and their own ship's. Used since stage 3c item 8
+/// (<see cref="DeviceUses"/>).
 /// </summary>
 public sealed class DeviceTable
 {

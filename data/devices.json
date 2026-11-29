@@ -10,7 +10,8 @@
     ]
   },
   "_notes": [
-    "The group inventory (stage 3a, item 10): the things the group carries, in the order the Manifest's Devices list shows them (InventoryDevices). field is the story field that says the device is aboard: aboard when it isn't 0, or, with value, when it is that value (the Ultron's repairs). listed false: devices.c never lists it (the data plates, and the destruct code, compiled out under NEVER).",
+    "The devices (stage 3a, item 10), in the order the Manifest's Devices list shows them (InventoryDevices). field is the story field that says UQM's one ship has the device aboard: aboard when it isn't 0, or, with value, when it is that value (the Ultron's repairs). listed false: devices.c never lists it (the data plates, and the destruct code, compiled out under NEVER).",
+    "In the port devices are held by ships (stage 3c item 5; the owner's answer to the stage 3c plan's question 5): the portal spawner's and the Lunar base's fields stay shared story, every player's; every other listed device is held by one ship at a time, its field read from the holder's hold; ULTRON_CONDITION and the Druuge's two fakes' fields also stay shared as the story's record that the thing was found, sold or given (src/Crateris.Core/Story/Devices.cs).",
     "A device's name is the game strings' DEVICE_STRING_BASE + 1 + id (two words, one a line); its icon MiscDataFrame's 77 + id."
   ],
   "devices": [

@@ -62,8 +62,8 @@ namespace Crateris.Game;
 /// --start-devices DEVICE[,DEVICE] (host: these devices are had, by data/devices.json's name or number: the portal
 /// spawner and the Lunar base by everyone, every other one aboard the host's ship, as devices are held by ships since
 /// stage 3c item 5),
-/// --start-state NAME=VALUE[,NAME=VALUE] (host: these story fields set, by data/game-state.json's name, to reach what
-/// waits on stage 3c's devices and events; repeatable; a field that isn't one, a value past what its bits hold, or a
+/// --start-state NAME=VALUE[,NAME=VALUE] (host: these story fields set, by data/game-state.json's name, to reach a
+/// story state without playing to it; repeatable; a field that isn't one, a value past what its bits hold, or a
 /// field each talk, ship or player keeps of its own (StoryState.NotShared: GLOBAL_FLAGS_AND_DATA, the Melnorme's
 /// credits, ...) is refused, but USED_BROADCASTER, PLAYER_HYPNOTIZED (the Talking Pet's hypnosis: the host's ship, in
 /// hyperspace, meets the Ur-Quan's hypnosis talk at once; stage 3c item 10) and the devices held by ships, which are set
@@ -177,7 +177,7 @@ public sealed class Options
     /// </summary>
     public string[]? StartDevices { get; private set; }
 
-    /// <summary>--start-state NAME=VALUE[,...], repeatable: these story fields set at the start (testing: what waits on stage 3c).</summary>
+    /// <summary>--start-state NAME=VALUE[,...], repeatable: these story fields set at the start (testing: a story state without playing to it).</summary>
     public List<string>? StartState { get; private set; }
 
     /// <summary>--start-fleet SHIP[:CREW][,...]: the host's fleet is these ships (testing).</summary>
