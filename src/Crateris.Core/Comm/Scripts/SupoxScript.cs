@@ -23,7 +23,8 @@ namespace Crateris.Core.Comm.Scripts;
 /// Utwig asked about (SUPOX_WAR_NEWS: "anyone around here?" shows the
 /// Utwig's sphere, StartSphereTracking, and is "what relation to the
 /// Utwig?" once the Utwig have been met anywhere) down to the broken
-/// Ultron handed over (ULTRON_CONDITION 1, the group's), kept politely
+/// Ultron handed over (aboard the answering ship since stage 3c item 5,
+/// ULTRON_CONDITION 1 the story's shared record), kept politely
 /// or with "now we eat you" (SUPOX_HOSTILE, their greetings counted
 /// afresh); with the Ultron aboard the repairs asked about by its state
 /// (SUPOX_ULTRON_HELP, once). The allies (made by the Utwig's script
