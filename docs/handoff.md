@@ -78,7 +78,7 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Next step
 
-Finish stage 3c item 11 (the Chmmr; the owner's go-ahead of 2026-11-29): built (`500cd91`..`d22f79f`; its Progress row: what was built, readings (ch) to (cr), what's left open; protocol 42; with it a fix for saves whose story changed the systems, e.g. after the Spathi shield, being refused on load); review round 1 running (two reviewers); review rounds until clean, then report and wait (item 12 needs its own go-ahead). Items 9's and 10's readings (below) still wait on the owner's word.
+Finish stage 3c item 11 (the Chmmr; the owner's go-ahead of 2026-11-29): built (`500cd91`..`d22f79f`; its Progress row: what was built, readings (ch) to (cr), what's left open; protocol 42; with it a fix for saves whose story changed the systems, e.g. after the Spathi shield, being refused on load); review round 1 (two reviewers) found two bugs (a ship kept in a system the story changed, e.g. a leaver's at Kahr when the Spathi shield themselves, landing where its client shows a shield; a guest's starbase buy line showing 0 RU after the bomb), gaps (start options before the systems follow the story; the Sun Device freeing the Chmmr twice; the rebuilt flagship, crew 0, flying and fighting while it waits to be moved), test gaps and docs, being fixed by the builder; review rounds until clean, then report and wait (item 12 needs its own go-ahead). Items 9's and 10's readings (below) still wait on the owner's word.
 
 ## Decisions waiting on the owner
 
