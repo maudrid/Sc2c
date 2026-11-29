@@ -13,7 +13,7 @@ Where the work stands, so the next session (on any computer) can pick it up. Kee
 - **Before it:** `docs/plans/escort-upgrades.md`, the escorts' upgrades (the owner's decision of 2026-11-13, go-ahead 2026-11-16 for this item alone): escorts buy crew pods, fuel tanks, thrusters and turning jets up to host settings (`GameSettings.EscortCaps`, placeholders 8, 6, 4 and 2, the kit's counted), by the flagship's rules and prices. Built and reviewed; its readings of what the decision left open are in the plan (the owner's answers of 2026-11-17 to its two questions with them), its try-out in `docs/how-to-try/escort-upgrades.md`.
 - **Stage 4b is built** (`docs/plans/stage-4b.md`, `docs/how-to-try/stage-4b.md`); stage 4a's too (`docs/plans/stage-4.md`).
 - **Debugging aid:** a UQM run of one recorded battle with every frame whole can be had with a small script on `tools/extract/golden_uqm.py`'s `BattleProgram` (build `battle`, `strings` and `images` with its `build`, then `run_race_battles` on the recorded input).
-- **Last checks** (3c item 10, review round 3's fixes, 2026-11-28): `run_tests.py` ran all 16 topics, 3,181 passed, 0 failed, 0 skipped with the content set; the game build (the two long-standing warnings, `Main.cs`'s CS8602 and `ReportView.cs`'s CS0108); the data checks passed with item 9's build; `tools/test_network.py` fails one check, "host's flagship is where the save left it" (the open item below), three runs of three at item 10's end and once at item 9's last commit `33dd9f9`, so not item 10's; every other check passes. Protocol 40, save version 17 (item 10: each ship's `hypnotized`).
+- **Last checks** (3c item 10's change of 2026-11-29): `run_tests.py` ran all 16 topics, 3,191 passed, 0 failed, 0 skipped with the content set; the game build (the two long-standing warnings, `Main.cs`'s CS8602 and `ReportView.cs`'s CS0108); the data checks passed with item 9's build; `tools/test_network.py` fails one check, "host's flagship is where the save left it" (the open item below), three runs of three at item 10's end and once at item 9's last commit `33dd9f9`, so not item 10's; every other check passes. Protocol 41, save version 18 (item 10's change: the journey).
 - **Headless runs:** always give the host a `--save` file in a scratch folder. `--load` without `--save` goes on saving to the default `host-save.json`, and `--start-fleet`, `--start-allied`, `--start-units` and the like without a `--start-*` place change the default game.
 
 ## Open items
@@ -76,7 +76,7 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Next step
 
-Change item 10's 15 days to the hypnotised ship's alone with the captain's log (Decided, 2026-11-29; the owner's go-ahead the same day), being built, then review it. After that, wait for the owner's go-ahead for stage 3c item 11 (the Chmmr), and their word on items 9's and 10's readings (below).
+Change item 10's 15 days to the hypnotised ship's alone with the captain's log (Decided, 2026-11-29; the owner's go-ahead the same day): built (`0f766fc`..`3c9bb92`; item 10's Progress row, its change of 2026-11-29 and readings (bq) to (cb); protocol 41, save version 18; `#` for the date's ▒, which no UQM font has; `docs/screenshots/stage3c-hypnosis-log.png`); review round 1 running (two reviewers). After that, wait for the owner's go-ahead for stage 3c item 11 (the Chmmr), and their word on items 9's and 10's readings (below).
 
 ## Decisions waiting on the owner
 
