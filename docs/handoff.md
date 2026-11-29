@@ -13,7 +13,7 @@ Where the work stands, so the next session (on any computer) can pick it up. Kee
 - **Before it:** `docs/plans/escort-upgrades.md`, the escorts' upgrades (the owner's decision of 2026-11-13, go-ahead 2026-11-16 for this item alone): escorts buy crew pods, fuel tanks, thrusters and turning jets up to host settings (`GameSettings.EscortCaps`, placeholders 8, 6, 4 and 2, the kit's counted), by the flagship's rules and prices. Built and reviewed; its readings of what the decision left open are in the plan (the owner's answers of 2026-11-17 to its two questions with them), its try-out in `docs/how-to-try/escort-upgrades.md`.
 - **Stage 4b is built** (`docs/plans/stage-4b.md`, `docs/how-to-try/stage-4b.md`); stage 4a's too (`docs/plans/stage-4.md`).
 - **Debugging aid:** a UQM run of one recorded battle with every frame whole can be had with a small script on `tools/extract/golden_uqm.py`'s `BattleProgram` (build `battle`, `strings` and `images` with its `build`, then `run_race_battles` on the recorded input).
-- **Last checks** (3c item 10's change of 2026-11-29, review round 2's fixes; docs only since): `run_tests.py` ran all 16 topics, 3,195 passed, 0 failed, 0 skipped with the content set; the game build (the two long-standing warnings, `Main.cs`'s CS8602 and `ReportView.cs`'s CS0108); `tools/test_network.py` passed all 78 checks with the change's first build (`3c9bb92`, protocol 41; the wire's format unchanged since), the save-place check among them (the open item below: it had failed at `33dd9f9` and at item 10's end); the data checks with item 9's build. Protocol 41, save version 18 (item 10's change: the journey and a guest aboard).
+- **Last checks** (3c item 11's build, 2026-11-29): `run_tests.py` ran all 16 topics, 3,211 passed, 0 failed, 0 skipped with the content set; the game build (the two long-standing warnings, `Main.cs`'s CS8602 and `ReportView.cs`'s CS0108); `tools/test_network.py` passed all 78 checks (protocol 42), the save-place check among them (the open item below); the data checks with item 9's build. Protocol 42, save version 18.
 - **Headless runs:** always give the host a `--save` file in a scratch folder. `--load` without `--save` goes on saving to the default `host-save.json`, and `--start-fleet`, `--start-allied`, `--start-units` and the like without a `--start-*` place change the default game.
 
 ## Open items
@@ -78,7 +78,7 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Next step
 
-Build stage 3c item 11 (the Chmmr; the owner's go-ahead of 2026-11-29): a builder subagent, then review rounds until clean, then report and wait (item 12 needs its own go-ahead). Items 9's and 10's readings (below) still wait on the owner's word.
+Finish stage 3c item 11 (the Chmmr; the owner's go-ahead of 2026-11-29): built (`500cd91`..`d22f79f`; its Progress row: what was built, readings (ch) to (cr), what's left open; protocol 42; with it a fix for saves whose story changed the systems, e.g. after the Spathi shield, being refused on load); review round 1 running (two reviewers); review rounds until clean, then report and wait (item 12 needs its own go-ahead). Items 9's and 10's readings (below) still wait on the owner's word.
 
 ## Decisions waiting on the owner
 
