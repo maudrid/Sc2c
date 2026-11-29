@@ -1370,6 +1370,8 @@ public sealed class HostSession
                 GameWorld.JourneyNews.Began => $"{player}'s captain is hypnotised by the Talking Pet: their screen fades to black",
                 GameWorld.JourneyNews.Gone => $"{player}'s ship sets off for the Ur-Quan: gone from every other screen for "
                                               + $"{HypnosisJourney.Days} days, the clock running on",
+                GameWorld.JourneyNews.Undocked => $"{player}'s escort undocks from the flagship at the Ur-Quan, at "
+                                                  + $"{f.UniverseX / 10.0:0.0} : {f.UniverseY / 10.0:0.0}",
                 _ => $"{player}'s ship comes out at the Ur-Quan at {f.UniverseX / 10.0:0.0} : {f.UniverseY / 10.0:0.0}, "
                      + $"{f.Fuel / 100.0:0.##} units of fuel aboard",
             });
@@ -1379,7 +1381,9 @@ public sealed class HostSession
             int entries = World.JourneyEntries(p.Id) ?? 0;
             int logged = _logEntriesLogged.GetValueOrDefault(p.Id);
             for (int i = logged; i < entries && p.Present; ++i)
-                Logged?.Invoke($"{p.Id}'s captain's log ({World.Clock}): {CaptainsLog.Entries[i].Text}");
+                Logged?.Invoke(p.Ship.Aboard
+                    ? $"{p.Id}, aboard the flagship, is shown the host's captain's log ({World.Clock}): {CaptainsLog.Entries[i].Text}"
+                    : $"{p.Id}'s captain's log ({World.Clock}): {CaptainsLog.Entries[i].Text}");
             if (entries == 0)
                 _logEntriesLogged.Remove(p.Id);
             else if (p.Present)

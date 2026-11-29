@@ -1198,7 +1198,7 @@ public class ThraddashUmgahTests
         MeetingTests.HearClosing(world, "g");
         Retreat(world, "g");
         // Without the protector: the captain hypnotised, at peace, the answerer's ship's own (the real world
-        // answers that with the jump to the Ur-Quan, TalkingPetTests; this test's world has none, and the flag
+        // answers that with the ship's journey to the Ur-Quan, TalkingPetTests; this test's world has none, and the flag
         // is the test's to clear).
         world.SetDevice("g", "TAALO_PROTECTOR_ON_SHIP", 0);
         m = Orbit(world, "g", star, 0);

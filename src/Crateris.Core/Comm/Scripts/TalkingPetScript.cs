@@ -22,7 +22,8 @@ namespace Crateris.Core.Comm.Scripts;
 /// questions (the ship's name spliced into "we are"; the zombies asked
 /// about once they're known, KNOW_UMGAH_ZOMBIES), every way out of them
 /// its compulsion: the captain hypnotised (PLAYER_HYPNOTIZED, the answering
-/// ship's own, which the world answers with the jump to the Ur-Quan), or,
+/// ship's own, which the world answers with that ship's journey to the
+/// Ur-Quan, World.HypnosisJourney), or,
 /// with the Taalo
 /// protector aboard, "I can't compel you" and a fight; every later time
 /// (TALKING_PET_HOME_VISITS) the compulsion at once. With the zombies

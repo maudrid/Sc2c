@@ -355,6 +355,9 @@ public class TalkingPetTests
         // The fade done: the ship out of its system, gone from every screen (not in the snapshot), its fuel and
         // place untouched until the end; day 0 of the log shown; the clock where it was.
         Assert.Equal((Activity.Hyperspace, (int?)null, fuel), (guest.Activity, guest.SystemStar, guest.Flight.Fuel));
+        // On the star's place, it the star just left, as a ship flying out of its system (review round 1).
+        var petStar = world.Systems!.Map.Stars[PetStar(world)];
+        Assert.Equal(((short)petStar.X, (short)petStar.Y, (int?)PetStar(world)), (guest.Flight.UniverseX, guest.Flight.UniverseY, guest.Flight.StarJustLeft));
         Assert.False(InSnapshot(world, "g"));
         Assert.True(InSnapshot(world, "h"));
         Assert.Equal(1, world.JourneyEntries("g"));
@@ -520,6 +523,102 @@ public class TalkingPetTests
         Assert.Null(world.MeetingOf("g"));
         Days(world, 8);
         Assert.True(world.MeetingOf("g") is { Hypnosis: true });
+    }
+
+    [ContentFact]
+    public void TwoShipsOnTheJourneyAtOnceComeOutTogetherAndMeetTheUrquanInTurn()
+    {
+        // Review round 1: the guest hypnotised, then the host (the Pet's compulsion at once on a second visit), both
+        // away at once; both out at the Ur-Quan the same frame; the host (first in the game) meets their group
+        // holding the Ur-Quan's lock, the guest waiting there told who's talking, then meeting its own.
+        var world = NewGame("g");
+        world.Story!.Set("UMGAH_ZOMBIE_BLOBBIES", 1);
+        var (host, guest) = (world.Host.Ship, world.Find("g")!.Ship);
+        Hypnotised(world, "g");
+        ThroughTheFade(world, "g");
+        var h = Orbit(world, "h");
+        Assert.Equal(new[] { "HYPNOTIZE_AGAIN_1" }, Lines(h.Talk!));
+        MeetingTests.HearClosing(world, "h");
+        ThroughTheFade(world, "h");
+        Assert.True(host.Away && guest.Away);
+        Assert.Empty(world.Snapshot().Ships);
+        Assert.Equal(((int?)1, (int?)1), (world.JourneyEntries("g"), world.JourneyEntries("h")));   // each its own log
+        world.TakeNotices();
+        Days(world, 15);
+        Assert.Null(host.Journey);
+        Assert.Null(guest.Journey);
+        Assert.Equal((PetsWorld.UrquanX, PetsWorld.UrquanY), (host.Flight.UniverseX, host.Flight.UniverseY));
+        Assert.Equal((PetsWorld.UrquanX, PetsWorld.UrquanY), (guest.Flight.UniverseX, guest.Flight.UniverseY));
+        var hm = Assert.IsType<Meeting>(world.MeetingOf("h"));
+        Assert.True(hm.Hypnosis);
+        Assert.Equal("h", world.DialogueLocks!.Holder("URQUAN_CONVERSATION"));
+        Assert.Null(world.MeetingOf("g"));
+        Assert.Contains("Host is talking to the Ur-Quan.", Told(world, "g"));
+        // The host's talk over: the guest's own group, beside it, under the lock now free.
+        Choose(world, "h", "bye_init_hypno");
+        MeetingTests.HearClosing(world, "h");
+        Frames(world, 1);
+        var gm = Assert.IsType<Meeting>(world.MeetingOf("g"));
+        Assert.True(gm.Hypnosis);
+        Assert.NotSame(hm.Encounter, gm.Encounter);
+        Assert.Equal((PetsWorld.UrquanX, PetsWorld.UrquanY, "g"), (gm.Encounter!.LocX, gm.Encounter.LocY, world.DialogueLocks.Holder("URQUAN_CONVERSATION")));
+    }
+
+    [ContentFact]
+    public void ANewGuestJoiningWhileTheHostIsHypnotisedRidesAlongAndUndocksBesideItAtTheUrquan()
+    {
+        // The owner's decision of 2026-11-29: a guest joining for the first time while the host's ship is on its
+        // journey is aboard the flagship, unseen and out of the world, shown the host's log; it undocks beside the
+        // host as the host comes out at the Ur-Quan. A guest who was in the game comes back where it left.
+        var world = NewGame("g");
+        world.Story!.Set("UMGAH_ZOMBIE_BLOBBIES", 1);
+        Hypnotised(world, "h");
+        Assert.Equal(JoinResult.Joined, world.Join("k", "k"));   // during the host's fade
+        var k = world.Find("k")!.Ship;
+        Assert.Equal((true, false, false, (int?)0), (k.Aboard, world.Find("k")!.InWorld, InSnapshot(world, "k"), world.JourneyEntries("k")));
+        Assert.Null(k.SystemStar);
+        ThroughTheFade(world, "h");
+        Assert.Equal(1, world.JourneyEntries("k"));
+        var (x, y) = (k.Flight.LogX, k.Flight.LogY);
+        for (int i = 0; i < 5; ++i)
+        {
+            world.SubmitInput("k", world.Frame + 1, ShipInput.Thrust);   // its keys fly nothing
+            world.Step();
+        }
+        Assert.Equal((x, y), (k.Flight.LogX, k.Flight.LogY));
+        // The guest who was in the game, leaving and back: where it left, in the world.
+        var guest = world.Find("g")!;
+        var place = (guest.Ship.Flight.LogX, guest.Ship.Flight.LogY);
+        world.Leave("g");
+        Assert.Equal(JoinResult.Rejoined, world.Join("g", "g"));
+        Assert.Equal((false, true, place), (guest.Ship.Aboard, guest.InWorld, (guest.Ship.Flight.LogX, guest.Ship.Flight.LogY)));
+        // The new guest leaving and back: still aboard.
+        world.Leave("k");
+        Assert.Equal(JoinResult.Rejoined, world.Join("k", "k"));
+        Assert.True(k.Aboard);
+        // A save while it waits: back waiting; refused aboard a flagship on no journey.
+        string json = HostSave.ToJson(world);
+        Assert.Contains("\"aboard\": true", json);
+        var saved = HostSave.FromJson(json, world.Systems!, TestContent.Shapes);
+        Assert.Equal((true, true), (saved.Find("k")!.Ship.Aboard, saved.Host.Ship.Away));
+        Assert.Equal(1, saved.JourneyEntries("k"));
+        var node = System.Text.Json.Nodes.JsonNode.Parse(json)!;
+        node["players"]!.AsArray().Single(p => (string)p!["id"]! == "h")!["journey"] = null;
+        Assert.Throws<InvalidDataException>(() => HostSave.FromJson(node.ToJsonString(), world.Systems!, TestContent.Shapes));
+        Days(world, 6);
+        Assert.Equal(3, world.JourneyEntries("k"));
+        world.TakeJourneyNews();
+        // The host out at the Ur-Quan: the new guest undocks beside it (its undocking scene still to show), free in
+        // the world; the Ur-Quan's meeting is the host's.
+        Days(world, 9);
+        Assert.Null(world.Host.Ship.Journey);
+        Assert.Equal((false, true, (int?)null), (k.Aboard, world.Find("k")!.InWorld, world.JourneyEntries("k")));
+        Assert.Equal((PetsWorld.UrquanX, PetsWorld.UrquanY), (k.Flight.UniverseX, k.Flight.UniverseY));
+        Assert.Equal((world.Host.Ship.Flight.LogX, world.Host.Ship.Flight.LogY), (k.Flight.LogX, k.Flight.LogY));
+        Assert.Contains(world.Snapshot().Ships, s => s.Id == "k" && s.UndockPending);
+        Assert.Contains(world.TakeJourneyNews(), n => n.Player == "k" && n.News == GameWorld.JourneyNews.Undocked);
+        Assert.True(world.MeetingOf("h") is { Hypnosis: true });
+        Assert.Null(world.MeetingOf("k"));
     }
 
     [ContentFact]

@@ -159,11 +159,13 @@ public class HypnosisJourneyTests
         Assert.NotEqual(date, (world.Clock.Year, world.Clock.Month, world.Clock.Day));
         Assert.Equal(new[] { "g" }, world.Snapshot().Ships.Select(s => s.Id));
         Assert.True(world.Host.Present);
-        // A new guest meanwhile undocks where the flagship waits unseen, and flies.
+        // A new guest meanwhile is aboard the flagship (the owner's decision of 2026-11-29; TalkingPetTests has its
+        // undocking at the Ur-Quan): unseen, out of the world, shown the host's log.
         Assert.Equal(JoinResult.Joined, world.Join("k", "k"));
-        var k = world.Find("k")!.Ship;
-        Assert.Equal((world.Host.Ship.Flight.LogX, world.Host.Ship.Flight.LogY), (k.Flight.LogX, k.Flight.LogY));
-        Assert.True(world.Find("k")!.InWorld);
+        Assert.True(world.Find("k")!.Ship.Aboard);
+        Assert.False(world.Find("k")!.InWorld);
+        Assert.Equal(world.JourneyEntries("h"), world.JourneyEntries("k"));
+        Assert.Equal(new[] { "g" }, world.Snapshot().Ships.Select(s => s.Id));
         // The game over meanwhile (the genocide, or a loss as it would come) stops the world, the journey with it.
         world.LoseTheGameForTests();
         var j = world.Host.Ship.Journey;
@@ -215,6 +217,43 @@ public class HypnosisJourneyTests
         Assert.Equal(PlayerScreen.Hyperspace, fading.Screen);
         fading.ShowJourney(-1);
         Assert.Null(fading.Journey);
+        Assert.Null(fading.JourneyShown);   // its ship in the snapshot: nothing kept
+
+        // The journey's end before the snapshot with the ship back (review round 1: the reliable messages and the
+        // snapshots go on channels of their own): the screen stays the log, black, until the ship is seen again
+        // or a talk is shown, which then fades in from the black.
+        Assert.DoesNotContain("T: give another player something", me.StatusLines());
+        Assert.DoesNotContain("F1: about and credits", me.StatusLines());
+        me.ShowJourney(-1);
+        Assert.Equal((null, (int?)2, PlayerScreen.HypnosisLog), (me.Journey, me.JourneyShown, me.Screen));
+        var fade = new ScreenFade();
+        fade.Follow(null, false, false, 0, me.JourneyShown);
+        Assert.Equal(1, fade.Black(0));
+        var urquan = new TalkView(VisitStep.Meeting, "urquan", new[] { "...answer our transmissions..." }, Array.Empty<string>(),
+            Replier: "g", Screen: new TalkScreen(0, Array.Empty<CommAnimationFlags>(), true, Array.Empty<ScreenChange>(),
+                new CommIntro(CommIntroMode.FadeInScreen, 5 * 840)));
+        // The Ur-Quan's talk come before the ship's snapshot: still the log, black; then the ship seen in its talk:
+        // the communication screen, fading in from the black.
+        me.ShowTalk(urquan);
+        Assert.Equal(PlayerScreen.HypnosisLog, me.Screen);
+        fade.Follow(urquan, false, me.TalkShown, 100, me.JourneyShown);
+        Assert.Equal(1, fade.Black(100));
+        var now = host.World.Snapshot();
+        var back = now with { Frame = now.Frame + 100, Ships = now.Ships.Select(s => s with { Id = "g", Activity = Activity.Talk }).ToList() };
+        me.Observe(back);
+        Assert.Equal((null, PlayerScreen.Comm), (me.JourneyShown, me.Screen));
+        fade.Follow(urquan, false, me.TalkShown, 200, me.JourneyShown);
+        Assert.Equal(1, fade.Black(200));
+        Assert.Equal(0.5, fade.Black(200 + 5 * 420), 3);
+        // Seen again with no talk (the guest undocked at the Ur-Quan, or the host waiting for the Ur-Quan's lock):
+        // its own screen, the log over.
+        var other = new PlayerSession(systems, null, "g", TestContent.Shapes.HyperFlagship.Count);
+        other.Observe(now);
+        other.ShowJourney(5);
+        other.ShowJourney(-1);
+        Assert.Equal(PlayerScreen.HypnosisLog, other.Screen);
+        other.Observe(back with { Frame = back.Frame + 1, Ships = now.Ships.Select(s => s with { Id = "g" }).ToList() });
+        Assert.Equal((null, PlayerScreen.Hyperspace), (other.JourneyShown, other.Screen));
 
         // The game over is told to every player, the one on the journey too, and shown over the log.
         host.World.LoseTheGameForTests();

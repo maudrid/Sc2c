@@ -412,6 +412,8 @@ public sealed class PlayerSession
             return;
         Snapshot = snapshot;
         Me = snapshot.Ships.FirstOrDefault(s => s.Id == PlayerId);
+        if (Me is not null && Journey is null)
+            _lastJourney = null;   // the ship back in the world: the log is over (JourneyShown)
         // A tally waits for the player out of its battle; a talk or battle after that ends it.
         if (Tally is not null)
         {
@@ -568,11 +570,28 @@ public sealed class PlayerSession
     /// </summary>
     public int? Journey { get; private set; }
 
+    // The last journey's view, kept once it's over until the ship is back in a snapshot (JourneyShown).
+    private int? _lastJourney;
+
+    /// <summary>
+    /// The journey as the screen shows it: <see cref="Journey"/>, and once
+    /// it's over, its last view still until this player's ship is back in
+    /// a snapshot or a talk is shown (review round 1: the journey's end and
+    /// the Ur-Quan's talk come reliably, the snapshot with the ship back
+    /// may come later on its own channel), so the screen stays black, the
+    /// log up, until the talk fades in from it or the ship is seen again.
+    /// </summary>
+    public int? JourneyShown => Journey ?? (_lastJourney is int n && Me is null && !TalkShown ? n : null);
+
     /// <summary>The host sent this player's journey (null, or a negative number on the wire: none).</summary>
     public void ShowJourney(int? entries)
     {
         if (entries < 0)
             entries = null;
+        if (entries is not null)
+            _lastJourney = entries;
+        else if (Me is not null)
+            _lastJourney = null;
         if (entries == Journey)
             return;
         if (Journey is null && entries is not null)
@@ -1697,8 +1716,9 @@ public sealed class PlayerSession
                 return PlayerScreen.GameOver;
             if (TalkShown)
                 return PlayerScreen.Comm;
-            // The captain's log once the fade is done (or the ship already gone from the snapshot).
-            if (Journey is int entries && (entries > 0 || Me is null))
+            // The captain's log once the fade is done (or the ship already gone from the snapshot), and after its
+            // end until the ship is back (JourneyShown).
+            if (JourneyShown is int entries && (entries > 0 || Me is null))
                 return PlayerScreen.HypnosisLog;
             var me = Me;
             if (me?.Activity == Activity.Talk && Meeting is { Step: MeetingStep.Encounter or MeetingStep.Talk or MeetingStep.Closing })
@@ -1784,7 +1804,7 @@ public sealed class PlayerSession
         if (Undocking)
         {
             var host = Snapshot?.Ships.FirstOrDefault(s => s.IsHost);
-            lines.Add($"Undocking from {host?.Name ?? "the"}'s flagship...");
+            lines.Add(host is null ? "Undocking from the flagship..." : $"Undocking from {host.Name}'s flagship...");
         }
         if (Journey is int entries && !TalkShown)
         {
@@ -1848,15 +1868,19 @@ public sealed class PlayerSession
         else if (FlightMenu is not null)
             lines.Add((FlightMenu.InSystem ? "The system menu" : "The hyperspace menu") + ": arrows choose, Enter selects, "
                 + (FlightMenu.Page == ShipMenu.MenuPage.Orbit ? "Navigate goes back to flight" : "Esc goes back"));
-        else if (Me?.Activity != Activity.Orbit && !Entering && Me?.Wrecked != true)
+        else if (Me?.Activity != Activity.Orbit && !Entering && Me?.Wrecked != true && JourneyShown is null)
             lines.Add("Arrows: turn and thrust; Esc: the menu");
         // The Manifest's Devices list is drawn in the status area (DevicesDisplay), which hides this panel while it's open.
         // The giving screen is drawn in the status area, which hides this panel while it's open.
-        if (Trade is null && Me?.Wrecked != true && TradeScreen.Others(Snapshot, PlayerId).Count > 0 && !StoryPaused && !HostPaused && !TalkShown)   // giving waits while a talk goes on
+        // Nothing to give on the hypnosis's journey (review round 1), nor the about screen over its log.
+        bool onLog = Screen == PlayerScreen.HypnosisLog;
+        if (Trade is null && Me?.Wrecked != true && TradeScreen.Others(Snapshot, PlayerId).Count > 0 && !StoryPaused && !HostPaused && !TalkShown
+                && Journey is null)   // giving waits while a talk goes on
             lines.Add("T: give another player something");
         if (Me?.IsHost == true && !HostPaused)
             lines.Add("P or Pause: pause the game");
-        lines.Add("F1: about and credits");
+        if (!onLog)
+            lines.Add("F1: about and credits");
         return lines.Where(l => !string.IsNullOrEmpty(l)).ToList();
     }
 

@@ -182,7 +182,9 @@ public sealed partial class GameWorld
         ship.SystemStar = null;
         ship.Discovery = null;
         ship.Flight.Stop();
-        ship.Flight.StarJustLeft = null;
+        // On the star's place in hyperspace with it the star just left, as a ship flying out of its system is
+        // (SystemTransition.Leave), so nothing copying its place falls back in (review round 1).
+        ship.Flight.StarJustLeft = ship.Journey.From;
         ship.ArilouSpaceSide = 0;
         _journeyNews.Add((Frame, player.Id, JourneyNews.Gone));
     }
@@ -220,6 +222,25 @@ public sealed partial class GameWorld
         ship.ArilouSpaceSide = 0;
         AppearsAsLoaded(player);
         _journeyNews.Add((Frame, player.Id, JourneyNews.Ended));
+        if (!player.IsHost)
+            return;
+        // The new guests who joined meanwhile, aboard the flagship (the owner's decision of 2026-11-29): each
+        // undocks beside it here, as a first join's escort undocks at the host's place (their player shown the
+        // undocking scene), here or away.
+        foreach (var p in _players.Where(p => p.Ship.Aboard))
+        {
+            var f = p.Ship.Flight;
+            p.Ship.Aboard = false;
+            f.LogX = ship.Flight.LogX;
+            f.LogY = ship.Flight.LogY;
+            f.Facing = ship.Flight.Facing;
+            f.Stop();
+            f.StarJustLeft = ship.Flight.StarJustLeft;
+            f.ResetFuelCounters();
+            p.Ship.ArilouSpaceSide = 0;
+            AppearsAsLoaded(p);
+            _journeyNews.Add((Frame, p.Id, JourneyNews.Undocked));
+        }
     }
 
     /// <summary>What happened to a journey, for the host's log.</summary>
@@ -233,6 +254,9 @@ public sealed partial class GameWorld
 
         /// <summary>The 15 days passed: the ship at the Ur-Quan, charged.</summary>
         Ended,
+
+        /// <summary>A new guest's escort, aboard the hypnotised host's flagship, undocked beside it at the Ur-Quan.</summary>
+        Undocked,
     }
 
     private readonly List<(long Frame, string Player, JourneyNews News)> _journeyNews = new();
@@ -248,10 +272,14 @@ public sealed partial class GameWorld
     /// <summary>
     /// How many of the captain's log's entries a player is shown: null when
     /// their ship is on no journey, 0 during its fade, else those whose day
-    /// the clock has reached (the client's log screen, <see cref="CaptainsLog"/>).
+    /// the clock has reached (the client's log screen, <see cref="CaptainsLog"/>);
+    /// a new guest aboard the hypnotised host's flagship is shown the host's.
     /// </summary>
     public int? JourneyEntries(string id) =>
-        Find(id)?.Ship.Journey is { } j ? j.Entries(Clock) : null;
+        Find(id)?.Ship is not { } ship ? null
+        : ship.Journey is { } j ? j.Entries(Clock)
+        : ship.Aboard ? Host.Ship.Journey?.Entries(Clock) ?? 0   // a new guest aboard: the host's log
+        : null;
 
     // The journeys going on, each frame the world runs (not during a pause): each fade a frame on (done at once for
     // a player away), and each journey whose 15 days have passed ended.

@@ -175,7 +175,12 @@ public static class HostSave
     /// on a journey (a version 17 save's hypnotised ship, at the Ur-Quan's
     /// place, meets their group on coming back as before), and one with a
     /// journey is refused, as is a journey on a ship not hypnotised, in a
-    /// system or QuasiSpace, a wreck, or from a star that isn't one.
+    /// system or QuasiSpace, a wreck, or from a star that isn't one. Version
+    /// 18 also has a new guest's escort aboard the hypnotised host's flagship
+    /// (PlayerState.Aboard, the owner's decision of 2026-11-29: a guest
+    /// joining for the first time during the host's journey rides along and
+    /// undocks at its end), an optional part (a version 18 save without it
+    /// has none); one aboard a flagship on no journey is refused.
     /// </summary>
     public const int Version = 18;
     public const int OldestReadableVersion = 1;
@@ -258,7 +263,8 @@ public static class HostSave
         string Id, string Name, bool IsHost, ShipKind Kind, ShipLoadout Loadout, bool UndockPending,
         FlightState Flight, int? SystemStar = null, IpFlightState? System = null, HoldState? Hold = null,
         string? ShipName = null, string? CaptainName = null, ModulesState? Modules = null, bool Wrecked = false,
-        MelnormeState? Melnorme = null, QuasiState? Quasi = null, bool Hypnotized = false, JourneyState? Journey = null);
+        MelnormeState? Melnorme = null, QuasiState? Quasi = null, bool Hypnotized = false, JourneyState? Journey = null,
+        bool Aboard = false);
 
     /// <summary>
     /// A hypnotised ship's journey to the Ur-Quan (version 18): the star it
@@ -403,7 +409,8 @@ public static class HostSave
                 p.Ship is { MelnormeRescueRefused: 0, MelnormeRescueCount: 0, UsedBroadcaster: false } ? null
                     : new MelnormeState(p.Ship.MelnormeRescueRefused, p.Ship.MelnormeRescueCount, p.Ship.UsedBroadcaster),
                 QuasiFor(p.Ship), p.Ship.Hypnotized,
-                journey is null ? null : new JourneyState(journey.From, start.Date.Year, start.Date.Month, start.Date.Day, start.Frames));
+                journey is null ? null : new JourneyState(journey.From, start.Date.Year, start.Date.Month, start.Date.Day, start.Frames),
+                p.Ship.Aboard);
         }).ToList();
         var c = world.Clock;
         var worlds = world.Planets.Worlds
@@ -521,7 +528,7 @@ public static class HostSave
             throw new InvalidDataException($"A version {save.Version} save can't have QuasiSpace or a spawner's portal.");
         if (save.Version < 17 && (save.Players ?? new()).Any(p => p.Hypnotized))
             throw new InvalidDataException($"A version {save.Version} save can't have a hypnotised captain.");
-        if (save.Version < 18 && (save.Players ?? new()).Any(p => p.Journey is not null))
+        if (save.Version < 18 && (save.Players ?? new()).Any(p => p.Journey is not null || p.Aboard))
             throw new InvalidDataException($"A version {save.Version} save can't have a ship on the hypnosis's journey.");
         if ((save.Fleet ?? new()).Any(s => s is null || s.Race is null))
             throw new InvalidDataException("The save has a fleet ship that is null or of no race.");
@@ -684,6 +691,14 @@ public static class HostSave
                     throw new InvalidDataException($"Player {ps.Id}: a bad journey to the Ur-Quan.");
                 ship.Journey = new HypnosisJourney(j.From, 0, (new GameDate(j.Year, j.Month, j.Day), j.FramesIntoDay));
             }
+            if (ps.Aboard)
+            {
+                // A new guest's escort aboard the hypnotised host's flagship (version 18's other part): an escort, out of
+                // every system, in hyperspace's side, not a wreck nor on a journey of its own; its host's on one (below).
+                if (ps.Kind != ShipKind.Escort || ps.SystemStar is not null || ps.Wrecked || ship.ArilouSpaceSide != 0 || ps.Journey is not null)
+                    throw new InvalidDataException($"Player {ps.Id}: a bad escort aboard the flagship.");
+                ship.Aboard = true;
+            }
             // An escort from before names were kept gets the settings' name.
             ship.Name = ps.ShipName ?? (ps.Kind == ShipKind.Escort ? ShipNames.Fit(settings.EscortShipName) : null);
             if (ps.Wrecked)
@@ -706,6 +721,8 @@ public static class HostSave
                 CaptainName = ps.CaptainName,
             });
         }
+        if (world.Players.Any(p => p.Ship.Aboard) && world.Players.FirstOrDefault(p => p.IsHost)?.Ship.Journey is null)
+            throw new InvalidDataException("An escort is aboard the flagship, but the flagship is on no journey.");
         if (save.Version < 6 && save.Story is not null)
             throw new InvalidDataException($"A version {save.Version} save can't have a story state.");
         if (systems?.StoryRules is { } rules)

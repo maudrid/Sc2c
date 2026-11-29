@@ -376,6 +376,21 @@ public sealed partial class GameWorld
             return JoinResult.Rejoined;
         }
 
+        // First join while the host's ship is on the Talking Pet's journey (the owner's decision of 2026-11-29,
+        // stage 3c item 10): the new escort is aboard the flagship, unseen and out of the world, its player shown
+        // the host's captain's log; it undocks beside the host as the host comes out at the Ur-Quan.
+        if (Host.Ship.Journey is not null)
+        {
+            var aboard = new PlayerShip(ShipKind.Escort, Settings.EscortLoadout) { Name = ShipNames.Fit(Settings.EscortShipName), Aboard = true };
+            aboard.Flight.LogX = Host.Ship.Flight.LogX;
+            aboard.Flight.LogY = Host.Ship.Flight.LogY;
+            aboard.Flight.Facing = Host.Ship.Flight.Facing;
+            aboard.Flight.StarJustLeft = Host.Ship.Flight.StarJustLeft;
+            aboard.Flight.ResetFuelCounters();
+            AddPlayer(new Player(id, name, isHost: false, aboard) { Present = true, UndockPending = true });
+            return JoinResult.Joined;
+        }
+
         // First join: a new escort at the host's position, shown undocking
         // from the flagship to this player only (docs/differences.md row 14).
         // In a system the escort undocks there; with the host in orbit, in
@@ -636,8 +651,8 @@ public sealed partial class GameWorld
                 _actionHeld.Remove(p.Id);
             if (p.Ship.Destroyed && p.Ship.Battle is null)
                 continue;   // a wreck doesn't fly (decision 7)
-            if (p.Ship.Journey is not null)
-                continue;   // on the Talking Pet's journey: its input dropped, the ship out of the world (stage 3c item 10)
+            if (p.Ship.Journey is not null || p.Ship.Aboard)
+                continue;   // on the Talking Pet's journey, or aboard its flagship: its input dropped, out of the world (stage 3c item 10)
             switch (p.Ship.Activity)
             {
                 case Activity.Hyperspace:

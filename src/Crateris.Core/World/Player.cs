@@ -241,8 +241,22 @@ public sealed class PlayerShip
     /// </summary>
     public HypnosisJourney? Journey { get; internal set; }
 
-    /// <summary>On its journey with its fade done: gone from every other player's screens (not in the snapshot).</summary>
-    public bool Away => Journey is { Faded: true };
+    /// <summary>
+    /// A new guest's escort aboard the hypnotised host's flagship (the
+    /// owner's decision of 2026-11-29, stage 3c item 10): a guest joining
+    /// for the first time while the host's ship is on its journey to the
+    /// Ur-Quan rides along, out of the world and unseen, shown the host's
+    /// captain's log, and undocks beside the host as the host comes out at
+    /// the Ur-Quan. Saved (version 18).
+    /// </summary>
+    public bool Aboard { get; internal set; }
+
+    /// <summary>
+    /// Gone from every other player's screens (not in the snapshot): on its
+    /// journey with its fade done, or a new guest's escort waiting aboard
+    /// the hypnotised host's flagship.
+    /// </summary>
+    public bool Away => Journey is { Faded: true } || Aboard;
 
     /// <summary>The battle this ship is in, fighting or watching (not saved: decision 14).</summary>
     public WorldBattle? Battle { get; internal set; }
@@ -338,8 +352,10 @@ public sealed class Player
     /// 2026-11-29). A player on it is connected and shown their log, the
     /// story pauses and the game over, but meets, fights, gives, takes and
     /// is near nothing, and isn't told the world's notices, as one away isn't.
+    /// So is a new guest waiting aboard the hypnotised host's flagship
+    /// (<see cref="PlayerShip.Aboard"/>).
     /// </summary>
-    public bool InWorld => Present && Ship.Journey is null;
+    public bool InWorld => Present && Ship.Journey is null && !Ship.Aboard;
 
     /// <summary>
     /// The captain's name (CommanderName), or null for the default: the

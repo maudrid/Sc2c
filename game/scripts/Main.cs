@@ -1186,7 +1186,8 @@ public partial class Main : Node2D
         if (e is not InputEventKey { Pressed: true } k)
             return;
         // F1 opens and closes the about screen; Esc closes it too.
-        if ((k.Keycode == Key.F1 || (_about.Visible && k.Keycode == Key.Escape)) && !k.Echo)
+        if ((k.Keycode == Key.F1 || (_about.Visible && k.Keycode == Key.Escape)) && !k.Echo
+                && (_player?.Screen != PlayerScreen.HypnosisLog || _about.Visible))
         {
             _about.Visible = k.Keycode == Key.F1 && !_about.Visible;
             _taken.Take((long)k.Keycode);
@@ -1399,7 +1400,7 @@ public partial class Main : Node2D
             _battleView.Leave();
         }
         // The time skip's fade and a talk's fade-in, over every screen.
-        _fade.Follow(player.Talk, player.StoryPaused, player.TalkShown, (long)(Time.GetTicksMsec() * 840 / 1000), player.Journey);
+        _fade.Follow(player.Talk, player.StoryPaused, player.TalkShown, (long)(Time.GetTicksMsec() * 840 / 1000), player.JourneyShown);
         _fadeRect.Color = new Color(0, 0, 0, (float)_fade.Black((long)(Time.GetTicksMsec() * 840 / 1000)));
         // The Sun Device's flash on this player's screen (stage 3c item 8).
         _flashRect.Color = new Color(1, 1, 1, (float)DeviceFlashes.SunWhite(player.Flash));
@@ -1416,7 +1417,11 @@ public partial class Main : Node2D
         // The captain's log while the player's ship is on its journey to the Ur-Quan (stage 3c item 10).
         _logView.Visible = screen == PlayerScreen.HypnosisLog && !Headless;
         if (_logView.Visible)
-            _logView.Show(player.Journey ?? 0);
+            _logView.Show(player.JourneyShown ?? 0);
+        // The about screen isn't shown under the log (it would take the keys unseen): closed as the log comes up,
+        // and F1 doesn't open it meanwhile (review round 1).
+        if (screen == PlayerScreen.HypnosisLog && _about.Visible)
+            _about.Visible = false;
         if (_planetsideView.Visible)
             _planetsideView.Show(player);
         if (player.Snapshot != null && _systemView.Visible)
