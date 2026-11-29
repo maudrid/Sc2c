@@ -87,7 +87,7 @@ T opens the giving screen (T, Esc or Backspace closes it), in the status area ov
 
 ## The Manifest's Devices list
 
-In orbit, Manifest, then Devices: the group's devices as UQM's `devices.c` lists and draws them, each with its icon and its name a word a line, five rows at a time. Up and left go back, down and right on, Page Up and Page Down a screen at a time; Enter uses the device lit (since stage 3c item 8: `docs/how-to-try/stage-3c.md`); Esc goes back. With nothing aboard it doesn't open. The devices are story fields, so every player's list shows the group's, and follows while it's open.
+In orbit, Manifest, then Devices: the devices (the group's in stage 3a; since stage 3c item 5 the shared ones and your own ship's) as UQM's `devices.c` lists and draws them, each with its icon and its name a word a line, five rows at a time. Up and left go back, down and right on, Page Up and Page Down a screen at a time; Enter uses the device lit (since stage 3c item 8: `docs/how-to-try/stage-3c.md`); Esc goes back. With nothing aboard it doesn't open. In stage 3a the devices are story fields, so every player's list shows the group's, and follows while it's open; since stage 3c item 5 each ship holds its own, and the list shows the shared devices (the portal spawner, the Lunar base) and your own ship's.
 
 ![The Devices list in orbit round Luna, its first five rows, the Aqua Helix lit](../screenshots/stage-3a-devices.png)
 
@@ -140,7 +140,7 @@ As in 2b, UQM's own code is recorded and the port must do the same: the scripts 
 | The dialogue lock | | `DialogueLockTests` |
 | The allied starbase: docking, the menu, outfitting, the shipyard's crew, renaming | 129 outfitting scenarios (`outfit.json`) | `StarbaseTests`, `OutfitTests` |
 | Wallets and giving | | `TradingTests` |
-| The group's devices and the Devices list | 43 scenarios (`devices.json`) | `DevicesTests`, `DevicesDisplayTests`, `OrbitMenuTests` |
+| The devices (the group's in 3a, held by ships since 3c) and the Devices list | 43 scenarios (`devices.json`) | `DevicesTests`, `DevicesDisplayTests`, `OrbitMenuTests` |
 | The communication screen: animations, colour fades, text, paging | `commanim.json`, `cmap.json`, `commtext.json` | `AlienAnimationTests`, `ColorFadesTests`, `CommTextTests`, `CommScreenTests` |
 | The starbase's screens drawn call for call | `screens.json` | `StarbaseScreensTests` |
 | The lander report and the minerals' count-down | `report.json`, `selling.json` | `DiscoveryReportTests`, `MineralSellingTests` |
@@ -159,7 +159,7 @@ Each is a row of `docs/differences.md`:
 - The Ilwrath's battle counted as won until combat came in stage 4a, which fights it (row 39, closed; row 55).
 - The Ur-Quan drone orbits Earth since stage 3b-1 item 6: a player flying near it meets it, it gives its message and flies off, as UQM's; the commander's question about "the red thing" is offered either way, as UQM's (row 40, closed). Since stage 3b-1 its message is sent to the player it meets, a guest's as the host's, and played on the communication screen (`docs/how-to-try/stage-3b-1.md`).
 - The starbase's 2,500 resource units go to whoever answers, not split (row 37); each player has their own wallet and can give units and cargo (rows 11 and 22).
-- The Lunar base with several landers on Luna (row 38); the devices are the group's (row 10).
+- The Lunar base with several landers on Luna (row 38); the devices are the group's (row 10; held by ships since stage 3c item 5).
 - One player talks to the commander at a time; several players dock at once, each with their own screens; only the host saves (rows 17 and 46).
 - Of UQM's status area, outside outfitting and the shipyard (which draw UQM's whole screen, its status area with the names, fuel, crew, resource units and landers among it), only the cargo display, the minerals' count-down and the Devices list are drawn, with the giving screen, our own, laid out after the cargo display; the status panel's text stands for the rest (rows 11, 45 and 47). The shipyard crews each player's own ship only, and the Arilou's gift of ships waits for fleets (rows 43 and 44).
 - Touching the other starbases still does nothing, and the other homeworlds are orbited as any world, until stage 3b (the Ilwrath homeworld starts their talk since 3b-1, `stage-3b-1.md`; the rest in 3b-2, row 27).
@@ -170,7 +170,7 @@ Each is a row of `docs/differences.md`:
 - **No sound:** no music, voices or the report's typing sound, as in every stage so far. The lines are paged at UQM's pace without voices.
 - **No combat:** the Ilwrath fight waited for stage 4a (`docs/how-to-try/stage-4a.md`); buying fleet ships and the Arilou's gift wait for stage 4b.
 - **No other races:** every other conversation and the Melnorme come with ships in space in stage 3b (which comes after stage 4); the drone came with stage 3b-1 item 6 (above: met, its message on the communication screen), the Ur-Quan, the Kohr-Ah, the Ilwrath and the Spathi with items 6 and 7, and the Slylandro probes with item 8: from a new game, a player in hyperspace meets a probe every day until the starbase is available (one at a time), then by the story's multiplier, in hyperspace and in systems (their talk on the communication screen since items 10 and 11: `docs/how-to-try/stage-3b-1.md`).
-- **No story events:** the event calendar keeps its dates and is saved, but apart from the daily encounter event and the Slylandro's ramp-ups and ramp-down (run since stage 3b-1 item 1) no event runs until stage 3c, nor do the devices do anything, the other energy nodes' stories (Fwiffo on Pluto among them; the single-node pickups since stage 3c item 5) or the other time skips.
+- **No story events:** the event calendar keeps its dates and is saved, but apart from the daily encounter event and the Slylandro's ramp-ups and ramp-down (run since stage 3b-1 item 1) no event runs until stage 3c, nor do the devices do anything, the other energy nodes' stories (Fwiffo on Pluto among them) or the other time skips. All of these came with stage 3c (`docs/how-to-try/stage-3c.md`): every event since its item 4, the pickups since item 5, the devices' uses since item 8, the other skips with items 10 and 11.
 - **The status panel** still stands for most of UQM's status area (the flagship's picture, crew, fuel, names, landers) outside outfitting and the shipyard.
 
 ## Bugs

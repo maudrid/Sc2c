@@ -1,6 +1,6 @@
 # How to try it: stage 3b-2, the races
 
-Stage 3b-2 ports the races' talks left after stage 3b-1, the worlds that start them and what they do to the game (`docs/plans/stage-3b-2.md`). It's built: every race's ships fly and talk as in UQM, every world whose orbit starts a talk starts it, alliances change the shipyard, talks give and take the host's fleet's ships, and the Melnorme trade with each player's own credits and rescue a stranded ship. What waits on stage 3c's devices and events (the plan's "Left for 3c") is ported and recorded too, and reached with `--start-devices` and `--start-state` until then.
+Stage 3b-2 ports the races' talks left after stage 3b-1, the worlds that start them and what they do to the game (`docs/plans/stage-3b-2.md`). It's built: every race's ships fly and talk as in UQM, every world whose orbit starts a talk starts it, alliances change the shipyard, talks give and take the host's fleet's ships, and the Melnorme trade with each player's own credits and rescue a stranded ship. What waits on stage 3c's devices and events (the plan's "Left for 3c") is ported and recorded too, and was reached with `--start-devices` and `--start-state` until 3c; stage 3c reaches it in play (`docs/how-to-try/stage-3c.md`).
 
 This page goes item by item, in the plan's order. Each item says what to try, the headless runs that show it (each checked by hand as the item was built; a few again as the stage was finished), what's different from UQM and what's left.
 
@@ -492,9 +492,9 @@ Tried headless, each with `--host --no-upnp --id host --name Host --save FILE`:
 
 ### Known limits of item 11
 
-- **The Arilou's homeworld** is in QuasiSpace, stage 3c's: its talk is recorded and tested, not reached in play. `--start-state` can't set `ARILOU_SPACE_SIDE` (each ship's own).
-- **The Chmmr** are met only as a group `--start-encounter` brings; their world's talk once they're freed, and the bomb ship's move and its 14 days, are stage 3c's.
-- **The Syreen's** later talks wait on stage 3c's pickups (the egg cases since its item 5, the vault since its item 6; the shuttle and the ambush to come); `--start-state` reaches them.
+- **The Arilou's homeworld** is in QuasiSpace, stage 3c's: its talk is recorded and tested, not reached in play (flown to since stage 3c item 9). `--start-state` can't set `ARILOU_SPACE_SIDE` (each ship's own).
+- **The Chmmr** are met only as a group `--start-encounter` brings; their world's talk once they're freed, and the bomb ship's move and its 14 days, are stage 3c's (built in its item 11).
+- **The Syreen's** later talks wait on stage 3c's pickups (the egg cases since its item 5, the vault since its item 6, the shuttle a talk's device since item 5 and the Mycon's flight to the ambush since item 3); `--start-state` reaches them too.
 
 ## What's different from UQM, in all
 
@@ -502,4 +502,4 @@ Each item's section names its rows of `docs/differences.md`. For the stage as a 
 
 ## Left for stage 3c
 
-The plan's "Left for 3c" list has it whole. In short: the event calendar (the missions, the revolt, the Shofixti's return, the Zoq-Fot-Pik's distress, the Spathi's shield, the Arilou's Umgah check), the devices and the story worlds' pickups (the Maidens, the beast, the Ultron's repairs, the Helix, the Sun Device, the bomb, the egg cases, the protector, the broadcaster), QuasiSpace and the Arilou's homeworld, the Talking Pet's world, the Syreen past their first talks (the egg cases and the horrible truth, the shuttle, the vault, the ambush the Mycon's trick rests on, their alliance after it and the reward; `--start-state` reaches them until then), the Chmmr's world once freed and the bomb ship, the endgame's branches (the Utwig's `OUT_TAKES`, the Ur-Quan's and the Kohr-Ah's), the Yehat's rebellion check, and the alternate songs for the audio stage.
+All of it built in stage 3c (`docs/how-to-try/stage-3c.md`) but the endgame's branches, which the endgame reaches (stage 3c's plan, "Left for the endgame"), and the songs, the audio stage's. The plan's "Left for 3c" list has it whole. In short: the event calendar (the missions, the revolt, the Shofixti's return, the Zoq-Fot-Pik's distress, the Spathi's shield, the Arilou's Umgah check), the devices and the story worlds' pickups (the Maidens, the beast, the Ultron's repairs, the Helix, the Sun Device, the bomb, the egg cases, the protector, the broadcaster), QuasiSpace and the Arilou's homeworld, the Talking Pet's world, the Syreen past their first talks (the egg cases and the horrible truth, the shuttle, the vault, the ambush the Mycon's trick rests on, their alliance after it and the reward; `--start-state` reaches them until then), the Chmmr's world once freed and the bomb ship, the endgame's branches (the Utwig's `OUT_TAKES`, the Ur-Quan's and the Kohr-Ah's), the Yehat's rebellion check, and the alternate songs for the audio stage.
