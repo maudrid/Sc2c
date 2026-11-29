@@ -128,7 +128,6 @@ public class RaceFleetsTests
             new StoryState.DueEvent(new StoryEvent("HYPERSPACE_ENCOUNTER_EVENT", 2155, 2, 20)),
             new StoryState.DueEvent(new StoryEvent("ADVANCE_ILWRATH_MISSION", 2155, 2, 20), News: true, Arrival: true),
         }, done);
-        Assert.Empty(story.Events.SetAside);
         Assert.Equal((Allied.Dead, 0), (story.Alliance("DRUUGE_SHIP"), story.Fleet("DRUUGE_SHIP").ActualStrength));
         Assert.Equal(1, story.Get("KOHR_AH_FRENZY"));
         Assert.Equal((2500, 8070, 127, 1), (story.Fleet("ILWRATH_SHIP").LocX, story.Fleet("ILWRATH_SHIP").LocY,
@@ -212,9 +211,8 @@ public class RaceFleetsTests
         world.MoveClockDays(5);
         again.MoveClockDays(5);
         Assert.Equal(story.Fleets, again.Story!.Fleets);
-        // A saved story without them has a new game's.
-        Assert.Equal(StoryState.NewGame(Rules, new GameClock(2155, 2, 17)).Fleets,
-            StoryState.Restore(Rules, saved with { Fleets = null }).Fleets);
+        // A saved story without them is refused.
+        Assert.Throws<InvalidDataException>(() => StoryState.Restore(Rules, saved with { Fleets = null! }));
     }
 
     [Fact]
@@ -239,7 +237,7 @@ public class RaceFleetsTests
     }
 
     [ContentFact]
-    public void AHostSaveKeepsTheFleetsAndAnOlderOneHasANewGamesOrIsRefusedThem()
+    public void AHostSaveKeepsTheFleetsAndOneWithoutThemIsRefused()
     {
         var systems = SystemCatalog.Load(DataDir);
         var world = GameWorld.NewGame(new GameSettings(), NewGameData.Load(DataDir, systems.Map), "h", "Host", systems, TestContent.Shapes);
@@ -251,22 +249,14 @@ public class RaceFleetsTests
         Assert.Equal(Allied.Dead, story.Alliance("SPATHI_SHIP"));
         string json = HostSave.ToJson(world);
         var node = JsonNode.Parse(json)!;
-        Assert.Equal(HostSave.Version, node["version"]!.GetValue<int>());   // 13 since the fleets
+        Assert.Equal(HostSave.Version, node["version"]!.GetValue<int>());
         Assert.Equal(1, node["story"]!["fleets"]!["ILWRATH_SHIP"]!["known_strength"]!.GetValue<int>());
         var loaded = HostSave.FromJson(json, systems, TestContent.Shapes);
         Assert.Equal(story.Fleets, loaded.Story!.Fleets);
         Assert.Equal(Allied.Dead, loaded.Story.Alliance("SPATHI_SHIP"));
-        // A version 13 save from before the fleets: a new game's.
-        var newGame = StoryState.NewGame(Rules, new GameClock(2155, 2, 17)).Fleets;
+        // A save without them is refused.
         node["story"]!.AsObject().Remove("fleets");
-        Assert.Equal(newGame, HostSave.FromJson(node.ToJsonString(), systems, TestContent.Shapes).Story!.Fleets);
-        // An older save has none (a new game's), and one with them is refused.
-        node["version"] = 12;
-        node["story"]!.AsObject().Remove("set_aside");
-        node.AsObject().Remove("encounters");   // the days' rolls' groups: saves before 13 have none
-        Assert.Equal(newGame, HostSave.FromJson(node.ToJsonString(), systems, TestContent.Shapes).Story!.Fleets);
-        node["story"]!["fleets"] = JsonNode.Parse(json)!["story"]!["fleets"]!.DeepClone();
-        Assert.Contains("fleets", Assert.Throws<InvalidDataException>(
+        Assert.Contains("fleet", Assert.Throws<InvalidDataException>(
             () => HostSave.FromJson(node.ToJsonString(), systems, TestContent.Shapes)).Message);
         // A bad one is refused.
         var bad = JsonNode.Parse(json)!;

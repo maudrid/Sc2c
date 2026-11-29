@@ -338,25 +338,19 @@ public class MelnormeTests
         Assert.Equal((0, 0), (world.Host.Ship.MelnormeRescueRefused, world.Host.Ship.MelnormeRescueCount));
         world.Host.Ship.UsedBroadcaster = true;
         MeetingTests.HearClosing(world, "g");
-        // Saved as version 14's optional part, each player's own.
+        // Saved, each player's own.
         var json = HostSave.ToJson(world);
         var loaded = HostSave.FromJson(json, world.Systems!, world.Shapes!);
         Assert.Equal((1, 1, false), (loaded.Find("g")!.Ship.MelnormeRescueRefused, loaded.Find("g")!.Ship.MelnormeRescueCount,
             loaded.Find("g")!.Ship.UsedBroadcaster));
         Assert.Equal((0, 0, true), (loaded.Host.Ship.MelnormeRescueRefused, loaded.Host.Ship.MelnormeRescueCount,
             loaded.Host.Ship.UsedBroadcaster));
-        // A version 14 save without them has none; an older one with them is refused.
+        // A save without them has none.
         var node = JsonNode.Parse(json)!.AsObject();
         foreach (var p in node["players"]!.AsArray())
             p!.AsObject().Remove("melnorme");
         var none = HostSave.FromJson(node.ToJsonString(), world.Systems!, world.Shapes!);
         Assert.Equal(0, none.Find("g")!.Ship.MelnormeRescueRefused);
-        node = JsonNode.Parse(json)!.AsObject();
-        node["version"] = 13;
-        foreach (var p in node["players"]!.AsArray())
-            p!["hold"]!["credits"] = 0;
-        var e = Assert.Throws<InvalidDataException>(() => HostSave.FromJson(node.ToJsonString(), world.Systems!, world.Shapes!));
-        Assert.Contains("rescue", e.Message);
         // Asked again: "changed your mind?", the guest's own refusal.
         var (again, _) = (world, 0);
         MelnormeBy(again, "g", 3000, 8000);
@@ -461,28 +455,18 @@ public class MelnormeTests
     }
 
     [ContentFact]
-    public void ASaveFromBeforeItem4KeepsTheRescueFieldsAndTheBroadcasterAsTheHostsOwn()
+    public void ASaveWithTheRescueFieldsOrTheBroadcasterInItsSharedStoryIsRefused()
     {
         var world = NewGame("g");
         var json = HostSave.ToJson(world);
-        // As item 3's code saved them: in the shared story's fields.
-        var node = JsonNode.Parse(json)!.AsObject();
-        var fields = node["story"]!["fields"]!.AsObject();
-        fields["MELNORME_RESCUE_REFUSED"] = 1;
-        fields["MELNORME_RESCUE_COUNT"] = 3;
-        fields["USED_BROADCASTER"] = 1;
-        var loaded = HostSave.FromJson(node.ToJsonString(), world.Systems!, world.Shapes!);
-        Assert.Equal((1, 3, true), (loaded.Host.Ship.MelnormeRescueRefused, loaded.Host.Ship.MelnormeRescueCount,
-            loaded.Host.Ship.UsedBroadcaster));
-        Assert.Equal((0, 0, false), (loaded.Find("g")!.Ship.MelnormeRescueRefused, loaded.Find("g")!.Ship.MelnormeRescueCount,
-            loaded.Find("g")!.Ship.UsedBroadcaster));
-        // Saved again: the host's own, the shared story without them.
-        var again = JsonNode.Parse(HostSave.ToJson(loaded))!.AsObject();
-        Assert.Null(again["story"]!["fields"]!["USED_BROADCASTER"]);
-        Assert.NotNull(again["players"]!.AsArray().First(p => (bool)p!["is_host"]!)!["melnorme"]);
-        // A value past a field's bits is still refused.
-        fields["MELNORME_RESCUE_COUNT"] = 8;
-        Assert.Throws<InvalidDataException>(() => HostSave.FromJson(node.ToJsonString(), world.Systems!, world.Shapes!));
+        // Each player's own: kept out of the shared story's fields.
+        foreach (var field in new[] { "MELNORME_RESCUE_REFUSED", "MELNORME_RESCUE_COUNT", "USED_BROADCASTER" })
+        {
+            var node = JsonNode.Parse(json)!.AsObject();
+            node["story"]!["fields"]![field] = 1;
+            var e = Assert.Throws<InvalidDataException>(() => HostSave.FromJson(node.ToJsonString(), world.Systems!, world.Shapes!));
+            Assert.Contains($"{field} isn't shared story state", e.Message);
+        }
     }
 
     [ContentFact]

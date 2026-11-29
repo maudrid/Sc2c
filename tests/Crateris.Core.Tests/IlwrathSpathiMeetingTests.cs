@@ -476,7 +476,6 @@ public class IlwrathSpathiMeetingTests
         talk.Choose(Reply(talk, "go_kill_thraddash"));
         Assert.Equal(1, world.Story!.Get("ILWRATH_DECEIVED"));
         Assert.Contains(new EventAdded(true, 0, 0, 0, "ADVANCE_ILWRATH_MISSION"), talk.Events);
-        Assert.Empty(world.Story.Events.SetAside);
         var ilwrath = world.Story.Fleet("ILWRATH_SHIP");
         Assert.Equal((2500, 8070, 90, "ADVANCE_ILWRATH_MISSION"), (ilwrath.DestLocX, ilwrath.DestLocY, ilwrath.DaysLeft, ilwrath.Arrival));
         Assert.Equal(new StoryState.StoryNews(NoticeEvent.Mission, "ILWRATH_SHIP", Detail: "have set off to make war on the Thraddash"),

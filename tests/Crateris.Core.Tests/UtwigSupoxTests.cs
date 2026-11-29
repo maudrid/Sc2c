@@ -931,7 +931,6 @@ public class UtwigSupoxTests
         Assert.Equal((Allied.Good, Allied.Good), (story.Alliance("UTWIG_SHIP"), story.Alliance("SUPOX_SHIP")));
         // The mission's event, run at once as UQM runs it (stage 3c item 3): UTWIG_SUPOX_MISSION 1 by
         // the end of the reply, both fleets off to the Kohr-Ah in 21 days.
-        Assert.Empty(story.Events.SetAside);
         Assert.DoesNotContain(story.Events, e => e.Event == "ADVANCE_UTWIG_SUPOX_MISSION");
         Assert.Equal(1, story.Get("UTWIG_SUPOX_MISSION"));
         Assert.Equal((7208, 7000, 21, 6479, 7541, 21), (story.Fleet("UTWIG_SHIP").DestLocX, story.Fleet("UTWIG_SHIP").DestLocY,
@@ -1001,7 +1000,6 @@ public class UtwigSupoxTests
         Assert.Equal((Segue.Peace, 1, 5, 0, 0), (m.Talk!.Segue, story.Get("UTWIG_HAVE_ULTRON"), story.Get("ULTRON_CONDITION"),
             story.Get("UTWIG_HOSTILE"), story.Get("UTWIG_HOME_VISITS")));
         Assert.Equal((Allied.Good, Allied.Good), (story.Alliance("UTWIG_SHIP"), story.Alliance("SUPOX_SHIP")));
-        Assert.DoesNotContain(story.Events.SetAside, e => e.Event == "ADVANCE_UTWIG_SUPOX_MISSION");
         Assert.DoesNotContain(story.Events, e => e.Event == "ADVANCE_UTWIG_SUPOX_MISSION");
         Assert.Equal(new[] { ("g", "Utwig", "Host"), ("g", "Supox", "Host") },
             world.TakeNotices().Where(n => n.Event == NoticeEvent.AllianceMade).Select(n => (n.PlayerId, n.Race, n.By)));

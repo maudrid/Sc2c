@@ -24,169 +24,69 @@ namespace Crateris.Core.World;
 public static class HostSave
 {
     /// <summary>
-    /// 2 added the star each ship has just left (FlightState.StarJustLeft);
-    /// 3 added planet world state (Worlds); 4 added ships in systems and in
-    /// orbit (PlayerState.SystemStar, PlayerState.System). Older saves
-    /// still load: their ships are in hyperspace and not on a star, and no
-    /// world has been touched. 5 added each ship's hold (PlayerState.Hold:
-    /// crew, landers, minerals, bio data, lander upgrades) and its loadout's
-    /// landers and storage bays; a ship from an older save has its loadout's
-    /// crew, one lander and one storage bay, and nothing in its hold. 6
-    /// added the story state (Story: the game-state fields that aren't 0,
-    /// the prices, the races' standing and the clock's events); an older
-    /// save has a new game's story state, its events counted from the
-    /// save's own day, so those already past aren't queued, as UQM's
-    /// AddEvent queues none in the past. 7 added the ship's and captain's
-    /// names (PlayerState.ShipName, CaptainName: none for the flagship's
-    /// UQM names and a guest's join name); an escort from an older save is
-    /// named from the settings, and an older save with names is refused. 8
-    /// added each ship's resource units (HoldState.ResourceUnits), the crew
-    /// its loadout holds (ShipLoadout.CrewCapacity: an older save's flagship
-    /// holds its crew pod's 50, an escort the kit's 10) and whether the
-    /// group has met the starbase's commander (CommanderMet); an older save
-    /// with either is refused. A save made during a visit to the starbase
-    /// is of the game without the visit: the story fields its talks wrote,
-    /// the starter's hold and fuel and the date as before it (UQM can't
-    /// save during one); what other players did meanwhile is kept. 9 added
-    /// each ship's slots (PlayerState.Modules: the drive, jet and module
-    /// slots outfitting changes, and the crew its kit holds); a ship from
-    /// an older save has its loadout's (ShipModules.FromLoadout), and an
-    /// older save with slots is refused. Battles aren't saved (stage 4,
-    /// decision 14): a ship in one is saved as it joined it, where it
-    /// joined it, and a loaded game has none (stage 4a item 6; the battle
-    /// settings, Settings.BattleArenaScale and the like, take their
-    /// defaults in a save without them, as the escorts' caps,
-    /// Settings.EscortCaps, do since the escorts' upgrades: no new version). 10 added wrecks
-    /// (PlayerState.Wrecked, stage 4a item 7): a ship destroyed in a
-    /// battle, over or still running, is saved as a wreck at the battle's
-    /// place (decision 14) with no crew, its hold and fuel otherwise as it
-    /// joined the battle; it loads as a wreck. An older save has no wrecks
-    /// (a version 9 ship destroyed loads flying with no crew, as it was
-    /// saved), and an older save with one is refused, as is a wreck that's
-    /// the flagship, has crew or is in orbit. No save is made once the
-    /// flagship is lost or has surrendered (GameWorld.FlagshipLost, decision 12). 11 gave
-    /// escorts guns (stage 4a item 8: the escort's kit's,
-    /// ShipLoadout.Guns, and the combat modules outfitting sells them): an
-    /// escort from an older save, a wreck too, is given the default kit's
-    /// guns on load (ShipModules.GiveKitGuns), unless it has a weapon in a
-    /// slot it fires from: as many as its own free weapon slots hold, in
-    /// the order UQM fires from them (15, 14, 13, then 0), even where its
-    /// kit had no room for them (it may have sold bays since). An older
-    /// save's kit, for new guests, takes the default's guns too, as many as
-    /// its slots have room for. Each ship's loadout stays the one it was
-    /// made from, without guns. Guns in an older save's
-    /// loadouts, which it can't have had, are taken as none. Keyed on the
-    /// version, not on an escort having no weapon: one that sold its guns
-    /// keeps none. A save during the Ilwrath's fight in the opening (stage
-    /// 4a item 9) is of the game without the visit, as during its talks:
-    /// the starter's hold and fuel as before the visit (no crew if it was
-    /// destroyed in the fight: a wreck, as the visit taken back keeps it),
-    /// the others as they joined it; a starter that disconnected from the
-    /// fight was settled as it left (StarbaseVisit.SettleStarter: its hold
-    /// as before the visit with the crew it left with, its fuel as before
-    /// it less the retreat's 5 units) and is saved as it is from then on.
-    /// 12 has the host's fleet (stage 4b item 6: each ship's race, crew,
-    /// captain and hangar slot); an older save loads with none, and one
-    /// with a fleet is refused. During a visit taken back if unfinished (the
-    /// opening's), the fleet is saved without the ships its talks gave it
-    /// (what else changed it meanwhile, a battle's deaths and crews, kept;
-    /// StarbaseVisit.FleetWithout). A ship of no crew
-    /// (the shipyard's while its crew is edited) isn't saved: it would be
-    /// scrapped as the editing ends (stage 4b item 7), and the save loads
-    /// out of the shipyard; one in a save loads, and is scrapped in the
+    /// The save format's version. Only this version loads: a save of any
+    /// other is refused.
+    ///
+    /// A save holds the settings, the clock (the date, the frames into the
+    /// day and into the hyperspace encounters' roll), each player's ship
+    /// (its flight, its system and orbit, its hold with its resource units,
+    /// Melnorme credits and devices, its names, slots, own Melnorme state,
+    /// QuasiSpace side and spawner's portal, the Talking Pet's hypnosis,
+    /// its journey to the Ur-Quan, whether it's a wreck or aboard the
+    /// flagship), the worlds touched, the story state, whether the group
+    /// has met the starbase's commander, the host's fleet, the hyperspace
+    /// encounters, the groups kept with the systems and the leavers'
+    /// containers.
+    ///
+    /// A save made during a starbase visit's opening (its talks, or the
+    /// Ilwrath's fight) is of the game without the visit, as UQM can't
+    /// save during one: the story fields its talks wrote, the starter's
+    /// hold and fuel, the date and its two weeks' events as before it, the
+    /// host's fleet without the ships its talks gave, the races' fleets and
+    /// the encounters without what its talks and two weeks did; what other
+    /// players did meanwhile is kept. A starter destroyed in the fight has
+    /// no crew (a wreck, as the visit taken back keeps it); one that left
+    /// the fight was settled as it left (StarbaseVisit.SettleStarter) and
+    /// is saved as it is from then on.
+    ///
+    /// Battles aren't saved (stage 4, decision 14): a ship in one is saved
+    /// as it joined it, where it joined it, and a loaded game has none. A
+    /// ship destroyed in a battle, over or still running, is saved as a
+    /// wreck at the battle's place, with no crew and its hold and fuel
+    /// otherwise as it joined; a wreck that's the flagship, has crew or is
+    /// in orbit is refused. A fleet ship of no crew (the shipyard's while
+    /// its crew is edited) isn't saved; one in a save is scrapped in the
     /// world's first frame (<see cref="GameWorld.ScrapUnmannedFleetShips"/>).
-    /// 13 runs the clock's events (stage 3b item 1) and has the events set
-    /// aside for stage 3c (StoryState.Saved.SetAside, decision 9); an older
-    /// save has none set aside, and one with any is refused. On loading any
-    /// save, the events whose day has passed run at once, in date order
-    /// (until stage 3c item 4, those the port didn't run yet set aside): an older save's, which
-    /// ran none, as the encounters' event waiting since the second day; and
-    /// with them, since stage 3c item 1, the events a save set aside that
-    /// the port now runs (since item 4 every one), once, from where the clock is. During a visit's
-    /// opening, the two weeks' events are taken back with the two weeks.
-    /// Version 13 also has the races' fleets (StoryState.Saved.Fleets,
-    /// stage 3b item 2: each race's sphere, known sphere, growth and
-    /// heading), an optional part rather than a version of its own: a
-    /// save without them (an older one, or a version 13 from before item
-    /// 2) has a new game's, and an older save with them is refused.
-    /// During a visit's opening they're saved without what its talks and
-    /// its two weeks did to them. Version 13 also has the hyperspace
-    /// encounters (stage 3b item 3: each group's race, flags, ships' crews,
-    /// sphere, place and vortex, whose roll made it and whom it's kept
-    /// for, as UQM saves encounter_q, without its element), an optional
-    /// part as the fleets are: a save without them has none, and an older
-    /// save with them is refused. During a visit's opening they're saved
-    /// without what its two weeks rolled. Loaded, the players who were in
-    /// hyperspace keep the groups in their span until they're back.
-    /// 14 has each player's Melnorme credits (HoldState.Credits, stage 3b-2
-    /// item 3: each player's own, docs/differences.md row 19); an older
-    /// save loads with none, and one with credits is refused. The stage
-    /// 3b-2 plan puts its other new player state in this version too (item
-    /// 4's two rescue fields and the broadcaster's use, each player's own:
-    /// PlayerState.Melnorme), as parts a version 14 save without them loads
-    /// as none (and an older save with them is refused); a version 14 save
-    /// with them loaded by item 3's code drops them silently (accepted: the
-    /// plan's single bump). A save from before item 4 holding
-    /// MELNORME_RESCUE_REFUSED, MELNORME_RESCUE_COUNT or USED_BROADCASTER in
-    /// the shared story loads them as the host's own
-    /// (StoryState.MovedToPlayers), unless the host's own part is saved.
-    /// 15 has the devices held by ships (stage 3c item 5; the owner's
-    /// answer to the stage 3c plan's question 5): each ship's hold has the
-    /// devices it holds (HoldState.Devices, by globdata.h's numbers), and the
-    /// leavers' containers are saved (Containers: each one's leaver, place
-    /// and devices). An older save, whose devices were the group's story
-    /// fields, has them put on the host's ship (the device fields held by
-    /// ships come out of its story as StoryState.MovedToPlayers; the three
-    /// recorded ones, ULTRON_CONDITION and the Druuge's two artifacts, stay
-    /// in the story as their record and are put on the host's ship as
-    /// well); an older save with devices in a hold or with containers is
-    /// refused, as is a save with a device held twice, one a ship can't
-    /// hold, or a held device's field in its story. Every guest is away as a save loads: each one's devices are
-    /// left in a container where their ship is, as leaving leaves them
-    /// (GameWorld.LeaveDevicesBehind), and go back to their ship as they
-    /// rejoin while it's there.
-    /// 16 has QuasiSpace (stage 3c item 9): each ship's side
-    /// (ARILOU_SPACE_SIDE, PlayerState.Quasi: 2 or 3 in QuasiSpace, whose
-    /// place its flight then gives; 1 on the Arilou's portal in hyperspace)
-    /// and its spawner's portal while it's open and its user hasn't gone
-    /// through (its counter and place); a container in QuasiSpace
-    /// (ContainerState.Quasi). An older save loads with every ship in
-    /// hyperspace (side 0) and no portal, and one with either is refused, as
-    /// is a ship in QuasiSpace in a system, a star just left that isn't one
-    /// of its space's, or a portal out of range or in QuasiSpace. Loaded,
-    /// every ship in hyperspace or QuasiSpace is as a loaded game's
-    /// (CHECK_LOAD): on its first frame a portal it's on puts it on it
-    /// rather than taking it through.
-    /// 17 has the Talking Pet's hypnosis (stage 3c item 10): each ship's
-    /// PLAYER_HYPNOTIZED (PlayerState.Hypnotized; the plan's question 10).
-    /// An older save loads with none hypnotised but for the host's ship, which
-    /// is if its story holds the field shared (StoryState.MovedToPlayers: only
-    /// --start-state could set it before); an older save with a ship
-    /// hypnotised is refused, as is a version 17 one with the field in its
-    /// story. The Ur-Quan's group the hypnosis brings isn't saved: a
-    /// hypnotised ship in hyperspace meets one made beside it on coming back
-    /// (GameWorld.StepHypnosis).
-    /// 18 has the hypnotised ship's journey to the Ur-Quan (the owner's
-    /// decision of 2026-11-29, stage 3c item 10: PlayerState.Journey, the
-    /// star it left and the day and frames into it its fade ended on), saved
-    /// with the ship at any time during it: one saved during its player's
-    /// fade is saved with the fade done then (out of its system, unseen, its
-    /// days counted from the save's now). An older save loads with no ship
-    /// on a journey (a version 17 save's hypnotised ship, at the Ur-Quan's
-    /// place, meets their group on coming back as before), and one with a
-    /// journey is refused, as is a journey on a ship not hypnotised, in a
-    /// system or QuasiSpace, a wreck, or from a star that isn't one. Version
-    /// 18 also has a new guest's escort aboard the hypnotised host's flagship
-    /// (PlayerState.Aboard, the owner's decision of 2026-11-29: a guest
-    /// joining for the first time during the host's journey rides along and
-    /// undocks at its end), an optional part (a version 18 save without it
-    /// has none); one aboard a flagship on no journey is refused. Version 18
-    /// also has the frames into the hyperspace encounters' roll
-    /// (ClockState.FramesIntoRoll, the owner's decision of 2026-11-29: the
-    /// rolls on real time).
+    ///
+    /// Every player loads away, their ship stopped where it was, and comes
+    /// back on rejoining. Each one's devices are left in a container where
+    /// their ship is, as leaving leaves them (GameWorld.LeaveDevicesBehind),
+    /// and go back to their ship as they rejoin while it's there. A device
+    /// held twice, one a ship can't hold, or a field held by ships (a
+    /// device's, PLAYER_HYPNOTIZED and the other fields
+    /// <see cref="StoryState.NotShared"/> lists) in the shared story is
+    /// refused. On loading, the events whose day has passed run at once,
+    /// in date order, the location gates counting every saved player's
+    /// ship. The players who were in hyperspace keep the encounters in
+    /// their span until they're back. Every ship in hyperspace or
+    /// QuasiSpace is as a loaded game's (CHECK_LOAD): on its first frame a
+    /// portal it's on puts it on it rather than taking it through. A ship
+    /// in QuasiSpace in a system, a star just left that isn't one of its
+    /// space's, or a portal out of range or in QuasiSpace is refused.
+    ///
+    /// The Ur-Quan's group the hypnosis brings isn't saved: a hypnotised
+    /// ship in hyperspace meets one made beside it on coming back
+    /// (GameWorld.StepHypnosis). The hypnotised ship's journey to the
+    /// Ur-Quan is saved with the ship at any time during it: one saved
+    /// during its player's fade is saved with the fade done then (out of
+    /// its system, its days counted from the save's now). A journey on a
+    /// ship not hypnotised, in a system or QuasiSpace, a wreck, or from a
+    /// star that isn't one is refused. A new guest's escort aboard the
+    /// hypnotised host's flagship (the owner's decision of 2026-11-29)
+    /// rides along and undocks at the journey's end; one aboard a flagship
+    /// on no journey is refused.
     /// </summary>
     public const int Version = 18;
-    public const int OldestReadableVersion = 1;
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -202,7 +102,7 @@ public static class HostSave
         SystemGroupsState? SystemGroups = null, List<ContainerState>? Containers = null);
 
     /// <summary>
-    /// A leaver's container (stage 3c item 5, version 15): whose it was
+    /// A leaver's container (stage 3c item 5): whose it was
     /// (their id and name), where it is (a star and an inner view's planet,
     /// none in hyperspace or in the outer view; the place in that view's
     /// units) and the devices in it (by globdata.h's numbers).
@@ -270,7 +170,7 @@ public static class HostSave
         bool Aboard = false);
 
     /// <summary>
-    /// A hypnotised ship's journey to the Ur-Quan (version 18): the star it
+    /// A hypnotised ship's journey to the Ur-Quan: the star it
     /// left (whose way is charged at its end) and the day its fade ended on,
     /// with the frames into that day (day 0 of the captain's log). Its fade
     /// is always done in a save.
@@ -278,7 +178,7 @@ public static class HostSave
     public sealed record JourneyState(int From, int Year, int Month, int Day, int FramesIntoDay);
 
     /// <summary>
-    /// A ship's QuasiSpace state (stage 3c item 9, version 16): its side
+    /// A ship's QuasiSpace state (stage 3c item 9): its side
     /// (ARILOU_SPACE_SIDE, 0 to 3) and its spawner's portal while it's open
     /// and its user hasn't gone through (PORTAL_COUNTER, 1 to 10, and its
     /// place in hyperspace, universe units; null for none). Saved only when
@@ -287,12 +187,11 @@ public static class HostSave
     public sealed record QuasiState(int Side = 0, int? PortalCounter = null, int PortalX = 0, int PortalY = 0);
 
     /// <summary>
-    /// A player's own Melnorme state (stage 3b-2 item 4, save version 14's
-    /// optional part): whether they refused the rescue last time
+    /// A player's own Melnorme state (stage 3b-2 item 4): whether they refused the rescue last time
     /// (MELNORME_RESCUE_REFUSED, 0 or 1), how many times they were rescued
     /// (MELNORME_RESCUE_COUNT, 0 to 7) and whether they used the broadcaster
     /// since their last roll (USED_BROADCASTER). Saved only when not all
-    /// none; a save without it has none.
+    /// none.
     /// </summary>
     public sealed record MelnormeState(int RescueRefused = 0, int RescueCount = 0, bool UsedBroadcaster = false);
 
@@ -393,7 +292,7 @@ public static class HostSave
             // battle change none, but its player may have left them in a container meanwhile (a starter who
             // left mid-opening, a ship destroyed in a battle still running), or handed one over before.
             hold = hold with { Devices = p.Ship.Hold.Save().Devices };
-            // The hypnotised ship's journey (stage 3c item 10, version 18): one still in its fade is saved with it
+            // The hypnotised ship's journey (stage 3c item 10): one still in its fade is saved with it
             // done now, out of its system (its hyperspace place the star's, kept while it's in the system).
             var journey = p.Ship.Journey;
             bool leaving = journey is { Faded: false };
@@ -442,25 +341,6 @@ public static class HostSave
         return JsonSerializer.Serialize(save, Options);
     }
 
-    // An older save's kit's guns: the default kit's, fewer if its other
-    // modules leave less room, down to none (a kit that doesn't fit even
-    // without guns is refused with the settings, as before).
-    private static int KitGuns(ShipLoadout kit)
-    {
-        for (int guns = new GameSettings().EscortLoadout.Guns; guns > 0; --guns)
-        {
-            try
-            {
-                _ = ShipModules.FromLoadout(ShipKind.Escort, kit with { Guns = guns });
-                return guns;
-            }
-            catch (ArgumentException)
-            {
-            }
-        }
-        return 0;
-    }
-
     /// <summary>Loads a save without systems (tests). A bad save is an <see cref="InvalidDataException"/>.</summary>
     public static GameWorld FromJson(string json) => Load(json, null, null);
 
@@ -486,71 +366,27 @@ public static class HostSave
             // Not JSON, or a value of the wrong kind (a number setting given as null).
             throw new InvalidDataException($"The save isn't readable: {e.Message}", e);
         }
-        if (save.Version < OldestReadableVersion || save.Version > Version)
-            throw new InvalidDataException(
-                $"Save version {save.Version} is not supported (expected {OldestReadableVersion} to {Version}).");
+        if (save.Version != Version)
+            throw new InvalidDataException($"Save version {save.Version} is not supported (this game reads version {Version} only).");
         // Parts that can't be missing: refused, not a NullReferenceException.
         if ((save.Players ?? new()).Any(p => p is null))
             throw new InvalidDataException("The save has a player that is null.");
         foreach (var p in save.Players ?? new())
         {
             string? lacking = p.Id is null ? "id" : p.Name is null ? "name" : p.Loadout is null ? "loadout"
-                : p.Flight is null ? "flight" : p.Flight.Velocity is null ? "velocity" : null;
+                : p.Flight is null ? "flight" : p.Flight.Velocity is null ? "velocity" : p.Hold is null ? "hold"
+                : p.Modules is null ? "slots" : null;
             if (lacking is not null)
                 throw new InvalidDataException($"Player {p.Id ?? "(no id)"} has no {lacking}.");
         }
         if (save.Clock is null)
             throw new InvalidDataException("The save has no clock.");
-        if (save.Version < 7 && (save.Players ?? new()).Any(p => p.ShipName is not null || p.CaptainName is not null))
-            throw new InvalidDataException($"A version {save.Version} save can't have ship or captain names.");
-        if (save.Version < 8 && (save.CommanderMet || (save.Players ?? new()).Any(p => p.Hold?.ResourceUnits > 0)))
-            throw new InvalidDataException($"A version {save.Version} save can't have resource units or have met the commander.");
-        if (save.Version < 9 && (save.Players ?? new()).Any(p => p.Modules is not null))
-            throw new InvalidDataException($"A version {save.Version} save can't have ship slots.");
-        if (save.Version < 10 && (save.Players ?? new()).Any(p => p.Wrecked))
-            throw new InvalidDataException($"A version {save.Version} save can't have wrecks.");
-        if (save.Version < 12 && save.Fleet is { Count: > 0 })
-            throw new InvalidDataException($"A version {save.Version} save can't have a fleet.");
-        if (save.Version < 13 && save.Story?.SetAside is { Count: > 0 })
-            throw new InvalidDataException($"A version {save.Version} save can't have events set aside.");
-        if (save.Version < 13 && save.Story?.Fleets is not null)
-            throw new InvalidDataException($"A version {save.Version} save can't have the races' fleets.");
-        if (save.Version < 13 && save.Encounters is not null)
-            throw new InvalidDataException($"A version {save.Version} save can't have hyperspace encounters.");
-        if (save.Version < 13 && save.SystemGroups is not null)
-            throw new InvalidDataException($"A version {save.Version} save can't have system groups.");
-        if (save.Version < 14 && (save.Players ?? new()).Any(p => p.Hold?.Credits > 0))
-            throw new InvalidDataException($"A version {save.Version} save can't have Melnorme credits.");
-        if (save.Version < 14 && (save.Players ?? new()).Any(p => p.Melnorme is not null))
-            throw new InvalidDataException($"A version {save.Version} save can't have the Melnorme's rescue or the broadcaster's use.");
-        if (save.Version < 15 && (save.Players ?? new()).Any(p => p.Hold?.Devices is { Length: > 0 }))
-            throw new InvalidDataException($"A version {save.Version} save can't have devices held by ships.");
-        if (save.Version < 15 && save.Containers is not null)
-            throw new InvalidDataException($"A version {save.Version} save can't have containers.");
-        if (save.Version < 16 && ((save.Players ?? new()).Any(p => p.Quasi is not null) || save.Containers?.Any(c => c.Quasi) == true))
-            throw new InvalidDataException($"A version {save.Version} save can't have QuasiSpace or a spawner's portal.");
-        if (save.Version < 17 && (save.Players ?? new()).Any(p => p.Hypnotized))
-            throw new InvalidDataException($"A version {save.Version} save can't have a hypnotised captain.");
-        if (save.Version < 18 && (save.Players ?? new()).Any(p => p.Journey is not null || p.Aboard))
-            throw new InvalidDataException($"A version {save.Version} save can't have a ship on the hypnosis's journey or aboard its flagship.");
         if ((save.Fleet ?? new()).Any(s => s is null || s.Race is null))
             throw new InvalidDataException("The save has a fleet ship that is null or of no race.");
-        // A setting a save leaves out is the default, and so is the ship's
-        // name or the escort's kit given as null; a number given as null
-        // isn't a number, and the save is refused (above).
+        // A number setting given as null isn't a number, and the save is refused (above).
         var settings = save.Settings ?? throw new InvalidDataException("The save has no settings.");
-        if (settings.EscortShipName is null)
-            settings = settings with { EscortShipName = new GameSettings().EscortShipName };
-        if (settings.EscortLoadout is null)
-            settings = settings with { EscortLoadout = new GameSettings().EscortLoadout };
-        if (settings.EscortCaps is null)
-            settings = settings with { EscortCaps = new GameSettings().EscortCaps };
-        if (save.Version < 8 && settings.EscortLoadout is { } kit)
-            settings = settings with { EscortLoadout = kit with { CrewCapacity = new GameSettings().EscortLoadout.CrewCapacity } };
-        // Before version 11 the kit had no guns: it has the default's, as
-        // many as its slots have room for (a kit that filled them has none).
-        if (save.Version < 11)
-            settings = settings with { EscortLoadout = settings.EscortLoadout with { Guns = KitGuns(settings.EscortLoadout) } };
+        if (settings.EscortShipName is null || settings.EscortLoadout is null || settings.EscortCaps is null)
+            throw new InvalidDataException("The save's settings have no escort ship name, loadout or caps.");
 
         var clock = new GameClock(save.Clock.Year, save.Clock.Month, save.Clock.Day)
         {
@@ -585,7 +421,7 @@ public static class HostSave
         // The systems as the save's story makes them (stage 3c item 11: Procyon's world once the Chmmr are
         // unleashed, Spathiwa's shield), which the ships in systems are put back in; the story itself is
         // loaded and checked below.
-        if (systems?.StoryRules is { } systemRules && save.Version >= 6 && save.Story is { } storyForSystems)
+        if (systems?.StoryRules is { } systemRules && save.Story is { } storyForSystems)
             systems = systems.ForStory(StoryState.Restore(systemRules, storyForSystems).SystemStory);
         GameWorld world;
         try
@@ -601,21 +437,8 @@ public static class HostSave
             PlayerShip ship;
             try
             {
-                // Before version 8 the crew a ship holds wasn't saved: an
-                // escort's kit holds 10, a flagship its crew pod's 50.
-                var loadout = save.Version < 8 && ps.Kind == ShipKind.Escort
-                    ? ps.Loadout with { CrewCapacity = new GameSettings().EscortLoadout.CrewCapacity }
-                    : ps.Loadout;
-                // Before version 11 no loadout had guns; an escort is given the
-                // default kit's, as many as its own weapon slots have room for.
-                if (save.Version < 11)
-                    loadout = loadout with { Guns = 0 };
-                var modules = ps.Modules is { } m ? ShipModules.Restore(m) : ShipModules.FromLoadout(ps.Kind, loadout);
-                if (save.Version < 11 && ps.Kind == ShipKind.Escort)
-                    modules.GiveKitGuns(new GameSettings().EscortLoadout.Guns);
-                ship = new PlayerShip(ps.Kind, loadout, modules);
-                if (ps.Hold is { } h)
-                    ship.Hold.Restore(h);
+                ship = new PlayerShip(ps.Kind, ps.Loadout, ShipModules.Restore(ps.Modules!));
+                ship.Hold.Restore(ps.Hold!);
             }
             catch (Exception e) when (e is ArgumentException or InvalidDataException)
             {
@@ -680,7 +503,7 @@ public static class HostSave
             if (ps.ShipName is { } shipName && ShipNames.Fit(shipName) != shipName
                     || ps.CaptainName is { } captain && ShipNames.Fit(captain) != captain)
                 throw new InvalidDataException($"Player {ps.Id}: a name isn't one UQM could hold (at most {ShipNames.MaxBytes} bytes, printable).");
-            // The player's own Melnorme state (version 14's optional part; none without it).
+            // The player's own Melnorme state (none when left out).
             if (ps.Melnorme is { } mel)
             {
                 if (mel.RescueRefused is < 0 or > 1 || mel.RescueCount is < 0 or > 7)
@@ -689,10 +512,10 @@ public static class HostSave
                 ship.MelnormeRescueCount = mel.RescueCount;
                 ship.UsedBroadcaster = mel.UsedBroadcaster;
             }
-            ship.Hypnotized = ps.Hypnotized;   // the Talking Pet's hypnosis (version 17)
+            ship.Hypnotized = ps.Hypnotized;   // the Talking Pet's hypnosis
             if (ps.Journey is { } j)
             {
-                // Its journey to the Ur-Quan (version 18), its fade done: a hypnotised ship out of every system, in
+                // Its journey to the Ur-Quan, its fade done: a hypnotised ship out of every system, in
                 // hyperspace's side, from a star, on a date the calendar has.
                 if (!ps.Hypnotized || ps.SystemStar is not null || ps.Wrecked || ship.ArilouSpaceSide != 0
                         || j.From < 0 || j.From >= StarMap.SolarSystemCount
@@ -702,19 +525,16 @@ public static class HostSave
             }
             if (ps.Aboard)
             {
-                // A new guest's escort aboard the hypnotised host's flagship (version 18's other part): an escort, out of
+                // A new guest's escort aboard the hypnotised host's flagship: an escort, out of
                 // every system, in hyperspace's side, not a wreck nor on a journey of its own; its host's on one (below).
                 if (ps.Kind != ShipKind.Escort || ps.SystemStar is not null || ps.Wrecked || ship.ArilouSpaceSide != 0 || ps.Journey is not null)
                     throw new InvalidDataException($"Player {ps.Id}: a bad escort aboard the flagship.");
                 ship.Aboard = true;
             }
-            // An escort from before names were kept gets the settings' name.
-            ship.Name = ps.ShipName ?? (ps.Kind == ShipKind.Escort ? ShipNames.Fit(settings.EscortShipName) : null);
+            ship.Name = ps.ShipName;
             if (ps.Wrecked)
             {
                 // A wreck (stage 4a item 7): an escort with no crew, out of orbit.
-                if (ps.Hold is null)
-                    throw new InvalidDataException($"Player {ps.Id}: a wreck without its hold.");
                 if (ps.Kind == ShipKind.Flagship)
                     throw new InvalidDataException($"Player {ps.Id}: the flagship can't be a wreck (its loss is the game over).");
                 if (ship.Hold.Crew != 0)
@@ -732,46 +552,9 @@ public static class HostSave
         }
         if (world.Players.Any(p => p.Ship.Aboard) && world.Players.FirstOrDefault(p => p.IsHost)?.Ship.Journey is null)
             throw new InvalidDataException("An escort is aboard the flagship, but the flagship is on no journey.");
-        if (save.Version < 6 && save.Story is not null)
-            throw new InvalidDataException($"A version {save.Version} save can't have a story state.");
         if (systems?.StoryRules is { } rules)
         {
-            if (save.Version >= 6 && save.Story is null)
-                throw new InvalidDataException("The save has no story state.");
-            world.Story = save.Story is { } story
-                ? StoryState.Restore(rules, story)
-                : StoryState.NewGame(rules, clock);
-            // A save from before stage 3b-2 item 4 keeps the rescue fields and the broadcaster's use in the
-            // shared story: they're the host's own now (the one player UQM's were), unless the host's own are saved.
-            if (world.Story.LoadedPlayerFields is { Count: > 0 } moved
-                && world.Players.FirstOrDefault(p => p.IsHost) is { } host
-                && save.Players?.FirstOrDefault(p => p.IsHost)?.Melnorme is null)
-            {
-                host.Ship.MelnormeRescueRefused = moved.GetValueOrDefault("MELNORME_RESCUE_REFUSED");
-                host.Ship.MelnormeRescueCount = moved.GetValueOrDefault("MELNORME_RESCUE_COUNT");
-                host.Ship.UsedBroadcaster = moved.GetValueOrDefault("USED_BROADCASTER") != 0;
-            }
-            // PLAYER_HYPNOTIZED is each ship's own since stage 3c item 10 (version 17): an older save's shared field is
-            // the host's ship's.
-            if (world.Story.LoadedPlayerFields.TryGetValue("PLAYER_HYPNOTIZED", out int hypnotized))
-            {
-                if (save.Version >= 17)
-                    throw new InvalidDataException("Story state: PLAYER_HYPNOTIZED is each ship's own since version 17, not shared story state.");
-                if (world.Players.FirstOrDefault(p => p.IsHost) is { } hypnotizedHost)
-                    hypnotizedHost.Ship.Hypnotized = hypnotized != 0;
-            }
-            // A save from before stage 3c item 5 has the group's devices in its story: they're the host's ship's now
-            // (the owner's answer to question 5), the recorded ones' story fields kept as their record.
-            if (save.Version >= 15 && world.Story.LoadedPlayerFields.Keys.FirstOrDefault(DeviceTable.HeldByShips) is { } shared)
-                throw new InvalidDataException($"Story state: {shared} is held by ships since version 15, not shared story state.");
-            if (save.Version < 15 && world.Players.FirstOrDefault(p => p.IsHost) is { } holder)
-            {
-                var held = new SortedSet<int>();
-                foreach (string f in DeviceTable.HeldFields)
-                    held = rules.Devices.WithValue(held, f, DeviceTable.RecordedFields.Contains(f)
-                        ? world.Story.Get(f) : world.Story.LoadedPlayerFields.GetValueOrDefault(f));
-                holder.Ship.Hold.SetDevices(held);
-            }
+            world.Story = StoryState.Restore(rules, save.Story ?? throw new InvalidDataException("The save has no story state."));
             CheckDevices(world, rules, save.Containers);
             // The systems are made from the story state (Procyon's world, Spathiwa's shield): the world's
             // follow it (stage 3c item 11), so the loaded ships were put in the save's story's (above).
@@ -831,8 +614,7 @@ public static class HostSave
             RestoreSystemGroups(world, systemGroups);
         world.LoadedInSystems();
         // A ship saved in orbit: its world's generateOrbital runs again as
-        // UQM's does loading a game in orbit (a rainbow world marked found,
-        // which an older save may not have).
+        // UQM's does loading a game in orbit (a rainbow world marked found).
         foreach (var p in world.Players)
             world.InOrbit(p.Ship);
         world.CommanderMet = save.CommanderMet;
@@ -840,10 +622,8 @@ public static class HostSave
         // them (stage 3c item 5), and go back to their ship as they rejoin while the container is there.
         foreach (var p in world.Players)
             world.LeaveDevicesBehind(p);
-        // The events whose day has passed run now, in date order (an older
-        // save's: it ran none), and those an older save set aside (decision
-        // 9), every one run since stage 3c item 4, from where the clock is.
-        // The location gates count every saved player's ship, nobody being
+        // The events whose day has passed run now, in date order. The
+        // location gates count every saved player's ship, nobody being
         // in the game yet. A genocide that kills the last race here (or a
         // save holding KOHR_AH_KILLED_ALL) starts the game's end as the
         // game starts (GameWorld.KohrAhVictorious).
@@ -895,7 +675,7 @@ public static class HostSave
         }
     }
 
-    // A ship's QuasiSpace state for the save (version 16): its side, and its
+    // A ship's QuasiSpace state for the save: its side, and its
     // spawner's portal while its user hasn't gone through (one closing for
     // the others isn't kept); none when both are none.
     private static QuasiState? QuasiFor(PlayerShip ship)

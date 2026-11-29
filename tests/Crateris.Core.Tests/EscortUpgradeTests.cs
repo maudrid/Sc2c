@@ -249,32 +249,23 @@ public class EscortUpgradeTests
         Assert.Equal(ShipDrive.ForHyperspace(3, 3), guest.Flight.Drive);
         Assert.Equal(Fuel.Reserve + 2 * Fuel.TankSize, guest.Flight.FuelCapacity);
         Assert.Equal(60, guest.Hold.CrewCapacity);
-        // Sent with the ship (its slots, as since protocol version 11) and saved (since save version 9): no new version.
+        // Sent with the ship (its slots) and saved.
         Assert.Equal(guest.Modules.Save(), world.Snapshot().Ships.Single(s => s.Id == "guest").Modules);
         var loaded = HostSave.FromJson(HostSave.ToJson(world));
         Assert.Equal(guest.Modules.Save(), loaded.Find("guest")!.Ship.Modules.Save());
         Assert.Equal(60, loaded.Find("guest")!.Ship.Hold.CrewCapacity);
-        Assert.Equal(18, HostSave.Version);   // 12 then; 13 is the clock's events' (stage 3b item 1), 14 the Melnorme credits' (3b-2 item 3), 15 the devices held by ships' (3c item 5), 16 QuasiSpace's (3c item 9), 17 the Talking Pet's hypnosis (3c item 10), 18 the hypnotised ship's journey (3c item 10, the owner's decision of 2026-11-29)
     }
 
     [Fact]
-    public void TheCapsAreSavedAndASaveWithoutThemHasTheDefaults()
+    public void TheCapsAreSavedAndASaveWithThemNullIsRefused()
     {
         var caps = new EscortCaps(Thrusters: 10, Jets: 0, FuelTanks: 15, CrewPods: 5);
         var world = GameWorld.NewGame(new GameSettings { EscortCaps = caps }, NewGameData.Load(DataDir), "host", "Host");
         var json = HostSave.ToJson(world);
         Assert.Equal(caps, HostSave.FromJson(json).Settings.EscortCaps);
-        // A save from before them (version 12 and older), or with them null, or with some left out: the defaults.
         var node = JsonNode.Parse(json)!;
-        node["settings"]!.AsObject().Remove("escort_caps");
-        Assert.Equal(new EscortCaps(), HostSave.FromJson(node.ToJsonString()).Settings.EscortCaps);
         node["settings"]!["escort_caps"] = null;
-        Assert.Equal(new EscortCaps(), HostSave.FromJson(node.ToJsonString()).Settings.EscortCaps);
-        node["settings"]!["escort_caps"] = new JsonObject { ["crew_pods"] = 1 };
-        Assert.Equal(new EscortCaps(CrewPods: 1), HostSave.FromJson(node.ToJsonString()).Settings.EscortCaps);
-        var old = OutfittingTests.Older(json, 10);
-        old["settings"]!.AsObject().Remove("escort_caps");
-        Assert.Equal(new EscortCaps(), HostSave.FromJson(old.ToJsonString()).Settings.EscortCaps);
+        Assert.Throws<InvalidDataException>(() => HostSave.FromJson(node.ToJsonString()));
     }
 
     [Theory]

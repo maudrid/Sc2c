@@ -98,7 +98,7 @@ Once the portal spawner is found, the commander's next bulletin brings three Ari
 
 ## Save and load
 
-The host's fleet is saved with each ship's race, crew, captain and hangar slot (saves of version 12; an older save loads with no fleet). `--start-fleet` and `--start-allied`, like `--start-units`, change whatever game is loaded and are saved with it.
+The host's fleet is saved with each ship's race, crew, captain and hangar slot (saves of version 12 then; only the current version loads since 2026-11-30). `--start-fleet` and `--start-allied`, like `--start-units`, change whatever game is loaded and are saved with it.
 
 ## Together: the network
 

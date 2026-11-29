@@ -601,7 +601,7 @@ public class HyperEncounterTests
         var none = System.Text.Json.Nodes.JsonNode.Parse(HostSave.ToJson(world))!;
         Assert.Null(none["encounters"]);
         Assert.Empty(HostSave.FromJson(none.ToJsonString(), systems, TestContent.Shapes).Encounters!.List);
-        // An older save with them, or a bad one, is refused.
+        // A bad one is refused.
         void Refused(Action<System.Text.Json.Nodes.JsonNode> change, string why)
         {
             var node = System.Text.Json.Nodes.JsonNode.Parse(json)!;
@@ -610,12 +610,6 @@ public class HyperEncounterTests
                 () => HostSave.FromJson(node.ToJsonString(), systems, TestContent.Shapes)).Message);
         }
         System.Text.Json.Nodes.JsonNode First(System.Text.Json.Nodes.JsonNode n) => n["encounters"]![0]!;
-        Refused(n =>
-        {
-            n["version"] = 12;
-            n["story"]!.AsObject().Remove("fleets");
-            n["story"]!.AsObject().Remove("set_aside");
-        }, "encounters");
         Refused(n => First(n)["race"] = 99, "race 99");
         Refused(n => First(n)["flags"] = 1, "flags");
         Refused(n => First(n)["roller"] = "nobody", "roller");

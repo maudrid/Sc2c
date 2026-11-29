@@ -599,7 +599,6 @@ public class OpeningTests
         // ramp-up on the 18th (and the Arilou's 17th).
         world.MoveClockDays(174);
         var events = story.Events.ToList();
-        var setAside = story.Events.SetAside.ToList();
         Assert.Equal(new StoryEvent("HYPERSPACE_ENCOUNTER_EVENT", 2155, 8, 11), events[0]);
         story.Set("STARBASE_AVAILABLE", 1);
         story.Set("MOONBASE_ON_SHIP", 1);
@@ -618,7 +617,6 @@ public class OpeningTests
         Assert.Equal((0u, 0, 0), (saved.Host.Ship.Hold.ResourceUnits, saved.Story!.Get("STARBASE_MONTH"), saved.Story.Get("STARBASE_DAY")));
         // Saved without the two weeks' events: nothing was due as it loaded.
         Assert.Equal(events, saved.Story.Events);
-        Assert.Equal(setAside, saved.Story.Events.SetAside);
         Assert.Equal(1, saved.Story.Get("SLYLANDRO_MULTIPLIER"));
         Assert.Equal(0, saved.HyperspaceEncounterRollCount);
         world.Leave("host");
@@ -626,7 +624,6 @@ public class OpeningTests
         Assert.Equal((0u, 1), (world.Host.Ship.Hold.ResourceUnits, story.Get("MOONBASE_ON_SHIP")));
         // Taken back with them: the events as before, the ramp-up to come again.
         Assert.Equal(events, story.Events);
-        Assert.Equal(setAside, story.Events.SetAside);
         Assert.Equal(1, story.Get("SLYLANDRO_MULTIPLIER"));
         world.MoveClockDays(14);
         Assert.Equal(2, story.Get("SLYLANDRO_MULTIPLIER"));
@@ -696,7 +693,6 @@ public class OpeningTests
         story.Set("CREW_PURCHASED0", 44);
         story.Set("CREW_PURCHASED1", 1);
         Assert.Contains(arilou, story.Events);
-        Assert.Empty(story.Events.SetAside);
         var events = story.Events.ToList();
         var alliances = story.Alliances.ToList();
         story.Set("STARBASE_AVAILABLE", 1);
@@ -704,7 +700,6 @@ public class OpeningTests
         world.VisitStarbase(world.Host);
         Run(world, StarbaseVisit.TimePassingFrames);
         Assert.Equal(VisitStep.StarbaseReady, world.Visit!.Step);
-        Assert.Empty(story.Events.SetAside);
         Assert.Equal((1, 9500, 2792), (story.Get("KOHR_AH_FRENZY"), story.Fleet("BLACK_URQUAN_SHIP").DestLocX, story.Fleet("BLACK_URQUAN_SHIP").DestLocY));
         Assert.DoesNotContain(arilou, story.Events);
         Assert.Equal((3, 0, 0), (story.CrewCost, story.Get("CREW_PURCHASED0"), story.Get("CREW_PURCHASED1")));
@@ -714,14 +709,12 @@ public class OpeningTests
         // A save made now is of the game without the two weeks: queued, not run.
         var saved = HostSave.FromJson(HostSave.ToJson(world), Systems, TestContent.Shapes);
         Assert.Equal(events, saved.Story!.Events);
-        Assert.Empty(saved.Story.Events.SetAside);
         Assert.Equal((5, 44, 1), (saved.Story.CrewCost, saved.Story.Get("CREW_PURCHASED0"), saved.Story.Get("CREW_PURCHASED1")));
         Assert.Equal(alliances, saved.Story.Alliances);
         Assert.Equal((0, pkunk), (saved.Story.Get("PKUNK_MISSION"), saved.Story.Fleet("PKUNK_SHIP")));
         Assert.Equal((0, kohrAh), (saved.Story.Get("KOHR_AH_FRENZY"), saved.Story.Fleet("BLACK_URQUAN_SHIP")));
         world.Leave("host");
         Assert.Equal(events, story.Events);
-        Assert.Empty(story.Events.SetAside);
         Assert.Equal((5, 44, 1), (story.CrewCost, story.Get("CREW_PURCHASED0"), story.Get("CREW_PURCHASED1")));
         Assert.Equal(alliances, story.Alliances);
         Assert.Equal((0, pkunk), (story.Get("PKUNK_MISSION"), story.Fleet("PKUNK_SHIP")));
@@ -874,7 +867,7 @@ public class OpeningTests
     }
 
     [ContentFact]
-    public void SavesKeepTheResourceUnitsAndTheMeetingAndOlderOnesAreRefusedThem()
+    public void SavesKeepTheResourceUnitsAndTheMeeting()
     {
         var world = WithTalks();
         world.Host.Ship.Hold.ResourceUnits = 1234;
@@ -883,31 +876,13 @@ public class OpeningTests
         var loaded = HostSave.FromJson(json, Systems, TestContent.Shapes);
         Assert.Equal((1234u, true), (loaded.Host.Ship.Hold.ResourceUnits, loaded.CommanderMet));
         Assert.Equal(50, loaded.Host.Ship.Hold.CrewCapacity);
-        var old = System.Text.Json.Nodes.JsonNode.Parse(json)!;
-        old["version"] = 7;
-        old["story"]!.AsObject().Remove("fleets");   // saves before 13 have no fleets
-        foreach (var slots in old["players"]!.AsArray())
-            slots!.AsObject().Remove("modules");   // saves before 9 have no slots
-        Assert.Throws<InvalidDataException>(() => HostSave.FromJson(old.ToJsonString(), Systems, TestContent.Shapes));
-        old["commander_met"] = false;
-        Assert.Throws<InvalidDataException>(() => HostSave.FromJson(old.ToJsonString(), Systems, TestContent.Shapes));
-        old["players"]![0]!["hold"]!["resource_units"] = 0;
-        Assert.Equal(0u, HostSave.FromJson(old.ToJsonString(), Systems, TestContent.Shapes).Host.Ship.Hold.ResourceUnits);
     }
 
     [ContentFact]
-    public void AnOlderSavesEscortHoldsItsKitsTenCrew()
+    public void ASavedEscortHoldsItsKitsTenCrew()
     {
         var world = WithTalks(guest: true);
-        var old = System.Text.Json.Nodes.JsonNode.Parse(HostSave.ToJson(world))!;
-        old["version"] = 7;
-        old["story"]!.AsObject().Remove("fleets");   // saves before 13 have no fleets
-        foreach (var slots in old["players"]!.AsArray())
-            slots!.AsObject().Remove("modules");   // saves before 9 have no slots
-        foreach (var p in old["players"]!.AsArray())
-            p!["loadout"]!.AsObject().Remove("crew_capacity");
-        old["settings"]!["escort_loadout"]!.AsObject().Remove("crew_capacity");
-        var loaded = HostSave.FromJson(old.ToJsonString(), Systems, TestContent.Shapes);
+        var loaded = HostSave.FromJson(HostSave.ToJson(world), Systems, TestContent.Shapes);
         Assert.Equal((50, 10), (loaded.Host.Ship.Hold.CrewCapacity, loaded.Find("guest")!.Ship.Hold.CrewCapacity));
         Assert.Equal(10, loaded.Settings.EscortLoadout.CrewCapacity);
     }

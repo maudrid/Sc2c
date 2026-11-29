@@ -1093,7 +1093,6 @@ public class DruugeMyconTests
         Assert.True(m.Talk.Ended);
         Assert.Equal((Segue.Peace, 1), (m.Talk.Segue, story.Get("MYCON_FELL_FOR_AMBUSH")));
         Assert.Contains(m.Talk.Events, e => e is EventAdded { Relative: true, Months: 0, Days: 0, Years: 0, Event: "ADVANCE_MYCON_MISSION" });
-        Assert.DoesNotContain(story.Events.SetAside, e => e.Event == "ADVANCE_MYCON_MISSION");
         Assert.DoesNotContain(story.Events, e => e.Event == "ADVANCE_MYCON_MISSION");
         Assert.Equal((6858, 577, 30), (story.Fleet("MYCON_SHIP").DestLocX, story.Fleet("MYCON_SHIP").DestLocY, story.Fleet("MYCON_SHIP").DaysLeft));
         Assert.Contains(world.TakeNotices(), n => n.PlayerId == "h" && n.Text == "The Mycon have set off for Organon (g's talk).");

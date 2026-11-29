@@ -372,15 +372,6 @@ public class StarbaseTests
         hostModules["kit_crew"] = 10;
         Assert.Contains("crew pods only",
             Assert.Throws<InvalidDataException>(() => HostSave.FromJson(kit.ToJsonString(), Systems, TestContent.Shapes)).Message);
-        // An older save's ship has its loadout's slots.
-        var old = System.Text.Json.Nodes.JsonNode.Parse(HostSave.ToJson(world))!;
-        old["version"] = 8;
-        old["story"]!.AsObject().Remove("fleets");   // saves before 13 have no races' fleets
-        Assert.Throws<InvalidDataException>(() => HostSave.FromJson(old.ToJsonString(), Systems, TestContent.Shapes));
-        foreach (var p in old["players"]!.AsArray())
-            p!.AsObject().Remove("modules");
-        var older = HostSave.FromJson(old.ToJsonString(), Systems, TestContent.Shapes).Host.Ship;
-        Assert.Equal(ShipModules.FromLoadout(ShipKind.Flagship, older.Loadout).Save(), older.Modules.Save());
     }
 
     [Fact]

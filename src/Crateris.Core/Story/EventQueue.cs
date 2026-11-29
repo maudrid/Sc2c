@@ -22,13 +22,7 @@ public sealed record StoryEvent(string Event, int Year, int Month, int Day);
 /// goes after every event on its day or before it, so events on one day
 /// run in the order they were added. Each day the events at the head that
 /// are due are taken off and run (<see cref="StoryState.RunDueEvents"/>,
-/// processClockDayEvents). Until stage 3c item 4 the events the port
-/// didn't run yet (until 3c item 1 every event but the hyperspace
-/// encounters and the Slylandro ramps, until item 3 the races' missions,
-/// until item 4 the Kohr-Ah's victory and genocide) were taken off on
-/// their day all the same and set aside (<see cref="SetAside"/>, stage 3b
-/// decision 9), so they didn't hold up the rest; a save holding some has
-/// each run, from where the clock is (<see cref="StoryState.RunDueEvents"/>).
+/// processClockDayEvents).
 /// </summary>
 public sealed class EventQueue : IEnumerable<StoryEvent>
 {
@@ -49,21 +43,6 @@ public sealed class EventQueue : IEnumerable<StoryEvent>
 
     public StoryEvent this[int index] => _events[index];
 
-    /// <summary>
-    /// The events taken off the queue on their day without running, as the
-    /// port didn't run them yet (stage 3b, decision 9; none since stage 3c
-    /// item 4, which runs every event), in the order they fell due (so in
-    /// date order), each with its date, as a save holds them: each is run,
-    /// and taken off this list, the first time the clock's events run
-    /// (<see cref="StoryState.RunDueEvents"/>: on loading). Saved with the
-    /// queue. They aren't in the queue, so they don't
-    /// count towards <see cref="MaxEvents"/> (UQM's would have run, freeing
-    /// their places).
-    /// </summary>
-    public IReadOnlyList<StoryEvent> SetAside => _setAside;
-
-    private readonly List<StoryEvent> _setAside = new();
-
     /// <summary>Whether the event at the head is due: its day is the clock's or before it.</summary>
     internal bool HeadDue(GameClock clock) =>
         _events.Count > 0 && !Before(clock.Year, clock.Month, clock.Day, _events[0].Year, _events[0].Month, _events[0].Day);
@@ -75,15 +54,6 @@ public sealed class EventQueue : IEnumerable<StoryEvent>
         _events.RemoveAt(0);
         _changed();
         return head;
-    }
-
-    /// <summary>Takes the first event set aside off the list (the earliest), to run it at last (stage 3c: "from where the clock is").</summary>
-    internal StoryEvent TakeSetAside()
-    {
-        var e = _setAside[0];
-        _setAside.RemoveAt(0);
-        _changed();
-        return e;
     }
 
     /// <summary>
@@ -125,18 +95,14 @@ public sealed class EventQueue : IEnumerable<StoryEvent>
     }
 
     /// <summary>
-    /// The queue and the events set aside as saved (or as they were: a
-    /// visit taken back). Each list in date order; the queue at most
-    /// <see cref="MaxEvents"/>. A bad one is an <see cref="InvalidDataException"/>.
+    /// The queue as saved (or as it was: a visit taken back), in date
+    /// order, at most <see cref="MaxEvents"/> events. A bad one is an <see cref="InvalidDataException"/>.
     /// </summary>
-    internal void Restore(IEnumerable<StoryEvent> events, IEnumerable<StoryEvent>? setAside = null)
+    internal void Restore(IEnumerable<StoryEvent> events)
     {
         var queue = Checked(events, "events", MaxEvents);
-        var aside = Checked(setAside ?? Enumerable.Empty<StoryEvent>(), "events set aside", int.MaxValue);
         _events.Clear();
         _events.AddRange(queue);
-        _setAside.Clear();
-        _setAside.AddRange(aside);
         _changed();
     }
 
@@ -157,9 +123,6 @@ public sealed class EventQueue : IEnumerable<StoryEvent>
         }
         return list;
     }
-
-    /// <summary>Whether <paramref name="a"/>'s day comes before <paramref name="b"/>'s.</summary>
-    internal static bool Before(StoryEvent a, StoryEvent b) => Before(a.Year, a.Month, a.Day, b.Year, b.Month, b.Day);
 
     private static bool Before(int y, int m, int d, int y2, int m2, int d2) =>
         y < y2 || (y == y2 && (m < m2 || (m == m2 && d < d2)));

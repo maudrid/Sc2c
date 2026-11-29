@@ -49,9 +49,7 @@ public sealed record GameSettings
     /// own (stage 3, decision 10; more with the crew pods it buys,
     /// <see cref="EscortCaps"/>); and for battle a gun in the nose, as a new
     /// flagship has (stage 4, decision 3: <see cref="ShipLoadout.Guns"/>,
-    /// in the weapon slots in UQM's firing order). An escort saved before
-    /// it had guns (before save version 11) is given the default kit's on
-    /// load.
+    /// in the weapon slots in UQM's firing order).
     /// </summary>
     public ShipLoadout EscortLoadout { get; init; } = new(Thrusters: 2, Jets: 2, FuelTanks: 1,
         HighEfficiencyTanks: 0, Crew: 10, Fuel: 1000, Landers: 1, StorageBays: 1, CrewCapacity: 10, Guns: 1);
@@ -62,7 +60,7 @@ public sealed record GameSettings
     /// 2026-11-13: each capped below the flagship), its kit's counted:
     /// outfitting sells it more only below these. Placeholders, to be tuned
     /// in playtesting: thrusters 8, turning jets 6, fuel tanks 4, crew pods
-    /// 2. A save without them has these.
+    /// 2.
     /// </summary>
     public EscortCaps EscortCaps { get; init; } = new();
 

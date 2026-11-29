@@ -571,7 +571,7 @@ public partial class ShipyardTests
         Assert.Null(world.Fleet.InSlot(0));
         Assert.NotNull(world.Fleet.InSlot(1));
 
-        // An older save's ship of no crew loads, and goes in the first frame (no shipyard is editing it).
+        // A save's ship of no crew loads, and goes in the first frame (no shipyard is editing it).
         var node = JsonNode.Parse(json)!;
         node["fleet"]!.AsArray().Add(new JsonObject { ["race"] = Spathi, ["crew"] = 0, ["captain"] = 9, ["slot"] = 5 });
         var old = HostSave.FromJson(node.ToJsonString(), Systems, TestContent.Shapes);

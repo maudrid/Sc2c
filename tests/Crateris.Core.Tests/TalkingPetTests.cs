@@ -478,7 +478,7 @@ public class TalkingPetTests
         Frames(world, 2);
         Assert.Null(world.MeetingOf("g"));
         Assert.DoesNotContain(world.Encounters!.List, e => e.Hypnosis);
-        // Saved and loaded: the field with the ship (version 17), no journey.
+        // Saved and loaded: the field with the ship, no journey.
         var json = HostSave.ToJson(world);
         Assert.Contains("\"hypnotized\": true", json);
         var loaded = HostSave.FromJson(json, world.Systems!, TestContent.Shapes);
@@ -634,13 +634,12 @@ public class TalkingPetTests
         var saved = HostSave.FromJson(json, world.Systems!, TestContent.Shapes);
         Assert.Equal((true, true, true, (int?)1), (saved.Host.Ship.Away, saved.Find("k")!.Ship.Aboard, saved.Find("m")!.Ship.Aboard,
             saved.JourneyEntries("k")));
-        // The save's refusals: aboard in a version 17 save; a flagship or a wreck aboard.
+        // The save's refusals: aboard a flagship on no journey; a flagship or a wreck aboard.
         var node = System.Text.Json.Nodes.JsonNode.Parse(json)!;
-        node["version"] = 17;
         foreach (var p in node["players"]!.AsArray())
             p!["journey"] = null;
-        var old = Assert.Throws<InvalidDataException>(() => HostSave.FromJson(node.ToJsonString(), world.Systems!, TestContent.Shapes));
-        Assert.Contains("version 17", old.Message);
+        var noJourney = Assert.Throws<InvalidDataException>(() => HostSave.FromJson(node.ToJsonString(), world.Systems!, TestContent.Shapes));
+        Assert.Contains("the flagship is on no journey", noJourney.Message);
         foreach (var (field, player) in new[] { ("aboard", "h"), ("wrecked", "k") })
         {
             var bad = System.Text.Json.Nodes.JsonNode.Parse(json)!;
@@ -745,9 +744,7 @@ public class TalkingPetTests
         Days(loaded, 2);
         Assert.Null(ship.Journey);
         Assert.True(loaded.MeetingOf("g") is { Hypnosis: true });
-        // A version 17 save with a journey is refused; one with a journey on a ship not hypnotised, or from no star, too.
-        Assert.Throws<InvalidDataException>(() => HostSave.FromJson(json.Replace("\"version\": 18", "\"version\": 17"),
-            world.Systems!, TestContent.Shapes));
+        // A save with a journey on a ship not hypnotised, or from no star, is refused.
         var node = System.Text.Json.Nodes.JsonNode.Parse(json)!;
         var g = node["players"]!.AsArray().Single(p => (string)p!["id"]! == "g")!;
         g["hypnotized"] = false;
@@ -1001,28 +998,21 @@ public class TalkingPetTests
     }
 
     [ContentFact]
-    public void StartStateHypnotisesTheHostsShipAndAnOlderSavesSharedFieldIsTheHosts()
+    public void StartStateHypnotisesTheHostsShipSavedAsItsOwnNotTheSharedStorys()
     {
         var systems = SystemCatalog.Load(DataDir);
         var host = HostSession.New(new GameSettings(), NewGameData.Load(DataDir, systems.Map), "host", "Host", systems, TestContent.Shapes);
         Assert.Contains("PLAYER_HYPNOTIZED=1", host.StartWithState(new[] { "PLAYER_HYPNOTIZED=1" }));
         Assert.True(host.World.Host.Ship.Hypnotized);
         Assert.Throws<InvalidOperationException>(() => host.World.Story!.Get("PLAYER_HYPNOTIZED"));
-        // A version 16 save: its shared field the host's ship's; a hypnotised ship in it refused.
+        // Saved as the ship's own; the field in the shared story is refused.
         string json = HostSave.ToJson(host.World);
+        Assert.True(HostSave.FromJson(json, systems, TestContent.Shapes).Host.Ship.Hypnotized);
         var doc = System.Text.Json.Nodes.JsonNode.Parse(json)!;
-        doc["version"] = 16;
-        var players = doc["players"]!.AsArray();
-        players[0]!["hypnotized"] = false;
+        Assert.Null(doc["story"]!["fields"]!["PLAYER_HYPNOTIZED"]);
         doc["story"]!["fields"]!["PLAYER_HYPNOTIZED"] = 1;
-        var older = HostSave.FromJson(doc.ToJsonString(), systems, TestContent.Shapes);
-        Assert.True(older.Host.Ship.Hypnotized);
-        doc["version"] = 17;
-        Assert.Throws<InvalidDataException>(() => HostSave.FromJson(doc.ToJsonString(), systems, TestContent.Shapes));
-        doc["story"]!["fields"]!.AsObject().Remove("PLAYER_HYPNOTIZED");
-        doc["version"] = 16;
-        players[0]!["hypnotized"] = true;
-        Assert.Throws<InvalidDataException>(() => HostSave.FromJson(doc.ToJsonString(), systems, TestContent.Shapes));
+        Assert.Contains("PLAYER_HYPNOTIZED isn't shared story state",
+            Assert.Throws<InvalidDataException>(() => HostSave.FromJson(doc.ToJsonString(), systems, TestContent.Shapes)).Message);
     }
 
     // ------------------------------------------------------------ review round 1

@@ -14,14 +14,13 @@ namespace Crateris.Core.Data;
 /// A ship's modules and what it starts with: drives and jets, fuel tanks,
 /// its starting crew and fuel, its starting landers and its storage bays
 /// (STORAGE_BAY modules, 500 units of minerals each). Landers and storage
-/// bays default to 1 each, what both a new flagship and an escort get, so
-/// saves from before stage 2b load with them. CrewCapacity is the crew it
+/// bays default to 1 each, what both a new flagship and an escort get.
+/// CrewCapacity is the crew it
 /// can hold (GetCrewPodCapacity: 50 a crew pod; an escort's kit holds 10,
 /// stage 3, decision 10); 50, a new flagship's one pod, if not given.
 /// Guns is an escort's kit's guns (GUN_WEAPON, stage 4, decision 3), in
 /// the weapon slots in the order UQM's flagship fires from them (module
-/// slots 15, 14, 13, then 0; at most 4); none if not given, as in saves
-/// from before stage 4a item 8. A flagship's one gun is UQM's own
+/// slots 15, 14, 13, then 0; at most 4); none if not given. A flagship's one gun is UQM's own
 /// (InitGameStructures' in slot 15), not its loadout's: a flagship's
 /// loadout has none.
 /// </summary>

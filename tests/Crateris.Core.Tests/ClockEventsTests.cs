@@ -92,8 +92,6 @@ public class ClockEventsTests
                 var ran = done.Where(e => !e.Arrival).Select(e => (e.Event.Event, (e.Event.Year, e.Event.Month, e.Event.Day))).ToList();
                 Assert.True(uqmRan.Where(r => r.Depth == 0).Select(r => (r.Event, r.Date)).SequenceEqual(ran),
                     $"{where}: ran {string.Join(", ", ran)}");
-                // Since stage 3c item 4 the port runs every event: none is set aside.
-                Assert.Empty(story.Events.SetAside);
                 // check_hyperspace_encounter: UQM's encounter event rolls
                 // if in hyperspace (step[2], its count); the port's days
                 // roll none, its rolls on their own beat of real time
@@ -290,7 +288,6 @@ public class ClockEventsTests
         var kohrAh = story.Fleet("BLACK_URQUAN_SHIP");
         var druuge = story.Fleet("DRUUGE_SHIP");
         Assert.Equal((druuge.LocX, druuge.LocY, "KOHR_AH_GENOCIDE_EVENT"), (kohrAh.DestLocX, kohrAh.DestLocY, kohrAh.Arrival));
-        Assert.Empty(story.Events.SetAside);
         Assert.Throws<KeyNotFoundException>(() => story.AddEvent(true, 0, 0, 0, "NO_SUCH_EVENT", world.Clock));
         Assert.Throws<KeyNotFoundException>(() => story.RunEvent("NO_SUCH_EVENT", world.Clock));
         // A mission's runs at once since stage 3c item 3 (the Pkunk set off).
@@ -299,95 +296,16 @@ public class ClockEventsTests
         Assert.Equal(StoryState.EventsRun.ToHashSet(), Rules.EventIds.Keys.ToHashSet());   // every event gameev.h has
     }
 
-    // ---- the events a save set aside (decision 9): run from where the clock is
-
-    // A new game's story as saved, with these events set aside (as a save
-    // from before stage 3c item 4 holds the Kohr-Ah's).
-    private static StoryState.Saved SavedWithSetAside(GameWorld world, params StoryEvent[] aside) =>
-        world.Story!.Save() with { SetAside = aside.ToList() };
-
-    [Fact]
-    public void ASavesEventsSetAsideRunOnceFromWhereTheClockIsInDateOrder()
-    {
-        var world = NewWorld();
-        world.MoveClockDays(30);   // to 19 March, the Arilou's portal open
-        // A save's Kohr-Ah events set aside, two on one day, before the queue's events of the day.
-        var saved = SavedWithSetAside(world, At("KOHR_AH_GENOCIDE_EVENT", 2155, 3, 1), At("KOHR_AH_VICTORIOUS_EVENT", 2155, 3, 1),
-            At("KOHR_AH_GENOCIDE_EVENT", 2155, 3, 5));
-        // Kept, with their dates, through a save.
-        var story = StoryState.Restore(Rules, JsonSerializer.Deserialize<StoryState.Saved>(JsonSerializer.Serialize(saved))!);
-        Assert.Equal(saved.SetAside, story.Events.SetAside);
-        Assert.Equal(saved.Events, story.Events.ToList());
-        // In date order, of events that exist, on days that exist.
-        void Refused(Action<List<StoryEvent>> change)
-        {
-            var aside = saved.SetAside!.ToList();
-            change(aside);
-            Assert.Throws<InvalidDataException>(() => StoryState.Restore(Rules, saved with { SetAside = aside }));
-        }
-        Refused(a => a.Reverse());
-        Refused(a => a.Add(At("NO_SUCH_EVENT", 2156, 1, 1)));
-        Refused(a => a.Add(At("ARILOU_EXIT_EVENT", 2155, 2, 30)));
-        Assert.Empty(StoryState.Restore(Rules, saved with { SetAside = null }).Events.SetAside);
-
-        // Run on the clock's day, each once, in date order, before the queue's
-        // events of today (they fell due first): the first genocide begins the
-        // frenzy, heading for the Druuge; the victory falls through to the
-        // genocide again (from where the Kohr-Ah are now: still the Druuge);
-        // the third the same. Their days don't come again.
-        world.Story = story;
-        world.Clock.NextDay();
-        var done = world.RunDayEvents();
-        Assert.Equal(new[] { At("KOHR_AH_GENOCIDE_EVENT", 2155, 3, 1), At("KOHR_AH_VICTORIOUS_EVENT", 2155, 3, 1), At("KOHR_AH_GENOCIDE_EVENT", 2155, 3, 5) },
-            done.Take(3).Select(e => e.Event));
-        Assert.Equal(new[] { "ARILOU_EXIT_EVENT", "HYPERSPACE_ENCOUNTER_EVENT" }, done.Skip(3).Select(e => e.Event.Event));
-        Assert.All(done.Take(3), e => Assert.True(e.News && !e.Held && !e.Arrival));   // each a new course, told
-        Assert.Empty(story.Events.SetAside);
-        Assert.Equal(1, story.Get("KOHR_AH_FRENZY"));
-        var kohrAh = story.Fleet("BLACK_URQUAN_SHIP");
-        Assert.Equal((9500, 2792), (kohrAh.DestLocX, kohrAh.DestLocY));
-        world.Clock.NextDay();
-        Assert.DoesNotContain(world.RunDayEvents(), e => e.Event.Event.StartsWith("KOHR_AH", StringComparison.Ordinal));
-    }
-
     // ---- saves
-
-    [ContentFact]
-    public void AHostSavesEventsSetAsideRunAsItLoadsAndOlderOnesAreRefusedThem()
-    {
-        var systems = SystemCatalog.Load(DataDir);
-        var world = GameWorld.NewGame(new GameSettings(), NewGameData.Load(DataDir, systems.Map), "h", "Host", systems, TestContent.Shapes);
-        world.MoveClockDays(40);
-        // A save made before stage 3c item 4, its genocide set aside on 1 March.
-        var node = JsonNode.Parse(HostSave.ToJson(world))!;
-        node["story"]!["set_aside"] = JsonNode.Parse("""[{"event":"KOHR_AH_GENOCIDE_EVENT","year":2155,"month":3,"day":1}]""");
-        var loaded = HostSave.FromJson(node.ToJsonString(), systems, TestContent.Shapes);
-        // Run as it loads, once, from where the clock is: the frenzy, the Kohr-Ah heading for the Druuge.
-        Assert.Empty(loaded.Story!.Events.SetAside);
-        Assert.Equal(1, loaded.Story.Get("KOHR_AH_FRENZY"));
-        Assert.Equal("KOHR_AH_GENOCIDE_EVENT", loaded.Story.Fleet("BLACK_URQUAN_SHIP").Arrival);
-        Assert.Equal(Date(world.Clock), Date(loaded.Clock));
-        Assert.Null(JsonNode.Parse(HostSave.ToJson(loaded))!["story"]!["set_aside"]?.AsArray().FirstOrDefault());
-        // Saves before 13 had none.
-        node["version"] = 12;
-        node["story"]!.AsObject().Remove("fleets");   // saves before 13 have no races' fleets
-        node.AsObject().Remove("encounters");   // nor hyperspace encounters (the days' rolls')
-        Assert.Throws<InvalidDataException>(() => HostSave.FromJson(node.ToJsonString(), systems, TestContent.Shapes));
-        node["story"]!.AsObject().Remove("set_aside");
-        Assert.Empty(HostSave.FromJson(node.ToJsonString(), systems, TestContent.Shapes).Story!.Events.SetAside);
-    }
 
     [ContentFact]
     public void ASavesEventsWhoseDayHasPassedRunOnLoadingInDateOrder()
     {
         var systems = SystemCatalog.Load(DataDir);
         var world = GameWorld.NewGame(new GameSettings(), NewGameData.Load(DataDir, systems.Map), "h", "Host", systems, TestContent.Shapes);
-        // A version 12 save, which ran no events: its clock months past
-        // the encounter event's day, the Arilou's and the ramp-up's.
+        // A save whose clock is months past the encounter event's day, the
+        // Arilou's and the ramp-up's, none of them run.
         var node = JsonNode.Parse(HostSave.ToJson(world))!;
-        node["version"] = 12;
-        node["story"]!.AsObject().Remove("set_aside");
-        node["story"]!.AsObject().Remove("fleets");
         node["clock"]!["year"] = 2155;
         node["clock"]!["month"] = 9;
         node["clock"]!["day"] = 1;
@@ -397,7 +315,6 @@ public class ClockEventsTests
         // for the next day, the Arilou's portal opened (its exit queued 3
         // days from the day of loading), the ramp-up run (2) and queued 182
         // days from the day of loading.
-        Assert.Empty(story.Events.SetAside);
         Assert.Equal(2, story.Get("SLYLANDRO_MULTIPLIER"));
         Assert.Equal(StoryState.ArilouOpening, story.Get("ARILOU_SPACE"));
         Assert.Equal(new[]
@@ -489,7 +406,6 @@ public class ClockEventsTests
             world.Step();
         Assert.Equal((2155, 3, 20), Date(world.Clock));
         Assert.Equal(31, world.HyperspaceEncounterRollCount);
-        Assert.Empty(world.Story.Events.SetAside);
         Assert.Equal(StoryState.ArilouClosing, world.Story.Get("ARILOU_SPACE"));   // opened on the 17th, closed on the 20th
         Assert.Contains(At("ARILOU_ENTRANCE_EVENT", 2155, 4, 17), world.Story.Events);
     }

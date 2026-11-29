@@ -89,23 +89,6 @@ public sealed class StoryState
     }
 
     /// <summary>
-    /// The fields shared until stage 3b-2 item 4 made them each player's own
-    /// (the Melnorme's rescue fields, the broadcaster's use), stage 3c item 9
-    /// the spawner's portal's counter (a save's is dropped: nothing set it
-    /// before, the portal's place isn't in it), stage 3c item 10 the Talking
-    /// Pet's hypnosis (PLAYER_HYPNOTIZED, the host's ship's), and stage 3c
-    /// item 5 each ship's (the devices held by ships but for the recorded
-    /// three, <see cref="DeviceTable.RecordedFields"/>, which stay shared as
-    /// their record and are read again for the host's ship by the save): a
-    /// save from before has them in its story, which loads them as the
-    /// host's own (<see cref="LoadedPlayerFields"/>) rather than refusing
-    /// the save.
-    /// </summary>
-    public static readonly IReadOnlySet<string> MovedToPlayers = new HashSet<string>(
-        new[] { "MELNORME_RESCUE_REFUSED", "MELNORME_RESCUE_COUNT", "USED_BROADCASTER", "PORTAL_COUNTER", "PLAYER_HYPNOTIZED" }
-            .Concat(DeviceTable.HeldFields.Where(f => !DeviceTable.RecordedFields.Contains(f))));
-
-    /// <summary>
     /// Whether any player's ship holds a device held by ships, by its field
     /// (stage 3c item 5): the game's (GameWorld.AnyShipHolds), for the
     /// story's reads outside talks; none without a game.
@@ -116,9 +99,6 @@ public sealed class StoryState
     public bool HeldByAnyShip(string field) =>
         DeviceTable.HeldByShips(field) ? AnyShipHolds?.Invoke(field) ?? false
         : throw new ArgumentException($"{field} isn't a device held by ships", nameof(field));
-
-    /// <summary>The <see cref="MovedToPlayers"/> fields a restored story had, for the host's own.</summary>
-    public Dictionary<string, int> LoadedPlayerFields { get; } = new();
 
     private readonly byte[] _bits;
     private readonly Dictionary<string, int> _moduleCost;
@@ -524,10 +504,7 @@ public sealed class StoryState
     /// the Shofixti's return, the Spathi's shield, the Zoq-Fot-Pik's
     /// distress and death, and the Yehat rebels) with stage 3c item 1, the
     /// races' missions with item 3, and the Kohr-Ah's victory and genocide
-    /// with item 4. Until then the clock set the others aside on their day
-    /// (<see cref="EventQueue.SetAside"/>, stage 3b decision 9): a save
-    /// that holds some has them run from where the clock is
-    /// (<see cref="RunDueEvents"/>).
+    /// with item 4.
     /// </summary>
     public static readonly IReadOnlySet<string> EventsRun = new HashSet<string>
     {
@@ -607,8 +584,7 @@ public sealed class StoryState
     }
 
     /// <summary>
-    /// An event the clock took off the queue (or off the events a save set
-    /// aside, decision 9) and ran; <see cref="News"/>
+    /// An event the clock took off the queue and ran; <see cref="News"/>
     /// if running it changed a race, for the players to be told (stage 3b
     /// decision 11; the owner, 2026-11-21: <see cref="TakeNews"/> has what);
     /// <see cref="Held"/> if its location gate held it, queued again 7 days
@@ -629,14 +605,9 @@ public sealed class StoryState
     /// takes the head while its day is today; every event's day comes as
     /// the clock passes it, so taking those due today or before is the
     /// same, and also runs at once, in date order, the events whose day
-    /// passed without them: a save's from before stage 3b-1, which ran
-    /// none. The events a save holds set aside (by the port before stage
-    /// 3c item 4, which didn't run them yet: <see cref="EventQueue.SetAside"/>)
-    /// are run with them, in date order (each before a queued one of its day,
-    /// having fallen due first), once, from where the clock is
-    /// (docs/plans/stage-3.md's "Story events" row): what they queue is
-    /// counted from today (a distress run late gives the Zoq-Fot-Pik six
-    /// months from now). <paramref name="playerInSystem"/> is the location gates' question
+    /// passed without them (a save's, as it loads): what they queue is
+    /// counted from today.
+    /// <paramref name="playerInSystem"/> is the location gates' question
     /// (<see cref="RunEvent"/>). What was taken off, in order.
     /// </summary>
     public List<DueEvent> RunDueEvents(GameClock clock, Func<string, bool>? playerInSystem = null)
@@ -644,17 +615,7 @@ public sealed class StoryState
         var done = new List<DueEvent>();
         while (true)
         {
-            bool due = Events.HeadDue(clock);
-            if (Events.SetAside.Count > 0 && (!due || !EventQueue.Before(Events[0], Events.SetAside[0])))
-            {
-                var late = Events.TakeSetAside();
-                var (news, held) = Run(late.Event, clock, playerInSystem);
-                done.Add(new DueEvent(late, news, held));
-                done.AddRange(_arrivals);
-                _arrivals.Clear();
-                continue;
-            }
-            if (!due)
+            if (!Events.HeadDue(clock))
                 break;
             var e = Events.TakeHead();
             var (ran, wasHeld) = Run(e.Event, clock, playerInSystem);
@@ -1312,14 +1273,14 @@ public sealed class StoryState
     /// <summary>
     /// What changed in the story between two saves of it, kept to be taken
     /// back (<see cref="TakeBackFrom"/>): the fields that changed, each as
-    /// it was; the crew's price, if it changed; the clock's events (queued
-    /// and set aside) as they were; and the races' fleets and standings
+    /// it was; the crew's price, if it changed; the clock's events as they
+    /// were; and the races' fleets and standings
     /// that changed, as they were. An opening taken back takes back so the
     /// starbase's two weeks' events and its talks' events run at once
     /// (StarbaseVisit).
     /// </summary>
     public sealed record Changes(
-        Dictionary<string, int> Fields, int? CrewCost, List<StoryEvent> Events, List<StoryEvent> SetAside,
+        Dictionary<string, int> Fields, int? CrewCost, List<StoryEvent> Events,
         Dictionary<string, RaceFleet> Fleets, Dictionary<string, Allied> Alliances)
     {
         /// <summary>The changes from <paramref name="before"/> to <paramref name="after"/>.</summary>
@@ -1328,8 +1289,8 @@ public sealed class StoryState
                 .Where(f => before.Fields.GetValueOrDefault(f) != after.Fields.GetValueOrDefault(f))
                 .ToDictionary(f => f, f => before.Fields.GetValueOrDefault(f)),
             before.CrewCost != after.CrewCost ? before.CrewCost : null,
-            before.Events, before.SetAside ?? new(),
-            before.Fleets!.Where(f => f.Value != after.Fleets![f.Key]).ToDictionary(f => f.Key, f => f.Value),
+            before.Events,
+            before.Fleets.Where(f => f.Value != after.Fleets[f.Key]).ToDictionary(f => f.Key, f => f.Value),
             before.Alliances.Where(a => a.Value != after.Alliances[a.Key]).ToDictionary(a => a.Key, a => a.Value));
 
         /// <summary>Puts what changed back in <paramref name="story"/> as it was.</summary>
@@ -1339,7 +1300,7 @@ public sealed class StoryState
                 story.Set(field, value);
             if (CrewCost is int cost)
                 story.SetCrewCost(cost);
-            story.Events.Restore(Events, SetAside);
+            story.Events.Restore(Events);
             foreach (var (race, fleet) in Fleets)
                 story.SetFleet(race, fleet);
             foreach (var (race, standing) in Alliances)
@@ -1351,24 +1312,21 @@ public sealed class StoryState
 
     /// <summary>
     /// The story state in a save: the fields that aren't 0, by name, and
-    /// everything beside them: the clock's events queued, and those set
-    /// aside until the port ran them (since save version 13; none before;
-    /// none made since stage 3c item 4, which runs every event), and each
-    /// race's fleet (since stage 3b item 2, in version 13; without them, a
-    /// new game's), and the guards recorded gone (<see cref="GuardsGone"/>,
-    /// stage 3c item 1: an optional part, none without it).
+    /// everything beside them: the prices, each race's standing, the
+    /// clock's events queued, each race's fleet, and the guards recorded
+    /// gone (<see cref="GuardsGone"/>: none when left out).
     /// </summary>
     public sealed record Saved(
         Dictionary<string, int> Fields, int CrewCost, int FuelCost, Dictionary<string, int> ModuleCost,
-        Dictionary<string, Allied> Alliances, List<StoryEvent> Events, List<StoryEvent>? SetAside = null,
-        Dictionary<string, RaceFleet>? Fleets = null, List<string>? GuardsGone = null);
+        Dictionary<string, Allied> Alliances, List<StoryEvent> Events, Dictionary<string, RaceFleet> Fleets,
+        List<string>? GuardsGone = null);
 
     public Saved Save() => new(
         Table.Fields.Where(f => !NotShared.ContainsKey(f.Name) && Get(f.Name) != 0).ToDictionary(f => f.Name, f => Get(f.Name)),
         CrewCost, FuelCost,
         Rules.Modules.Where(m => _moduleCost.GetValueOrDefault(m) != 0).ToDictionary(m => m, m => _moduleCost[m]),
         Rules.Races.Select((r, i) => (r, i)).ToDictionary(x => x.r, x => _alliances[x.i]),
-        Events.ToList(), Events.SetAside.ToList(),
+        Events.ToList(),
         Rules.Races.Select((r, i) => (r, i)).ToDictionary(x => x.r, x => _fleets[x.i]),
         _guardsGone.Count == 0 ? null : _guardsGone.OrderBy(g => g, StringComparer.Ordinal).ToList());
 
@@ -1383,12 +1341,6 @@ public sealed class StoryState
             var f = rules.Table[name];
             if (value < 0 || value > f.Max)
                 throw new InvalidDataException($"Story state: {name} is {value}, more than its {f.Bits} bits hold.");
-            if (MovedToPlayers.Contains(name))
-            {
-                // Shared before stage 3b-2 item 4: kept for the host's own (HostSave).
-                story.LoadedPlayerFields[name] = value;
-                continue;
-            }
             if (NotShared.ContainsKey(name))
                 throw new InvalidDataException($"Story state: {name} isn't shared story state.");
             story.Set(name, value);
@@ -1412,20 +1364,18 @@ public sealed class StoryState
                 throw new InvalidDataException($"Story state: {rules.Races[i]}'s standing is {(int)a}.");
             story._alliances[i] = a;
         }
-        if (saved.Fleets is { } fleets)
+        var fleets = saved.Fleets ?? new();
+        if (fleets.Count != rules.Races.Count || rules.Races.Any(r => !fleets.ContainsKey(r)))
+            throw new InvalidDataException("Story state: every race's fleet is needed, once.");
+        for (int i = 0; i < rules.Races.Count; ++i)
         {
-            if (fleets.Count != rules.Races.Count || rules.Races.Any(r => !fleets.ContainsKey(r)))
-                throw new InvalidDataException("Story state: every race's fleet is needed, once.");
-            for (int i = 0; i < rules.Races.Count; ++i)
-            {
-                var f = fleets[rules.Races[i]]
-                    ?? throw new InvalidDataException($"Story state: {rules.Races[i]}'s fleet is missing.");
-                if (f.Invalid(rules) is { } why)
-                    throw new InvalidDataException($"Story state: {rules.Races[i]}'s fleet: {why}.");
-                story._fleets[i] = f;
-            }
+            var f = fleets[rules.Races[i]]
+                ?? throw new InvalidDataException($"Story state: {rules.Races[i]}'s fleet is missing.");
+            if (f.Invalid(rules) is { } why)
+                throw new InvalidDataException($"Story state: {rules.Races[i]}'s fleet: {why}.");
+            story._fleets[i] = f;
         }
-        story.Events.Restore(saved.Events ?? new(), saved.SetAside);
+        story.Events.Restore(saved.Events ?? new());
         foreach (string gone in saved.GuardsGone ?? new())
         {
             if (!GuardRecords.ContainsKey(gone))

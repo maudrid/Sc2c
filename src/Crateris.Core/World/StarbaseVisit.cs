@@ -140,8 +140,8 @@ public sealed class StarbaseVisit : TalkSequence
     // The two weeks (DoTimePassage), once they've begun: their fade and
     // days, and what the days' events changed, taken back with them: the
     // story fields they changed, with what each was before, the crew's
-    // price (the Shofixti's return lowers it), the clock's events (queued
-    // and set aside) as before them, and the races' fleets and standings
+    // price (the Shofixti's return lowers it), the clock's events as
+    // before them, and the races' fleets and standings
     // they changed (check_race_growth's growth and headings, a fleet gone
     // extinct, the events' shields, deaths and returns), as before them.
     // Nothing else changes the events while the opening goes on after them
@@ -479,7 +479,7 @@ public sealed class StarbaseVisit : TalkSequence
     /// <summary>
     /// The two weeks' events taken back from a story, if the two weeks
     /// have passed: the fields they changed as before them, the crew's
-    /// price, the clock's events (queued and set aside) as before them, and
+    /// price, the clock's events as before them, and
     /// the races' fleets and standings they changed as before them.
     /// </summary>
     private void TakeBackDays(StoryState story) => _days?.TakeBackFrom(story);

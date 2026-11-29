@@ -237,23 +237,6 @@ public class ActivityTests
     }
 
     [ContentFact]
-    public void OlderSavesLoadWithEveryShipInHyperspace()
-    {
-        var node = JsonNode.Parse(HostSave.ToJson(NewWorld()))!;
-        node["version"] = 3;
-        foreach (var slots in node["players"]!.AsArray())
-            slots!.AsObject().Remove("modules");   // saves before 9 have no slots
-        node.AsObject().Remove("story");   // older saves have none
-        foreach (var p in node["players"]!.AsArray())
-        {
-            p!.AsObject().Remove("system_star");
-            p.AsObject().Remove("system");
-        }
-        var loaded = HostSave.FromJson(node.ToJsonString(), Systems, TestContent.Shapes);
-        Assert.Equal(Activity.Hyperspace, loaded.Host.Ship.Activity);
-    }
-
-    [ContentFact]
     public void ABadSystemInASaveIsRefused()
     {
         var world = NewWorld();

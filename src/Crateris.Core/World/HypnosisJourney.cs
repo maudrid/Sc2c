@@ -29,8 +29,8 @@ namespace Crateris.Core.World;
 /// the fuel for the way (<see cref="GameWorld"/>'s journey's end). Counted
 /// from the fade's end (<see cref="Start"/>: the date and the frames into
 /// that day), so the host's pause stops it as it stops the clock and a
-/// story pause's skipped days count toward it. Saved with the ship (save
-/// version 18), always with its fade done.
+/// story pause's skipped days count toward it. Saved with the ship, always
+/// with its fade done.
 /// </summary>
 public sealed class HypnosisJourney
 {

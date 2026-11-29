@@ -116,30 +116,26 @@ public class CalendarEventsTests
         return world.RunDayEvents();
     }
 
-    // ---- the events set aside before stage 3c
+    // ---- the events whose day has passed
 
     [Fact]
-    public void TheEventsSetAsideRunOnceInDateOrderFromWhereTheClockIs()
+    public void TheEventsWhoseDayHasPassedRunOnceInDateOrderFromWhereTheClockIs()
     {
-        // A game whose clock stands on 1 September 2155, with the events an
-        // earlier stage's code set aside on their days: the Arilou's
-        // entrance, the Zoq-Fot-Pik's distress, the Pkunk's mission (run
-        // since stage 3c item 3), the Kohr-Ah's genocide (run since item 4),
-        // the Shofixti's return.
+        // A game whose clock stands on 1 September 2155, with events queued
+        // on days already passed: the Arilou's entrance, the Zoq-Fot-Pik's
+        // distress, the Pkunk's mission, the Kohr-Ah's genocide, the
+        // Shofixti's return.
         var world = BareWorld(2155, 9, 1);
         var story = world.Story!;
-        var queue = new[]
-        {
-            At("HYPERSPACE_ENCOUNTER_EVENT", 2155, 9, 1), At("SLYLANDRO_RAMP_UP", 2156, 2, 16), At("KOHR_AH_VICTORIOUS_EVENT", 2159, 2, 17),
-        };
         var genocide = At("KOHR_AH_GENOCIDE_EVENT", 2155, 4, 3);
-        story.Events.Restore(queue, new[]
+        story.Events.Restore(new[]
         {
             At("ARILOU_ENTRANCE_EVENT", 2155, 3, 17), At("ZOQFOT_DISTRESS_EVENT", 2155, 4, 1), At("ADVANCE_PKUNK_MISSION", 2155, 4, 2),
             genocide, At("SHOFIXTI_RETURN_EVENT", 2155, 4, 5),
+            At("HYPERSPACE_ENCOUNTER_EVENT", 2155, 9, 1), At("SLYLANDRO_RAMP_UP", 2156, 2, 16), At("KOHR_AH_VICTORIOUS_EVENT", 2159, 2, 17),
         });
         var done = world.RunDayEvents();
-        // Each run once, in date order, before today's queued event.
+        // Each run once, in date order, before today's event.
         Assert.Equal(new[]
         {
             new StoryState.DueEvent(At("ARILOU_ENTRANCE_EVENT", 2155, 3, 17)),
@@ -149,7 +145,6 @@ public class CalendarEventsTests
             new StoryState.DueEvent(At("SHOFIXTI_RETURN_EVENT", 2155, 4, 5), News: true),
             new StoryState.DueEvent(At("HYPERSPACE_ENCOUNTER_EVENT", 2155, 9, 1)),
         }, done);
-        Assert.Empty(story.Events.SetAside);
         // What they queue counted from today: the portal's exit 3 days on, the death six months on; the
         // Pkunk set off today, half a year from the Yehat (a day of it gone with today's fleets).
         Assert.Equal(new[]
@@ -164,42 +159,19 @@ public class CalendarEventsTests
             story.Fleet("BLACK_URQUAN_SHIP").Arrival));
         // None runs twice: nothing more today.
         Assert.Empty(world.RunDayEvents());
-        Assert.Empty(story.Events.SetAside);
         Assert.Equal(1, story.Get("PKUNK_MISSION"));
         Assert.Equal(1, story.CrewCost);   // 3, less 2 once
     }
 
     [Fact]
-    public void ASetAsideEventRunsBeforeAQueuedOneOfItsDayAndAfterAnEarlierOne()
-    {
-        // Reading (c): a set-aside event fell due before a queued one of its
-        // day (it was taken off the queue first), so it runs first; a queued
-        // one of an earlier day (a save's from before 3b-1) runs before it.
-        var world = BareWorld(2155, 9, 1);
-        var story = world.Story!;
-        story.Events.Restore(new[]
-        {
-            At("ARILOU_UMGAH_CHECK", 2155, 8, 15), At("HYPERSPACE_ENCOUNTER_EVENT", 2155, 9, 1), At("ARILOU_ENTRANCE_EVENT", 2155, 9, 1),
-        }, new[] { At("SHOFIXTI_RETURN_EVENT", 2155, 8, 20), At("ZOQFOT_DISTRESS_EVENT", 2155, 9, 1) });
-        Assert.Equal(new[]
-        {
-            At("ARILOU_UMGAH_CHECK", 2155, 8, 15), At("SHOFIXTI_RETURN_EVENT", 2155, 8, 20), At("ZOQFOT_DISTRESS_EVENT", 2155, 9, 1),
-            At("HYPERSPACE_ENCOUNTER_EVENT", 2155, 9, 1), At("ARILOU_ENTRANCE_EVENT", 2155, 9, 1),
-        }, world.RunDayEvents().Select(e => e.Event));
-        Assert.Empty(story.Events.SetAside);
-    }
-
-    [Fact]
-    public void ASetAsideEventItsGateHoldsIsQueuedAgainSevenDaysFromToday()
+    public void APassedEventItsGateHoldsIsQueuedAgainSevenDaysFromToday()
     {
         var world = BareWorld(2155, 9, 1);
         var story = world.Story!;
-        story.Events.Restore(new[] { At("HYPERSPACE_ENCOUNTER_EVENT", 2155, 9, 1) },
-            new[] { At("SPATHI_SHIELD_EVENT", 2155, 5, 1) });
+        story.Events.Restore(new[] { At("SPATHI_SHIELD_EVENT", 2155, 5, 1), At("HYPERSPACE_ENCOUNTER_EVENT", 2155, 9, 1) });
         world.InSystemForTests = special => special == "SPATHI_DEFINED";
         var done = world.RunDayEvents();
         Assert.Equal(new StoryState.DueEvent(At("SPATHI_SHIELD_EVENT", 2155, 5, 1), Held: true), done[0]);
-        Assert.Empty(story.Events.SetAside);
         Assert.Contains(At("SPATHI_SHIELD_EVENT", 2155, 9, 8), story.Events);
         Assert.Equal(0, story.Get("SPATHI_SHIELDED_SELVES"));
         // Once nobody's there, on its day.
@@ -211,24 +183,23 @@ public class CalendarEventsTests
     }
 
     [ContentFact]
-    public void ASaveFromBeforeStage3cRunsItsSetAsideEventsOnLoading()
+    public void ASavesEventsWhoseDayHasPassedRunOnLoading()
     {
         var systems = SystemCatalog.Load(DataDir);
         var world = GameWorld.NewGame(new GameSettings(), NewGameData.Load(DataDir, systems.Map), "h", "Host", systems, TestContent.Shapes);
         world.MoveClockDays(60);   // to 18 April 2155
-        // As 3b-2's code saved it: the Arilou's entrance and the Shofixti's return set aside on their days, the
-        // Arilou's cycle not begun.
+        // A save with the Arilou's entrance and the Shofixti's return queued on days already passed, the Arilou's
+        // cycle not begun.
         var node = JsonNode.Parse(HostSave.ToJson(world))!;
         var story = node["story"]!;
         story["fields"]!.AsObject().Remove("ARILOU_SPACE");
-        story["events"] = new JsonArray(story["events"]!.AsArray().Where(e => !e!["event"]!.GetValue<string>().StartsWith("ARILOU", StringComparison.Ordinal))
-            .Select(e => e!.DeepClone()).ToArray());
-        story["set_aside"] = JsonNode.Parse("""
+        story["events"] = new JsonArray(JsonNode.Parse("""
             [{"event":"ARILOU_ENTRANCE_EVENT","year":2155,"month":3,"day":17},{"event":"SHOFIXTI_RETURN_EVENT","year":2155,"month":4,"day":2}]
-            """);
+            """)!.AsArray().Select(e => e!.DeepClone())
+            .Concat(story["events"]!.AsArray().Where(e => !e!["event"]!.GetValue<string>().StartsWith("ARILOU", StringComparison.Ordinal))
+                .Select(e => e!.DeepClone())).ToArray());
         var loaded = HostSave.FromJson(node.ToJsonString(), systems, TestContent.Shapes);
         var s = loaded.Story!;
-        Assert.Empty(s.Events.SetAside);
         Assert.Equal(StoryState.ArilouOpening, s.Get("ARILOU_SPACE"));
         Assert.Contains(At("ARILOU_EXIT_EVENT", 2155, 4, 21), s.Events);
         Assert.Equal((Allied.Good, 1), (s.Alliance("SHOFIXTI_SHIP"), s.CrewCost));

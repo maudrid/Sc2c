@@ -230,7 +230,7 @@ public class CreditsAndFuelTests
     }
 
     [ContentFact]
-    public void CreditsAreSavedAndAnOlderSaveHasNone()
+    public void CreditsAreSaved()
     {
         var world = InHyperspace();
         world.Host.Ship.Hold.Credits = 750;
@@ -240,14 +240,6 @@ public class CreditsAndFuelTests
         Assert.Equal(HostSave.Version, node["version"]!.GetValue<int>());
         var loaded = HostSave.FromJson(json, SystemGroupTests.Systems.Value, TestContent.Shapes);
         Assert.Equal((750u, 25u), (loaded.Host.Ship.Hold.Credits, loaded.Find("guest")!.Ship.Hold.Credits));
-        // A version 13 save has none, and one with credits is refused.
-        node["version"] = 13;
-        Assert.Contains("Melnorme credits", Assert.Throws<InvalidDataException>(
-            () => HostSave.FromJson(node.ToJsonString(), SystemGroupTests.Systems.Value, TestContent.Shapes)).Message);
-        foreach (var p in node["players"]!.AsArray())
-            p!["hold"]!.AsObject().Remove("credits");
-        var older = HostSave.FromJson(node.ToJsonString(), SystemGroupTests.Systems.Value, TestContent.Shapes);
-        Assert.All(older.Players, p => Assert.Equal(0u, p.Ship.Hold.Credits));
         // A save with a lander out keeps them too.
         world.PutInOrbit("h", Sol, Earth);
         world.Host.Ship.Hold.LanderLeaves();

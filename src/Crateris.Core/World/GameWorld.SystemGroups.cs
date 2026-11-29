@@ -186,8 +186,8 @@ public sealed partial class GameWorld
     /// <summary>
     /// A loaded game: the players in systems were there as it was saved;
     /// their systems' groups go on as saved. A player in a system the save
-    /// keeps no draw for (a save from before the system groups) comes into
-    /// it on the next frame as a ship arriving does, finding it drawn.
+    /// keeps no draw for comes into it on the next frame as a ship arriving
+    /// does, finding it drawn.
     /// </summary>
     internal void LoadedInSystems()
     {

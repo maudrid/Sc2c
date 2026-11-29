@@ -110,7 +110,7 @@ public class RainbowWorldTests
         var world = TwoPlayers();
         int star = RainbowStars(world)[2];
         world.PutInOrbit("g", star, 0);
-        // A save from before the marking (as an older one is): its story without the bit.
+        // A save whose story is without the bit.
         world.Story!.Set("RAINBOW_WORLD0", 0);
         var loaded = HostSave.FromJson(HostSave.ToJson(world), SystemGroupTests.Systems.Value, TestContent.Shapes);
         Assert.Equal(1 << 2, Mask(loaded.Story!));

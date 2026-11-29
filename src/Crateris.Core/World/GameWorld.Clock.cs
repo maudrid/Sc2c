@@ -26,8 +26,7 @@ public sealed partial class GameWorld
     /// <summary>
     /// The clock's events on the clock's day (<see cref="StoryState.RunDueEvents"/>):
     /// as a day begins, and on loading a save, whose events whose day has
-    /// passed then run at once, and whose events set aside that the port
-    /// now runs run then too, from where the clock is. What each that
+    /// passed then run at once. What each that
     /// changed a race told (a fleet's arrival's too) is told to every
     /// player (<see cref="TellStoryEvent"/>), with any news left from events
     /// run outside a talk since the last day. What

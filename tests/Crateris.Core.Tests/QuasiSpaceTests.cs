@@ -507,10 +507,6 @@ public class QuasiSpaceGameTests
         Assert.Equal((4, (short)3000, (short)3000), (loaded.Find("g1")!.Ship.Portal!.Counter, loaded.Find("g1")!.Ship.Portal!.X,
             loaded.Find("g1")!.Ship.Portal!.Y));
         Assert.True(loaded.Containers.Single(c => c.Owner == "g2").Place.Quasi);
-        // An older save can't have QuasiSpace.
-        var old = System.Text.Json.Nodes.JsonNode.Parse(json)!;
-        old["version"] = 15;
-        Assert.Throws<InvalidDataException>(() => HostSave.FromJson(old.ToJsonString(), Systems.Value, TestContent.Shapes));
         // Refused: a side out of range; a ship in QuasiSpace in a system; a spawner's portal in QuasiSpace, or with
         // its counter or place out of range; a star just left that isn't one of QuasiSpace's.
         void Refused(Action<System.Text.Json.Nodes.JsonNode> spoil, string what)

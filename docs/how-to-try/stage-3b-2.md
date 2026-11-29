@@ -116,7 +116,7 @@ Tried headless, the host with `--host --no-upnp --id host --name Host --save FIL
 
 **The rainbow worlds.** Orbiting one of the ten rainbow worlds (the first planet of each `RAINBOW_DEFINED` star) marks it found for the group (`RAINBOW_WORLD0`/`1`, as UQM's generator does), whoever orbits it; the Melnorme buy each once (item 4). `--start-orbit` to one does it too, and so does loading a game saved in orbit around one. `RainbowWorldTests` flies a ship into one's orbit; the stars are in `data/starmap.json`.
 
-**Saves and the wire.** Saves are version 14 (each player's credits, and item 4's rescue fields; an older save loads with none); the protocol went up with each item that changed the wire (28 here, 32 by item 10), so an older client is refused.
+**Saves and the wire.** Saves are version 14 (each player's credits, and item 4's rescue fields); the protocol went up with each item that changed the wire (28 here, 32 by item 10), so an older client is refused.
 
 ### What's different from UQM
 
@@ -153,7 +153,7 @@ The rescue-only talk beside another player's, the bio data's count-down and gift
 
 - **The bio count-down** plays before the reply's lines (UQM's comes after the first of them), as the minerals' at the starbase does; a unit a millisecond (UQM's loop has no wait of its own).
 - **The broadcaster** is stage 3c's device (used in play since stage 3c item 8): only `--start-state USED_BROADCASTER=1` (the host's) brings the Melnorme at 100% until then: one roll, fuel or not, while `MELNORME_ANGER` is below 3, the player has no Melnorme group already and the hyperspace encounter list has room; the roll spends it, as entering or leaving a system does.
-- **Saves:** item 4's rescue fields and broadcaster's use are version 14's optional part (`players[].melnorme`); item 3's code loading such a save drops them.
+- **Saves:** item 4's rescue fields and broadcaster's use are saved with each player (`players[].melnorme`).
 
 ## Item 5: the Shofixti and the Zoq-Fot-Pik
 

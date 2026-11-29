@@ -471,7 +471,7 @@ public class FleetTests
     }
 
     [ContentFact]
-    public void AFleetIsSavedAndLoadedAndAnOlderSaveHasNone()
+    public void AFleetIsSavedAndLoadedAndABadOneIsRefused()
     {
         var world = AlliedWithTheSpawner();
         world.AddFleetShips(Arilou, 2);
@@ -480,7 +480,7 @@ public class FleetTests
         world.Fleet.SetCrew(Rules, 1, 1);
         string json = HostSave.ToJson(world);
         var node = JsonNode.Parse(json)!;
-        Assert.Equal(HostSave.Version, node["version"]!.GetValue<int>());   // the fleet since 12
+        Assert.Equal(HostSave.Version, node["version"]!.GetValue<int>());
         Assert.Equal(3, node["fleet"]!.AsArray().Count);
         Assert.Equal("ARILOU_SHIP", node["fleet"]![0]!["race"]!.GetValue<string>());
         var loaded = HostSave.FromJson(json, Systems.Value, TestContent.Shapes);
@@ -490,16 +490,6 @@ public class FleetTests
         world.Fleet.SetCrew(Rules, 1, 0);
         Assert.Equal(new[] { 0, 2 }, HostSave.FromJson(HostSave.ToJson(world), Systems.Value, TestContent.Shapes).Fleet.Ships
             .Select(s => s.Slot));
-
-        // An older save with one, refused; an older save loads with none.
-        var old = JsonNode.Parse(json)!;
-        old["version"] = 11;
-        old["story"]!.AsObject().Remove("fleets");   // saves before 13 have no races' fleets
-        Assert.Throws<InvalidDataException>(() => HostSave.FromJson(old.ToJsonString(), Systems.Value, TestContent.Shapes));
-        old["fleet"] = new JsonArray();
-        Assert.Empty(HostSave.FromJson(old.ToJsonString(), Systems.Value, TestContent.Shapes).Fleet.Ships);
-        old.AsObject().Remove("fleet");
-        Assert.Empty(HostSave.FromJson(old.ToJsonString(), Systems.Value, TestContent.Shapes).Fleet.Ships);
 
         // A bad fleet is refused.
         foreach (var (field, value) in new (string, JsonNode?)[] { ("crew", -1), ("captain", 30), ("slot", 12), ("race", "NOT_A_SHIP"), ("race", null) })

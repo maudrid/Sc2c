@@ -93,11 +93,7 @@ public class DevicesTests
         Assert.Equal(Rules.Devices.Fields.Except(DeviceTable.SharedFields).OrderBy(f => f), DeviceTable.HeldFields.OrderBy(f => f));
         Assert.Equal(new[] { "MOONBASE_ON_SHIP", "PORTAL_SPAWNER_ON_SHIP" }, DeviceTable.SharedFields.OrderBy(f => f));
         Assert.All(DeviceTable.SharedFields.Concat(DeviceTable.RecordedFields), f => Assert.False(StoryState.NotShared.ContainsKey(f)));
-        Assert.All(DeviceTable.HeldFields.Except(DeviceTable.RecordedFields), f =>
-        {
-            Assert.True(StoryState.NotShared.ContainsKey(f));
-            Assert.Contains(f, StoryState.MovedToPlayers);
-        });
+        Assert.All(DeviceTable.HeldFields.Except(DeviceTable.RecordedFields), f => Assert.True(StoryState.NotShared.ContainsKey(f)));
         Assert.Equal(new[] { 0, 27 }, Rules.Devices.All.Where(d => d.Listed && !Rules.Devices.IsHeld(d.Id)).Select(d => d.Id));
         // A held field's value on a ship: the device's (the Ultron's repairs), set and taken as a talk sets it.
         var held = Rules.Devices.WithValue(new[] { 4 }, "ULTRON_CONDITION", 3);

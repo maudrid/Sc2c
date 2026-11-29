@@ -867,7 +867,7 @@ public class SystemGroupTests
         // None: left out.
         var none = CoopWorld();
         Assert.Null(System.Text.Json.Nodes.JsonNode.Parse(HostSave.ToJson(none))!["system_groups"]);
-        // An older save with them, or a bad one, is refused.
+        // A bad one is refused.
         void Refused(Action<System.Text.Json.Nodes.JsonNode> change, string why)
         {
             var node = System.Text.Json.Nodes.JsonNode.Parse(json)!;
@@ -877,12 +877,6 @@ public class SystemGroupTests
         }
         System.Text.Json.Nodes.JsonNode Ur(System.Text.Json.Nodes.JsonNode n) =>
             n["system_groups"]!["systems"]!.AsArray().First(s => s!["star"]!.GetValue<int>() == UrQuanStar)!;
-        Refused(n =>
-        {
-            n["version"] = 12;
-            n["story"]!.AsObject().Remove("fleets");
-            n["story"]!.AsObject().Remove("set_aside");
-        }, "system groups");
         Refused(n => Ur(n)["star"] = 9999, "star 9999");
         Refused(n => Ur(n)["groups"]![0]!["race"] = "NOBODY_SHIP", "race NOBODY_SHIP");
         Refused(n => Ur(n)["groups"]![0]!["task"] = 16, "task 16");
@@ -1214,8 +1208,8 @@ public class SystemGroupTests
     [ContentFact]
     public void APlayerLoadedInASystemWithoutItsDrawGetsANewArrivalsDraw()
     {
-        // A version-13 save from before the system groups: the player in a
-        // system finds it drawn as on arriving.
+        // A save that keeps no draw for a player's system: the player
+        // finds it drawn as on arriving.
         var world = CoopWorld();
         world.PutInSystem("h", UrQuanStar);
         Run(world);

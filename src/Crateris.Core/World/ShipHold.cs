@@ -39,11 +39,10 @@ public enum LanderUpgrades
 /// element category, bio data and lander upgrades. A lander that is out is
 /// saved as back aboard with its crew (stage 2b, decision 5: the lander
 /// takes off when its player leaves). Resource units are the player's
-/// wallet (ResUnits), 0 in saves from before stage 3a; Melnorme credits
-/// the player's balance with them (MELNORME_CREDIT0/1, each player's own:
-/// docs/differences.md row 19), 0 in saves from before stage 3b-2 item 3.
+/// wallet (ResUnits); Melnorme credits the player's balance with them
+/// (MELNORME_CREDIT0/1, each player's own: docs/differences.md row 19).
 /// Devices are those the ship holds, by globdata.h's numbers (stage 3c item
-/// 5: <see cref="ShipHold.Devices"/>), none in saves from before it.
+/// 5: <see cref="ShipHold.Devices"/>), left out when none.
 /// </summary>
 public sealed record HoldState(int Crew, int Landers, int[]? Minerals, int BioData,
     LanderUpgrades Upgrades = LanderUpgrades.None, uint ResourceUnits = 0, uint Credits = 0, int[]? Devices = null);

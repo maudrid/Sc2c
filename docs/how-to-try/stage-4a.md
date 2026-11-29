@@ -100,8 +100,8 @@ As in stage 3a, UQM's own code is recorded and the port must do the same: the ba
 | UQM's AI and the Ilwrath's | 25 battles (`battle-ai.json`) | `BattleAiTests`, `CyborgTests` |
 | Several player ships: no friendly fire, the bigger arena, the seam, joining, the AI changing target | | `SeveralShipsTests` |
 | Battles in the world: markers, joining, retreat, disconnects, story pauses, the end and salvage, the escape counter | | `WorldBattleTests`, `BattleEndTests` |
-| Wrecks, revival, game over, saves of version 10 | | `WreckTests` |
-| The escorts' combat modules, saves of version 11 | | `OutfittingTests` |
+| Wrecks, revival, game over, wrecks saved | | `WreckTests` |
+| The escorts' combat modules, their guns saved | | `OutfittingTests` |
 | The Ilwrath fight in the opening | | `OpeningTests` |
 | The host's pause | | `HostPauseTests` |
 | The wire: the battle sent near each player's ship, the notices, the guest's Special | | `SnapshotCodecTests`, `BattleWireTests`, the network test |

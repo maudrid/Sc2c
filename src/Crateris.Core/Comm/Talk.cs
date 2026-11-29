@@ -1169,7 +1169,7 @@ public sealed class Talk : ITalkStory
 
     /// <summary>
     /// AddEvent: a clock event, relative to today or on a date, by gameev.h's
-    /// name, queued, run or set aside by the story (StoryState.AddEvent).
+    /// name, queued or run by the story (StoryState.AddEvent).
     /// One run at once (relative, due today: the Yehat rebels', and since
     /// stage 3c item 3 the missions' the Thraddash's, the Ilwrath's, the
     /// Mycon's and the Utwig's talks start, and the Pkunk's good reason to

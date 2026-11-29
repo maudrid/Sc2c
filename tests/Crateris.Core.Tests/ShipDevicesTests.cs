@@ -379,7 +379,8 @@ public class ShipDevicesTests
         Assert.Equal(JoinResult.Rejoined, loaded.Join("g1", "Guest 1"));
         Assert.Equal(new[] { Maidens }, loaded.Find("g1")!.Ship.Hold.Devices);
 
-        // Refused: a device twice in the game, one a ship can't hold, two of one kind, a container of no player's.
+        // Refused: a device twice in the game, one a ship can't hold, two of one kind, a container of no player's,
+        // a held device's field in the shared story.
         void Refused(Action<JsonNode> change, string says)
         {
             var bad = JsonNode.Parse(json)!;
@@ -393,32 +394,7 @@ public class ShipDevicesTests
         Refused(n => n["containers"]![0]!["owner"] = "nobody", "isn't a player");
         Refused(n => n["containers"]![0]!["devices"] = new JsonArray(), "has no device");
         Refused(n => n["containers"]![0]!["star"] = 9999, "isn't in a place");
-        Refused(n => n["story"]!["fields"]!["MAIDENS_ON_SHIP"] = 1, "held by ships since version 15");
-        // An older save can't have them.
-        Refused(n => n["version"] = 14, "can't have devices held by ships");
-    }
-
-    [ContentFact]
-    public void AnOlderSavesGroupDevicesGoToTheHostsShip()
-    {
-        // A save from before stage 3c item 5: its devices were story fields, the group's: the host's ship's now,
-        // the recorded ones' fields kept as their record, the spawner and the Lunar base shared as before.
-        var world = NewGame();
-        var node = JsonNode.Parse(HostSave.ToJson(world))!;
-        node["version"] = 14;
-        var fields = node["story"]!["fields"]!.AsObject();
-        foreach (var (f, v) in new[] { ("MAIDENS_ON_SHIP", 1), ("ULTRON_CONDITION", 2), ("ARTIFACT_2_ON_SHIP", 1), ("PORTAL_SPAWNER_ON_SHIP", 1) })
-            fields[f] = v;
-        var loaded = HostSave.FromJson(node.ToJsonString(), Systems, TestContent.Shapes);
-        Assert.Equal(new[] { 8, Maidens, Artifact2 }, loaded.Host.Ship.Hold.Devices);
-        Assert.Equal((2, 1, 1), (loaded.Story!.Get("ULTRON_CONDITION"), loaded.Story.Get("ARTIFACT_2_ON_SHIP"),
-            loaded.Story.Get("PORTAL_SPAWNER_ON_SHIP")));
-        Assert.Empty(loaded.Find("guest")!.Ship.Hold.Devices);
-        Assert.Empty(loaded.Containers);
-        // The Ultron given back (5): no device.
-        fields["ULTRON_CONDITION"] = 5;
-        loaded = HostSave.FromJson(node.ToJsonString(), Systems, TestContent.Shapes);
-        Assert.Equal(new[] { Maidens, Artifact2 }, loaded.Host.Ship.Hold.Devices);
+        Refused(n => n["story"]!["fields"]!["MAIDENS_ON_SHIP"] = 1, "MAIDENS_ON_SHIP isn't shared story state");
     }
 
     // ---------------------------------------------------------------- review round 1

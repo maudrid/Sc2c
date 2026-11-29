@@ -302,7 +302,6 @@ public class VuxYehatTests
         Assert.Equal(1, story.Get("YEHAT_CIVIL_WAR"));
         // The revolt's event runs at once (stage 3c item 1): the royalists cut to two thirds, the rebels as many at
         // (5150, 0), their sphere tracked; the host told, as of the guest's talk.
-        Assert.DoesNotContain(story.Events.SetAside, e => e.Event == "YEHAT_REBEL_EVENT");
         Assert.Equal(royalists * 2 / 3, story.Fleet("YEHAT_SHIP").ActualStrength);
         Assert.Equal((royalists * 2 / 3, 5150, 0, 1), (story.Fleet("YEHAT_REBEL_SHIP").ActualStrength,
             story.Fleet("YEHAT_REBEL_SHIP").LocX, story.Fleet("YEHAT_REBEL_SHIP").LocY, story.Fleet("YEHAT_REBEL_SHIP").KnownStrength));

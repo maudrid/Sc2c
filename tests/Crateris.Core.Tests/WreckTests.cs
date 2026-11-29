@@ -23,7 +23,7 @@ namespace Crateris.Core.Tests;
 /// battle is a wreck at the battle's place once it's over (decision 7),
 /// doing nothing; a friend flying into it gives it crew, keeping at least
 /// 1 (decision 8); wrecks are saved, among them a ship destroyed in a
-/// battle still running (save version 10, decision 14); the flagship's
+/// battle still running (decision 14); the flagship's
 /// death ends the game for everyone (decision 12). Most run in a world of
 /// hyperspace only, on sheets of our own; those that need the content are
 /// those in Earth's system, those through a player's screens
@@ -382,7 +382,7 @@ public class WreckTests
     }
 
     [Fact]
-    public void SaveVersionTenKeepsWrecksAndOlderSavesLoad()
+    public void WrecksAreSavedAndBadOnesAreRefused()
     {
         var world = NewWorld(2);
         Wrecked(world);
@@ -390,13 +390,6 @@ public class WreckTests
         Assert.Equal(HostSave.Version, (int)node["version"]!);
         JsonNode G1(JsonNode n) => n["players"]!.AsArray().Single(p => (string)p!["id"]! == "g1")!;
         Assert.True((bool)G1(node)["wrecked"]!);
-
-        // An older save with a wreck: refused; without one (none had them), it loads.
-        var old = JsonNode.Parse(node.ToJsonString())!;
-        old["version"] = 9;
-        Assert.Contains("wrecks", Assert.Throws<InvalidDataException>(() => HostSave.FromJson(old.ToJsonString())).Message);
-        G1(old).AsObject().Remove("wrecked");
-        Assert.False(HostSave.FromJson(old.ToJsonString()).Find("g1")!.Ship.Destroyed);
 
         // A wreck with crew, or the flagship a wreck: refused.
         var crewed = JsonNode.Parse(node.ToJsonString())!;
@@ -410,13 +403,12 @@ public class WreckTests
     }
 
     [Fact]
-    public void AWreckSavedWithoutAGunIsGivenTheKitsAndRevivedFliesWithIt()
+    public void ASavedWreckKeepsItsGunAndRevivedFliesWithIt()
     {
-        // Stage 4a item 8: a version 10 wreck (its escort's slots without a gun) loads a wreck with the kit's gun in the nose.
+        // Stage 4a item 8: a wreck loads with its escort's gun in the nose.
         var world = NewWorld(3);
         Wrecked(world);
-        var node = OutfittingTests.Older(HostSave.ToJson(world), 10);
-        var loaded = HostSave.FromJson(node.ToJsonString());
+        var loaded = HostSave.FromJson(HostSave.ToJson(world));
         loaded.BattleKit = Kit();
         var g1 = loaded.Find("g1")!.Ship;
         Assert.True(g1.Destroyed);
@@ -501,7 +493,8 @@ public class WreckTests
         Assert.Contains("has no loadout", Broken(n => G1(n)["loadout"] = null));
         Assert.Contains("has no velocity", Broken(n => G1(n)["flight"]!["velocity"] = null));
         Assert.Contains("clock", Broken(n => n["clock"] = null));
-        Assert.Contains("without its hold", Broken(n => G1(n)["hold"] = null));
+        Assert.Contains("has no hold", Broken(n => G1(n)["hold"] = null));
+        Assert.Contains("has no slots", Broken(n => G1(n)["modules"] = null));
     }
 
     [Fact]

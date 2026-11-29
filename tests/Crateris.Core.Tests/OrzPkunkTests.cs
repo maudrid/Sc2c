@@ -515,7 +515,6 @@ public class OrzPkunkTests
         Assert.True(Said(m.Talk!, "MIGRATING_SPACE_1"));
         Choose(world, "h", "good_reason_1");
         Assert.True(Said(m.Talk!, "WE_GO_HOME_1"));
-        Assert.DoesNotContain(story.Events.SetAside, e => e.Event == "ADVANCE_PKUNK_MISSION");
         Assert.Equal(1, story.Get("PKUNK_REASONS"));
         Assert.Equal((2, 502, 401, 82), (story.Get("PKUNK_MISSION"), story.Fleet("PKUNK_SHIP").DestLocX,
             story.Fleet("PKUNK_SHIP").DestLocY, story.Fleet("PKUNK_SHIP").DaysLeft));

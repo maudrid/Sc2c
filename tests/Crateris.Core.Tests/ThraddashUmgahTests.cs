@@ -364,7 +364,6 @@ public class ThraddashUmgahTests
         Assert.Equal((Segue.Peace, 5, 1), (m.Talk.Segue, story.Get("THRADD_STACK_1"), story.Get("THRADD_MISSION")));
         Assert.Equal((4879, 7201, 14, "ADVANCE_THRADD_MISSION"), (story.Fleet("THRADDASH_SHIP").DestLocX,
             story.Fleet("THRADDASH_SHIP").DestLocY, story.Fleet("THRADDASH_SHIP").DaysLeft, story.Fleet("THRADDASH_SHIP").Arrival));
-        Assert.Empty(story.Events.SetAside);
         Assert.DoesNotContain(story.Events, e => e.Event == "ADVANCE_THRADD_MISSION");
         var told = world.TakeNotices().Single(n => n.Event == NoticeEvent.Mission);
         Assert.Equal(("h", "The Thraddash have set off to attack the Kohr-Ah (g's talk)."), (told.PlayerId, told.Text));
@@ -420,7 +419,6 @@ public class ThraddashUmgahTests
         Choose(world, "h", "what_about_you_1", "what_about_you_2", "what_about_urquan_1", "what_about_urquan_2");
         Assert.Equal(new[] { "whats_up_hostile_1", "submit_1", "be_friends_1", "bye_hostile_1" }, Offers(m.Talk!));
         Assert.Equal(5, story.Get("THRADD_STACK_1"));
-        Assert.Empty(story.Events.SetAside.Where(e => e.Event == "ADVANCE_THRADD_MISSION"));
     }
 
     [ContentFact]

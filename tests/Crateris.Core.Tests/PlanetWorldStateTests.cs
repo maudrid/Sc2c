@@ -109,20 +109,6 @@ public class PlanetWorldStateTests
         Assert.Equal(json, HostSave.ToJson(loaded));   // stable order
     }
 
-    [Fact]
-    public void OlderSavesLoadWithNoWorldTouched()
-    {
-        var world = NewWorld();
-        var node = JsonNode.Parse(HostSave.ToJson(world))!;
-        node["version"] = 2;
-        foreach (var slots in node["players"]!.AsArray())
-            slots!.AsObject().Remove("modules");   // saves before 9 have no slots
-        node.AsObject().Remove("story");   // older saves have none
-        node.AsObject().Remove("worlds");
-        var loaded = HostSave.FromJson(node.ToJsonString());
-        Assert.Empty(loaded.Planets.Worlds);
-    }
-
     [Theory]
     [InlineData("{\"star\": 502, \"planet\": 0, \"moon\": null, \"mineral_taken\": 1, \"energy_taken\": 0, \"biological_taken\": 0}")]
     [InlineData("{\"star\": 0, \"planet\": 16, \"moon\": null, \"mineral_taken\": 1, \"energy_taken\": 0, \"biological_taken\": 0}")]
@@ -132,23 +118,6 @@ public class PlanetWorldStateTests
         var node = JsonNode.Parse(HostSave.ToJson(NewWorld()))!;
         node["worlds"] = new JsonArray(JsonNode.Parse(worldJson));
         Assert.Throws<InvalidDataException>(() => HostSave.FromJson(node.ToJsonString()));
-    }
-
-    [Fact]
-    public void AVersion3SaveWrittenWithScanFlagsStillLoads()
-    {
-        // The first item 8 build also saved "scanned" per world (withdrawn).
-        var world = NewWorld();
-        world.Planets.SetRetrieved(Luna, ScanType.Mineral, 1);
-        var node = JsonNode.Parse(HostSave.ToJson(world))!;
-        node["version"] = 3;
-        foreach (var slots in node["players"]!.AsArray())
-            slots!.AsObject().Remove("modules");   // saves before 9 have no slots
-        node.AsObject().Remove("story");   // older saves have none
-        foreach (var w in node["worlds"]!.AsArray())
-            w!["scanned"] = 5;
-        var loaded = HostSave.FromJson(node.ToJsonString());
-        Assert.True(loaded.Planets.IsRetrieved(Luna, ScanType.Mineral, 1));
     }
 
     [Fact]

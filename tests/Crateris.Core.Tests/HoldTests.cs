@@ -156,26 +156,14 @@ public class HoldTests
         Assert.Equal(hold.Minerals, sent.Minerals);
     }
 
-    [Fact]
-    public void ASaveFromBeforeHoldsLoadsWithItsCrewOneLanderAndOneBay()
+    [Theory]
+    [InlineData("hold", "hold")]
+    [InlineData("modules", "slots")]
+    public void APlayerSavedWithoutItsHoldOrSlotsIsRefused(string part, string named)
     {
-        var world = NewWorld();
-        var node = JsonNode.Parse(HostSave.ToJson(world))!;
-        node["version"] = 4;
-        foreach (var slots in node["players"]!.AsArray())
-            slots!.AsObject().Remove("modules");   // saves before 9 have no slots
-        node.AsObject().Remove("story");   // older saves have none
-        foreach (var p in node["players"]!.AsArray())
-        {
-            p!.AsObject().Remove("hold");
-            p["loadout"]!.AsObject().Remove("landers");
-            p["loadout"]!.AsObject().Remove("storage_bays");
-        }
-        node["settings"]!["escort_loadout"]!.AsObject().Remove("landers");
-        var loaded = HostSave.FromJson(node.ToJsonString());
-        var hold = loaded.Host.Ship.Hold;
-        Assert.Equal((50, 1, 500, 0, 0), (hold.Crew, hold.Landers, hold.StorageCapacity, hold.MineralMass, hold.BioData));
-        Assert.Equal(1, loaded.Settings.EscortLoadout.Landers);
+        var node = JsonNode.Parse(HostSave.ToJson(NewWorld()))!;
+        node["players"]![0]!.AsObject().Remove(part);
+        Assert.Contains($"has no {named}", Assert.Throws<InvalidDataException>(() => HostSave.FromJson(node.ToJsonString())).Message);
     }
 
     [Theory]
@@ -217,14 +205,12 @@ public class HoldTests
     }
 
     [Fact]
-    public void ASaveWithoutAnEscortsKitOrNameTakesTheDefaults()
+    public void ASaveWithTheEscortsKitNullIsRefused()
     {
         var node = JsonNode.Parse(HostSave.ToJson(NewWorld()))!;
         node["settings"]!["escort_loadout"] = null;
-        node["settings"]!["escort_ship_name"] = null;
-        var defaults = new GameSettings();
-        var settings = HostSave.FromJson(node.ToJsonString()).Settings;
-        Assert.Equal((defaults.EscortLoadout, defaults.EscortShipName), (settings.EscortLoadout, settings.EscortShipName));
+        Assert.Contains("escort ship name, loadout or caps",
+            Assert.Throws<InvalidDataException>(() => HostSave.FromJson(node.ToJsonString())).Message);
     }
 
     [Theory]
@@ -236,16 +222,12 @@ public class HoldTests
     [InlineData("battle_marker_reach", 65)]
     public void BadBattleSettingsAreRefused(string field, double value)
     {
-        // The defaults: an arena 1.5 times UQM's, twice UQM's list. A save
-        // from before them has them as the defaults.
+        // The defaults: an arena 1.5 times UQM's, twice UQM's list.
         var defaults = new GameSettings();
         Assert.Equal((1.5, 300, 8), (defaults.BattleArenaScale, defaults.BattleMaxElements, defaults.BattleMarkerReach));
         Assert.Equal(new ArenaSize(12288, 11520), ArenaSize.Scaled(defaults.BattleArenaScale));
         var node = JsonNode.Parse(HostSave.ToJson(NewWorld()))!;
         Assert.Equal(1.5, node["settings"]!["battle_arena_scale"]!.GetValue<double>());
-        ((JsonObject)node["settings"]!).Remove("battle_arena_scale");
-        ((JsonObject)node["settings"]!).Remove("battle_max_elements");
-        ((JsonObject)node["settings"]!).Remove("battle_marker_reach");
         Assert.Equal(defaults, HostSave.FromJson(node.ToJsonString()).Settings);
 
         // A number given as null isn't one: the save is refused.

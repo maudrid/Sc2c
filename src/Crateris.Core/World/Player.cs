@@ -152,7 +152,7 @@ public sealed class PlayerShip
     /// answerer's) and every place check compares (stage 3c item 9: a
     /// ship in QuasiSpace has no star, as one in hyperspace, and its flight
     /// is in QuasiSpace's coordinates). Its flight burns no fuel there
-    /// (<see cref="HyperFlight.Quasi"/>, kept in step). Saved (version 16).
+    /// (<see cref="HyperFlight.Quasi"/>, kept in step). Saved.
     /// </summary>
     public int ArilouSpaceSide
     {
@@ -172,7 +172,7 @@ public sealed class PlayerShip
     /// <summary>
     /// The portal this ship's spawner opened (stage 3c item 9, question 7:
     /// PORTAL_COUNTER and its place made the user's), while it's open, or
-    /// null. Saved while its user hasn't gone through (version 16).
+    /// null. Saved while its user hasn't gone through.
     /// </summary>
     public SpawnedPortal? Portal { get; internal set; }
 
@@ -200,7 +200,7 @@ public sealed class PlayerShip
     /// <summary>
     /// MELNORME_RESCUE_REFUSED: whether this player refused the Melnorme's
     /// rescue last time (each player's own: the stage 3b-2 plan's question
-    /// 7), which their next rescue asks after. Saved (version 14's optional part).
+    /// 7), which their next rescue asks after. Saved.
     /// </summary>
     public int MelnormeRescueRefused { get; internal set; }
 
@@ -212,8 +212,7 @@ public sealed class PlayerShip
     /// roll in hyperspace (each player's own, the stage 3b-2 plan's
     /// scope): their next roll brings the Melnorme at 100%, and spends it, as
     /// entering or leaving a system does. The device is stage 3c's;
-    /// <c>--start-state USED_BROADCASTER=1</c> sets the host's. Saved
-    /// (version 14's optional part).
+    /// <c>--start-state USED_BROADCASTER=1</c> sets the host's. Saved.
     /// </summary>
     public bool UsedBroadcaster { get; internal set; }
 
@@ -226,7 +225,7 @@ public sealed class PlayerShip
     /// cleared by this ship's Ur-Quan talk. While it's set and the ship
     /// is free in hyperspace, the Ur-Quan's group is made beside it and meets
     /// it (<c>GameWorld.StepHypnosis</c>). <c>--start-state
-    /// PLAYER_HYPNOTIZED=1</c> sets the host's. Saved (version 17).
+    /// PLAYER_HYPNOTIZED=1</c> sets the host's. Saved.
     /// </summary>
     public bool Hypnotized { get; internal set; }
 
@@ -237,7 +236,7 @@ public sealed class PlayerShip
     /// every other player's screens. From its start the ship is out of the
     /// world (<see cref="Player.InWorld"/>): it doesn't fly, meet, fight,
     /// give or take; once its fade is done it's in no system and isn't in
-    /// the snapshot. Saved (version 18), its fade done.
+    /// the snapshot. Saved, its fade done.
     /// </summary>
     public HypnosisJourney? Journey { get; internal set; }
 
@@ -247,7 +246,7 @@ public sealed class PlayerShip
     /// for the first time while the host's ship is on its journey to the
     /// Ur-Quan rides along, out of the world and unseen, shown the host's
     /// captain's log, and undocks beside the host as the host comes out at
-    /// the Ur-Quan. Saved (version 18).
+    /// the Ur-Quan. Saved.
     /// </summary>
     public bool Aboard { get; internal set; }
 
@@ -268,7 +267,7 @@ public sealed class PlayerShip
     /// decision 7) with no crew, which doesn't fly, land, talk, join
     /// battles, give or take gifts or drop cargo, and keeps its cargo, fuel
     /// and modules until a friend revives it (<see cref="GameWorld.Revive"/>).
-    /// Saved as a wreck (<see cref="HostSave"/>, version 10), as is a ship
+    /// Saved as a wreck (<see cref="HostSave"/>), as is a ship
     /// destroyed in a battle still running. Its activity is its flight's
     /// (the snapshot says it's a wreck, <see cref="ShipSnapshot.Wrecked"/>).
     /// The flagship destroyed is the game over (<see cref="GameWorld.GameOver"/>).

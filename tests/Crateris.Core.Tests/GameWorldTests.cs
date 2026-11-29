@@ -70,22 +70,17 @@ public class GameWorldTests
         Assert.Null(loaded.Host.Ship.Flight.StarJustLeft);
     }
 
-    [Fact]
-    public void Version_1_saves_still_load_without_the_star_just_left()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(17)]
+    [InlineData(19)]
+    public void A_save_of_another_version_is_refused(int version)
     {
-        var world = NewWorld();
-        var node = System.Text.Json.Nodes.JsonNode.Parse(HostSave.ToJson(world))!;
+        var node = System.Text.Json.Nodes.JsonNode.Parse(HostSave.ToJson(NewWorld()))!;
         Assert.Equal(HostSave.Version, (int)node["version"]!);
-        node["version"] = 1;
-        foreach (var slots in node["players"]!.AsArray())
-            slots!.AsObject().Remove("modules");   // saves before 9 have no slots
-        node.AsObject().Remove("story");   // older saves have none
-        foreach (var p in node["players"]!.AsArray())
-            p!["flight"]!.AsObject().Remove("star_just_left");
-
-        var loaded = HostSave.FromJson(node.ToJsonString());
-        Assert.Null(loaded.Host.Ship.Flight.StarJustLeft);
-        Assert.Equal(world.Host.Ship.Flight.LogX, loaded.Host.Ship.Flight.LogX);
+        node["version"] = version;
+        var e = Assert.Throws<InvalidDataException>(() => HostSave.FromJson(node.ToJsonString()));
+        Assert.Contains($"Save version {version} is not supported", e.Message);
     }
 
     [Theory]

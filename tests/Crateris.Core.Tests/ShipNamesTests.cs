@@ -164,7 +164,7 @@ public class ShipNamesTests
     }
 
     [Fact]
-    public void NamesAreSavedAndAnOlderSavesEscortIsNamedFromTheSettings()
+    public void NamesAreSavedAndBadOnesAreRefused()
     {
         var world = NewWorld();
         world.Join("g", "Guest");
@@ -176,55 +176,19 @@ public class ShipNamesTests
         Assert.Null(loaded.Find("g")!.CaptainName);
 
         var node = JsonNode.Parse(HostSave.ToJson(world))!;
-        node["version"] = 6;
-        foreach (var slots in node["players"]!.AsArray())
-            slots!.AsObject().Remove("modules");   // saves before 9 have no slots
-        foreach (var p in node["players"]!.AsArray())
-        {
-            p!.AsObject().Remove("ship_name");
-            p.AsObject().Remove("captain_name");
-        }
-        node["settings"]!["escort_ship_name"] = "Old Faithful";
-        var old = HostSave.FromJson(node.ToJsonString());
-        Assert.Null(old.Host.Ship.Name);
-        Assert.Equal("Old Faithful", old.Find("g")!.Ship.Name);
-
-        node = JsonNode.Parse(HostSave.ToJson(world))!;
         node["players"]![0]!["captain_name"] = "Much too long a captain";
         Assert.Throws<InvalidDataException>(() => HostSave.FromJson(node.ToJsonString()));
         node["players"]![0]!["captain_name"] = "two\nlines";
         Assert.Throws<InvalidDataException>(() => HostSave.FromJson(node.ToJsonString()));
-        // An older save can't have names.
-        node = JsonNode.Parse(HostSave.ToJson(world))!;
-        node["version"] = 6;
-        foreach (var slots in node["players"]!.AsArray())
-            slots!.AsObject().Remove("modules");   // saves before 9 have no slots
-        Assert.Throws<InvalidDataException>(() => HostSave.FromJson(node.ToJsonString()));
     }
 
     [Fact]
-    public void AMissingEscortNameSettingIsTheDefault()
+    public void ASaveWithTheEscortNameSettingNullIsRefused()
     {
         var world = NewWorld();
         world.Join("g", "Guest");
-        // An older save with no name for its escort, and the setting null.
         var node = JsonNode.Parse(HostSave.ToJson(world))!;
-        node["version"] = 6;
-        foreach (var slots in node["players"]!.AsArray())
-            slots!.AsObject().Remove("modules");   // saves before 9 have no slots
-        foreach (var p in node["players"]!.AsArray())
-        {
-            p!.AsObject().Remove("ship_name");
-            p.AsObject().Remove("captain_name");
-        }
         node["settings"]!["escort_ship_name"] = null;
-        var old = HostSave.FromJson(node.ToJsonString());
-        Assert.Equal("Wayfarer", old.Find("g")!.Ship.Name);
-        // A newer one with the setting null: a new guest is named from the default.
-        node = JsonNode.Parse(HostSave.ToJson(world))!;
-        node["settings"]!["escort_ship_name"] = null;
-        var loaded = HostSave.FromJson(node.ToJsonString());
-        loaded.Join("h", "Another");
-        Assert.Equal("Wayfarer", loaded.Find("h")!.Ship.Name);
+        Assert.Throws<InvalidDataException>(() => HostSave.FromJson(node.ToJsonString()));
     }
 }

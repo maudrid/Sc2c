@@ -298,7 +298,6 @@ public class StoryStateTests
         Assert.Equal(Rules.Modules.Select(a.ModuleCost), Rules.Modules.Select(b.ModuleCost));
         Assert.Equal(a.Alliances, b.Alliances);
         Assert.Equal(a.Events.ToList(), b.Events.ToList());
-        Assert.Equal(a.Events.SetAside.ToList(), b.Events.SetAside.ToList());
     }
 
     [Fact]
@@ -337,7 +336,7 @@ public class StoryStateTests
     }
 
     [ContentFact]
-    public void AHostSaveKeepsTheStoryAndAnOlderOneStartsANewGames()
+    public void AHostSaveKeepsTheStoryAndOneWithoutItIsRefused()
     {
         var systems = SystemCatalog.Load(DataDir);
         var world = GameWorld.NewGame(new GameSettings(), NewGameData.Load(DataDir, systems.Map), "h", "Host", systems, TestContent.Shapes);
@@ -345,35 +344,15 @@ public class StoryStateTests
         world.Story!.Set("STARBASE_AVAILABLE", 1);
         world.Story.SetAlliance("HUMAN_SHIP", Allied.Good);
         // Two months on (to 17 April), the days' events run (stage 3b item 1):
-        // the encounters' event queued for the next day, the Arilou's set aside.
+        // the encounters' event queued for the next day.
         world.MoveClockDays(59);
         string json = HostSave.ToJson(world);
         var loaded = HostSave.FromJson(json, systems, TestContent.Shapes);
         SameStory(world.Story, loaded.Story!);
         Assert.Equal("HYPERSPACE_ENCOUNTER_EVENT", loaded.Story!.Events[0].Event);
 
-        // A save from before stage 3a: a new game's story, its events counted from the
-        // save's day, so the Arilou's date, already past, isn't queued.
+        // A save must have its story.
         var node = JsonNode.Parse(json)!;
-        node["version"] = 5;
-        foreach (var slots in node["players"]!.AsArray())
-            slots!.AsObject().Remove("modules");   // saves before 9 have no slots
-        node.AsObject().Remove("story");
-        node.AsObject().Remove("encounters");   // the days' rolls' groups: saves before 13 have none
-        node["clock"]!["year"] = 2157;
-        node["clock"]!["month"] = 2;
-        var old = HostSave.FromJson(node.ToJsonString(), systems, TestContent.Shapes);
-        Assert.Equal(new[]
-        {
-            new StoryEvent("HYPERSPACE_ENCOUNTER_EVENT", 2157, 2, 18),
-            new StoryEvent("SLYLANDRO_RAMP_UP", 2157, 8, 18),
-            new StoryEvent("KOHR_AH_VICTORIOUS_EVENT", 2161, 2, 17),
-        }, old.Story!.Events);
-        Assert.Equal(Allied.Good, old.Story.Alliance("HUMAN_SHIP"));
-        // An older save can't have a story, and a newer one must.
-        node["story"] = JsonNode.Parse(json)!["story"]!.DeepClone();
-        Assert.Throws<InvalidDataException>(() => HostSave.FromJson(node.ToJsonString(), systems, TestContent.Shapes));
-        node = JsonNode.Parse(json)!;
         node.AsObject().Remove("story");
         Assert.Throws<InvalidDataException>(() => HostSave.FromJson(node.ToJsonString(), systems, TestContent.Shapes));
 

@@ -207,7 +207,6 @@ public class FleetMissionsTests
         var arrived = Assert.Single(done, e => e.Arrival);
         Assert.Equal(("ADVANCE_MYCON_MISSION", true), (arrived.Event.Event, arrived.News));
         Assert.Equal("HYPERSPACE_ENCOUNTER_EVENT", done[done.IndexOf(arrived) - 1].Event.Event);
-        Assert.Empty(story.Events.SetAside);
         Assert.All(world.TakeNotices(), n => Assert.Equal("The Mycon have reached Organon and are losing ships there.", n.Text));
         Assert.Contains(story.Events, e => e.Event == "ADVANCE_MYCON_MISSION");   // the losses' end, 14 days on
     }

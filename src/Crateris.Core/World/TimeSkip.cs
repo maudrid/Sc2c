@@ -76,7 +76,7 @@ public sealed class TimeSkip
     /// <summary>
     /// The days' events taken back from a story, if they've passed: the
     /// fields they changed as before them, the crew's price, the clock's
-    /// events (queued and set aside) as before them, and the races' fleets
+    /// events as before them, and the races' fleets
     /// and standings they changed as before them.
     /// </summary>
     internal void TakeBackFrom(StoryState story)

@@ -25,10 +25,7 @@ namespace Crateris.Core.Tests;
 /// flagship's prices, and refusing them the flagship's unique ones (since
 /// the escorts' upgrades only the high-efficiency fuel system and the
 /// bomb's parts: <see cref="EscortUpgradeTests"/>); what they bought
-/// flown in battle; and escorts saved before they had guns (save versions
-/// up to 10) given the default kit's gun on load, in the first free weapon
-/// slot UQM fires from (15, 14, 13, then 0), unless they already have a
-/// weapon where it fires, or none if all are full.
+/// flown in battle; and the kit's and the ships' guns kept through a save.
 /// </summary>
 [Trait("Topic", "starbase")]
 public class OutfittingTests
@@ -254,99 +251,16 @@ public class OutfittingTests
         Assert.Equal(500u, ship.ResourceUnits);
     }
 
-    // The save as an older version made it: no guns in the loadouts or the
-    // kit, none in an escort's slots (it couldn't buy any), and before 9 no slots.
-    internal static JsonNode Older(string json, int version)
-    {
-        var node = JsonNode.Parse(json)!;
-        node["version"] = version;
-        node["settings"]!["escort_loadout"]!.AsObject().Remove("guns");
-        foreach (var p in node["players"]!.AsArray())
-        {
-            p!["loadout"]!.AsObject().Remove("guns");
-            if (version < 9)
-                p.AsObject().Remove("modules");
-            else if ((string)p["kind"]! == "escort")
-                SetSlots(p, m =>
-                {
-                    for (int i = 0; i < m.Length; ++i)
-                        if (ShipModules.IsWeapon(m[i]))
-                            m[i] = ShipModules.EmptyModule;
-                });
-        }
-        return node;
-    }
-
-    // A saved player's module slots changed (saved as base64).
-    internal static void SetSlots(JsonNode player, Action<byte[]> change)
-    {
-        var m = Convert.FromBase64String((string)player["modules"]!["modules"]!);
-        change(m);
-        player["modules"]!["modules"] = Convert.ToBase64String(m);
-    }
-
-    private static JsonNode Player(JsonNode save, string id) =>
-        save["players"]!.AsArray().Single(p => (string)p!["id"]! == id)!;
-
     [Theory]
-    [InlineData(9, new int[0], 15)]
-    [InlineData(10, new int[0], 15)]
-    [InlineData(10, new[] { 15 }, 14)]
-    [InlineData(9, new[] { 15, 14 }, 13)]
-    [InlineData(10, new[] { 15, 14, 13 }, 0)]
-    [InlineData(10, new[] { 15, 14, 13, 0 }, -1)]   // every weapon slot full: none
-    [InlineData(10, new[] { 14, 0 }, 15)]
-    [InlineData(9, new[] { 15, 13, 0 }, 14)]
-    public void AnEscortSavedWithoutAGunIsGivenTheKitsInTheFirstFreeWeaponSlot(int version, int[] full, int given)
+    [InlineData(15)]   // a fuel tank and 15 storage bays: no room for a gun
+    [InlineData(14)]
+    [InlineData(12)]   // room for 3
+    public void ASavesKitIsKeptAsItIsAndOneThatDoesntFitIsRefused(int bays)
     {
-        var world = GameWorld.NewGame(new GameSettings(), NewGameData.Load(DataDir), "host", "Host");
-        world.Join("guest", "Guest");
-        var node = Older(HostSave.ToJson(world), version);
-        SetSlots(Player(node, "guest"), m =>
-        {
-            foreach (int slot in full)
-                m[slot] = ShipModules.StorageBay;   // escorts could buy storage bays anywhere
-        });
-        var loaded = HostSave.FromJson(node.ToJsonString());
-        var m = loaded.Find("guest")!.Ship.Modules;
-        Assert.Equal(given < 0 ? Array.Empty<int>() : new[] { given }, Slots(m, ShipModules.GunWeapon));
-        Assert.Equal(full.Length + 1, m.Count(ShipModules.StorageBay));
-        // Its loadout stays the one it was made with; the settings' kit has the default's gun.
-        Assert.Equal(0, loaded.Find("guest")!.Ship.Loadout.Guns);
-        Assert.Equal(new GameSettings().EscortLoadout, loaded.Settings.EscortLoadout);
-        // The flagship is as it was.
-        Assert.Equal(world.Host.Ship.Modules.Save(), loaded.Host.Ship.Modules.Save());
-        // Saved again (version 11) and loaded: unchanged.
-        var again = HostSave.FromJson(HostSave.ToJson(loaded));
-        Assert.Equal(m.Save(), again.Find("guest")!.Ship.Modules.Save());
-    }
-
-    [Theory]
-    [InlineData(15, 0)]   // a fuel tank and 15 storage bays: no room for a gun
-    [InlineData(14, 1)]
-    [InlineData(12, 1)]   // room for 3: the default kit's one
-    public void AnOlderSavesKitHasTheGunsItHasRoomFor(int bays, int guns)
-    {
-        // A version 10 kit that fills its slots still loads, with as many of the default's guns as fit.
         var kit = new GameSettings().EscortLoadout with { StorageBays = bays, Guns = 0 };
         var world = GameWorld.NewGame(new GameSettings { EscortLoadout = kit }, NewGameData.Load(DataDir), "host", "Host");
         world.Join("guest", "Guest");
-        world.Join("sold", "Sold");
-        var node10 = Older(HostSave.ToJson(world), 10);
-        SetSlots(Player(node10, "sold"), m => m[14] = ShipModules.EmptyModule);   // a bay sold since
-        var loaded = HostSave.FromJson(node10.ToJsonString());
-        Assert.Equal(kit with { Guns = guns }, loaded.Settings.EscortLoadout);
-        // One with a weapon slot free is given the default kit's gun there, whatever room its kit had.
-        Assert.Equal(new[] { 14 }, Slots(loaded.Find("sold")!.Ship.Modules, ShipModules.GunWeapon));
-        // Its escort's storage bays, put from slot 8 round, fill every weapon slot: it's given none.
-        var old = loaded.Find("guest")!.Ship.Modules;
-        Assert.All(ShipModules.WeaponSlots, slot => Assert.Equal(ShipModules.StorageBay, old.ModuleSlots[slot]));
-        Assert.Equal(0, old.Count(ShipModules.GunWeapon));
-        // A new guest's kit puts the guns first: in the nose.
-        loaded.Join("new", "New");
-        Assert.Equal(guns == 0 ? Array.Empty<int>() : new[] { 15 }, Slots(loaded.Find("new")!.Ship.Modules, ShipModules.GunWeapon));
-        Assert.Equal(bays, loaded.Find("new")!.Ship.Modules.Count(ShipModules.StorageBay));
-        // A version 11 save keeps the kit as it is: one that doesn't fit is refused.
+        Assert.Equal(kit, HostSave.FromJson(HostSave.ToJson(world)).Settings.EscortLoadout);
         var node = JsonNode.Parse(HostSave.ToJson(world))!;
         node["settings"]!["escort_loadout"]!["guns"] = 3;
         if (bays + 1 + 3 > ShipModules.ModuleSlotCount)
@@ -467,48 +381,20 @@ public class OutfittingTests
     }
 
     [Fact]
-    public void AnEscortSavedBeforeSlotsHasTheKitsGunInTheNose()
-    {
-        var world = GameWorld.NewGame(new GameSettings(), NewGameData.Load(DataDir), "host", "Host");
-        world.Join("guest", "Guest");
-        var loaded = HostSave.FromJson(Older(HostSave.ToJson(world), 8).ToJsonString());
-        Assert.Equal(world.Find("guest")!.Ship.Modules.Save(), loaded.Find("guest")!.Ship.Modules.Save());
-        Assert.Equal(new[] { 15 }, Slots(loaded.Find("guest")!.Ship.Modules, ShipModules.GunWeapon));
-    }
-
-    [Fact]
-    public void OnlyAnOlderSavesEscortsAreGivenAGun()
+    public void AShipThatSoldItsGunKeepsNoneThroughASaveAndASavedKitsGunsGoToNewGuests()
     {
         var world = GameWorld.NewGame(new GameSettings(), NewGameData.Load(DataDir), "host", "Host");
         world.Join("guest", "Guest");
         var guest = world.Find("guest")!.Ship;
-        // A version 11 escort that sold its gun keeps none: the version decides, not having no weapon.
+        // An escort that sold its gun keeps none.
         guest.Modules.SetModule(15, ShipModules.EmptyModule);
         var json = HostSave.ToJson(world);
         Assert.Equal(HostSave.Version, (int)JsonNode.Parse(json)!["version"]!);
         Assert.False(HostSave.FromJson(json).Find("guest")!.Ship.Modules.HasWeapon);
-        // A flagship that sold its gun keeps none, from any version.
+        // A flagship that sold its gun keeps none.
         world.Host.Ship.Modules.SetModule(15, ShipModules.EmptyModule);
         Assert.False(HostSave.FromJson(HostSave.ToJson(world)).Host.Ship.Modules.HasWeapon);
-        Assert.False(HostSave.FromJson(Older(HostSave.ToJson(world), 10).ToJsonString()).Host.Ship.Modules.HasWeapon);
-        // An older escort with a weapon (none could have one, but a cannon in the tail) is given none.
-        var node = Older(HostSave.ToJson(world), 10);
-        SetSlots(Player(node, "guest"), m => m[0] = ShipModules.CannonWeapon);
-        var m = HostSave.FromJson(node.ToJsonString()).Find("guest")!.Ship.Modules;
-        Assert.Equal((0, ShipModules.CannonWeapon), (m.Count(ShipModules.GunWeapon), m.ModuleSlots[0]));
-        // A gun where it doesn't fire (slot 5) isn't a weapon: the kit's is given.
-        node = Older(HostSave.ToJson(world), 10);
-        SetSlots(Player(node, "guest"), m => m[5] = ShipModules.GunWeapon);
-        Assert.Equal(new[] { 5, 15 }, Slots(HostSave.FromJson(node.ToJsonString()).Find("guest")!.Ship.Modules, ShipModules.GunWeapon));
-        // Guns in an older save's loadouts or kit, which it can't have had, are taken as none: the default kit's is given.
-        node = Older(HostSave.ToJson(world), 10);
-        node["settings"]!["escort_loadout"]!["guns"] = 3;
-        Player(node, "guest")["loadout"]!["guns"] = 2;
-        Player(node, "host")["loadout"]!["guns"] = 1;
-        var loaded = HostSave.FromJson(node.ToJsonString());
-        Assert.Equal(new[] { 15 }, Slots(loaded.Find("guest")!.Ship.Modules, ShipModules.GunWeapon));
-        Assert.Equal((1, 0, 0), (loaded.Settings.EscortLoadout.Guns, loaded.Find("guest")!.Ship.Loadout.Guns, loaded.Host.Ship.Loadout.Guns));
-        // A version 11 save's kit of two guns gives a new guest two.
+        // A save's kit of two guns gives a new guest two.
         var two = GameWorld.NewGame(new GameSettings { EscortLoadout = new GameSettings().EscortLoadout with { Guns = 2 } },
             NewGameData.Load(DataDir), "host", "Host");
         var reloaded = HostSave.FromJson(HostSave.ToJson(two));

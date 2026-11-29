@@ -164,26 +164,6 @@ public sealed class ShipModules
         return put;
     }
 
-    /// <summary>
-    /// Gives an escort saved before it had guns the default kit's (stage 4a item 8):
-    /// unless it has a weapon (<see cref="HasWeapon"/>), up to
-    /// <paramref name="count"/> guns in its free weapon slots, in the order
-    /// UQM fires from them (15, 14, 13, then 0); none where every weapon
-    /// slot is full. How many it was given.
-    /// </summary>
-    internal int GiveKitGuns(int count)
-    {
-        if (HasWeapon || count <= 0)
-            return 0;
-        int given = PutGuns(_modules, count);
-        if (given > 0)
-        {
-            ++Version;
-            _saved = null;
-        }
-        return given;
-    }
-
     public IReadOnlyList<byte> DriveSlots => _drives;
 
     public IReadOnlyList<byte> JetSlots => _jets;
