@@ -17,8 +17,8 @@ namespace Crateris.Core.Comm.Scripts;
 /// while their mission has them on the move: PKUNK_MISSION odd, stage
 /// 3c item 3's) and at their homeworld (GLOBAL_FLAGS_AND_DATA bit 7). At home the
 /// Clear Spindle is given on the first visit (CLEAR_SPINDLE and
-/// CLEAR_SPINDLE_ON_SHIP: the group's, as the stage 3b-2 plan has the
-/// devices), and the Kohr-Ah's victory sensed after the first year; their
+/// CLEAR_SPINDLE_ON_SHIP: aboard the answering ship since stage 3c
+/// item 5), and the Kohr-Ah's victory sensed after the first year; their
 /// friendship (PKUNK_MANNER 3: never an alliance, pkunkc.c never calls
 /// SetRaceAllied, so their ships never go on sale) won by offering help
 /// or asking for it, with 4 ships to the escort fleet (the host's, whoever

@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-11-29. Stage 3c items 1 to 11 built, reviewed and reported; items 9's and 10's readings kept; item 12 (the docs) built at the owner's go-ahead of 2026-11-29, review rounds 1 to 3 fixed (docs only), round 4 running; item 11's readings still waiting on the owner.
+**Last updated:** 2026-11-29. Stage 3c items 1 to 11 built, reviewed and reported; items 9's and 10's readings kept; item 12 (the docs) built at the owner's go-ahead of 2026-11-29, review rounds 1 to 4 fixed (docs and comments only), round 5 running; item 11's readings still waiting on the owner.
 
 ## Where things are
 
@@ -77,7 +77,7 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Next step
 
-Finish stage 3c item 12 (the docs; the owner's go-ahead of 2026-11-29): built (`6cde3f2`..`21ebd13`; its Progress row: what each doc gained; the plan's new "Left for the endgame"); review round 1 (two reviewers) found no bug, 20 docs findings, fixed in `2c7709b` and the handoff's `b29aa75`; review round 2 found no bug, three docs findings, fixed in the commit after; review round 3 found two nits, fixed in the commit after; review round 4 running; then report and wait. Item 11's readings (below) still wait on the owner's word.
+Finish stage 3c item 12 (the docs; the owner's go-ahead of 2026-11-29): built (`6cde3f2`..`21ebd13`; its Progress row: what each doc gained; the plan's new "Left for the endgame"); review round 1 (two reviewers) found no bug, 20 docs findings, fixed in `2c7709b` and the handoff's `b29aa75`; review round 2 found no bug, three docs findings, fixed in the commit after; review round 3 found two nits, fixed in the commit after; review round 4 found four more stale comments, fixed in the commit after; review round 5 running; then report and wait. Item 11's readings (below) still wait on the owner's word.
 
 ## Decisions waiting on the owner
 

@@ -24,11 +24,13 @@ namespace Crateris.Core.Comm.Scripts;
 /// salvage: a fight that doesn't count as an attack on them
 /// (DRUUGE_SALVAGE). At the trade world: their news (DRUUGE_HOME_INFO),
 /// the goods they scan aboard (the Maidens, the Mycon's egg cases, the
-/// Burvixese broadcaster, the portal spawner: story flags, the group's),
+/// Burvixese broadcaster, each aboard the answering ship since stage 3c
+/// item 5; the portal spawner, shared),
 /// and the trade. They sell for crew, the answering ship's
 /// (DeltaSISGauges): a Mauler for 100 (AddEscortShips: the host's fleet
 /// if it has room), the Rosy Sphere and their two fake artifacts for 100
-/// each (story flags, the group's), 10 units of fuel for 10 (as much as
+/// each (aboard the answering ship since stage 3c item 5, the two fakes
+/// the story's shared record too), 10 units of fuel for 10 (as much as
 /// the answering ship's tanks hold), once slave trading has been explained
 /// (KNOW_DRUUGE_SLAVERS); the crew sold in a talk (SlaveryCount) is added
 /// to CREW_SOLD_TO_DRUUGE0 and 1 as the talk says goodbye, and past 100

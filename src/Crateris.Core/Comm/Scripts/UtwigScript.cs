@@ -28,7 +28,8 @@ namespace Crateris.Core.Comm.Scripts;
 /// talk hailed from the encounter screen is at peace by then, comm.c:1391).
 /// The bomb's moon's questions (BOMB_STACK1 and 2, BOMB_INFO) and the
 /// Ultron refused there (REFUSED_ULTRON_AT_BOMB). The Ultron shown
-/// (ULTRON_CONDITION, the group's): broken or half mended it's a sick
+/// (ULTRON_CONDITION, aboard the answering ship since stage 3c item 5,
+/// the story's shared record too): broken or half mended it's a sick
 /// trick (from a hostile greeting a fight); mended whole (4) they take it
 /// (UTWIG_HAVE_ULTRON, ULTRON_CONDITION 5), every visit, news and grudge
 /// of theirs and the Supox's counted afresh, both races allied
