@@ -80,7 +80,7 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Next step
 
-All the endgame plan's questions are answered (2026-11-29) and written through the plan, reviewed in two rounds. Put question 6's reading to the owner (below); then wait for the owner's go-ahead for item 1 (`docs/plans/endgame.md`). Nothing is built before an item has its go-ahead.
+All the endgame plan's questions are answered (2026-11-29) and written through the plan, reviewed in three rounds (the third finding no error; its four nits fixed and not reviewed again). Put question 6's reading to the owner (below); then wait for the owner's go-ahead for item 1 (`docs/plans/endgame.md`). Nothing is built before an item has its go-ahead.
 
 ## Decisions waiting on the owner
 
