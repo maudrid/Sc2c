@@ -215,6 +215,7 @@ public class StoryPauseTests
         world.VisitStarbase(world.Host);
         Assert.Null(world.Visit);
         Assert.Same(pause, world.StoryShown);
+        world.Clock.FramesIntoDay = 1_000_000;   // a day due next frame, were the clock running
         Run(world, 100);
         Assert.Equal(date, Date(world));   // the clock waits for the story
         for (int i = 0; i < 100 && world.Pause is not null; ++i)
