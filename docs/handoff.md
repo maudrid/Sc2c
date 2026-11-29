@@ -45,6 +45,8 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Decided
 
+- **The Pet's 15 days are the hypnotised ship's alone (the owner, 2026-11-29), replacing item 10's everyone's story pause.** The clock doesn't jump: it runs on as ever and every other player plays on. The hypnotised player's screen fades to black and a cryptic message shows (so they don't think the game crashed; its words being settled with the owner). Once faded, their ship vanishes for everyone else: not drawn, no edge marker, nothing on any screen. When the 15 days have passed it's moved to the Ur-Quan at once and charged the usual fuel (`ZapToUrquanEncounter`'s), then meets its Ur-Quan group. A save made at any time during it loads back to exactly that state. To be built as a change to item 10 (and reviewed) before item 11; the bomb's 14 days in item 11 stay everyone's pause unless the owner says otherwise.
+
 - **Stage 3c item 8's readings put to the owner (the owner, 2026-11-28): kept as built.** (ag) to (an) in its Progress row: the menus the player's own screen, the ship coasting; the Ultron mended only aboard the ship holding it; the broadcaster's Ilwrath talk a meeting with no group, no battle after it; the bomb's game over and flash everyone's.
 - **Stage 3c items 1's, 2's, 3's, 6's and 7's readings put to the owner (the owner, 2026-11-28): kept as built.** Item 1's (b): the calendar's events told to every present player, a lone player too; item 3's (e): `--start-state` sets a mission's field but not its fleet, no set-up option added; item 6's (t) to (y) and its set-up option (`--start-extinct`); item 7's (z) to (af), Fwiffo on Pluto. Each in its Progress row in `docs/plans/stage-3c.md`.
 - **Stage 3c's plan's questions (the owner, 2026-11-27):** every question answered (2026-11-27): 1 to 4 and 7 to 11 as recommended; 12 (finding players, wrecks and containers: edge markers in 3c, the star map later); 5 and 6 as the owner put them (devices held by ships: the spawner everyone's, every other device one ship's and handed over close by, the bomb usable only aboard the host's ship, a leaver's devices left in a container; only the host can set the bomb off, the game over for everyone).
@@ -74,7 +76,7 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Next step
 
-Wait for the owner's go-ahead for stage 3c item 11 (the Chmmr), and their word on items 9's and 10's readings (below).
+Settle the hypnosis message's words with the owner, then change item 10's 15 days to the hypnotised ship's alone (Decided, 2026-11-29), and review it. After that, wait for the owner's go-ahead for stage 3c item 11 (the Chmmr), and their word on items 9's and 10's readings (below).
 
 ## Decisions waiting on the owner
 
