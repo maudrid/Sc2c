@@ -840,7 +840,11 @@ public sealed partial class GameWorld
             if (ship.SystemStar is null && KeepsVelocity(m))
             {
                 // The Pet's talk (comm.c's fake load): hyperspace comes back as a loaded game's, the ship there at
-                // once (hyper_transition's CHECK_LOAD), flying on as it was.
+                // once (hyper_transition's CHECK_LOAD), flying on as it was (sis_hyper_preprocess takes GLOBAL
+                // (velocity)); its element new (ship.c's spawn_ship: its turn and thrust waits 0), the view on it.
+                var speed = ship.Flight.Velocity;
+                ship.Flight.Stop();
+                ship.Flight.Velocity = speed;
                 AppearsAsLoaded(m.Player);
                 return;
             }
