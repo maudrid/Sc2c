@@ -27,8 +27,7 @@ namespace Crateris.Core.Tests;
 /// pod the crew needs or a tank the fuel needs refused, the kit's sold back
 /// too); what they hold follows the flagship's code (the most crew, the
 /// fuel's room, the drive in flight and in battle); the caps are saved with
-/// the settings, a save without them has the defaults, and caps out of range
-/// are refused; the screens draw an escort's crew in its pods.
+/// the settings, and caps given as null or out of range are refused; the screens draw an escort's crew in its pods.
 /// </summary>
 [Trait("Topic", "starbase")]
 public class EscortUpgradeTests

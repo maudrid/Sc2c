@@ -92,7 +92,7 @@ Each of these runs on its own with `dotnet test --filter NAME`.
 | `SystemTransitionTests` | 9 | Entering a system where UQM puts you, leaving onto the star with your heading, not falling straight back in |
 | `IpFlightTests` | 10 | Eight flights recorded from UQM's own code (14,000 frames), replayed frame by frame |
 | `PlanetWorldStateTests` | 13 | Taken nodes: gone for every player, saved, bad saves refused |
-| `ActivityTests` | 15 | Hyperspace, systems and orbit in the running game: 30 system frames a second, joining in systems, saves, thrust shown only while thrusting |
+| `ActivityTests` | 14 | Hyperspace, systems and orbit in the running game: 30 system frames a second, joining in systems, saves, thrust shown only while thrusting |
 | `SystemLayoutTests` | 3 | The views' layout against UQM's own drawing code: every star at every zoom, every inner view |
 | `OrbitMenuTests` | 10 | UQM's PC orbit and scan menus, the scan's timing and flashing, auto scan, shields and gas giants, scans showing only what's left |
 | `SmoothedMotionTests` | 4 | Ships in systems drawn moving evenly, even with snapshots arriving unevenly |

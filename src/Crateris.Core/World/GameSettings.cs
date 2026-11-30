@@ -135,7 +135,7 @@ public sealed record GameSettings
     /// How long a spawner's portal stays open after its user has gone
     /// through it, for the others to follow (the stage 3c plan's question 7,
     /// item 9), in seconds. UQM's closes as its one ship goes through.
-    /// Placeholder: 5. A save without it has this.
+    /// Placeholder: 5.
     /// </summary>
     public double PortalCloseSeconds { get; init; } = 5;
 
