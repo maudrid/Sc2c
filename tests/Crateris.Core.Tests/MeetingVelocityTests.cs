@@ -144,6 +144,7 @@ public class MeetingVelocityTests
         // The guest retreats mid-battle: back in flight, stopped (BackInFlight: whatever speed it had, though nothing
         // in the port gives it one in a battle, so one is set here); the host fights on.
         guest.Ip.Velocity.SetComponents(16, -16);
+        guest.Flight.Velocity.SetComponents(16, -16);   // its hyperspace flight's, kept while it's in the system
         for (int i = 0; i < 400 && guest.Battle is not null; ++i)
         {
             if (wb.Enemy.RaceDesc is { } enemy)
@@ -153,6 +154,7 @@ public class MeetingVelocityTests
         Assert.Null(guest.Battle);
         Assert.Same(wb, world.Host.Ship.Battle);
         Assert.True(guest.Ip.Velocity.IsZero);
+        Assert.True(guest.Flight.Velocity.IsZero);
         // The host leaves its battle too: its meeting over, its ship stopped.
         for (int i = 0; i < 400 && world.Host.Ship.Battle is not null; ++i)
         {
@@ -229,6 +231,11 @@ public class MeetingVelocityTests
         var f = world.Host.Ship.Flight;
         f.TurnWait = 3;
         f.ThrustWait = 4;
+        f.Status = HyperFlight.StatusAtMaxSpeed;
+        f.ViewX += 40;
+        f.ViewY -= 24;
+        f.FuelDistX = 7;
+        f.FuelTicks = 3;
         f.Velocity.SetComponents(640, 320);   // under way (with no thrust hyperspace slows it a step at a time)
         var speed = f.Velocity;
         Assert.Equal(DeviceOutcome.Used, world.UseDevice("h", Device("TALKING_PET_DEVICE")));
@@ -237,7 +244,10 @@ public class MeetingVelocityTests
         // Back at once (hyper_transition's CHECK_LOAD: no spin back in), flying on as it was.
         Assert.Equal(speed, f.Velocity);
         Assert.Equal(0, world.Host.Ship.AppearFrames);
-        Assert.Equal((0, 0), (f.TurnWait, f.ThrustWait));   // a new element (spawn_ship), the speed kept
+        // A new element (spawn_ship), the view on it, the fuel counted afresh (LoadHyperspace), the speed kept.
+        Assert.Equal((0, 0, 0), ((int)f.TurnWait, (int)f.ThrustWait, (int)f.Status));
+        Assert.Equal((HyperFlight.CenterX, HyperFlight.CenterY), ((int)f.ViewX, (int)f.ViewY));
+        Assert.Equal((0, 1), ((int)f.FuelDistX, (int)f.FuelTicks));
         var at = (f.LogX, f.LogY, f.ViewX, f.ViewY);
         Frames(world);
         Assert.NotEqual(at, (f.LogX, f.LogY, f.ViewX, f.ViewY));
