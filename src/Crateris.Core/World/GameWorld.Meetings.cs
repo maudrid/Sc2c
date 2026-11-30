@@ -828,9 +828,12 @@ public sealed partial class GameWorld
     }
 
     // SystemGroups.SaMatraPutOut for a meeting's group, as its flight comes back (null for any meeting but one
-    // with a group in the Sa-Matra's system).
+    // with a group in the Sa-Matra's system, and for one whose battle was won: every ship of the guard destroyed,
+    // which UQM's GuardEngaged doesn't count, though the world returns the ship to flight before the group's
+    // written back, review round 1).
     private Func<IpFlight, IpPoint?>? GuardPutOut(Meeting m) =>
         m.Group is { } g && m.Star is int star && SystemGroups is { } sg && Systems is { } systems
+        && m.Battle?.Outcome != BattleOutcome.Won
         && sg.Systems.TryGetValue(star, out var d) && d.Special == Crateris.Core.Systems.SystemGroups.SaMatra
             ? f => sg.SaMatraPutOut(d, g, Story, systems[star], f.Location, f.ZoomRadius)
             : null;

@@ -1038,17 +1038,6 @@ public sealed class SystemGroups
     }
 
     /// <summary>
-    /// A meeting that ended at once as a talk without a battle (the
-    /// meeting's start and end together: <see cref="StartMeeting"/>, then
-    /// <see cref="EndMeeting"/> keeping every ship).
-    /// </summary>
-    public void AfterMeeting(SystemDraw d, IpGroup met)
-    {
-        StartMeeting(d, met, "");
-        EndMeeting(d, met, null);
-    }
-
-    /// <summary>
     /// Whether a player may meet a group of a race now (the world's: not
     /// while another player holds the race's dialogue lock, decision 5);
     /// null: always. A group a player may not meet passes through them

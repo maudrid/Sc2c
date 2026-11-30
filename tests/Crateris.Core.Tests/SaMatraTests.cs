@@ -224,6 +224,35 @@ public class SaMatraTests
     }
 
     [ContentFact]
+    public void AGuardDestroyedWholePutsNobodyOut()
+    {
+        // UQM's GuardEngaged needs a group still there (review round 1: the world returns the ship to flight
+        // before the group is written back).
+        var world = NewGame();
+        world.PutInSystem("h", SaMatra(world));
+        Frames(world, 1);
+        var d = Draw(world);
+        var guard = d.Groups[0];
+        world.SystemGroups!.ShipsOf(d, guard)!.SetShips(new[] { 1 }, new[] { 5 });   // one ship left of an earlier fight
+        var m = MeetGuard(world, "h", guard);
+        Assert.True(world.EncounterChoice("h", EncounterAction.Attack));
+        var wb = m.Battle!;
+        var at = world.Host.Ship.Ip!.Location;
+        for (int i = 0; i < 600 && m.Step != MeetingStep.Done; ++i)
+        {
+            if (wb.Enemy is { Ship: not null } enemy && enemy.RaceDesc!.CrewLevel > 0)
+            {
+                WorldBattleTests.Kill(wb.Battle, enemy);
+                enemy.CrewLevel = 0;   // its record, as the battle's end writes it
+            }
+            Frames(world, 1);
+        }
+        Assert.Equal((MeetingStep.Done, BattleOutcome.Won), (m.Step, wb.Outcome));
+        Assert.DoesNotContain(guard, d.Groups);
+        Assert.Equal(at, world.Host.Ship.Ip!.Location);
+    }
+
+    [ContentFact]
     public void AKohrAhGuardGreetsWithItsSaMatraLines()
     {
         var world = NewGame();
@@ -347,6 +376,24 @@ public class SaMatraTests
         Assert.Equal(MeetingStep.Done, met.Step);
         Assert.Equal((IpGroup.Flee | IpGroup.IgnoreFlagship | IpGroup.ReformGroup, (byte)0), (guard.Task, guard.DestLoc));
         Assert.Equal(at, world.Host.Ship.Ip!.Location);
+    }
+
+    [ContentFact]
+    public void TheBombShipInAGuardsBattleThereCountsAsThere()
+    {
+        var world = NewGame("g");
+        int star = SaMatra(world);
+        world.Story!.Set("CHMMR_BOMB_STATE", 3);
+        world.SetDevice("g", "TALKING_PET_ON_SHIP");
+        world.PutInSystem("h", star);
+        world.PutInSystem("g", star);
+        Frames(world, 1);
+        MeetGuard(world, "h", Draw(world).Groups[3]);
+        Assert.True(world.EncounterChoice("h", EncounterAction.Attack));
+        Frames(world, 5);
+        Assert.NotNull(world.Host.Ship.Battle);
+        var m = UsePet(world, "g");
+        Assert.Equal(new[] { "I_SENSE_MY_SLAVES" }, Lines(m.Talk!));
     }
 
     [ContentFact]

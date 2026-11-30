@@ -8711,7 +8711,7 @@ def groups_scenarios():
         # flagship, twelve Ur-Quan and four Kohr-Ah, met from below and right
         # of the ring (clear of the other worlds). A guard met in a talk, a
         # second (touched as the flagship turns away) in a battle that
-        # leaves it a ship, a third destroyed whole, a fourth in a talk:
+        # destroys two of its ships, a third destroyed whole, a fourth in a talk:
         # after each, reinitNpcs cancels the re-form (on station and solid
         # at once) and puts the flagship 3000 units out from the fifth
         # planet, but not after the one destroyed (no group re-forming). Back
