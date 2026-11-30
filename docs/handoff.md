@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-11-30. Endgame item 1 (the Sa-Matra's guards) built at the owner's go-ahead (2026-11-30, item 1 alone): its Progress row in `docs/plans/endgame.md` (what was built, readings (a) to (g)), its try-out in the new `docs/how-to-try/endgame.md`; review round 1 found a bug (a guard destroyed whole still put its player out), test gaps and docs, fixed; round 2 found the fix keyed on the battle won rather than the guard's ships left, fixed; round 3 found no bug, a test gap closed; round 4 next, then the report. Before it: the old saves' compatibility stripped (the owner, 2026-11-30: only save version 18 loads), reviewed; stage 3c built and reported; the endgame plan drafted, reviewed and every question answered (2026-11-29).
+**Last updated:** 2026-11-30. Endgame item 1 (the Sa-Matra's guards) built at the owner's go-ahead (2026-11-30, item 1 alone): its Progress row in `docs/plans/endgame.md` (what was built, readings (a) to (g)), its try-out in the new `docs/how-to-try/endgame.md`; review round 1 found a bug (a guard destroyed whole still put its player out), test gaps and docs, fixed; round 2 found the fix keyed on the battle won rather than the guard's ships left, fixed; round 3 found no bug, a test gap closed; round 4 found no bug, an assertion and docs; round 5 next, then the report. Before it: the old saves' compatibility stripped (the owner, 2026-11-30: only save version 18 loads), reviewed; stage 3c built and reported; the endgame plan drafted, reviewed and every question answered (2026-11-29).
 
 ## Where things are
 
@@ -81,11 +81,11 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Next step
 
-Review endgame item 1's round 3 test (`CLAUDE.md`'s rounds; round 1 was on `0829ccd..084e437`, round 2 on `a5a238a`, round 3 on `8a75505`), fix what holds up, then report it to the owner with its readings (a) to (g) and wait for the go-ahead for item 2 (the Sa-Matra's touch). Nothing is built before an item has its go-ahead.
+Review endgame item 1's round 4 fixes (`CLAUDE.md`'s rounds; round 1 was on `0829ccd..084e437`, round 2 on `a5a238a`, round 3 on `8a75505`, round 4 on `4ff00bd`), fix what holds up, then report it to the owner with its readings (a) to (g) and wait for the go-ahead for item 2 (the Sa-Matra's touch). Nothing is built before an item has its go-ahead.
 
 ## Decisions waiting on the owner
 
-- **Endgame item 1's readings** (a) to (g), in its Progress row in `docs/plans/endgame.md`: only the meeting's player put out (from a battle after the battle's return; one who left during the battle all the same); any meeting's end there cancelling the re-form of every guard nobody else is meeting; a guard destroyed whole putting nobody out; the compulsion at the Pet's talk's end, for everyone, a guard in another's meeting fleeing once it's over; the guards' record dropped after the compulsion; the place check asked as the Pet's talk is made, counting the host's ship as the location gates do; `NEED_BOMB` with the bomb ship elsewhere.
+- **Endgame item 1's readings** (a) to (g), in its Progress row in `docs/plans/endgame.md`: only the meeting's player put out (from a battle after the battle's return; one who left during the battle all the same); any meeting's end there cancelling the re-form of every guard nobody else is meeting; a guard destroyed whole putting nobody out; the compulsion at the Pet's talk's end, for everyone, a guard in another's meeting fleeing once it's over; the guards' record dropped after the compulsion; the place check asked as the Pet's talk is made, counting the host's ship as the location gates do; a player joining a guard's battle by its marker not put out; `NEED_BOMB` with the bomb ship elsewhere.
 - **The ship's velocity after a meeting in a system** (noticed building endgame item 1, not its): UQM's `starcon.c` zeroes the flagship's velocity before and after every encounter (`ZeroVelocityComponents`, `starcon.c:237`); the port, and the groups recorder with it, keep it after a meeting in a system that ends without a battle (a battle's start stops the ship), so the ship drifts on as it comes back. Fix as UQM's (both the port and `golden/groups.c`'s `come_back`), or keep?
 
 ## Left for later (the owner, 2026-11-13: visual fidelity is fixed later)

@@ -313,6 +313,7 @@ public class SaMatraTests
         Assert.Null(world.Find("g")!.Ship.Battle);
         Assert.Null(wb.Outcome);   // the host fights on
         var guest = world.Find("g")!.Ship.Ip!;
+        Assert.Contains(guard, d.Groups);   // the guard still there as the guest is put out
         Assert.InRange(FromTheFifthPlanet(world, guest), 2997, 3003);
         var putAt = guest.Location;
         for (int i = 0; i < 600 && m.Step != MeetingStep.Done; ++i)
