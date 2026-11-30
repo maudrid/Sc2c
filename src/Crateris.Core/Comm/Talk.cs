@@ -435,9 +435,26 @@ public sealed class Talk : ITalkStory
         set => _hostAnswering = !Started ? value : throw new InvalidOperationException("the talk has started");
     }
 
+    /// <summary>
+    /// Whether the host's ship, the bomb ship once the bomb is installed, is
+    /// in the Sa-Matra's system now (flying, orbiting, landed, or in a
+    /// meeting, talk or battle there, as the location gates count it): the
+    /// talk's own, given it by its maker as <see cref="HostAnswering"/> is
+    /// (UQM's one ship is always there when the Pet's talk runs at the
+    /// Sa-Matra, so true unless set). The Talking Pet's compulsion reads it
+    /// (the endgame plan's question 1, the owner's rule: the Ur-Quan are
+    /// compelled only with the bomb ship in the system; <see cref="Scripts.TalkingPetScript"/>).
+    /// Set before the talk loads.
+    /// </summary>
+    public bool BombShipAtSaMatra
+    {
+        get => _bombShipAtSaMatra;
+        set => _bombShipAtSaMatra = !Started ? value : throw new InvalidOperationException("the talk has started");
+    }
+
     private TalkActivity _activity;
     private string? _battleGroup;
-    private bool _enemyShips, _cyborgEnabled, _hostAnswering = true;
+    private bool _enemyShips, _cyborgEnabled, _hostAnswering = true, _bombShipAtSaMatra = true;
 
     /// <summary>GLOBAL (BattleGroupRef) &amp;&amp; GLOBAL (BattleGroupRef) == GET_GAME_STATE_32 (field): the system's own group met is this one.</summary>
     public bool BattleGroupIs(string offsetField) => _battleGroup is not null && _battleGroup == offsetField;

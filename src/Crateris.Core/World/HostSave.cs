@@ -708,7 +708,7 @@ public static class HostSave
     // The specials whose systems have groups of their own.
     private static readonly HashSet<string> OwnGroupSpecials = new()
     {
-        "SOL_DEFINED", "START_COLONY_DEFINED", "SHOFIXTI_DEFINED", "ZOQ_SCOUT_DEFINED",
+        "SOL_DEFINED", "START_COLONY_DEFINED", "SHOFIXTI_DEFINED", "ZOQ_SCOUT_DEFINED", "SAMATRA_DEFINED",
         "MELNORME0_DEFINED", "MELNORME1_DEFINED", "MELNORME2_DEFINED", "MELNORME3_DEFINED", "MELNORME4_DEFINED",
         "MELNORME5_DEFINED", "MELNORME6_DEFINED", "MELNORME7_DEFINED", "MELNORME8_DEFINED",
     };
@@ -757,6 +757,7 @@ public static class HostSave
                 throw new InvalidDataException($"Bad system groups in save: star {s.Star}'s battle race isn't a race.");
             var draw = new SystemDraw(s.Star)
             {
+                Special = system.Star.Special,
                 Defined = s.Defined,
                 RandomGroups = s.Random is null ? null : Groups(s.Random, $"star {s.Star}"),
                 Expires = s.Expires is { } x ? new GameDate(x[0], x[1], x[2]) : null,

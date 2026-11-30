@@ -9,8 +9,8 @@
 // system's elements go through, and the generators' groups
 // (src/uqm/planets/generate/gendefault.c, gensol.c's init_probe and
 // check_probe, gencol.c, genmel.c, genshof.c, genzfpscout.c, genzoq.c,
-// genutw.c). Copyright Paul Reiche, Fred Ford and Toys for Bob, Inc.
-// 1992-2002.
+// genutw.c, gensam.c's initNpcs and reinitNpcs). Copyright Paul Reiche,
+// Fred Ford and Toys for Bob, Inc. 1992-2002.
 //
 // This program is free software; you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -43,6 +43,13 @@ public sealed class SystemDraw
     public SystemDraw(int star) => Star = star;
 
     public int Star { get; }
+
+    /// <summary>
+    /// The system's special (its star's: CurStarDescPtr->Index, whose
+    /// generator's reinitNpcs runs as a meeting there ends), or null; set as
+    /// a player comes in, and as a save loads.
+    /// </summary>
+    public string? Special { get; internal set; }
 
     /// <summary>The special system whose own groups fly (BattleGroupRef), or null: the random draw's.</summary>
     public string? Defined { get; internal set; }
@@ -125,7 +132,7 @@ public sealed class SystemGroups
     private const int NameOffset = 5, NumCaptainsNames = 16;
 
     private readonly StoryRules _rules;
-    private readonly int _drone, _urquan, _melnorme, _shofixti, _zoqfot, _spathi, _supox, _utwig, _slylandro, _yehat;
+    private readonly int _drone, _urquan, _blackUrquan, _melnorme, _shofixti, _zoqfot, _spathi, _supox, _utwig, _slylandro, _yehat;
     private readonly Dictionary<int, string> _homeWorld = new();
 
     public SystemGroups(StoryRules rules)
@@ -133,6 +140,7 @@ public sealed class SystemGroups
         _rules = rules;
         _drone = rules.RaceIndex("URQUAN_DRONE_SHIP");
         _urquan = rules.RaceIndex("URQUAN_SHIP");
+        _blackUrquan = rules.RaceIndex("BLACK_URQUAN_SHIP");
         _melnorme = rules.RaceIndex("MELNORME_SHIP");
         _shofixti = rules.RaceIndex("SHOFIXTI_SHIP");
         _zoqfot = rules.RaceIndex("ZOQFOTPIK_SHIP");
@@ -217,6 +225,7 @@ public sealed class SystemGroups
         }
         if (!Systems.TryGetValue(star, out var d))
             Systems[star] = d = new SystemDraw(star);
+        d.Special = system.Star.Special;
         bool empty = d.Present.Count == 0;
         d.Present.Add(player);
         d.Visitors.Add(player);
@@ -343,8 +352,14 @@ public sealed class SystemGroups
                 if (story.Get("UTWIG_BOMB") != 0)
                     DefaultInit(d, system, zoom, today, story);
                 break;
-            case "SAMATRA_DEFINED":
-                // The Sa-Matra's guards are the endgame's.
+            case SaMatra:
+                // GenerateSaMatra_initNpcs: the guards, until the Talking Pet
+                // compels the Ur-Quan; then none (the "ghosts" exorcised: the
+                // own groups' record dropped, BattleGroupRef 0).
+                if (story.Get("URQUAN_MESSED_UP") == 0)
+                    BuildUrquanGuard(d, system, zoom, story);
+                else
+                    Defined.Remove(SaMatra);
                 break;
             default:
                 DefaultInit(d, system, zoom, today, story);
@@ -358,6 +373,70 @@ public sealed class SystemGroups
     {
         if (!Defined.ContainsKey(special))
             Defined[special] = new() { new GroupShips(1, race, new[] { _rules.RaceShips[race].Crew }, new[] { NameCaptain(d, race, new List<int>()) }) };
+    }
+
+    /// <summary>The Sa-Matra's system's special (gendef.h's SAMATRA_DEFINED).</summary>
+    public const string SaMatra = "SAMATRA_DEFINED";
+
+    // gensam.c's counts: MAX_SHIPS_PER_SIDE ships a guard, NUM_URQUAN_GUARDS0
+    // of the first race and NUM_URQUAN_GUARDS1 of the second; the fifth planet
+    // the ring's (planetOuterLocation (4)); the flagship put this far out
+    // from it after a guard's meeting.
+    private const int GuardShips = 14, Guards0 = 12, Guards1 = 4, SaMatraPlanet = 4, PutOutDistance = 3000;
+
+    // BuildUrquanGuard (gensam.c:230-323), on every fresh making while the
+    // Ur-Quan aren't compelled: sixteen groups of fourteen ships under the
+    // system's own battle group (SAMATRA_GRPOFFS0), each written whole, so
+    // those destroyed are back; twelve of the first race and four of the
+    // second, Ur-Quan and Kohr-Ah, swapped in the frenzy (KOHR_AH_FRENZY).
+    // Every ship of a race takes a captain's name of its own, the first
+    // race's fourteen drawn first; each group of a race has the same
+    // fourteen. Read with new tasks (GetGroupInfo GROUP_INIT_IP), then each
+    // put on station round the fifth planet ignoring the players (ON_STATION
+    // | IGNORE_FLAGSHIP), at STATION_RADIUS spread round the circle: the
+    // second race's at the quarters, the first race's between them.
+    private void BuildUrquanGuard(SystemDraw d, SolarSystem system, int zoom, StoryState story)
+    {
+        d.Defined = SaMatra;
+        bool frenzy = story.Get("KOHR_AH_FRENZY") != 0;
+        int ship1 = frenzy ? _blackUrquan : _urquan, ship2 = frenzy ? _urquan : _blackUrquan;
+        var guards = new List<GroupShips>();
+        void Clone(int race, int first, int count)
+        {
+            var captains = new List<int>();
+            for (int i = 0; i < GuardShips; ++i)
+                captains.Add(NameCaptain(d, race, captains));
+            var crews = Enumerable.Repeat(_rules.RaceShips[race].Crew, GuardShips).ToList();
+            for (int id = first; id < first + count; ++id)
+                guards.Add(new GroupShips(id, race, crews, captains));
+        }
+        Clone(ship1, 1, Guards0);
+        Clone(ship2, Guards0 + 1, Guards1);
+        Defined[SaMatra] = guards;
+        ReadDefined(d, system, zoom);
+
+        var org = PlanetOuterLocation(system, SaMatraPlanet, zoom);
+        const int step = UqmMath.FullCircle / (Guards0 + Guards1);
+        int k = 0;
+        for (int b0 = 0, b1 = 0; b0 < Guards0 && k < d.Groups.Count; ++b0, b1 += step)
+        {
+            if (b1 % (UqmMath.FullCircle / Guards1) == 0)
+                b1 += step;
+            OnStation(d.Groups[k++], org, b1);
+        }
+        for (int b0 = 0, b1 = 0; b0 < Guards1 && k < d.Groups.Count; ++b0, b1 += UqmMath.FullCircle / Guards1)
+            OnStation(d.Groups[k++], org, b1);
+    }
+
+    private static void OnStation(IpGroup g, IpPoint org, int angle)
+    {
+        g.Task = IpGroup.OnStation | IpGroup.IgnoreFlagship;
+        g.SysLoc = 0;
+        g.DestLoc = SaMatraPlanet + 1;
+        g.OrbitPos = (byte)UqmMath.NormalizeFacing(UqmMath.AngleToFacing(angle));
+        g.GroupCounter = 0;
+        g.LocX = (short)(org.X + UqmMath.Cosine(angle, StationRadius));
+        g.LocY = (short)(org.Y + UqmMath.Sine(angle, StationRadius));
     }
 
     // CloneShipFragment's NameCaptain: a captain's name not yet among the
@@ -711,13 +790,15 @@ public sealed class SystemGroups
     /// left them. After a battle (<paramref name="battleRace"/>, the
     /// encounter's race, UninitEncounter's EncounterRace), the race's groups
     /// turn on the players as one comes back into flight there (DoMissions).
-    /// Every system's reinitNpcs checks the Yehat's rebellion
+    /// Every system's reinitNpcs but the Sa-Matra's checks the Yehat's rebellion
     /// (check_yehat_rebellion: the Yehat groups touched flee after a
     /// meeting with no battle, once their civil war has begun).
     /// The special systems' reinitNpcs: at the Zoq-Fot-Pik scout's system its
     /// scout, re-forming from the touch, flies off (GenerateZoqFotPikScout_reinitNpcs);
     /// at the Shofixti's, the recruited Shofixti do (check_old_shofixti, by
-    /// <paramref name="story"/>'s SHOFIXTI_RECRUITED).
+    /// <paramref name="story"/>'s SHOFIXTI_RECRUITED); at the Sa-Matra's,
+    /// its own (<see cref="SaMatraReinit"/>: no Yehat check, no race turned
+    /// on the players after a battle).
     /// </summary>
     public void EndMeeting(SystemDraw d, IpGroup met, IReadOnlyList<(int Crew, int Captain)>? left, int battleRace = -1,
         StoryState? story = null)
@@ -736,6 +817,11 @@ public sealed class SystemGroups
                 ships.SetShips(left.Select(s => s.Crew), left.Select(s => s.Captain));
         }
         Flush(d);
+        if (d.Special == SaMatra)
+        {
+            SaMatraReinit(d, story);
+            return;
+        }
         if (battleRace >= 0)
             d.EncounterRace = battleRace;
         if (d.Defined == "SOL_DEFINED" && story?.Get("CHMMR_BOMB_STATE") == 3)
@@ -773,6 +859,63 @@ public sealed class SystemGroups
         }
     }
 
+    /// <summary>
+    /// GenerateSaMatra_reinitNpcs (gensam.c:75-131), as UQM's game comes back
+    /// into the Sa-Matra's system from a meeting or a talk there: no group
+    /// chases the players (EncounterGroup 0, EncounterRace -1: a battle
+    /// with a guard turns no race on them). Once the Talking Pet has
+    /// compelled the Ur-Quan (URQUAN_MESSED_UP), every group flees the
+    /// system ignoring the players, keeping only its re-form (for everyone
+    /// there: the system's groups are shared, the stage 3b plan's decision
+    /// 8); else each group re-forming from a touch has it cancelled, on
+    /// station and solid at once (its counter 0), but for one another
+    /// player is still meeting, whose re-form its own meeting's end
+    /// cancels. Its player is put out from the ring as it comes back into
+    /// flight (<see cref="SaMatraPutOut"/>).
+    /// </summary>
+    private static void SaMatraReinit(SystemDraw d, StoryState? story)
+    {
+        d.EncounterRace = -1;
+        bool compelled = story?.Get("URQUAN_MESSED_UP") is > 0;
+        foreach (var g in d.Groups)
+        {
+            if (compelled)
+            {
+                g.Task = (byte)((g.Task & IpGroup.ReformGroup) | IpGroup.Flee | IpGroup.IgnoreFlagship);
+                g.DestLoc = 0;
+            }
+            else if ((g.Task & IpGroup.ReformGroup) != 0 && g.InMeeting is null)
+            {
+                g.Task &= unchecked((byte)~IpGroup.ReformGroup);
+                g.GroupCounter = 0;
+            }
+        }
+    }
+
+    /// <summary>
+    /// GenerateSaMatra_reinitNpcs' GuardEngaged (gensam.c:115-127): where
+    /// the ship of the player whose meeting with one of the Sa-Matra's
+    /// guards it was is put as it comes back into flight (InitSolarSys's
+    /// reinitNpcs, after CheckZoomLevel: <paramref name="location"/> and
+    /// <paramref name="zoom"/> the flight's then): 3000 units out from the
+    /// fifth planet (planetOuterLocation at that zoom) along the line from
+    /// it to the ship, outside the ring, clear of the guard now solid on
+    /// station. None (null) for another group or system, a guard destroyed
+    /// whole (no group re-forming: UQM's GuardEngaged false), or once the
+    /// Ur-Quan are compelled (every guard fleeing instead). Only the
+    /// meeting's own player is put out; nobody else there moves.
+    /// </summary>
+    public IpPoint? SaMatraPutOut(SystemDraw d, IpGroup met, StoryState? story, SolarSystem system, IpPoint location,
+        int zoom)
+    {
+        if (d.Special != SaMatra || d.Defined != SaMatra || story?.Get("URQUAN_MESSED_UP") is > 0 || !d.Groups.Contains(met))
+            return null;
+        var org = PlanetOuterLocation(system, SaMatraPlanet, zoom);
+        int angle = UqmMath.ArcTan((short)(location.X - org.X), (short)(location.Y - org.Y));
+        return new IpPoint((short)(org.X + UqmMath.Cosine(angle, PutOutDistance)),
+            (short)(org.Y + UqmMath.Sine(angle, PutOutDistance)));
+    }
+
     // GenerateDefault_reinitNpcs' check_yehat_rebellion (gendefault.c:338),
     // in every system but the Sa-Matra's (its own reinitNpcs): once the
     // Yehat's civil war has begun, after a meeting with no battle (no
@@ -782,7 +925,7 @@ public sealed class SystemGroups
     // battle after it, leave).
     private void CheckYehatRebellion(SystemDraw d, StoryState? story)
     {
-        if (story is null || story.Get("YEHAT_CIVIL_WAR") == 0 || d.EncounterRace >= 0 || d.Defined == "SAMATRA_DEFINED")
+        if (story is null || story.Get("YEHAT_CIVIL_WAR") == 0 || d.EncounterRace >= 0)
             return;
         foreach (var g in d.Groups.Where(g => g.Race == _yehat && (g.Task & IpGroup.IgnoreFlagship) != 0))
         {
@@ -871,16 +1014,25 @@ public sealed class SystemGroups
     }
 
     /// <summary>
-    /// The talk at a race's world is over, as UQM's game comes back from it
+    /// The talk at a race's world, or a device's (the Talking Pet's, a
+    /// broadcaster's), is over, as UQM's game comes back from it
     /// (GetGroupInfo GROUP_LOAD_IP, then reinitNpcs' group list): the
     /// groups that left the system are gone from it; after a battle with
     /// its fleet (<paramref name="battleRace"/>, the race: UninitEncounter's
     /// EncounterRace), the race's groups turn on the players as one comes
-    /// back into flight there (DoMissions).
+    /// back into flight there (DoMissions). At the Sa-Matra's its own
+    /// reinitNpcs instead (<see cref="SaMatraReinit"/>: by
+    /// <paramref name="story"/>, every guard fleeing once the Pet's talk has
+    /// compelled the Ur-Quan).
     /// </summary>
-    public void EndWorldMeeting(SystemDraw d, int battleRace = -1)
+    public void EndWorldMeeting(SystemDraw d, int battleRace = -1, StoryState? story = null)
     {
         Flush(d);
+        if (d.Special == SaMatra)
+        {
+            SaMatraReinit(d, story);
+            return;
+        }
         if (battleRace >= 0)
             d.EncounterRace = battleRace;
     }

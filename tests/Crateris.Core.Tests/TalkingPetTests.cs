@@ -998,6 +998,42 @@ public class TalkingPetTests
     }
 
     [ContentFact]
+    public void AtTheSaMatraTheCompulsionNeedsTheBombShipThereAndNothingElseDoes()
+    {
+        // The owner's rule (the endgame plan's question 1), on the talk's own field: with the bomb installed, the
+        // Ur-Quan compelled only with the bomb ship in the Sa-Matra's system; otherwise what UQM's says without a
+        // finished bomb, nothing compelled. Without the bomb UQM's own lines either way, and once compelled the
+        // same wherever the bomb ship is. The field is UQM's one ship's (there) unless set.
+        string[] Said(int bomb, int compelled, int utwigBomb, bool? there)
+        {
+            var story = StoryState.NewGame(Rules, new GameClock(2155, 2, 17));
+            story.Set("READY_TO_CONFUSE_URQUAN", 1);
+            story.Set("CHMMR_BOMB_STATE", bomb);
+            story.Set("URQUAN_MESSED_UP", compelled);
+            var ship = new TalkTests.TestShip { CrewCapacity = 50, FuelCapacity = 1000 };
+            ship.SetDevice("TALKING_PET_ON_SHIP", 1);
+            ship.SetDevice("UTWIG_BOMB_ON_SHIP", utwigBomb);
+            var talk = UrquanMeetingTests.Library.Value.Create("talkpet", story, new Dictionary<string, int>(), ship,
+                new GameClock(2155, 2, 17), 1);
+            if (there is bool b)
+                talk.BombShipAtSaMatra = b;
+            talk.Load();
+            talk.Hail();
+            Assert.Equal((0, 1), (story.Get("READY_TO_CONFUSE_URQUAN"), story.Get("AWARE_OF_SAMATRA")));
+            Assert.Equal(compelled, story.Get("URQUAN_MESSED_UP"));
+            return Lines(talk);
+        }
+        Assert.Equal(new[] { "I_SENSE_MY_SLAVES" }, Said(3, 0, 0, null));
+        Assert.Equal(new[] { "I_SENSE_MY_SLAVES" }, Said(3, 0, 0, true));
+        Assert.Equal(new[] { "HAVENT_GOT_EVERYTHING", "NEED_BOMB" }, Said(3, 0, 0, false));
+        Assert.Equal(new[] { "HELLO_AFTER_COMPEL_URQUAN" }, Said(3, 1, 0, false));
+        Assert.Equal(new[] { "HELLO_AFTER_COMPEL_URQUAN" }, Said(3, 1, 0, true));
+        Assert.Equal(new[] { "HAVENT_GOT_EVERYTHING", "NEED_BOMB" }, Said(0, 0, 0, true));
+        Assert.Equal(new[] { "HAVENT_GOT_EVERYTHING", "SOUP_UP_BOMB" }, Said(2, 0, 1, true));
+        Assert.Equal(new[] { "HAVENT_GOT_EVERYTHING", "SOUP_UP_BOMB" }, Said(2, 0, 1, false));
+    }
+
+    [ContentFact]
     public void StartStateHypnotisesTheHostsShipSavedAsItsOwnNotTheSharedStorys()
     {
         var systems = SystemCatalog.Load(DataDir);

@@ -123,10 +123,21 @@ public sealed partial class GameWorld
     /// systems, nobody is.
     /// </summary>
     internal bool PlayerInSystem(string special, bool everyone = false) =>
-        InSystemForTests?.Invoke(special)
-        ?? (Systems is { } systems
-            && _players.Any(p => (everyone || p.Present) && !(p.Ship.Destroyed && p.Ship.Battle is null)
-                                 && p.Ship.SystemStar is int star && systems.Map.Stars[star].Special == special));
+        InSystemForTests?.Invoke(special) ?? _players.Any(p => InSystemOf(p, special, everyone));
+
+    /// <summary>
+    /// Whether the host's ship is in the system of the special star named,
+    /// as the location gates count a ship (<see cref="PlayerInSystem"/>):
+    /// the Talking Pet's compulsion asks it of the Sa-Matra's, the host's
+    /// ship being the bomb ship (the endgame plan's question 1).
+    /// </summary>
+    internal bool HostInSystem(string special) => _players.Count > 0 && InSystemOf(Host, special, everyone: false);
+
+    // A ship the location gates count in a special's system: its player here (or anyone's, while a save loads),
+    // not a wreck out of its battle, its system that special's.
+    private bool InSystemOf(Player p, string special, bool everyone) =>
+        Systems is { } systems && (everyone || p.Present) && !(p.Ship.Destroyed && p.Ship.Battle is null)
+        && p.Ship.SystemStar is int star && systems.Map.Stars[star].Special == special;
 
     /// <summary>What a test does after each day <see cref="MoveClockDays"/> passes (a game over mid-skip), or null.</summary>
     internal Action? DayForTests { get; set; }

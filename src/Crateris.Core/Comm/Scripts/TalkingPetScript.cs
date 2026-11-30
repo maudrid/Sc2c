@@ -40,7 +40,9 @@ namespace Crateris.Core.Comm.Scripts;
 /// (SHIP_TO_COMPEL), its race asked about down to its powers, which flash
 /// the strobe twice, and its lie thrown at it. Before the Sa-Matra
 /// (READY_TO_CONFUSE_URQUAN): what's still missing (CHMMR_BOMB_STATE,
-/// UTWIG_BOMB_ON_SHIP), or the Ur-Quan compelled (URQUAN_MESSED_UP). The
+/// UTWIG_BOMB_ON_SHIP; with the bomb installed, the bomb ship away from the
+/// Sa-Matra's system: <see cref="Talk.BombShipAtSaMatra"/>, the endgame
+/// plan's question 1), or the Ur-Quan compelled (URQUAN_MESSED_UP). The
 /// last battle's pep talk (by GLOBAL (glob_flags)'s CYBORG_ENABLED:
 /// <see cref="Talk.CyborgEnabled"/>), hostile, and the endgame's
 /// OUT_TAKES. Every path is checked against UQM's own script
@@ -440,7 +442,13 @@ public sealed class TalkingPetScript : CommScript
             SetGameState("SHIP_TO_COMPEL", 0);
             SetGameState("READY_TO_CONFUSE_URQUAN", 0);
             SetGameState("AWARE_OF_SAMATRA", 1);
-            if (GetGameState("CHMMR_BOMB_STATE") != 3)
+            // The owner's rule (the endgame plan's question 1): with the bomb
+            // installed but the bomb ship elsewhere, nothing compelled, as
+            // UQM's without a finished bomb (NEED_BOMB, the Utwig bomb no
+            // longer aboard once installed); the Ur-Quan already compelled
+            // are told so wherever it is.
+            if (GetGameState("CHMMR_BOMB_STATE") != 3
+                || (GetGameState("URQUAN_MESSED_UP") == 0 && !T.BombShipAtSaMatra))
             {
                 NPCPhrase("HAVENT_GOT_EVERYTHING");
                 if (GetGameState("UTWIG_BOMB_ON_SHIP") == 0)

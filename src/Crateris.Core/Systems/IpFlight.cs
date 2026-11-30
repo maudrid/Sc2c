@@ -445,8 +445,15 @@ public sealed class IpFlight
     /// again for where it is, its turning and thrusting waits and its
     /// worlds' contact afresh, and its element made again
     /// (<see cref="Appearing"/>). Its velocity is kept.
+    /// <paramref name="reinitNpcs"/> is the system's generator's reinitNpcs
+    /// as it touches the ship, run after the zoom and the orbits are found
+    /// and before the worlds' contact (InitSolarSys's order): given the
+    /// flight, a place in the system to put the ship (ip_location, its
+    /// screen place made from it at the zoom: XFormIPLoc), or null to leave
+    /// it (the Sa-Matra's puts a guard's player out from the ring,
+    /// <see cref="SystemGroups.SaMatraPutOut"/>).
     /// </summary>
-    public void Reenter()
+    public void Reenter(Func<IpFlight, IpPoint?>? reinitNpcs = null)
     {
         if (Orbit is not null)
             throw new InvalidOperationException("in orbit: call ReturnFromOrbit");
@@ -459,6 +466,11 @@ public sealed class IpFlight
         ValidateOrbits();
         if (InnerPlanet is not null)
             ValidateInnerOrbits();
+        if (reinitNpcs?.Invoke(this) is { } at)
+        {
+            Location = at;
+            Screen = IpGeometry.LocationToDisplay(at, ZoomRadius);
+        }
         CheckIntersect();
         Appear();
     }

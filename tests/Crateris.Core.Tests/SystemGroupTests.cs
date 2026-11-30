@@ -22,7 +22,9 @@ namespace Crateris.Core.Tests;
 /// groups and the random draws, kept with the system, expired and drawn
 /// again, each group's flight, detection, interception and standing down,
 /// and the one the ship touches, frame by frame, with every random number
-/// in UQM's order.
+/// in UQM's order; the Sa-Matra's guards (endgame item 1): made by the
+/// frenzy, met, the re-form cancelled and the ship put out, and fleeing
+/// once the Talking Pet's talk compels the Ur-Quan.
 /// </summary>
 [Trait("Topic", "systems")]
 public class SystemGroupTests
@@ -32,8 +34,11 @@ public class SystemGroupTests
 
     // A frame's fields (golden/groups.c).
     private const int FKeys = 0, FFacing = 1, FIpX = 2, FIpY = 3, FScreenX = 4, FScreenY = 5, FZoom = 6, FInner = 7,
-        FEvent = 8, FDraws = 9, FSeed = 10, FOrder = 11, FGroups = 12, FMet = 13;
-    private const int EvMet = 1, EvLeft = 2, EvOrbit = 3;
+        FEvent = 8, FDraws = 9, FSeed = 10, FOrder = 11, FGroups = 12, FMet = 13, FMetShips = 14;
+    private const int EvMet = 1, EvLeft = 2, EvOrbit = 3, EvPet = 4;
+
+    // A visit's goal (golden/groups.c's): the Talking Pet used.
+    private const int GoalPet = 6;
 
     // UQM's ELEMENT state flags a group's element shows, and the stamp primitive.
     private const int NonsolidFlag = 1 << 6, DisappearingFlag = 1 << 4, StampPrim = 1;
@@ -67,7 +72,7 @@ public class SystemGroupTests
             story.Set(v[0] switch
             {
                 0 => "PROBE_MESSAGE_DELIVERED", 1 => "SLYLANDRO_MULTIPLIER", 2 => "UTWIG_SUPOX_MISSION",
-                _ => "STARBASE_AVAILABLE",
+                3 => "STARBASE_AVAILABLE", 4 => "KOHR_AH_FRENZY", _ => "URQUAN_MESSED_UP",
             }, v[1]);
         }
         foreach (var f in input.GetProperty("fleets").EnumerateArray())
@@ -151,12 +156,31 @@ public class SystemGroupTests
                 var flyers = new[] { new SystemFlyer("h", flight) };
                 var frames = recorded[v][1].EnumerateArray().ToList();
                 var meetings = visits[v].GetArrayLength() > 4 ? visits[v][4].EnumerateArray().ToList() : new();
-                int meetingNo = 0;
+                // The Talking Pet's uses, in turn: whether each one's talk compels the Ur-Quan.
+                var pets = visits[v][3].EnumerateArray().Where(g => g[0].GetInt32() == GoalPet).Select(g => g[1].GetInt32() != 0).ToList();
+                int meetingNo = 0, petNo = 0;
                 int drawn = 0;
                 bool left = false;
+                // GenerateSaMatra_reinitNpcs' place for the ship coming back from a meeting with a group (none elsewhere).
+                Func<IpFlight, IpPoint?> PutOut(IpGroup met) =>
+                    f => game.Groups.SaMatraPutOut(d, met, game.Story, system, f.Location, f.ZoomRadius);
                 for (int k = 0; k < frames.Count; ++k)
                 {
                     string where = $"{name}, visit {v + 1}, frame {k + 1}";
+                    if (frames[k][FEvent].GetInt32() == EvPet)
+                    {
+                        // The Talking Pet used (endgame item 1): from the Devices menu, no flight this frame; the
+                        // groups put aside for its talk and back after it (GameWorld.MeetPetByDevice, EndMeeting),
+                        // the talk's compulsion made first, the flight back as after a talk (no escape counter).
+                        Match(flight, d, frames[k], where, ref drawn);
+                        game.Groups.StartWorldMeeting(d, -1);
+                        if (pets[petNo++])
+                            game.Story.Set("URQUAN_MESSED_UP", 1);
+                        game.Groups.EndWorldMeeting(d, -1, game.Story);
+                        flight.Reenter();
+                        d.Elements = null;
+                        continue;
+                    }
                     var ev = flight.Step((ShipInput)frames[k][FKeys].GetInt32());
                     game.Groups.Frame(d, system, flyers, shapes);
                     Match(flight, d, frames[k], where, ref drawn);
@@ -166,29 +190,34 @@ public class SystemGroupTests
                     if (flyers[0].Met is { } met)
                     {
                         Assert.Equal(frames[k][FMet].GetInt32(), met.GroupId);
+                        // The group read for the encounter: its ships, each its crew and captain.
+                        var ships = game.Groups.StartMeeting(d, met, "h")!;
+                        Assert.True(ships.Ships.Zip(ships.Captains, (c, n) => (c, n))
+                                .SequenceEqual(frames[k][FMetShips].EnumerateArray().Select(x => (x[0].GetInt32(), x[1].GetInt32()))),
+                            $"{where}: the group's ships {string.Join(",", ships.Ships.Zip(ships.Captains))}");
                         if (meetingNo < meetings.Count && meetings[meetingNo][0].GetInt32() == 1)
                         {
                             // Back from a battle (GameWorld.EndMeeting): the
                             // group's ships as the battle left them, the
-                            // race's groups to turn on the flagship, the
-                            // numbers seeded afresh (Battle's).
-                            var ships = game.Groups.StartMeeting(d, met, "h")!;
+                            // race's groups to turn on the flagship (none at
+                            // the Sa-Matra's), the numbers seeded afresh
+                            // (Battle's).
                             var crews = meetings[meetingNo][2].Ints();
                             var after = ships.Ships.Select((c, i) => (Crew: i < crews.Length && crews[i] >= 0 ? crews[i] : c,
                                 Captain: ships.Captains[i])).Where(x => x.Crew > 0).ToList();
-                            game.Groups.EndMeeting(d, met, after, met.Race);
-                            Assert.Equal(met.Race, d.EncounterRace);
+                            game.Groups.EndMeeting(d, met, after, met.Race, game.Story);
+                            Assert.Equal(d.Special == SystemGroups.SaMatra ? -1 : met.Race, d.EncounterRace);
                             d.Random = new HyperspaceRandom(meetings[meetingNo][1].GetUInt32()) { Places = new List<string>() };
                             drawn = 0;
                         }
                         else
                         {
                             // Back as from a talk without a battle (GameWorld.EndMeeting).
-                            game.Groups.AfterMeeting(d, met);
+                            game.Groups.EndMeeting(d, met, null, -1, game.Story);
                         }
                         ++meetingNo;
                         flight.EscapeCounter = IpFlight.EscapeFrames;
-                        flight.Reenter();
+                        flight.Reenter(PutOut(met));
                         d.Elements = null;
                     }
                     if (ev == IpEvent.EnteredOrbit)
@@ -831,6 +860,68 @@ public class SystemGroupTests
     }
 
     [ContentFact]
+    public void AtTheSaMatraAMeetingsEndCancelsTheReformsNobodyElseIsMeetingTurnsNoRaceAndChecksNoYehat()
+    {
+        // GenerateSaMatra_reinitNpcs (endgame item 1) with several players: a
+        // meeting's end cancels the re-form of every guard not in another
+        // player's meeting (that one's own end cancels it), turns no race on
+        // the players after a battle (EncounterRace -1), and sends no Yehat
+        // off (its reinitNpcs has no rebellion check); once the Ur-Quan are
+        // compelled, every guard flees, keeping its re-form.
+        var world = CoopWorld();
+        var story = world.Story!;
+        int star = Systems.Value.Map.Stars.Single(x => x.Special == SystemGroups.SaMatra).Number;
+        world.PutInSystem("h", star);
+        Run(world);
+        var sg = world.SystemGroups!;
+        var d = DrawOf(world, star);
+        Assert.Equal(SystemGroups.SaMatra, d.Special);
+        story.Set("YEHAT_CIVIL_WAR", 1);
+        world.AddEncounterNear("h", RaceIndexOf("YEHAT_SHIP"), 1);
+        var yehat = d.Groups.Last();
+        yehat.Task |= IpGroup.IgnoreFlagship;   // stood down from a touch
+        byte yehatTask = yehat.Task;
+        IpGroup Touched(int i, string by)
+        {
+            var g = d.Groups[i];
+            sg.StartMeeting(d, g, by);
+            g.Task |= IpGroup.ReformGroup;
+            g.GroupCounter = 100;
+            return g;
+        }
+        var a = Touched(0, "h");
+        var b = Touched(5, "g");
+        sg.EndMeeting(d, a, null, a.Race, story);
+        Assert.Equal((IpGroup.OnStation | IpGroup.IgnoreFlagship, (ushort)0), (a.Task, a.GroupCounter));
+        Assert.Equal((IpGroup.OnStation | IpGroup.IgnoreFlagship | IpGroup.ReformGroup, (ushort)100), (b.Task, b.GroupCounter));
+        Assert.Equal(-1, d.EncounterRace);
+        Assert.Equal(yehatTask, yehat.Task);
+        // Its player put out, from where it is, 3000 units from the fifth planet; not once the guard's destroyed.
+        var system = Systems.Value[star];
+        var org = SystemGroups.PlanetOuterLocation(system, 4, 8192);
+        var put = sg.SaMatraPutOut(d, a, story, system, new IpPoint((short)(org.X + 500), org.Y), 8192)!.Value;
+        Assert.Equal(new IpPoint((short)(org.X + 3000), org.Y), put);
+        sg.EndMeeting(d, b, new List<(int, int)> { (5, 7) }, b.Race, story);
+        Assert.Equal((IpGroup.OnStation | IpGroup.IgnoreFlagship, (ushort)0), (b.Task, b.GroupCounter));
+        Assert.Equal(new[] { 5 }, sg.ShipsOf(d, b)!.Ships);
+        var c = Touched(7, "h");
+        sg.EndMeeting(d, c, new List<(int, int)>(), c.Race, story);   // destroyed whole
+        Assert.DoesNotContain(c, d.Groups);
+        Assert.Null(sg.SaMatraPutOut(d, c, story, system, put, 8192));
+        // Compelled: every guard (the Yehat too) flees, ignoring the players, a re-forming one keeping its re-form.
+        var e = Touched(9, "h");
+        story.Set("URQUAN_MESSED_UP", 1);
+        Assert.Null(sg.SaMatraPutOut(d, e, story, system, put, 8192));
+        sg.EndWorldMeeting(d, -1, story);
+        Assert.All(d.Groups.Where(g => g != e), g => Assert.Equal((IpGroup.Flee | IpGroup.IgnoreFlagship, (byte)0), (g.Task, g.DestLoc)));
+        Assert.Equal(IpGroup.Flee | IpGroup.IgnoreFlagship | IpGroup.ReformGroup, e.Task);
+        // Elsewhere nobody is put out.
+        var (osg, od, osystem) = Bare(UrQuanStar);
+        var og = Group(osg, od, "URQUAN_SHIP", 1, 0, 0);
+        Assert.Null(osg.SaMatraPutOut(od, og, story, osystem, put, 8192));
+    }
+
+    [ContentFact]
     public void TheGroupsAreSavedWithTheirSystems()
     {
         var systems = Systems.Value;
@@ -922,8 +1013,10 @@ public class SystemGroupTests
         Assert.False(met.SystemGroups!.Defined.ContainsKey("ZOQ_SCOUT_DEFINED"));
         Assert.False(met.SystemGroups.Defined.ContainsKey("SHOFIXTI_DEFINED"));
         // No groups and no draw at the bomb's system before the bomb's taken,
-        // at the Zoq-Fot-Pik's world in their distress, or at the Sa-Matra's.
+        // at the Zoq-Fot-Pik's world in their distress, or at the Sa-Matra's
+        // once the Ur-Quan are compelled (its guards before: SaMatraTests).
         world.Story.Set("ZOQFOT_DISTRESS", 1);
+        world.Story.Set("URQUAN_MESSED_UP", 1);
         foreach (var special in new[] { "BOMB_DEFINED", "ZOQFOT_DEFINED", "SAMATRA_DEFINED" })
         {
             world.PutInSystem("h", Star(special));

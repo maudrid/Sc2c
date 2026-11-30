@@ -93,6 +93,9 @@ public sealed partial class GameWorld
         var talk = TalkLibrary!.Create(script, Story!, own, new PlayerTalkShip(player, TalkLibrary.Strings, this), Clock, seed);
         // Whether the host answers, the talk's own too (the Chmmr's readiness: the stage 3c plan's question 9).
         talk.HostAnswering = player.IsHost;
+        // Whether the host's ship (the bomb ship) is in the Sa-Matra's system, the talk's own too (the Talking
+        // Pet's compulsion: the endgame plan's question 1).
+        talk.BombShipAtSaMatra = HostInSystem(Crateris.Core.Systems.SystemGroups.SaMatra);
         return talk;
     }
 
@@ -785,11 +788,23 @@ public sealed partial class GameWorld
     // (starcon.c's ZeroVelocityComponents: the spin's end and the battle's
     // start stopped it already); in a system its element made again with
     // the escape counter (a battle's BackInFlight does that).
+    // At the Sa-Matra (endgame item 1), the meeting's player put out from the
+    // ring as it comes back into flight after its guard's meeting
+    // (GenerateSaMatra_reinitNpcs' GuardEngaged): from a battle, the battle's
+    // BackInFlight brought the ship back already, and it comes back again here
+    // put out; a player away is put out all the same, so its ship isn't left
+    // touching the guard, solid on station at once, as it comes back.
     private void ReturnToFlight(Meeting m)
     {
         m.Returned = true;
         var ship = m.Player.Ship;
-        if (!m.Player.Present || ship.Destroyed || ship.Battle is not null)
+        var putOut = GuardPutOut(m);
+        if (ship.Destroyed || ship.Battle is not null)
+            return;
+        if (putOut is not null && ship.Ip is { Orbit: null } guarded && (m.Battle is not null || !m.Player.Present)
+            && putOut(guarded) is not null)
+            guarded.Reenter(putOut);
+        if (!m.Player.Present)
             return;
         if (m.Star is null)
         {
@@ -808,9 +823,17 @@ public sealed partial class GameWorld
             // BuildBattle's, with ships to build (a world with none: none).
             if (m.Ships.Count > 0)
                 ip.EscapeCounter = IpFlight.EscapeFrames;
-            ip.Reenter();
+            ip.Reenter(putOut);
         }
     }
+
+    // SystemGroups.SaMatraPutOut for a meeting's group, as its flight comes back (null for any meeting but one
+    // with a group in the Sa-Matra's system).
+    private Func<IpFlight, IpPoint?>? GuardPutOut(Meeting m) =>
+        m.Group is { } g && m.Star is int star && SystemGroups is { } sg && Systems is { } systems
+        && sg.Systems.TryGetValue(star, out var d) && d.Special == Crateris.Core.Systems.SystemGroups.SaMatra
+            ? f => sg.SaMatraPutOut(d, g, Story, systems[star], f.Location, f.ZoomRadius)
+            : null;
 
     // RaceCommunication's end: the group written back with the ships left
     // (a battle's: UninitEncounter's; a talk's: all of them, a Chmmr's none), re-forming, and
@@ -883,7 +906,7 @@ public sealed partial class GameWorld
                 gone = (fought || emptied) && left.Count == 0 || !fleeing && IsFleeing(g);
             }
             else if (m.WorldTalk is not { PutAside: false })
-                sg.EndWorldMeeting(d, fought ? m.Race : -1);   // the race's world's
+                sg.EndWorldMeeting(d, fought ? m.Race : -1, Story);   // the race's world's, or a device's
 
             if (fought)
                 d.Random = NewSystemRandom(d.Star);   // Battle seeds TFB_Random afresh
