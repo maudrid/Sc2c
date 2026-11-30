@@ -240,16 +240,45 @@ public class SaMatraTests
         var at = world.Host.Ship.Ip!.Location;
         for (int i = 0; i < 600 && m.Step != MeetingStep.Done; ++i)
         {
-            if (wb.Enemy is { Ship: not null } enemy && enemy.RaceDesc!.CrewLevel > 0)
-            {
+            if (wb.Enemy is { Ship.CrewLevel: > 0 } enemy)   // once its element has its crew, so its death records 0
                 WorldBattleTests.Kill(wb.Battle, enemy);
-                enemy.CrewLevel = 0;   // its record, as the battle's end writes it
-            }
             Frames(world, 1);
         }
         Assert.Equal((MeetingStep.Done, BattleOutcome.Won), (m.Step, wb.Outcome));
         Assert.DoesNotContain(guard, d.Groups);
         Assert.Equal(at, world.Host.Ship.Ip!.Location);
+    }
+
+    [ContentFact]
+    public void AGuardDestroyedWholeAsItsPlayerWarpsOutPutsNobodyOut()
+    {
+        // The battle lost (nobody left in it at its end), the guard destroyed all the same: no group left, nobody
+        // put out (review round 2).
+        var world = NewGame();
+        world.PutInSystem("h", SaMatra(world));
+        Frames(world, 1);
+        var d = Draw(world);
+        var guard = d.Groups[0];
+        world.SystemGroups!.ShipsOf(d, guard)!.SetShips(new[] { 1 }, new[] { 5 });
+        var m = MeetGuard(world, "h", guard);
+        Assert.True(world.EncounterChoice("h", EncounterAction.Attack));
+        var wb = m.Battle!;
+        var at = world.Host.Ship.Ip!.Location;
+        bool warping = false;
+        for (int i = 0; i < 600 && m.Step != MeetingStep.Done; ++i)
+        {
+            // Escape pressed once the guard's ship is in; it dies while the flagship warps out.
+            if (!warping && wb.Enemy is { Ship.CrewLevel: > 0 })
+                warping = true;
+            world.SubmitInput("h", world.Frame + 1, warping ? ShipInput.TakeOff : ShipInput.None);
+            if (warping && i % 5 == 4 && wb.Enemy is { Ship.CrewLevel: > 0 } enemy)
+                WorldBattleTests.Kill(wb.Battle, enemy);
+            world.Step();
+        }
+        Assert.Equal(MeetingStep.Done, m.Step);
+        Assert.DoesNotContain(guard, d.Groups);
+        Assert.Equal(at, world.Host.Ship.Ip!.Location);
+        Assert.Equal(BattleOutcome.Lost, wb.Outcome);
     }
 
     [ContentFact]
