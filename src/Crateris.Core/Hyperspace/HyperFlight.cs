@@ -151,19 +151,17 @@ public sealed class HyperFlight
 
     /// <summary>
     /// The ship is where another flight of it has taken it (its spin into a
-    /// group, whose last frame leaves hyperspace there: the hyperspace place,
-    /// its fuel and fuel counters), stopped, its view centred on that place
-    /// (as Battle spawns the flagship again).
+    /// group or across a portal, whose last frame leaves hyperspace there:
+    /// the hyperspace place and its fuel), stopped, its view centred on that
+    /// place (as Battle spawns the flagship again), its fuel counters started
+    /// over (hyperspace starting again runs LoadHyperspace, from InitShips).
     /// </summary>
     internal void TakePlaceOf(HyperFlight other)
     {
         LogX = other.LogX;
         LogY = other.LogY;
         Fuel = other.Fuel;
-        FuelDistX = other.FuelDistX;
-        FuelDistY = other.FuelDistY;
-        FuelDistExtra = other.FuelDistExtra;
-        FuelTicks = other.FuelTicks;
+        ResetFuelCounters();
         Facing = other.Facing;
         Stop();
     }

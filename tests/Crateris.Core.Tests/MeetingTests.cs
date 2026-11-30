@@ -416,7 +416,7 @@ public class MeetingTests
     }
 
     [ContentFact]
-    public void TheSpinIntoAGroupBurnsItsDriftsFuelAndLeavesTheShipWhereItTookIt()
+    public void TheSpinIntoAGroupBurnsItsDriftsFuelAndLeavesTheShipWhereItTookItWithItsFuelCountersStartedOver()
     {
         var game = NewGame();
         var world = game.World;
@@ -431,8 +431,13 @@ public class MeetingTests
             Frames(world, 1);
         }
         Assert.NotNull(spin);
-        Assert.Equal((spin!.LogX, spin.LogY, spin.Fuel, spin.FuelDistX, spin.FuelDistY),
-            (ship.Flight.LogX, ship.Flight.LogY, ship.Flight.Fuel, ship.Flight.FuelDistX, ship.Flight.FuelDistY));
+        Assert.Equal((spin!.LogX, spin.LogY, spin.Fuel),
+            (ship.Flight.LogX, ship.Flight.LogY, ship.Flight.Fuel));
+        // The spin had part of a unit's distance counted; hyperspace starting
+        // again after the meeting (LoadHyperspace) starts the counters over.
+        Assert.NotEqual((0, 0), ((int)spin.FuelDistX, (int)spin.FuelDistY));
+        Assert.Equal((0, 0, 0, 1), ((int)ship.Flight.FuelDistX, (int)ship.Flight.FuelDistY,
+            (int)ship.Flight.FuelDistExtra, (int)ship.Flight.FuelTicks));
         Assert.Equal(HyperFlight.CenterX, ship.Flight.ViewX);
     }
 
