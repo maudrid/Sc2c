@@ -237,6 +237,23 @@ public class ActivityTests
     }
 
     [ContentFact]
+    public void ALoadedGameCountsTheHyperspaceFuelAfresh()
+    {
+        // UQM saves no fuel counters: a loaded game's hyperspace starts them
+        // over (LoadHyperspace, from Battle's InitShips).
+        var world = NewWorld();
+        var f = world.Host.Ship.Flight;
+        f.FuelDistX = 7;
+        f.FuelDistY = 5;
+        f.FuelDistExtra = 2;
+        f.FuelTicks = 3;
+        string json = HostSave.ToJson(world);
+        Assert.DoesNotContain("fuel_dist", json);
+        var loaded = HostSave.FromJson(json, Systems, TestContent.Shapes).Host.Ship.Flight;
+        Assert.Equal((0, 0, 0, 1), ((int)loaded.FuelDistX, (int)loaded.FuelDistY, (int)loaded.FuelDistExtra, (int)loaded.FuelTicks));
+    }
+
+    [ContentFact]
     public void ABadSystemInASaveIsRefused()
     {
         var world = NewWorld();

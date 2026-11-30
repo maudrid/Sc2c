@@ -151,7 +151,7 @@ public sealed class HyperFlight
 
     /// <summary>
     /// The ship is where another flight of it has taken it (its spin into a
-    /// group or across a portal, whose last frame leaves hyperspace there:
+    /// group, or its crossing through a portal or a vortex, whose last frame leaves hyperspace there:
     /// the hyperspace place and its fuel), stopped, its view centred on that
     /// place (as Battle spawns the flagship again), its fuel counters started
     /// over (hyperspace starting again runs LoadHyperspace, from InitShips).

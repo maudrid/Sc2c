@@ -159,8 +159,7 @@ public static class HostSave
 
     public sealed record FlightState(
         int LogX, int LogY, int Facing, uint Fuel, int Status, int TurnWait, int ThrustWait,
-        int ViewX, int ViewY, int FuelDistX, int FuelDistY, int FuelDistExtra, int FuelTicks,
-        int[] Velocity, int? StarJustLeft = null);
+        int ViewX, int ViewY, int[] Velocity, int? StarJustLeft = null);
 
     public sealed record PlayerState(
         string Id, string Name, bool IsHost, ShipKind Kind, ShipLoadout Loadout, bool UndockPending,
@@ -301,7 +300,7 @@ public static class HostSave
             return new PlayerState(p.Id, p.Name, p.IsHost, p.Ship.Kind, p.Ship.Loadout, p.UndockPending,
                 new FlightState(inHyperspace ? wb!.Place.X : f.LogX, inHyperspace ? wb!.Place.Y : f.LogY, f.Facing,
                     fuel, f.Status, f.TurnWait, f.ThrustWait,
-                    f.ViewX, f.ViewY, f.FuelDistX, f.FuelDistY, f.FuelDistExtra, f.FuelTicks,
+                    f.ViewX, f.ViewY,
                     new int[] { v.TravelAngle, v.VectorWidth, v.VectorHeight, v.FractWidth, v.FractHeight,
                         v.ErrorWidth, v.ErrorHeight, v.IncrWidth, v.IncrHeight },
                     inHyperspace ? wb!.PlaceStarJustLeft : f.StarJustLeft),
@@ -455,10 +454,9 @@ public static class HostSave
             f.ThrustWait = (byte)s.ThrustWait;
             f.ViewX = (short)s.ViewX;
             f.ViewY = (short)s.ViewY;
-            f.FuelDistX = (ushort)s.FuelDistX;
-            f.FuelDistY = (ushort)s.FuelDistY;
-            f.FuelDistExtra = (ushort)s.FuelDistExtra;
-            f.FuelTicks = (byte)s.FuelTicks;
+            // Not saved: a loaded game's hyperspace counts the fuel afresh
+            // (LoadHyperspace, from Battle's InitShips, as hyperspace starts).
+            f.ResetFuelCounters();
             if (ps.Quasi is { } q)
             {
                 if (q.Side is < 0 or > 3 || q.Side > 1 && ps.SystemStar is not null)

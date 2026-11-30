@@ -653,6 +653,11 @@ public sealed partial class GameWorld
         // Stopped (starcon.c's loop after the encounter; as it was from the battle's start or its join).
         ship.Flight.Velocity.Zero();
         ship.Ip?.Stop();
+        // Hyperspace starting again after the battle counts the fuel afresh
+        // (Battle's InitShips runs LoadHyperspace), a joiner's too; a ship
+        // in a system has its counters started over as it leaves for
+        // hyperspace anyway.
+        ship.Flight.ResetFuelCounters();
         if (ship.Ip is { Orbit: null } ip)
         {
             ip.EscapeCounter = IpFlight.EscapeFrames;

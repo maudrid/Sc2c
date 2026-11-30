@@ -145,6 +145,8 @@ public class MeetingVelocityTests
         // in the port gives it one in a battle, so one is set here); the host fights on.
         guest.Ip.Velocity.SetComponents(16, -16);
         guest.Flight.Velocity.SetComponents(16, -16);   // its hyperspace flight's, kept while it's in the system
+        guest.Flight.FuelDistX = 7;   // and its fuel counters part-way, as a joiner from hyperspace has them
+        guest.Flight.FuelTicks = 3;
         for (int i = 0; i < 400 && guest.Battle is not null; ++i)
         {
             if (wb.Enemy.RaceDesc is { } enemy)
@@ -155,6 +157,8 @@ public class MeetingVelocityTests
         Assert.Same(wb, world.Host.Ship.Battle);
         Assert.True(guest.Ip.Velocity.IsZero);
         Assert.True(guest.Flight.Velocity.IsZero);
+        // Hyperspace starts again after a battle counting the fuel afresh (LoadHyperspace), a joiner's too.
+        Assert.Equal((0, 1), ((int)guest.Flight.FuelDistX, (int)guest.Flight.FuelTicks));
         // The host leaves its battle too: its meeting over, its ship stopped.
         for (int i = 0; i < 400 && world.Host.Ship.Battle is not null; ++i)
         {
