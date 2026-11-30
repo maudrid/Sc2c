@@ -650,6 +650,9 @@ public sealed partial class GameWorld
     private static void BackInFlight(PlayerShip ship)
     {
         ship.Battle = null;
+        // Stopped (starcon.c's loop after the encounter; as it was from the battle's start or its join).
+        ship.Flight.Velocity.Zero();
+        ship.Ip?.Stop();
         if (ship.Ip is { Orbit: null } ip)
         {
             ip.EscapeCounter = IpFlight.EscapeFrames;

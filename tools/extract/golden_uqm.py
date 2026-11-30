@@ -8682,10 +8682,11 @@ def groups_scenarios():
         # crew), the group re-forming with those left, and the race's groups
         # turning on the flagship as the system comes back (EncounterRace,
         # DoMissions), TFB_Random seeded afresh by the battle; a second
-        # group met is then destroyed whole, and is gone.
+        # group met is then destroyed whole, and is gone; a third met in a
+        # talk. The flagship stopped after each meeting (starcon.c's loop),
+        # the second and third come to it as it waits.
         groups_scenario("a meeting fought", [
-            [S_URQUAN, 4242, 0, [[G_WAIT, 0, 240], [G_GROUP, 0, 1500], [G_WAIT, 0, 300], [G_GROUP, 0, 2500],
-                                 [G_WAIT, 0, 300]],
+            [S_URQUAN, 4242, 0, [[G_WAIT, 0, 240], [G_GROUP, 0, 1500], [G_WAIT, 0, 300]],
              [[1, 515, [-1, 0, 9]], [1, 616, [0, 0, 0, 0, 0, 0, 0]]]],
         ]),
         # The Slylandro probes (stage 3b-1 item 8), in a system no sphere
@@ -8695,7 +8696,7 @@ def groups_scenarios():
         # probes turned on the flagship after. With the multiplier 0 (or
         # the ramp-down's end), none.
         groups_scenario("the probes in a system", [
-            [S_NO_SPHERE, 1, 0, [[G_WAIT, 0, 240], [G_GROUP, 0, 2500], [G_WAIT, 0, 300], [G_GROUP, 0, 2500],
+            [S_NO_SPHERE, 1, 0, [[G_WAIT, 0, 240], [G_GROUP, 0, 2500], [G_WAIT, 0, 100], [G_GROUP, 0, 2500],
                                  [G_WAIT, 0, 300]],
              [[1, 2418, [0]], [1, 2419, [0]]]],
         ], states=[[ST_MULTIPLIER, 4], [ST_STARBASE, 1]]),
@@ -8710,14 +8711,16 @@ def groups_scenarios():
         # of fourteen ships on station round the fifth planet ignoring the
         # flagship, twelve Ur-Quan and four Kohr-Ah, met from below and right
         # of the ring (clear of the other worlds). A guard met in a talk, a
-        # second (touched as the flagship turns away) in a battle that
-        # destroys two of its ships, a third destroyed whole, a fourth in a talk:
-        # after each, reinitNpcs cancels the re-form (on station and solid
-        # at once) and puts the flagship 3000 units out from the fifth
+        # second in a battle that destroys two of its ships, the same guard
+        # met again (the nearest from the way in, the flagship stopped after
+        # each meeting: starcon.c's loop) and destroyed whole, a third in a
+        # talk: after each, reinitNpcs cancels the re-form (on station and
+        # solid at once) and puts the flagship 3000 units out from the fifth
         # planet, but not after the one destroyed (no group re-forming). Back
         # a day later, the guards are made whole again.
         groups_scenario("the Sa-Matra's guards", [
             [S_SAMATRA, 5001, 0, [[G_WAIT, 0, 60], [G_POINT, SAMATRA_WAY_IN, 1500], [G_GROUP, 0, 3000],
+                                  [G_AWAY, 0, 120], [G_POINT, SAMATRA_WAY_IN, 1500], [G_GROUP, 0, 3000],
                                   [G_AWAY, 0, 120], [G_POINT, SAMATRA_WAY_IN, 1500], [G_GROUP, 0, 3000],
                                   [G_AWAY, 0, 120], [G_POINT, SAMATRA_WAY_IN, 1500], [G_GROUP, 0, 3000],
                                   [G_WAIT, 0, 1]],
@@ -8732,14 +8735,15 @@ def groups_scenarios():
         ], jets=4, states=[[ST_FRENZY, 1]]),
         # The Talking Pet used there: the guards put aside and back as they
         # were (its talk compelling nothing), a guard met and the flagship
-        # put out; then the Pet's talk compels the Ur-Quan (URQUAN_MESSED_UP):
-        # back from it every guard flees the system, ignoring the flagship.
-        # Back a day later none is made, and the Pet finds no group to put
-        # aside.
+        # put out (stopped: starcon.c's loop); then, flying off, the Pet's
+        # talk compels the Ur-Quan (URQUAN_MESSED_UP): back from it (the
+        # flagship flying on as it was: the fake load keeps its velocity)
+        # every guard flees the system, ignoring the flagship. Back a day
+        # later none is made, and the Pet finds no group to put aside.
         groups_scenario("the Sa-Matra's guards compelled", [
             [S_SAMATRA, 5004, 0, [[G_WAIT, 0, 30], [G_PET, 0, 1], [G_WAIT, 0, 30], [G_POINT, SAMATRA_WAY_IN, 1500],
-                                  [G_GROUP, 0, 3000], [G_AWAY, 0, 120], [G_PET, 1, 1], [G_WAIT, 0, 900],
-                                  [G_EXIT, 0, 4000]]],
+                                  [G_GROUP, 0, 3000], [G_POINT, 230 * 1000 + 230, 40], [G_PET, 1, 1],
+                                  [G_WAIT, 0, 900], [G_EXIT, 0, 4000]]],
             [S_SAMATRA, 5005, 1, [[G_WAIT, 0, 30], [G_PET, 0, 1], [G_WAIT, 0, 30]]],
         ], jets=4),
     ]
@@ -8812,7 +8816,7 @@ def check_groups(scenarios, runs):
             for k, f in enumerate(v[1]):
                 if f[8] == 1:
                     since = k
-                elif f[8] == 3 and since is not None and k - since <= 111:
+                elif (f[8] == 3 or f[7] >= 0 and k > 0 and v[1][k - 1][7] < 0) and since is not None and k - since <= 111:
                     raise RuntimeError("groups: a world touched in the escape counter's frames (the port's differ: row 56)")
     if not any(f[8] == 3 for f in frames):
         raise RuntimeError("groups: no orbit")
@@ -8874,8 +8878,15 @@ def check_samatra_groups(visits):
     if not guards(first[0], False):
         raise RuntimeError("groups: the Sa-Matra's guards aren't sixteen on station, twelve Ur-Quan and four Kohr-Ah")
     mets = [k for k, f in enumerate(first) if f[8] == 1]
-    if len(mets) != 4 or any(len(first[k][14]) != 14 for k in mets):
-        raise RuntimeError("groups: the Sa-Matra's guards weren't met four times, fourteen ships each")
+    # Each guard of fourteen ships when first met; one met again, the ships its battle left (since the flagship
+    # is stopped after a meeting, starcon.c's loop, the third meeting is the second's guard again).
+    seen = set()
+    for k in mets:
+        if first[k][13] not in seen and len(first[k][14]) != 14:
+            mets = []
+        seen.add(first[k][13])
+    if len(mets) != 4:
+        raise RuntimeError("groups: the Sa-Matra's guards weren't met four times, fourteen ships each when first met")
     if not put_out(first, mets[0]) or not put_out(first, mets[1]) or not put_out(first, mets[3]):
         raise RuntimeError("groups: after a guard's meeting, no re-form cancelled or the flagship not put out")
     gone = first[mets[2]][13]
@@ -8917,7 +8928,8 @@ def record_groups(uqm, exe, strings_exe, images_exe, package):
         "guards: BuildUrquanGuard), "
         "ResetSolarSys (DoMissions), and IP_frame's frames with a test pilot's keys. A meeting "
         "(START_ENCOUNTER) is followed as the game comes back from a talk without a battle "
-        "(UninitSolarSys's GetGroupInfo, BuildBattle's ESCAPE_COUNTER, a new SOLARSYS_STATE, InitSolarSys "
+        "(UninitSolarSys's GetGroupInfo, starcon.c's loop zeroing the flagship's velocity, BuildBattle's "
+        "ESCAPE_COUNTER, a new SOLARSYS_STATE, InitSolarSys "
         "coming back with reinitNpcs: check_probe at Sol, the Sa-Matra's, ResetSolarSys). Leaving runs uninitNpcs; the "
         "next visit's days then pass on the clock's fields (no events).",
         "Contact is found with the masks of a system's sheets (sheets) from the official content package "

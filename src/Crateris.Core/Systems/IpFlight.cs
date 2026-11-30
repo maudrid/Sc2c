@@ -444,7 +444,9 @@ public sealed class IpFlight
     /// again from where it is on the screen (LoadSolarSys), the zoom found
     /// again for where it is, its turning and thrusting waits and its
     /// worlds' contact afresh, and its element made again
-    /// (<see cref="Appearing"/>). Its velocity is kept.
+    /// (<see cref="Appearing"/>). Its velocity is kept: a meeting stops the
+    /// ship before it comes back (GameWorld.StopForMeeting, starcon.c's
+    /// loop), but a device's talk's (UQM's fake load).
     /// <paramref name="reinitNpcs"/> is the system's generator's reinitNpcs
     /// as it touches the ship, run after the zoom and the orbits are found
     /// and before the worlds' contact (InitSolarSys's order): given the

@@ -393,6 +393,8 @@ public sealed partial class GameWorld
     {
         // The player's last talk's closing lines are no longer shown (TalkFor).
         _ended.Remove(m.Player.Id);
+        // starcon.c's loop as the encounter starts: the ship stopped (but a device's talk's).
+        StopForMeeting(m);
         if (m.RaceId != "URQUAN_DRONE_SHIP")
             Story!.StartSphereTracking(m.RaceId);
         uint seed = unchecked((uint)Frame * 2_654_435_761u + (uint)m.Race * 40_503u + 0x4D454554u);
@@ -783,11 +785,36 @@ public sealed partial class GameWorld
         }
     }
 
+    // Whether a meeting's ship keeps its velocity through it: a device's talk
+    // (the Talking Pet's, the broadcaster's with the Ilwrath or the Chmmr,
+    // Fwiffo's at Pluto), which UQM starts as a fake load (devices.c and
+    // scan.c set NextActivity's CHECK_LOAD, comm.c's RaceCommunication
+    // CurrentActivity's), so starcon.c's loop doesn't zero the flagship's
+    // velocity before it or after. Every other meeting's ship is stopped
+    // both sides (the Sun Device's Chmmr talk too: no CHECK_LOAD).
+    private static bool KeepsVelocity(Meeting m) => m.PetDevice || m.CasterFlags != 0 || m.Fwiffo;
+
+    // starcon.c's loop (ZeroVelocityComponents (&GLOBAL (velocity)), on
+    // every pass unless CHECK_LOAD): a meeting's ship stopped as it goes
+    // into the meeting and as it comes out, in hyperspace or a system (the
+    // meeting's player's own ship only, the owner's decision of 2026-11-30;
+    // a battle's start and end stop it too: StartBattle, BackInFlight).
+    private static void StopForMeeting(Meeting m)
+    {
+        if (KeepsVelocity(m))
+            return;
+        var ship = m.Player.Ship;
+        ship.Flight.Velocity.Zero();
+        ship.Ip?.Stop();
+    }
+
     // The meeting's player out of it, back in flight where they met the
-    // group: in hyperspace spinning back in (hyper_transition), stopped
-    // (starcon.c's ZeroVelocityComponents: the spin's end and the battle's
-    // start stopped it already); in a system its element made again with
-    // the escape counter (a battle's BackInFlight does that).
+    // group, stopped (StopForMeeting: starcon.c's ZeroVelocityComponents as
+    // its loop comes back from the encounter; but a device's talk's, back
+    // as from a loaded game, flying on as it was): in hyperspace spinning
+    // back in (hyper_transition; the Pet's talk there at once, as a loaded
+    // game's); in a system its element made again with the escape counter
+    // (a battle's BackInFlight does that).
     // At the Sa-Matra (endgame item 1), the meeting's player put out from the
     // ring as it comes back into flight after its guard's meeting
     // (GenerateSaMatra_reinitNpcs' GuardEngaged): from a battle, the battle's
@@ -801,6 +828,8 @@ public sealed partial class GameWorld
         var putOut = GuardPutOut(m);
         if (ship.Destroyed || ship.Battle is not null)
             return;
+        // starcon.c's loop as the game comes back from the encounter: the ship stopped (but a device's talk's).
+        StopForMeeting(m);
         if (putOut is not null && ship.Ip is { Orbit: null } guarded && (m.Battle is not null || !m.Player.Present)
             && putOut(guarded) is not null)
             guarded.Reenter(putOut);
@@ -808,6 +837,13 @@ public sealed partial class GameWorld
             return;
         if (m.Star is null)
         {
+            if (ship.SystemStar is null && KeepsVelocity(m))
+            {
+                // The Pet's talk (comm.c's fake load): hyperspace comes back as a loaded game's, the ship there at
+                // once (hyper_transition's CHECK_LOAD), flying on as it was.
+                AppearsAsLoaded(m.Player);
+                return;
+            }
             if (ship.SystemStar is null && Shapes is { } shapes)
             {
                 // Its first frame back is this one if the players' flights

@@ -171,7 +171,8 @@ public class SystemGroupTests
                     {
                         // The Talking Pet used (endgame item 1): from the Devices menu, no flight this frame; the
                         // groups put aside for its talk and back after it (GameWorld.MeetPetByDevice, EndMeeting),
-                        // the talk's compulsion made first, the flight back as after a talk (no escape counter).
+                        // the talk's compulsion made first, the flight back as after a talk (no escape counter), its
+                        // velocity kept (comm.c's fake load: starcon.c's loop doesn't zero it; GameWorld.KeepsVelocity).
                         Match(flight, d, frames[k], where, ref drawn);
                         game.Groups.StartWorldMeeting(d, -1);
                         if (pets[petNo++])
@@ -216,6 +217,8 @@ public class SystemGroupTests
                             game.Groups.EndMeeting(d, met, null, -1, game.Story);
                         }
                         ++meetingNo;
+                        // Stopped (starcon.c's loop before the encounter and after it: GameWorld.StopForMeeting).
+                        flight.Stop();
                         flight.EscapeCounter = IpFlight.EscapeFrames;
                         flight.Reenter(PutOut(met));
                         d.Elements = null;

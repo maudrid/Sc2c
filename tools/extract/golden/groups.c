@@ -28,9 +28,10 @@
  * drawing, RedrawQueue) with a test pilot's keys. A meeting
  * (START_ENCOUNTER) is followed as UQM's game comes back from a talk
  * without a battle: UninitSolarSys's GetGroupInfo (BattleGroupRef,
- * EncounterGroup), BuildBattle's ESCAPE_COUNTER, then InitSolarSys coming
- * back (CheckZoomLevel, ValidateOrbits, ValidateInnerOrbits, the
- * generator's reinitNpcs, ResetSolarSys). Leaving the system runs
+ * EncounterGroup), starcon.c's loop zeroing the flagship's velocity
+ * (before the encounter and after it), BuildBattle's ESCAPE_COUNTER, then
+ * InitSolarSys coming back (CheckZoomLevel, ValidateOrbits,
+ * ValidateInnerOrbits, the generator's reinitNpcs, ResetSolarSys). Leaving the system runs
  * endInterPlanetary's uninitNpcs; the date then moves on by the next
  * visit's days (the clock's fields only, no events).
  * random.c is included: TFB_Random notes where each number is drawn (the
@@ -63,8 +64,10 @@
  * groups put aside: PutGroupInfo (GROUPS_RANDOM, GROUP_SAVE_IP),
  * ReinitQueue; at the Sa-Matra READY_TO_CONFUSE_URQUAN), its talk's
  * writes (talkpet.c: SHIP_TO_COMPEL 0, URQUAN_MESSED_UP by arg), and the
- * game coming back from it as from a meeting but with no group read and
- * ESCAPE_COUNTER as it was (comm.c's fake load keeps it).
+ * game coming back from it as from a meeting but with no group read,
+ * ESCAPE_COUNTER as it was (comm.c's fake load keeps it) and the
+ * flagship's velocity kept (starcon.c's loop doesn't zero it under
+ * CHECK_LOAD).
  *
  * A visit's meetings, in turn (stage 3b-1 item 5; a meeting past them
  * is a talk without a battle): status 0 a talk without a battle, 1 a
@@ -675,6 +678,9 @@ come_back (void)
 		UnlockShipFrag (&GLOBAL (npc_built_ship_q), hs);
 	}
 	printf ("]]");
+	/* starcon.c's loop before RaceCommunication and after it (no CHECK_LOAD
+	 * in a meeting with a group): the flagship's velocity zeroed */
+	ZeroVelocityComponents (&GLOBAL (velocity));
 	/* RaceCommunication's BuildBattle */
 	SET_GAME_STATE (ESCAPE_COUNTER, 110);
 	if (meeting_no < num_meetings && meet_status[meeting_no])

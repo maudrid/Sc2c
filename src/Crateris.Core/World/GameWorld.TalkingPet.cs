@@ -412,8 +412,8 @@ public sealed partial class GameWorld
         var ship = player.Ship;
         if (ship.SystemStar is int star && SystemGroups is { } sg && sg.Systems.TryGetValue(star, out var d))
             sg.StartWorldMeeting(d, -1);
-        if (ship.SystemStar is null)
-            ship.Flight.Stop();
+        // The ship keeps its velocity through the talk, in hyperspace too (comm.c's fake load: starcon.c's loop
+        // doesn't zero it; GameWorld.KeepsVelocity), and is back as a loaded game's after it (ReturnToFlight).
         var world = ship.OrbitedWorld;
         var m = new Meeting(player, race, rules.Races[race], Array.Empty<EnemyFleetShip>(), NextRound())
         {
