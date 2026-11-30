@@ -45,13 +45,26 @@
  *   (star seed days ngoals (kind arg frames)... nmeetings
  *    (status seed ncrews (crew)...)...)...
  * states by number: 0 PROBE_MESSAGE_DELIVERED, 1 SLYLANDRO_MULTIPLIER,
- * 2 UTWIG_SUPOX_MISSION, 3 STARBASE_AVAILABLE. drone_dead: the drone's
+ * 2 UTWIG_SUPOX_MISSION, 3 STARBASE_AVAILABLE, 4 KOHR_AH_FRENZY,
+ * 5 URQUAN_MESSED_UP. drone_dead: the drone's
  * own group made (URQUAN_PROBE_GRPOFFS0) with no ships, as if it had gone.
  * Goals: 0 a planet (arg; done on entering its inner system), 1 the
  * nearest group drawn (done on meeting it), 2 wait (no keys), 3 out of
  * the system (done on leaving it), 4 away from the nearest group drawn,
- * 5 the middle of the screen (an inner system's planet: done in orbit);
+ * 5 the middle of the screen (an inner system's planet: done in orbit),
+ * 6 the Talking Pet used (done at once, its frames unused: arg 1 its talk
+ * compels the Ur-Quan, URQUAN_MESSED_UP, as compel_urquan's way out),
+ * 7 a point on the screen (arg x * 1000 + y; done within 4 pixels of it);
  * each for at most its frames.
+ *
+ * The Talking Pet used (endgame item 1): a frame recorded as it's used
+ * (no IP_frame: the Devices menu's), then devices.c's TALKING_PET_DEVICE
+ * in a system (EncounterGroup 0; with groups, SHIP_TO_COMPEL and the
+ * groups put aside: PutGroupInfo (GROUPS_RANDOM, GROUP_SAVE_IP),
+ * ReinitQueue; at the Sa-Matra READY_TO_CONFUSE_URQUAN), its talk's
+ * writes (talkpet.c: SHIP_TO_COMPEL 0, URQUAN_MESSED_UP by arg), and the
+ * game coming back from it as from a meeting but with no group read and
+ * ESCAPE_COUNTER as it was (comm.c's fake load keeps it).
  *
  * A visit's meetings, in turn (stage 3b-1 item 5; a meeting past them
  * is a talk without a battle): status 0 a talk without a battle, 1 a
@@ -69,14 +82,16 @@
  * Output: one JSON object per scenario, "visits": each [star, frames];
  * a frame recorded after RedrawQueue:
  *   [keys, facing, ip_location x, y, ShipStamp x, y, zoom radius,
- *    inner planet or -1, event (0, 1 met, 2 left the system, 3 orbit),
- *    [draws], seed, [element order: group_id...], [groups]]
+ *    inner planet or -1, event (0, 1 met, 2 left the system, 3 orbit,
+ *    4 the Talking Pet used), [draws], seed, [element order: group_id...],
+ *    [groups]]
  * a group [group_id, race_id, sys_loc, task, dest_loc, orbit_pos,
  *   group_counter, in_system, loc x, y, element]
  * an element null or [state_flags, life_span, thrust_wait, TravelAngle,
  *   vector w, h, fract w, h, error w, h, incr w, h, current x, y,
  *   next x, y (display units, the space's offset taken out), primitive]
- * and the met frame's [group_id met].
+ * and the met frame's group_id met and its ships as GetGroupInfo read
+ * them for the encounter, [[crew_level, captains_name_index]...].
  */
 
 #include "uqm/planets/solarsys.c"
@@ -365,9 +380,9 @@ free_ship (RACE_DESC *RaceDescPtr, BOOLEAN FreeIconData,
 
 /* ---- The pilot ---- */
 
-enum { GOAL_PLANET, GOAL_GROUP, GOAL_WAIT, GOAL_EXIT, GOAL_AWAY, GOAL_CENTER };
+enum { GOAL_PLANET, GOAL_GROUP, GOAL_WAIT, GOAL_EXIT, GOAL_AWAY, GOAL_CENTER, GOAL_PET, GOAL_POINT };
 enum { INPUT_LEFT = 1, INPUT_RIGHT = 2, INPUT_THRUST = 4 };
-enum { EV_NONE, EV_MET, EV_LEFT, EV_ORBIT };
+enum { EV_NONE, EV_MET, EV_LEFT, EV_ORBIT, EV_PET };
 
 #define LOC_OFFX ((COORD)(LOG_SPACE_WIDTH >> 1) - (LOG_SPACE_WIDTH >> (MAX_REDUCTION + 1)))
 #define LOC_OFFY ((COORD)(LOG_SPACE_HEIGHT >> 1) - (LOG_SPACE_HEIGHT >> (MAX_REDUCTION + 1)))
@@ -480,6 +495,10 @@ pilot (int kind, int arg)
 			target.x = SIS_SCREEN_WIDTH >> 1;
 			target.y = SIS_SCREEN_HEIGHT >> 1;
 			return steer (target, 0);
+		case GOAL_POINT:
+			target.x = arg / 1000;
+			target.y = arg % 1000;
+			return steer (target, 0);
 		case GOAL_EXIT:
 			target.x = GLOBAL (ShipStamp.origin.x)
 					+ (GLOBAL (ShipStamp.origin.x) - (SIS_SCREEN_WIDTH >> 1)) * 8;
@@ -559,8 +578,9 @@ record (int keys, int event)
 	}
 	printf ("]");
 	if (event == EV_MET)
-		printf (", %d", EncounterGroup);
-	printf ("]");
+		printf (", %d", EncounterGroup);   /* closed by come_back, with the ships read */
+	else
+		printf ("]");
 }
 
 /* IP_frame without the drawing: the view's change is ValidateOrbits and
@@ -632,13 +652,29 @@ static unsigned long meet_seed[MAX_MEETINGS];
 
 /* After a meeting: a talk without a battle, or a battle as the visit's
  * meeting says. */
+static void reenter_system (void);
+
 static void
 come_back (void)
 {
+	HSHIPFRAG hs, hsn;
+	int any = 0;
+
 	/* UninitSolarSys */
 	FreeSolarSys ();
 	if (EncounterGroup)
 		GetGroupInfo (GLOBAL (BattleGroupRef), EncounterGroup);
+	/* the met frame's ships as read */
+	printf (", [");
+	for (hs = GetHeadLink (&GLOBAL (npc_built_ship_q)); hs; hs = hsn)
+	{
+		SHIP_FRAGMENT *FragPtr = LockShipFrag (&GLOBAL (npc_built_ship_q), hs);
+		hsn = _GetSuccLink (FragPtr);
+		printf ("%s[%d, %d]", any++ ? ", " : "", FragPtr->crew_level,
+				FragPtr->captains_name_index);
+		UnlockShipFrag (&GLOBAL (npc_built_ship_q), hs);
+	}
+	printf ("]]");
 	/* RaceCommunication's BuildBattle */
 	SET_GAME_STATE (ESCAPE_COUNTER, 110);
 	if (meeting_no < num_meetings && meet_status[meeting_no])
@@ -668,8 +704,15 @@ come_back (void)
 		num_draws = 0;
 	}
 	++meeting_no;
+	reenter_system ();
+}
+
+/* ExploreSolarSys again after a meeting or a talk: a new SOLARSYS_STATE,
+ * InitSolarSys coming back (reinitNpcs), ResetSolarSys. */
+static void
+reenter_system (void)
+{
 	GLOBAL (CurrentActivity) &= ~START_ENCOUNTER;
-	/* ExploreSolarSys again: a new SOLARSYS_STATE, InitSolarSys coming back */
 	memset (&SolarSysState, 0, sizeof SolarSysState);
 	SolarSysState.genFuncs = getGenerateFunctions (CurStarDescPtr->Index);
 	LoadSolarSys ();
@@ -679,6 +722,36 @@ come_back (void)
 		ValidateInnerOrbits ();
 	(*pSolarSysState->genFuncs->reinitNpcs) (pSolarSysState);
 	ResetSolarSys ();
+}
+
+/* The Talking Pet used in the system (devices.c's TALKING_PET_DEVICE, out
+ * of a planet's orbit), its talk's writes (talkpet.c's Intro and
+ * ExitConversation: compel_urquan's way out sets URQUAN_MESSED_UP), and
+ * the game coming back from it (comm.c's fake load: ESCAPE_COUNTER kept). */
+static void
+use_pet (int compel)
+{
+	GLOBAL (CurrentActivity) |= START_ENCOUNTER;
+	SET_GAME_STATE (GLOBAL_FLAGS_AND_DATA, 0);
+	EncounterGroup = 0;
+	if (GetHeadLink (&GLOBAL (ip_group_q)))
+	{
+		SET_GAME_STATE (SHIP_TO_COMPEL, 1);
+
+		PutGroupInfo (GROUPS_RANDOM, GROUP_SAVE_IP);
+		ReinitQueue (&GLOBAL (ip_group_q));
+	}
+	if (CurStarDescPtr->Index == SAMATRA_DEFINED)
+		SET_GAME_STATE (READY_TO_CONFUSE_URQUAN, 1);
+	/* UninitSolarSys */
+	FreeSolarSys ();
+	/* the Pet's talk */
+	SET_GAME_STATE (SHIP_TO_COMPEL, 0);
+	SET_GAME_STATE (READY_TO_CONFUSE_URQUAN, 0);
+	if (compel)
+		SET_GAME_STATE (URQUAN_MESSED_UP, 1);
+	SET_GAME_STATE (GLOBAL_FLAGS_AND_DATA, 0);
+	reenter_system ();
 }
 
 /* What EnterPlanetOrbit does around the orbit itself, to come back to
@@ -808,6 +881,8 @@ main (int argc, char *argv[])
 				case 1: SET_GAME_STATE (SLYLANDRO_MULTIPLIER, val); break;
 				case 2: SET_GAME_STATE (UTWIG_SUPOX_MISSION, val); break;
 				case 3: SET_GAME_STATE (STARBASE_AVAILABLE, val); break;
+				case 4: SET_GAME_STATE (KOHR_AH_FRENZY, val); break;
+				case 5: SET_GAME_STATE (URQUAN_MESSED_UP, val); break;
 				default: return bad_input (name, "a state's number");
 			}
 		}
@@ -867,7 +942,15 @@ main (int argc, char *argv[])
 			enter_system (star, s);
 			for (g = 0, frame = 0; g < ngoals && frame < 20000; ++frame)
 			{
-				int keys = pilot (kinds[g], args[g]), event = EV_NONE;
+				int keys, event = EV_NONE;
+				if (kinds[g] == GOAL_PET)
+				{	/* from the Devices menu: no IP_frame */
+					record (0, EV_PET);
+					use_pet (args[g]);
+					++g, goal_frames = 0;
+					continue;
+				}
+				keys = pilot (kinds[g], args[g]);
 				set_input (keys);
 				ip_frame ();
 				if (GLOBAL (CurrentActivity) & START_ENCOUNTER)
@@ -887,6 +970,9 @@ main (int argc, char *argv[])
 				if ((kinds[g] == GOAL_PLANET && playerInInnerSystem ())
 						|| (kinds[g] == GOAL_GROUP && event == EV_MET)
 						|| (kinds[g] == GOAL_CENTER && event == EV_ORBIT)
+						|| (kinds[g] == GOAL_POINT
+						&& abs (GLOBAL (ShipStamp.origin.x) - args[g] / 1000) <= 4
+						&& abs (GLOBAL (ShipStamp.origin.y) - args[g] % 1000) <= 4)
 						|| goal_frames >= limits[g])
 					++g, goal_frames = 0;
 			}
