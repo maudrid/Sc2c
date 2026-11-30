@@ -282,6 +282,53 @@ public class SaMatraTests
     }
 
     [ContentFact]
+    public void APlayerRetreatingWhileAnotherFightsOnIsPutOutAsTheyLeaveAndStaysSoOnceTheGuardIsDestroyed()
+    {
+        // GenerateSaMatra_reinitNpcs' put-out as each player comes back, the guard still there then (review
+        // round 3): the meeting's guest retreats while the host, who flew into the battle's marker, fights on.
+        var world = NewGame("g");
+        int star = SaMatra(world);
+        world.PutInSystem("h", star);
+        world.PutInSystem("g", star);
+        Frames(world, 1);
+        var d = Draw(world);
+        var guard = d.Groups[0];
+        world.SystemGroups!.ShipsOf(d, guard)!.SetShips(new[] { 42 }, new[] { 5 });
+        var m = MeetGuard(world, "g", guard);
+        Assert.True(world.EncounterChoice("g", EncounterAction.Attack));
+        var wb = m.Battle!;
+        var guestIp = world.Find("g")!.Ship.Ip!;
+        Frames(world, 1);   // the host, flying elsewhere, seen out of the battle's reach first
+        world.Host.Ship.Ip = SystemGroupTests.FlightAt(SystemGroupTests.Systems.Value[star], wb.Place.X, wb.Place.Y,
+            zoom: guestIp.ZoomRadius);
+        for (int i = 0; i < 60 && world.Host.Ship.Battle is null; ++i)
+            Frames(world, 1);
+        Assert.Same(wb, world.Host.Ship.Battle);
+        for (int i = 0; i < 600 && world.Find("g")!.Ship.Battle is not null; ++i)
+        {
+            world.SubmitInput("h", world.Frame + 1, ShipInput.None);
+            world.SubmitInput("g", world.Frame + 1, ShipInput.TakeOff);
+            world.Step();
+        }
+        Assert.Null(world.Find("g")!.Ship.Battle);
+        Assert.Null(wb.Outcome);   // the host fights on
+        var guest = world.Find("g")!.Ship.Ip!;
+        Assert.InRange(FromTheFifthPlanet(world, guest), 2997, 3003);
+        var putAt = guest.Location;
+        for (int i = 0; i < 600 && m.Step != MeetingStep.Done; ++i)
+        {
+            if (wb.Enemy is { Ship.CrewLevel: > 0 } enemy)
+                WorldBattleTests.Kill(wb.Battle, enemy);
+            world.SubmitInput("h", world.Frame + 1, ShipInput.None);
+            world.SubmitInput("g", world.Frame + 1, ShipInput.None);
+            world.Step();
+        }
+        Assert.Equal((MeetingStep.Done, BattleOutcome.Won), (m.Step, wb.Outcome));
+        Assert.DoesNotContain(guard, d.Groups);
+        Assert.Equal(putAt, world.Find("g")!.Ship.Ip!.Location);   // at rest where it was put, not moved again
+    }
+
+    [ContentFact]
     public void AKohrAhGuardGreetsWithItsSaMatraLines()
     {
         var world = NewGame();
