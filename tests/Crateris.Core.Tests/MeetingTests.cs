@@ -472,6 +472,37 @@ public class MeetingTests
     }
 
     [ContentFact]
+    public void AJoinerOutOfAHyperspaceBattleCountsTheFuelAfresh()
+    {
+        // Hyperspace starting again after a battle counts the fuel afresh
+        // (Battle's InitShips runs LoadHyperspace), for a ship that joined it
+        // by its marker with its counters part-way too.
+        var game = NewGame("g");
+        var world = game.World;
+        GroupBy(world, "h", "SPATHI_SHIP");
+        var m = Meet(world, "h");
+        Assert.True(world.EncounterChoice("h", EncounterAction.Attack));
+        var guest = world.Find("g")!.Ship;
+        guest.Flight.PlaceAtUniverse(world.Host.Ship.Flight.UniverseX, world.Host.Ship.Flight.UniverseY);
+        guest.Flight.FuelDistX = 7;
+        guest.Flight.FuelDistY = 5;
+        guest.Flight.FuelTicks = 3;
+        Assert.True(world.LetIntoBattle("g"));
+        Frames(world, 2);
+        Assert.Same(m.Battle, guest.Battle);
+        for (int i = 0; i < 300 && guest.Battle is not null; ++i)
+        {
+            world.SubmitInput("h", world.Frame + 1, ShipInput.None);
+            world.SubmitInput("g", world.Frame + 1, ShipInput.TakeOff);
+            world.Step();
+        }
+        Assert.Null(guest.Battle);
+        Assert.Equal(Activity.Hyperspace, guest.Activity);
+        Assert.Equal((0, 0, 0, 1), ((int)guest.Flight.FuelDistX, (int)guest.Flight.FuelDistY,
+            (int)guest.Flight.FuelDistExtra, (int)guest.Flight.FuelTicks));
+    }
+
+    [ContentFact]
     public void FuelGivenDuringTheSpinIntoAGroupStays()
     {
         // Stage 3b-2 item 3: the spin's flight becomes the ship's at its end

@@ -145,7 +145,7 @@ public class MeetingVelocityTests
         // in the port gives it one in a battle, so one is set here); the host fights on.
         guest.Ip.Velocity.SetComponents(16, -16);
         guest.Flight.Velocity.SetComponents(16, -16);   // its hyperspace flight's, kept while it's in the system
-        guest.Flight.FuelDistX = 7;   // and its fuel counters part-way, as a joiner from hyperspace has them
+        guest.Flight.FuelDistX = 7;   // and its hyperspace fuel counters part-way (a hyperspace joiner's: MeetingTests)
         guest.Flight.FuelTicks = 3;
         for (int i = 0; i < 400 && guest.Battle is not null; ++i)
         {

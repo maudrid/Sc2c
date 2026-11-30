@@ -254,6 +254,22 @@ public class ActivityTests
     }
 
     [ContentFact]
+    public void ARejoiningShipCountsTheHyperspaceFuelAfresh()
+    {
+        // Back as a loaded game's ship (AppearsAsLoaded): its hyperspace starts the counters over.
+        var world = NewWorld();
+        world.Join("guest", "Guest");
+        world.Leave("guest");
+        var f = world.Find("guest")!.Ship.Flight;
+        f.FuelDistX = 7;
+        f.FuelDistY = 5;
+        f.FuelDistExtra = 2;
+        f.FuelTicks = 3;
+        Assert.Equal(JoinResult.Rejoined, world.Join("guest", "Guest"));
+        Assert.Equal((0, 0, 0, 1), ((int)f.FuelDistX, (int)f.FuelDistY, (int)f.FuelDistExtra, (int)f.FuelTicks));
+    }
+
+    [ContentFact]
     public void ABadSystemInASaveIsRefused()
     {
         var world = NewWorld();
