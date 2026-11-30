@@ -175,7 +175,8 @@ public class LeavingASystemTests
     [ContentFact]
     public void AShipPutInASystemMidSpinIsNoLongerSpinning()
     {
-        // (A start option, the Chmmr's move): the spin over, so its devices can be used there.
+        // (A start option, the Chmmr's move): the spin over, so its devices are taken for use there (the spawner
+        // failing in a system, as UQM's).
         var world = NewGame();
         world.Story!.Set("PORTAL_SPAWNER_ON_SHIP", 1);
         int spawner = world.Story.Rules.Devices.All.Single(d => d.Name == "PORTAL_SPAWNER_DEVICE").Id;
@@ -185,7 +186,7 @@ public class LeavingASystemTests
         world.PutInSystem("h", Star);
         Assert.Equal(0, Ship(world, "h").AppearFrames);
         Assert.NotNull(Ship(world, "h").Ip);
-        Assert.NotEqual(DeviceOutcome.NotNow, world.UseDevice("h", spawner));
+        Assert.Equal(DeviceOutcome.Failed, world.UseDevice("h", spawner));
     }
 
     [ContentFact]
