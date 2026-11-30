@@ -20,7 +20,8 @@ namespace Crateris.Core.Tests;
 /// (tests/golden/quasispace.json): flight there with no fuel burning, its
 /// stars (a vortex out to its exit in hyperspace, the Arilou's homeworld
 /// and back on it), the Arilou's portal both ways with the side's turns
-/// on and off it, the portal opening and closing, and the spawner's.
+/// on and off it, the portal opening and closing, and the spawner's; and
+/// in hyperspace, a ship leaving a system spinning in on its star.
 /// </summary>
 [Trait("Topic", "hyperspace")]
 public class QuasiSpaceTests
@@ -58,6 +59,20 @@ public class QuasiSpaceTests
         flight.Drive = ShipDrive.ForHyperspace(input.GetProperty("thrusters").GetInt32(), 2);
         ship.ArilouSpaceSide = input.GetProperty("side").GetInt32();
         Assert.Equal(0, input.GetProperty("portal").GetInt32());
+        if (input.TryGetProperty("left", out var left))
+        {
+            // Leaving the star's system (not a loaded game): flown out of it facing as it was there, spinning in
+            // on the star from its next frame (GameWorld's LeaveSystem).
+            int star = left.GetInt32();
+            Assert.Equal((systems.Map.Stars[star].X, systems.Map.Stars[star].Y),
+                ((short)input.GetProperty("x").GetInt32(), (short)input.GetProperty("y").GetInt32()));
+            world.PutInSystem("h", star);
+            ship.Ip!.Facing = (ushort)input.GetProperty("facing").GetInt32();
+            world.PutInHyperspace("h");
+            Assert.Equal(star, flight.StarJustLeft);
+            Assert.True(ship.AppearFrames > 0 && !ship.DefyPhysics);
+            return world;
+        }
         // The game is as if loaded (CHECK_LOAD): DEFY_PHYSICS on its first frame.
         ship.DefyPhysics = true;
         return world;
@@ -119,14 +134,16 @@ public class QuasiSpaceTests
     private static void Run(GameWorld world, JsonElement steps, List<JsonElement> frames, string name, int first, int portalFrame)
     {
         var ship = world.Host.Ship;
+        bool spinsIn = ship.AppearFrames > 0;
         for (int k = first; k < frames.Count; ++k)
         {
             int frame = k;
             world.BeforeEndOfFrameForTests = frame == portalFrame
                 ? () => ship.Portal = new SpawnedPortal(ship.Flight.UniverseX, ship.Flight.UniverseY)
                 : null;
-            // The flagship's first frame, as it appears, takes no keys (ship_preprocess).
-            world.SubmitInput("h", world.Frame + 1, k == 1 ? ShipInput.None : (ShipInput)KeysAt(steps, k - 1));
+            // The flagship's first frame, as it appears as a loaded game's, takes no keys (ship_preprocess); one
+            // spinning in (leaving a system) is given them, and takes none in its spin.
+            world.SubmitInput("h", world.Frame + 1, k == 1 && !spinsIn ? ShipInput.None : (ShipInput)KeysAt(steps, k - 1));
             var last = ship.PortalElements;
             world.Step();
             string where = $"{name}, frame {k + 1}";
@@ -144,7 +161,7 @@ public class QuasiSpaceTests
     public void QuasiSpaceIsUqmsForOneShip()
     {
         var golden = Golden.Load("quasispace");
-        int crossings = 0, homes = 0;
+        int crossings = 0, homes = 0, leaving = 0;
         foreach (var scenario in golden.GetProperty("scenarios").EnumerateArray())
         {
             string name = scenario.GetProperty("name").GetString()!;
@@ -155,6 +172,8 @@ public class QuasiSpaceTests
             if (portalFrame == 0)
                 ship.Portal = new SpawnedPortal(ship.Flight.UniverseX, ship.Flight.UniverseY);
             var frames = scenario.GetProperty("frames").EnumerateArray().ToList();
+            if (input.TryGetProperty("left", out _))
+                ++leaving;
             world.EndOfFrame();
             Match(world, frames[0], $"{name}, frame 1", new());
             Run(world, input.GetProperty("steps"), frames, name, 1, portalFrame);
@@ -198,7 +217,7 @@ public class QuasiSpaceTests
             }
             Run(world, afterInput.GetProperty("steps"), afterFrames, $"{name}, after", first, -1);
         }
-        Assert.Equal((5, 1), (crossings, homes));
+        Assert.Equal((5, 1, 2), (crossings, homes, leaving));
     }
 }
 
@@ -846,8 +865,9 @@ public class QuasiSpaceGameTests
     [ContentFact]
     public void AShipLeavingASystemOntoAFriendsPortalIsPutOnIt()
     {
-        // Review round 2: UQM's flagship comes into hyperspace APPEARING, solid with DEFY_PHYSICS (ship.c,
-        // hyper_transition): a spawner's portal at the star's place puts the ship leaving the system on it.
+        // Review round 2: UQM's flagship comes into hyperspace APPEARING, spinning in NONSOLID and turning solid
+        // with DEFY_PHYSICS on the spin's last frame (ship.c, hyper_transition): a spawner's portal at the star's
+        // place puts the ship leaving the system on it then, untouched by it before (since 2026-11-30, the spin).
         var world = NewGame();
         var star = Systems.Value.Map.Stars.First(s => s.X > 1000 && s.X < 9000 && s.Y > 1000 && s.Y < 9000);
         world.PutInSystem("h", star.Number);
@@ -857,9 +877,16 @@ public class QuasiSpaceGameTests
         Frames(world, 1);
         world.PutInHyperspace("h");
         var host = world.Host.Ship;
-        // Put on it (side 1) for two frames, not taken through at once; then, the Arilou's portal being shut
-        // (ARILOU_SPACE_COUNTER 0), arilou_space_death puts it off and it's taken through, as the recording's
-        // "spawner's portal at rest" has UQM's loaded ship do.
+        int spin = GameWorld.AppearingFrames(host.Flight.Facing, TestContent.Shapes!.HyperFlagship.Count) - 1;
+        Assert.Equal(spin, host.AppearFrames);
+        for (int i = 1; i < spin; ++i)
+        {
+            Frames(world, 1);
+            Assert.True((host.ArilouSpaceSide, host.Entry, host.AppearFrames) == (0, null, spin - i), $"spin frame {i}");
+        }
+        // From the spin's last frame: put on it (side 1) for two frames, not taken through at once; then, the
+        // Arilou's portal being shut (ARILOU_SPACE_COUNTER 0), arilou_space_death puts it off and it's taken
+        // through, as the recording's "spawner's portal at rest" has UQM's loaded ship do.
         var sides = new List<(int, EntryKind?)>();
         for (int i = 0; i < 4; ++i)
         {

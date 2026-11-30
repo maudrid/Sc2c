@@ -49,10 +49,14 @@ public static class StarContact
     /// the one it's on (<see cref="HyperFlight.StarJustLeft"/>, hyper_collision's
     /// CurStarDescPtr; stage 3c item 9), so it doesn't fall in as it starts
     /// to move. The star just left can't be entered until the ship has
-    /// cleared its image once. <paramref name="map"/> is the ship's space's
-    /// stars (hyperspace's or QuasiSpace's, <see cref="StarMap.Of"/>).
+    /// cleared its image once. A ship <paramref name="appearing"/> (its
+    /// first frame as a loaded game's, UQM's APPEARING) is on a star it
+    /// touches whatever it does, as one at rest (hyper_collision).
+    /// <paramref name="map"/> is the ship's space's stars (hyperspace's or
+    /// QuasiSpace's, <see cref="StarMap.Of"/>).
     /// </summary>
-    public static Star? Check(HyperFlight ship, StarMap map, ContactShapes shapes, (long X, long Y)? before = null)
+    public static Star? Check(HyperFlight ship, StarMap map, ContactShapes shapes, (long X, long Y)? before = null,
+        bool appearing = false)
     {
         var now = SpritePosition(ship);
         var was = before ?? now;
@@ -88,9 +92,9 @@ public static class StarContact
         }
 
         var (dx, dy) = ship.Velocity.Current();
-        bool active = dx != 0 || dy != 0
+        bool active = !appearing && (dx != 0 || dy != 0
             || (ship.Status & (HyperFlight.StatusLeft | HyperFlight.StatusRight | HyperFlight.StatusThrust
-                               | HyperFlight.StatusWeapon | HyperFlight.StatusSpecial)) != 0;
+                               | HyperFlight.StatusWeapon | HyperFlight.StatusSpecial)) != 0);
 
         // The stars AddStars puts near the ship; if two are touched at once
         // (none are close enough in 0.8.0's map), the nearest. A ship at

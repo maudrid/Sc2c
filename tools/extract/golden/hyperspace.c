@@ -30,12 +30,18 @@
  *
  * Usage: hyperspace SHEETS MASKS [quasi] (as battle.c's).
  *
- * With "quasi" (stage 3c item 9: QuasiSpace), each scenario line has five
+ * With "quasi" (stage 3c item 9: QuasiSpace), each scenario line has six
  * more numbers after thrusters: side (ARILOU_SPACE_SIDE), arilou
  * (ARILOU_SPACE: 0 closing, 1 opening), counter (ARILOU_SPACE_COUNTER),
- * portal (PORTAL_COUNTER) and portal_frame (the frame on whose input
+ * portal (PORTAL_COUNTER), portal_frame (the frame on whose input
  * PORTAL_COUNTER is set to 1, as the spawner's use between frames; -1
- * none); on_battle_frame runs starcon.c's checkArilouGate as UQM's does;
+ * none) and left (a hyperspace star's number in star_array, or -1: the
+ * run starts as the flagship leaves that star's system, as starcon.c's
+ * loop goes on after ExploreSolarSys ends with END_INTERPLANETARY: not as
+ * a loaded game, LastActivity IN_INTERPLANETARY, so the flagship spins in
+ * (hyper_transition), CurStarDescPtr the star left, log_x and log_y its
+ * place as ExploreSolarSys set them, which x and y must give too);
+ * on_battle_frame runs starcon.c's checkArilouGate as UQM's does;
  * the after part is "nafter [seed nsteps (frames keys)...]", followed
  * after any end but START_INTERPLANETARY (a crossing through a portal
  * or a vortex, which ends Battle with no START flag, or the Arilou's
@@ -695,7 +701,7 @@ main (int argc, char *argv[])
 	int after_crew[MAX_HYPER_SHIPS], after_frames[MAX_STEPS], after_keys[MAX_STEPS];
 	unsigned long after_seed;
 
-	int side = 0, arilou = 0, arilou_counter = 0, portal = 0;
+	int side = 0, arilou = 0, arilou_counter = 0, portal = 0, left = -1;
 
 	if (argc < 3)
 	{
@@ -712,8 +718,8 @@ main (int argc, char *argv[])
 			&anger, &thrusters) == 12)
 	{
 		portal_frame = -1;
-		if (quasi_mode && scanf ("%d %d %d %d %d", &side, &arilou,
-				&arilou_counter, &portal, &portal_frame) != 5)
+		if (quasi_mode && scanf ("%d %d %d %d %d %d", &side, &arilou,
+				&arilou_counter, &portal, &portal_frame, &left) != 6)
 			return bad_input (name, "QuasiSpace's numbers");
 		memset (&GlobData, 0, sizeof GlobData);
 		GLOBAL (DisplayArray) = DisplayArray;
@@ -839,6 +845,18 @@ main (int argc, char *argv[])
 		GLOBAL (CurrentActivity) = IN_HYPERSPACE;
 		LastActivity = CHECK_LOAD;
 		CurStarDescPtr = NULL;
+		if (quasi_mode && left >= 0)
+		{
+			/* Leaving the star's system: starcon.c's loop after
+			 * ExploreSolarSys (END_INTERPLANETARY, cleared by
+			 * endInterPlanetary): not a load, so the flagship spins in;
+			 * CurStarDescPtr still the star, the flagship at its place
+			 * (ExploreSolarSys), the velocity zeroed (GlobData's). */
+			CurStarDescPtr = &star_array[left];
+			GLOBAL_SIS (log_x) = UNIVERSE_TO_LOGX (CurStarDescPtr->star_pt.x);
+			GLOBAL_SIS (log_y) = UNIVERSE_TO_LOGY (CurStarDescPtr->star_pt.y);
+			LastActivity = MAKE_WORD (IN_INTERPLANETARY, 0);
+		}
 		num_draws = 0;
 		recorded_any = 0;
 		scenario_seed = s;

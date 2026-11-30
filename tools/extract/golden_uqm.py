@@ -8375,22 +8375,29 @@ def record_hyperspace(uqm, exe, strings_exe, images_exe, package):
 # Arilou's homeworld.
 ARILOU_PORTAL, QUASI_PORTAL = (438, 6372), (5000, 5000)
 VORTEX_1, VORTEX_1_EXIT, ARILOU_HOME = (5020, 4600), (3184, 4906), (6134, 5900)
+# A hyperspace star whose system the flagship leaves (star_array's 14, in no
+# race's sphere at the start; plandata.c).
+S_LEFT, LEFT_STAR = 14, (9708, 250)
 # UQM's CurrentActivity bits.
 START_ENCOUNTER, START_INTERPLANETARY = 0x400, 0x800
 
 
 def quasi_scenario(name, seed, at, steps, side, arilou=0, counter=0, portal=0, portal_frame=-1, facing=0,
-                   fuel=5000, day_ticks=2400, tick_count=2400, thrusters=2, after=None):
+                   fuel=5000, day_ticks=2400, tick_count=2400, thrusters=2, after=None, left=None):
     """A QuasiSpace scenario for golden/hyperspace.c's quasi mode: the
     flagship at `at` (universe) with ARILOU_SPACE_SIDE side, ARILOU_SPACE
     arilou (1 opening), ARILOU_SPACE_COUNTER counter, PORTAL_COUNTER
     portal, the spawner used on frame portal_frame (-1 never); after: the
     run followed back into hyperspace or QuasiSpace, a dict of seed and
-    steps."""
+    steps; left: a hyperspace star (star_array's number) whose system the
+    flagship has just left, `at` its place (the run starts as starcon.c's
+    loop does after ExploreSolarSys: not as a loaded game)."""
     sc = dict(name=name, seed=seed, x=at[0], y=at[1], facing=facing, fuel=fuel, day_ticks=day_ticks,
               tick_count=tick_count, starbase=1, multiplier=0, anger=0, thrusters=thrusters, side=side,
               arilou=arilou, counter=counter, portal=portal, portal_frame=portal_frame,
               steps=[list(st) for st in steps])
+    if left is not None:
+        sc["left"] = left
     if after is not None:
         sc["after"] = dict(seed=after["seed"], steps=[list(st) for st in after["steps"]])
     return sc
@@ -8399,7 +8406,8 @@ def quasi_scenario(name, seed, at, steps, side, arilou=0, counter=0, portal=0, p
 def quasi_line(sc, n):
     parts = [f"scenario{n}", sc["seed"], sc["x"], sc["y"], sc["facing"], sc["fuel"], sc["day_ticks"],
              sc["tick_count"], sc["starbase"], sc["multiplier"], sc["anger"], sc["thrusters"],
-             sc["side"], sc["arilou"], sc["counter"], sc["portal"], sc["portal_frame"], 0, 0, len(sc["steps"])]
+             sc["side"], sc["arilou"], sc["counter"], sc["portal"], sc["portal_frame"], sc.get("left", -1), 0, 0,
+             len(sc["steps"])]
     for st in sc["steps"]:
         parts += st
     after = sc.get("after")
@@ -8445,6 +8453,15 @@ def quasi_scenarios():
                        after=dict(seed=79, steps=[[60, 0]])),
         quasi_scenario("the spawner's portal at speed", 14, (3000, 3000), [[400, H_THRUST]], side=0, facing=4,
                        thrusters=11, portal_frame=60, after=dict(seed=80, steps=[[60, 0]])),
+        # Leaving a system (hyperspace, side 0): the flagship on the star it
+        # left spins in (hyper_transition), taking no keys, the star off
+        # CurStarDescPtr from the spin's second frame; it turns solid at rest
+        # on its last, on the star again (hyper_collision), so it doesn't fall
+        # back in as it flies off, keys held throughout or pressed later.
+        quasi_scenario("leaving a system, keys held", 15, LEFT_STAR, [[90, H_THRUST | H_RIGHT]], side=0,
+                       facing=5, left=S_LEFT),
+        quasi_scenario("leaving a system, then flying off", 16, LEFT_STAR, [[40, 0], [60, H_THRUST]], side=0,
+                       left=S_LEFT),
     ]
 
 
@@ -8493,6 +8510,22 @@ def check_quasi(scenarios, runs):
         r = run(name)
         if r["end"][4] != 3 or r["end"][5] != 0 or not any(f[11] for f in r["frames"]):
             raise RuntimeError(f"quasi: {name} didn't lead into QuasiSpace, its counter done")
+    # Leaving a system: the spin (field 4 is 2) from the first frame on, the
+    # star left forgotten in it and the star it's on again at its end, the
+    # keys held taken only after it; never back into the star.
+    for name in ("leaving a system, keys held", "leaving a system, then flying off"):
+        r = run(name)
+        frames = r["frames"]
+        spin = [k for k, f in enumerate(frames) if f[4] == 2]
+        if not spin or spin != list(range(1, spin[-1] + 1)) or tuple(frames[0][:2]) != universe_to_log(*LEFT_STAR):
+            raise RuntimeError(f"quasi: {name}: no spin in from the first frame, or not on the star")
+        if any(f[13] != -1 for f in frames[2:spin[-1] + 1]) or frames[spin[-1] + 1][13] != S_LEFT:
+            raise RuntimeError(f"quasi: {name}: the star left wasn't forgotten in the spin and on again at its end")
+        if any(f[:4] != frames[0][:2] + [frames[0][2], [0, 0]] for f in frames[:spin[-1] + 2]):
+            raise RuntimeError(f"quasi: {name}: the flagship moved or turned in its spin")
+        if r["end"][1] & (START_ENCOUNTER | START_INTERPLANETARY) or r["end"][4] != 0 or frames[-1][13] != -1 \
+                or frames[-1][:2] == frames[0][:2]:
+            raise RuntimeError(f"quasi: {name}: the flagship didn't fly off the star into hyperspace")
 
 
 def run_quasi(uqm, exe, strings_exe, images_exe, package, scenarios):
@@ -8536,7 +8569,11 @@ def record_quasi(uqm, exe, strings_exe, images_exe, package):
         "input: as hyperspace-encounters.json's (no fleets or encounters), with side, arilou (ARILOU_SPACE: "
         "1 opening), counter (ARILOU_SPACE_COUNTER), portal (PORTAL_COUNTER), portal_frame (-1 never) "
         "and after: the run followed on (starcon.c's loop, after any end but START_INTERPLANETARY: a "
-        "crossing through a portal or a vortex, or the Arilou's homeworld's talk) with its seed and steps.",
+        "crossing through a portal or a vortex, or the Arilou's homeworld's talk) with its seed and steps; "
+        "left, in a scenario leaving a system: the hyperspace star (star_array's number) whose system the "
+        "flagship has just left, x and y its place, the run started as starcon.c's loop goes on after "
+        "ExploreSolarSys (END_INTERPLANETARY): not as a loaded game, so the flagship spins in "
+        "(hyper_transition), CurStarDescPtr the star.",
         "frames: hyperspace-encounters.json's nine fields, then [9] ARILOU_SPACE_SIDE, [10] "
         "ARILOU_SPACE_COUNTER, [11] PORTAL_COUNTER, [12] FuelOnBoard, [13] the star just left "
         "(CurStarDescPtr: -1 none, a hyperspace star's number, 1000 + a QuasiSpace star's), [14] the "

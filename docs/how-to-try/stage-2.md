@@ -46,7 +46,7 @@ Start a new game as host (`godot --path game`, or Play in the editor). Delete `h
 4. Fly into the Moon. You're in orbit: the orbit screen shows the Moon and the menu on the left.
 5. Choose **Scan**. The planet report appears (orbit 1.00 AU, vacuum, -18° C and so on) above the scan map, and the cursor is on **Auto scan**. Select it: a mineral, then an energy, then a biological scan are drawn line by line, each node flashing as the line reaches it. When it's done, the map shows all three kinds and the cursor moves to **Dispatch lander**. In stage 2b that checks the world, your fuel, lander and crew, then lets you pick a landing site with the arrow keys; the lander itself, and the picker's drawing, come later in stage 2b. Any key during a scan finishes the one being drawn.
 6. Esc (or **Exit scan**) closes the scan menu. Choose **Scan** again and what you found is still shown; leave orbit and come back and you have to scan again, as in UQM.
-7. **Navigate** leaves orbit: you're back in the inner system beside the Moon. Fly away from Earth to the outer view, and off the edge of the outer view (zoomed right out) to come back to hyperspace on Sol.
+7. **Navigate** leaves orbit: you're back in the inner system beside the Moon. Fly away from Earth to the outer view, and off the edge of the outer view (zoomed right out) to come back to hyperspace on Sol. Since 2026-11-30 the ship spins in there as UQM's does, taking no keys for about a second (19 to 34 frames, by its facing; the spin itself isn't drawn yet: the ship shows still), then flies off the star without falling back in.
 
 Things to try on the way:
 

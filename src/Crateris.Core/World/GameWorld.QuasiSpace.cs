@@ -119,11 +119,11 @@ public sealed partial class GameWorld
         return made;
     }
 
-    // A ship coming into hyperspace or QuasiSpace (rejoining, a save's, a new escort undocking, one a start option
-    // puts somewhere, as a loaded game's; one leaving a system, as UQM's spun in from it): DEFY_PHYSICS on its first
-    // frame, with the elements SeedUniverse makes round it as it appears, so a portal it's on puts it on that portal
-    // rather than taking it through. Its hyperspace counts the fuel afresh, as UQM's starting again
-    // (LoadHyperspace, from Battle's InitShips).
+    // A ship coming into hyperspace or QuasiSpace as a loaded game's (rejoining, a save's, a new escort undocking,
+    // one a start option puts somewhere; not one leaving a system, which spins in: LeaveSystem): DEFY_PHYSICS and
+    // APPEARING on its first frame, with the elements SeedUniverse makes round it as it appears, so a portal it's on
+    // puts it on that portal rather than taking it through, and a star it's on is the star it's on (StepHyperspace).
+    // Its hyperspace counts the fuel afresh, as UQM's starting again (LoadHyperspace, from Battle's InitShips).
     internal void AppearsAsLoaded(Player p)
     {
         var ship = p.Ship;

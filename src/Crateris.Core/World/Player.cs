@@ -137,10 +137,12 @@ public sealed class PlayerShip
     public Meeting? Meeting { get; internal set; }
 
     /// <summary>
-    /// Hyperspace frames left of the ship's spin back in after a meeting
-    /// (hyper_transition, as Battle starts hyperspace again without a
-    /// loaded game): it doesn't move, steer or touch anything meanwhile,
-    /// though it's in hyperspace for the encounters. Not saved.
+    /// Hyperspace frames left of the ship's spin back in after a meeting, a
+    /// QuasiSpace crossing or leaving a system (hyper_transition, as Battle
+    /// starts hyperspace again without a loaded game): it doesn't move,
+    /// steer or touch anything meanwhile, though it's in hyperspace for the
+    /// encounters. Not saved (a ship loaded comes back as a loaded game's);
+    /// kept while its player is away.
     /// </summary>
     internal int AppearFrames { get; set; }
 
@@ -187,13 +189,14 @@ public sealed class PlayerShip
     internal List<PortalElement> PortalElementsBefore { get; set; } = new();
 
     /// <summary>
-    /// The ship's element DEFY_PHYSICS for its next hyperspace frame: as a
-    /// loaded game's ship appears (CHECK_LOAD's first frame; a rejoining
-    /// player's, a new escort's, one a start option puts somewhere) or as
-    /// UQM's ship turns solid spinning in from a system (the port's has no
-    /// spin there: its first frame), a portal it's on puts it on that portal
-    /// (ARILOU_SPACE_SIDE 1 or 2) rather than taking it through. Spent on
-    /// that frame whatever the ship does in it.
+    /// The ship's element DEFY_PHYSICS (and APPEARING) for its next
+    /// hyperspace frame, as a loaded game's ship appears (CHECK_LOAD's first
+    /// frame; a rejoining player's, a new escort's, one a start option puts
+    /// somewhere): a portal it's on puts it on that portal (ARILOU_SPACE_SIDE
+    /// 1 or 2) rather than taking it through, and a star it's on is the star
+    /// it's on, not entered. Spent on that frame whatever the ship does in
+    /// it. (A ship spinning in, <see cref="AppearFrames"/>, has DEFY_PHYSICS
+    /// on its spin's last frame instead.)
     /// </summary>
     internal bool DefyPhysics { get; set; }
 

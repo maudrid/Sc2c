@@ -38,9 +38,12 @@ public static class SystemTransition
     /// <summary>
     /// Leaving a system for hyperspace: the ship is put exactly on the star
     /// (ExploreSolarSys set the hyperspace position to the star on the way
-    /// in), keeps the facing it had in the system, and is at rest. The star
-    /// is remembered as the one just left, so the ship doesn't fall straight
-    /// back in (see <see cref="StarContact"/>).
+    /// in), keeps the facing it had in the system (saveNonOrbitalLocation's
+    /// ShipFacing, spawn_ship's), and is at rest (starcon.c's loop), its
+    /// fuel counted afresh (LoadHyperspace). The star is remembered as the
+    /// one just left (CurStarDescPtr), so the ship doesn't fall straight
+    /// back in (see <see cref="StarContact"/>); the world spins it in from
+    /// there (GameWorld's LeaveSystem).
     /// </summary>
     public static void Leave(HyperFlight ship, Star star, ushort facing)
     {

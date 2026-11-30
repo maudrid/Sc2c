@@ -845,9 +845,10 @@ public sealed partial class GameWorld
         var player = _players.First(p => p.Ship == ship);
         // The portals' elements of the frame before die first (arilou_space_death, stage 3c item 9).
         PortalDeaths(ship);
-        // DEFY_PHYSICS for the ship's first frame back as it appears (a loaded game's, one leaving a system, a
+        // DEFY_PHYSICS for the ship's first frame back as it appears (a loaded game's, a rejoin's, a join's, a
         // start option's): spent on this frame whatever it does (a rejoining ship still spinning back in after a
-        // meeting or a crossing spends it on a spin frame; the spin's last frame touches as appearing anyway).
+        // meeting, a crossing or leaving a system spends it on a spin frame; the spin's last frame touches as
+        // appearing anyway).
         bool appearing = ship.DefyPhysics;
         ship.DefyPhysics = false;
         if (ship.Meeting is { Step: MeetingStep.Spin } spinning)
@@ -864,8 +865,9 @@ public sealed partial class GameWorld
         }
         if (ship.AppearFrames > 0)
         {
-            // Spinning back in after a meeting or a crossing: still,
-            // unsteered, untouchable until its last frame, which makes it
+            // Spinning back in after a meeting, a crossing or leaving a
+            // system: still, unsteered (its keys not taken),
+            // untouchable until its last frame, which makes it
             // solid where it is (hyper_transition, DEFY_PHYSICS), so it
             // touches what's there: a portal it's on puts it on that portal.
             // Untouchable meanwhile, it's off the star it was on from its
@@ -889,8 +891,10 @@ public sealed partial class GameWorld
         if (Systems is null)
             return;
         bool quasi = ship.InQuasiSpace;
-        // A spawner's user can't enter a star while its portal is open (hyper_collision's PORTAL_COUNTER test).
-        var touched = KeptFromStars(ship) ? null : StarContact.Check(ship.Flight, Systems.Map.Of(quasi), Shapes!, before);
+        // A spawner's user can't enter a star while its portal is open (hyper_collision's PORTAL_COUNTER test); a
+        // ship appearing as a loaded game's is on a star it touches, not into it (hyper_collision's APPEARING test).
+        var touched = KeptFromStars(ship) ? null
+            : StarContact.Check(ship.Flight, Systems.Map.Of(quasi), Shapes!, before, appearing);
         if (touched is { } quasiStar && quasi)
         {
             TouchQuasiStar(player, quasiStar);
@@ -977,12 +981,16 @@ public sealed partial class GameWorld
         SystemTransition.Leave(ship.Flight, Systems!.Map.Stars[ship.SystemStar!.Value], ship.Ip!.Facing);
         ship.Ip = null;
         ship.SystemStar = null;
-        // Into hyperspace as UQM's flagship is spawned there (ship.c, APPEARING): it spins in, NONSOLID, and turns
-        // solid with DEFY_PHYSICS on the spin's last frame (hyper_transition), so a portal at the star's place puts
-        // it on it rather than taking it through (stage 3c item 9). The port's ship has no spin in here (as
-        // before), so its DEFY_PHYSICS frame is its first.
-        if (_players.FirstOrDefault(p => p.Ship == ship) is { } leaver)
-            AppearsAsLoaded(leaver);
+        // Into hyperspace as UQM's flagship is spawned there, not as a loaded game's (starcon.c's loop after
+        // ExploreSolarSys; ship.c's ship_preprocess, APPEARING): it spins in from its next frame over
+        // hyper_transition's frames for its facing, still, NONSOLID and taking no keys, the star left forgotten
+        // meanwhile (hyper_death), and turns solid at rest with DEFY_PHYSICS on the spin's last frame, so it's on
+        // the star again (hyper_collision) and a portal at the star's place puts it on that portal rather than
+        // taking it through (StepHyperspace). Its fuel counted afresh (LoadHyperspace) in SystemTransition.Leave.
+        if (Shapes is { } shapes)
+            ship.AppearFrames = AppearingFrames(ship.Flight.Facing, shapes.HyperFlagship.Count) - 1;
+        else if (_players.FirstOrDefault(p => p.Ship == ship) is { } leaver)
+            AppearsAsLoaded(leaver);   // no sprites to count the spin by (tests): there at once
     }
 
     // Earth's first moon is the starbase (GenerateSol_generateMoons).
@@ -1565,6 +1573,7 @@ public sealed partial class GameWorld
     {
         FollowSystemStory();   // a story changed since the frame began (a start option's, a talk's): its systems
         ship.Entry = null;
+        ship.AppearFrames = 0;   // put in a system while spinning into hyperspace (the Chmmr's move, a start option): no more
         // ExploreSolarSys: the hyperspace position becomes the star's, so the
         // ship comes back out on it.
         ship.Flight.PlaceAtUniverse(star.X, star.Y);

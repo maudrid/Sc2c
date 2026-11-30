@@ -431,10 +431,11 @@ public class TalkingPetTests
         Assert.False(m!.Hypnosis);
         Assert.Equal(0, m.Talk!.OwnFields["PLAYER_HYPNOTIZED"]);
         Assert.Equal(MeetingStep.Encounter, m.Step);   // hostile from init: not the hypnosis's peace
-        // The host back in hyperspace while the guest holds the Ur-Quan's lock: no group yet, told who's talking.
+        // The host back in hyperspace while the guest holds the Ur-Quan's lock: once it has spun in (leaving its
+        // system, hyper_transition), no group yet, told who's talking.
         world.TakeNotices();
         world.PutInHyperspace("h");
-        Frames(world, 2);
+        Frames(world, host.AppearFrames + 1);
         Assert.Null(world.MeetingOf("h"));
         Assert.Contains("g is talking to the Ur-Quan.", Told(world, "h"));
         Assert.DoesNotContain(world.Encounters!.List, e => e.Hypnosis);

@@ -65,8 +65,8 @@ public sealed class IpFlight
 
     public SolarSystem System { get; }
 
-    /// <summary>Facing 0..15, 0 up, clockwise (the ShipStamp frame).</summary>
-    public ushort Facing { get; private set; }
+    /// <summary>Facing 0..15, 0 up, clockwise (the ShipStamp frame). Set by tests (a ship turned before it leaves).</summary>
+    public ushort Facing { get; internal set; }
 
     public Velocity Velocity;
 
