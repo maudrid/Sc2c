@@ -14,9 +14,9 @@
  * arguments. Functions return 0, except resource loaders, which return a
  * dummy handle so that loaded resources read as present.
  * StartSphereTracking (now in systems.c, with the other calls its pet
- * mode records) returns 0 outside that mode: no alien ships are at any
- * homeworld, so no conversation starts and every world can be orbited and
- * scanned.
+ * mode records, EscortFeasibilityStudy among them) returns 0 outside that
+ * mode: no alien ships are at any homeworld, so no conversation starts
+ * and every world can be orbited and scanned.
  * Nothing has been picked up: scan.c's retrieval masks are all zero.
  * Frame indexing and sprite intersection are in systems.c, which models
  * them for the flight traces; so are the graphic loader, the lander
@@ -52,7 +52,6 @@ long DrawSISFrame () { return 0; }
 long DrawSISMessage () { return 0; }
 long DrawSISTitle () { return 0; }
 long DrawStatusMessage () { return 0; }
-long EscortFeasibilityStudy () { return 0; }
 long FindMasterShip () { return 0; }
 long FreeLanderFont () { return 0; }
 long FreePlanet () { return 0; }

@@ -2515,6 +2515,7 @@ story_main (void)
  * no groups here. */
 static int pet_mode, pet_alive, pet_hypnotize, pet_destroy, pet_talks, pet_full;
 static int chmmr_mode;   /* the Chmmr's world (chmmr mode, below): pet mode's stand-ins, the flags too */
+static int samatra_mode, samatra_room;   /* the Sa-Matra (samatra mode, below): the flags, the fleet's room */
 static DWORD pet_random, pet_capacity;
 static char pet_calls[4096];
 static ENCOUNTER pet_encounter;
@@ -2593,9 +2594,12 @@ InitCommunication (CONVERSATION which_comm)
 	if (!pet_mode)
 		return 0;
 	pet_call ("[\"comm\", %u]", (unsigned) which_comm);
-	/* Chmmr mode: the talk's GLOBAL_FLAGS_AND_DATA as it starts. */
-	if (chmmr_mode)
+	/* Chmmr and Sa-Matra modes: the talk's GLOBAL_FLAGS_AND_DATA as it
+	 * starts; Sa-Matra mode its URQUAN_PROTECTING_SAMATRA too. */
+	if (chmmr_mode || samatra_mode)
 		pet_call ("[\"flags\", %d]", GET_GAME_STATE (GLOBAL_FLAGS_AND_DATA));
+	if (samatra_mode)
+		pet_call ("[\"protecting\", %d]", GET_GAME_STATE (URQUAN_PROTECTING_SAMATRA));
 	/* The first talk's doing, as the case says: the Pet's compulsion,
 	 * and its battle won. */
 	if (pet_talks++ == 0)
@@ -2605,6 +2609,10 @@ InitCommunication (CONVERSATION which_comm)
 		if (pet_destroy)
 			SetHeadLink (&GLOBAL (npc_built_ship_q), 0);
 	}
+	/* Sa-Matra mode: the location flags cleared as InitCommunication's
+	 * end clears them (comm.c), so a talk after it starts with none. */
+	if (samatra_mode)
+		SET_GAME_STATE (GLOBAL_FLAGS_AND_DATA, 0);
 	return 0;
 }
 
@@ -2680,6 +2688,18 @@ DeltaSISGauges (SIZE crew_delta, SIZE fuel_delta, int resunit_delta)
 	}
 	pet_call ("[\"fuel\", %d, %lu]", (int) fuel_delta,
 			(unsigned long) GLOBAL_SIS (FuelOnBoard));
+}
+
+/* EscortFeasibilityStudy (build.c: avail_race_q holds every race, so
+ * MAX_BUILT_SHIPS less the escorts): the Sa-Matra mode's case's room,
+ * recorded; 0 outside it (stubs.c's stand-in until then). */
+COUNT
+EscortFeasibilityStudy (COUNT race)
+{
+	if (!samatra_mode)
+		return 0;
+	pet_call ("[\"escort\", %u, %d]", (unsigned) race, samatra_room);
+	return (COUNT) samatra_room;
 }
 
 DWORD
@@ -2945,6 +2965,124 @@ chmmr_main (void)
 	return 0;
 }
 
+/* ---- Sa-Matra mode: gensam.c's GenerateSaMatra_generateOrbital at the
+ * Sa-Matra (the endgame plan's item 2). For each case Delta Crateris's
+ * fifth planet's moon (SAMATRA_DEFINED, planet 4, moon 0) is orbited as
+ * chmmr mode orbits the Chmmr's world, with the case's story fields
+ * (URQUAN_MESSED_UP, KOHR_AH_FRENZY, YEHAT_CIVIL_WAR), the answer
+ * StartSphereTracking gives (alive: whether the Yehat live), whether the
+ * Ur-Quan's talk empties the enemy's queue (destroy: the six destroyed,
+ * none left) and the fleet's room (EscortFeasibilityStudy's answer), and
+ * generateOrbital runs whole. Its calls are chmmr mode's (sphere, put,
+ * get, reinit, clone, comm, flags), with each comm the
+ * URQUAN_PROTECTING_SAMATRA its talk starts with (protecting) and
+ * EscortFeasibilityStudy's race and answer (escort). The talks do nothing
+ * else but clear GLOBAL_FLAGS_AND_DATA as InitCommunication's end does. */
+typedef struct
+{
+	const char *name;
+	int messed, frenzy, civil_war;   /* URQUAN_MESSED_UP, KOHR_AH_FRENZY, YEHAT_CIVIL_WAR */
+	int alive;                       /* StartSphereTracking's answer: the Yehat live */
+	int destroy;                     /* the Ur-Quan's talk's battle destroys every ship cloned */
+	int room;                        /* EscortFeasibilityStudy's answer */
+} SAMATRA_CASE;
+
+static const SAMATRA_CASE samatra_cases[] =
+{
+	{ "guarded", 0, 0, 0, 1, 0, 12 },
+	{ "guarded-frenzy", 0, 1, 0, 1, 0, 12 },
+	{ "guarded-civil-war", 0, 0, 1, 1, 0, 12 },
+	{ "compelled-survivors", 1, 0, 0, 1, 0, 12 },
+	{ "compelled-survivors-frenzy", 1, 1, 0, 1, 0, 12 },
+	{ "compelled-survivors-civil-war", 1, 0, 1, 1, 0, 12 },
+	{ "compelled-none-left", 1, 0, 0, 1, 1, 12 },
+	{ "compelled-none-left-frenzy", 1, 1, 0, 1, 1, 12 },
+	{ "compelled-none-left-civil-war", 1, 0, 1, 1, 1, 5 },
+	{ "compelled-none-left-civil-war-one-room", 1, 1, 1, 1, 1, 1 },
+	{ "compelled-none-left-civil-war-no-room", 1, 0, 1, 1, 1, 0 },
+	{ "compelled-none-left-civil-war-yehat-gone", 1, 0, 1, 0, 1, 12 },
+};
+
+static int
+samatra_main (void)
+{
+	size_t c;
+	COUNT s;
+	int first_case = 1;
+
+	for (s = 0; s < NUM_SOLAR_SYSTEMS; ++s)
+		if (star_array[s].Index == SAMATRA_DEFINED)
+			break;
+	printf ("{\"star\": %u, \"planet\": 4, \"moon\": 0, \"conversations\": "
+			"{\"URQUAN\": %d, \"YEHAT_REBEL\": %d}, \"races\": {\"URQUAN_SHIP\": %d, "
+			"\"BLACK_URQUAN_SHIP\": %d, \"YEHAT_SHIP\": %d, \"YEHAT_REBEL_SHIP\": %d}, "
+			"\"activity\": {\"IN_INTERPLANETARY\": %d, \"IN_LAST_BATTLE\": %d, "
+			"\"START_ENCOUNTER\": %d, \"START_INTERPLANETARY\": %d}, \"cases\": [",
+			s, URQUAN_CONVERSATION, YEHAT_REBEL_CONVERSATION, URQUAN_SHIP,
+			BLACK_URQUAN_SHIP, YEHAT_SHIP, YEHAT_REBEL_SHIP, IN_INTERPLANETARY,
+			IN_LAST_BATTLE, START_ENCOUNTER, START_INTERPLANETARY);
+	for (c = 0; c < sizeof samatra_cases / sizeof samatra_cases[0]; ++c)
+	{
+		const SAMATRA_CASE *sc = &samatra_cases[c];
+		PLANET_DESC *planet, *world;
+		int entered;
+
+		memset (&SolarSysState, 0, sizeof SolarSysState);
+		pSolarSysState = &SolarSysState;
+		CurStarDescPtr = &star_array[s];
+		SolarSysState.genFuncs = getGenerateFunctions (CurStarDescPtr->Index);
+		GLOBAL (ip_planet) = 0;
+		GLOBAL (in_orbit) = 0;
+		GLOBAL (ShipFacing) = 1;
+		memset (GLOBAL (GameState), 0, sizeof (GLOBAL (GameState)));
+		LoadSolarSys ();
+		planet = &SolarSysState.PlanetDesc[4];
+		GenerateMoons (&SolarSysState, planet);
+		SolarSysState.pBaseDesc = SolarSysState.MoonDesc;
+		world = &SolarSysState.MoonDesc[0];
+
+		memset (GLOBAL (GameState), 0, sizeof (GLOBAL (GameState)));
+		SET_GAME_STATE (URQUAN_MESSED_UP, sc->messed);
+		SET_GAME_STATE (KOHR_AH_FRENZY, sc->frenzy);
+		SET_GAME_STATE (YEHAT_CIVIL_WAR, sc->civil_war);
+		pet_alive = sc->alive;
+		pet_hypnotize = 0;
+		pet_destroy = sc->destroy;
+		pet_talks = 0;
+		pet_full = 0;
+		samatra_room = sc->room;
+		SetHeadLink (&GLOBAL (npc_built_ship_q), 0);
+		SetHeadLink (&GLOBAL (ip_group_q), 0);
+		pet_calls[0] = '\0';
+		GLOBAL (CurrentActivity) = IN_INTERPLANETARY;
+		memset (&pSolarSysState->SysInfo, 0, sizeof pSolarSysState->SysInfo);
+		pSolarSysState->TopoFrame = 0;
+		pSolarSysState->pOrbitalDesc = world;
+		pSolarSysState->InOrbit = TRUE;
+		pet_mode = 1;
+		samatra_mode = 1;
+		(*pSolarSysState->genFuncs->generateOrbital) (pSolarSysState, world);
+		samatra_mode = 0;
+		pet_mode = 0;
+		entered = pSolarSysState->TopoFrame != 0
+				&& !(GLOBAL (CurrentActivity) & (CHECK_ABORT | CHECK_LOAD
+				| START_ENCOUNTER));
+
+		printf ("%s\n{\"name\": \"%s\", \"state\": {\"URQUAN_MESSED_UP\": %d, "
+				"\"KOHR_AH_FRENZY\": %d, \"YEHAT_CIVIL_WAR\": %d, \"alive\": %d, "
+				"\"destroy\": %d, \"room\": %d}, \"calls\": [%s], \"entered\": %d, "
+				"\"activity\": %u, \"protecting\": %d}",
+				first_case ? "" : ",", sc->name, sc->messed, sc->frenzy,
+				sc->civil_war, sc->alive, sc->destroy, sc->room, pet_calls, entered,
+				(unsigned) GLOBAL (CurrentActivity),
+				GET_GAME_STATE (URQUAN_PROTECTING_SAMATRA));
+		first_case = 0;
+		pSolarSysState->InOrbit = FALSE;
+	}
+	printf ("]}\n");
+	return 0;
+}
+
 int
 main (int argc, char *argv[])
 {
@@ -2968,6 +3106,8 @@ main (int argc, char *argv[])
 		return pet_main ();
 	if (argc > 1 && strcmp (argv[1], "chmmr") == 0)
 		return chmmr_main ();
+	if (argc > 1 && strcmp (argv[1], "samatra") == 0)
+		return samatra_main ();
 	if (argc > 1 && strcmp (argv[1], "landing") == 0)
 		return landing_main ();
 	if (argc > 1 && strcmp (argv[1], "ip") == 0)

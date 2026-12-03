@@ -1348,6 +1348,39 @@ def record_string_tables(uqm, exe, package):
     return data
 
 
+def record_samatra_world(uqm, exe):
+    out = subprocess.run([exe, "samatra"], capture_output=True, text=True,
+                         check=True).stdout
+    data = header(uqm, ["tools/extract/golden/systems.c",
+                        "tools/extract/golden/stubs.c",
+                        "src/uqm/planets/generate/gensam.c",
+                        "src/uqm/planets/generate/gendefault.c"], [
+        "The Sa-Matra's touch, gensam.c's GenerateSaMatra_generateOrbital "
+        "whole (the endgame plan's item 2), recorded by orbiting the "
+        "SAMATRA_DEFINED system's fifth planet's moon with each case's story. "
+        "See tools/extract/golden/systems.c's samatra mode.",
+        "state: the story fields set (URQUAN_MESSED_UP, KOHR_AH_FRENZY, "
+        "YEHAT_CIVIL_WAR), alive (what StartSphereTracking answers: whether "
+        "the Yehat live), destroy (the Ur-Quan's talk's battle destroys every "
+        "ship cloned: none left) and room (what EscortFeasibilityStudy "
+        "answers: the fleet's room).",
+        "calls: in order, as chmmr-world.json's: [sphere, race, answer], [put, "
+        "offset, mode], [get, offset, mode], [reinit, ip or npc], [clone, "
+        "race, crew_level] (65535 INFINITE_FLEET), [comm, conversation] "
+        "(conversations at the top), each comm followed by [flags, n], the "
+        "GLOBAL_FLAGS_AND_DATA its talk starts with, and [protecting, n], its "
+        "URQUAN_PROTECTING_SAMATRA; [escort, race, answer] "
+        "(EscortFeasibilityStudy). The talks do nothing else but clear "
+        "GLOBAL_FLAGS_AND_DATA as InitCommunication's end does.",
+        "entered: the orbit reached (generateOrbital loaded the surface). "
+        "activity: CurrentActivity after it (IN_LAST_BATTLE | START_ENCOUNTER "
+        "with none left; the values at the top). protecting: "
+        "URQUAN_PROTECTING_SAMATRA after it.",
+    ])
+    data.update(json.loads(out))
+    return data
+
+
 def record_names(uqm, systems_exe, strings_exe, package):
     """Every name UQM's own code gives to stars, planets and moons, with
     the game strings of the official content package. Names are content,
@@ -9785,7 +9818,10 @@ def encounter_scenarios():
     plan's item 1): Thraddash battles won and not (only the ships with no
     crew destroyed, an infinite fleet's never), the count capped at 25 and
     brought back to it from past it, not counted with THRADD_MANNER set,
-    nor for another race."""
+    nor for another race; and the Sa-Matra's remnants (the endgame plan's
+    item 2: gensam.c's three Ur-Quan and three Kohr-Ah, alternating, at
+    the fifth planet of Delta Crateris, a magma world), two races' icons
+    mixed."""
     out = []
 
     def add(name, where, planet, ships, step, ship_name="EARTHLING CRUISER", body=0, manner=0):
@@ -9813,6 +9849,8 @@ def encounter_scenarios():
         [("THRADDASH_SHIP", 0), ("THRADDASH_SHIP", 5), ("THRADDASH_SHIP", 0)], "ended", body=10)
     add("ended-thraddash-none", "hyper", "planet.oolite.large", [("THRADDASH_SHIP", 8)] * 2, "ended", body=10)
     add("ended-thraddash-infinite", "system", "planet.water.large", [("THRADDASH_SHIP", -1)], "ended", body=3)
+    add("samatra-remnants", "system", "planet.magma.large", [("URQUAN_SHIP", 42), ("BLACK_URQUAN_SHIP", 42)] * 3,
+        "encounter")
     return out
 
 
@@ -10509,6 +10547,7 @@ def main():
                 ("story-nodes", lambda: record_story_nodes(uqm, systems)),
                 ("pet-world", lambda: record_pet_world(uqm, systems)),
                 ("chmmr-world", lambda: record_chmmr_world(uqm, systems)),
+                ("samatra-world", lambda: record_samatra_world(uqm, systems)),
                 ("ip-geometry", lambda: record_ip(uqm, systems)),
                 ("system-layout", lambda: record_layout(uqm, systems)),
                 ("system-sprites", lambda: record_sprites(uqm, systems)),
