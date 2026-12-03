@@ -187,7 +187,7 @@ public sealed partial class GameWorld
 
     // A meeting ends (RaceCommunication's end): the others are told how
     // it ended: a surrender; the group destroyed at once (the instant
-    // victory: one that wins nothing, while the Ur-Quan guard the Sa-Matra,
+    // victory: one that wins nothing, at the Sa-Matra (its meeting's own),
     // as peace); a talk ending hostile with no battle to fight (the game
     // over, no battle's content, ships not fought) as over; else peace; a
     // battle's start is told as the battle starts (StartBattle), its end to

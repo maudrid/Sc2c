@@ -162,6 +162,14 @@ public sealed class HostSession
     }
 
     /// <summary>
+    /// --start-bomb-ship (testing, the endgame plan's item 2): the host's
+    /// flagship is the bomb ship at once, where it is
+    /// (<see cref="GameWorld.MakeBombShip"/>: the Chmmr's rebuild and the
+    /// bomb installed). Needs the story (InvalidOperationException).
+    /// </summary>
+    public string StartBombShip() => World.MakeBombShip();
+
+    /// <summary>
     /// --start-devices (testing): these devices (by globdata.h's name, as
     /// data/devices.json has them, or number) are had: the shared ones (the
     /// portal spawner, the Lunar base) by their story field, every other
@@ -1194,7 +1202,7 @@ public sealed class HostSession
                     MeetingStep.Battle => $"{id} fights the {race}",
                     _ => m.InstantVictory
                         ? m.Left is { Count: > 0 }
-                            ? $"{id}'s meeting with the {race} is over: an instant victory that wins nothing (the Ur-Quan guard the Sa-Matra), no ships destroyed"
+                            ? $"{id}'s meeting with the {race} is over: an instant victory that wins nothing (at the Sa-Matra), no ships destroyed"
                             : $"{id}'s meeting with the {race} is over: an instant victory, the {race} ships destroyed, {m.Salvage} RU of salvage"
                         : $"{id}'s meeting with the {race} is over",
                 });

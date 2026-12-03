@@ -190,10 +190,20 @@ public sealed class Meeting
     /// Whether the talk ended in instant victory (setSegue (Segue_victory):
     /// the Slylandro probe's destruct code), no battle fought: the group's
     /// ships destroyed as on a battle won, <see cref="Salvage"/> paid to the
-    /// player; while the Ur-Quan guard the Sa-Matra it wins nothing (no
-    /// ship destroyed, no salvage: <see cref="Left"/> holds them all).
+    /// player; at the Sa-Matra (<see cref="ProtectingSaMatra"/>) it wins
+    /// nothing (no ship destroyed, no salvage: <see cref="Left"/> holds them all).
     /// </summary>
     public bool InstantVictory { get; internal set; }
+
+    /// <summary>
+    /// URQUAN_PROTECTING_SAMATRA, the meeting's own (the endgame plan's item
+    /// 2; docs/differences.md row 36): set for the Sa-Matra's touch
+    /// (gensam.c's generateOrbital), so a battle won there pays nothing and
+    /// shows no tally (UninitEncounter's VictoryState 0), and an instant
+    /// victory there wins nothing, while every other player's battle and
+    /// talk meanwhile pays as ever.
+    /// </summary>
+    public bool ProtectingSaMatra { get; internal set; }
 
     /// <summary>The resource units an instant victory paid the player (UninitEncounter's bounty for each ship).</summary>
     public uint Salvage { get; internal set; }

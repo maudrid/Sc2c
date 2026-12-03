@@ -10,6 +10,8 @@ using Crateris.Core.Comm;
 using Crateris.Core.Comm.Scripts;
 using Crateris.Core.Data;
 using Crateris.Core.Hyperspace;
+using Crateris.Core.Session;
+using Crateris.Core.Story;
 using Crateris.Core.Systems;
 using Crateris.Core.World;
 
@@ -24,7 +26,12 @@ namespace Crateris.Core.Tests;
 /// (the owner's rule, question 1), every guard then fleeing for everyone
 /// and none made after; the guards saved with their system. UQM's own
 /// guards for one flagship are SystemGroupTests' recording
-/// (tests/golden/system-groups.json).
+/// (tests/golden/system-groups.json). The Sa-Matra's touch (item 2): its
+/// fleet fixed at the touch by the toucher (the endless one, or the six
+/// remnants for the bomb ship once compelled), its fight paying nothing,
+/// the six destroyed due to start the last battle, the Ur-Quan's lock
+/// keeping the touch waiting; gensam.c's touch by state is
+/// tests/golden/samatra-world.json; --start-bomb-ship.
 /// </summary>
 [Trait("Topic", "world")]
 public class SaMatraTests
@@ -500,5 +507,399 @@ public class SaMatraTests
         loaded.PutInSystem("h", star);
         Frames(loaded, 1);
         Assert.Equal(14, lsg.ShipsOf(lsg.Systems[star], lsg.Systems[star].Groups[2])!.Ships.Count);
+    }
+
+    // ------------------------------------------------------------ the touch (item 2)
+
+    private const string Remnants = "urquan,blackurq,urquan,blackurq,urquan,blackurq";
+
+    // The player touches the Sa-Matra (the fifth planet's moon): its meeting, if one starts.
+    private static Meeting? Touch(GameWorld world, string id)
+    {
+        if (world.Find(id)!.Ship.Ip is { } ip)
+            ip.EscapeCounter = 0;
+        world.PutInOrbit(id, SaMatra(world), 4, 0);
+        return world.MeetingOf(id);
+    }
+
+    private static string Ships(Meeting m) => (m.Infinite ? "infinite " : "") + string.Join(",", m.Ships.Select(s => s.Ship));
+
+    // The players' ships kept whole meanwhile, for some frames with the given input for one player.
+    private static void Fight(GameWorld world, WorldBattle wb, int frames, string id, ShipInput input)
+    {
+        for (int i = 0; i < frames; ++i)
+        {
+            foreach (var f in wb.Fighters)
+                if (f.Starship.RaceDesc is { } rd)
+                {
+                    rd.CrewLevel = rd.MaxCrew;
+                    if (f.Starship.Ship is { CrewLevel: > 0 } e)   // not while it comes in or warps out
+                        e.CrewLevel = rd.MaxCrew;
+                }
+            foreach (var p in world.Players.Where(p => p.Present))
+                world.SubmitInput(p.Id, world.Frame + 1, p.Id == id ? input : ShipInput.None);
+            world.Step();
+        }
+    }
+
+    // The player retreats from their meeting's battle, the players' ships kept whole meanwhile.
+    private static void RunAway(GameWorld world, string id)
+    {
+        var ship = world.Find(id)!.Ship;
+        for (int i = 0; i < 600 && ship.Battle is { } wb; ++i)
+            Fight(world, wb, 1, id, ShipInput.TakeOff);
+        Assert.Null(ship.Battle);
+        Assert.False(ship.Destroyed);
+    }
+
+    // The system made afresh: everyone out of it, then the given players back in.
+    private static void Remake(GameWorld world, params string[] ids)
+    {
+        foreach (var p in world.Players.Where(p => p.Ship.SystemStar == SaMatra(world)).ToList())
+            world.PutInHyperspace(p.Id);
+        Frames(world, 1);
+        foreach (var id in ids)
+            world.PutInSystem(id, SaMatra(world));
+        Frames(world, 1);
+    }
+
+    private static List<(string, string)> Told(GameWorld world) =>
+        world.TakeNotices().Select(n => (n.PlayerId, n.Text)).ToList();
+
+    [ContentFact]
+    public void TheTouchIsGensamsByState()
+    {
+        // tests/golden/samatra-world.json: GenerateSaMatra_generateOrbital at the fifth planet's moon, by the story,
+        // UQM's one ship the bomb ship. The port's touch by the host's bomb ship starts the Ur-Quan's talk with
+        // bit 7, the same ships (the endless fleet or the six remnants), the system's groups put aside, never an
+        // orbit, URQUAN_PROTECTING_SAMATRA the meeting's own; and with none left the cavalry comes as UQM's
+        // asks it (the civil war, then the Yehat alive, then the fleet's room).
+        var golden = Golden.Load("samatra-world");
+        var cases = golden.GetProperty("cases").EnumerateArray().ToList();
+        Assert.Equal(12, cases.Count);
+        var races = golden.GetProperty("races");
+        int Recorded(string race) => races.GetProperty(race).GetInt32();
+        int urquanComm = golden.GetProperty("conversations").GetProperty("URQUAN").GetInt32();
+        int rebelComm = golden.GetProperty("conversations").GetProperty("YEHAT_REBEL").GetInt32();
+        int lastBattle = golden.GetProperty("activity").GetProperty("IN_LAST_BATTLE").GetInt32();
+        foreach (var c in cases)
+        {
+            string name = c.GetProperty("name").GetString()!;
+            var state = c.GetProperty("state");
+            var world = NewGame();
+            Assert.Equal(golden.GetProperty("star").GetInt32(), SaMatra(world));
+            var story = world.Story!;
+            world.MakeBombShip();
+            foreach (var f in new[] { "URQUAN_MESSED_UP", "KOHR_AH_FRENZY", "YEHAT_CIVIL_WAR" })
+                story.Set(f, state.GetProperty(f).GetInt32());
+            bool alive = state.GetProperty("alive").GetInt32() == 1;
+            if (!alive)
+            {
+                story.SetFleet("YEHAT_SHIP", story.Fleets[Race(world, "YEHAT_SHIP")] with { ActualStrength = 0 });
+                story.SetAlliance("YEHAT_SHIP", Allied.Dead);
+            }
+            world.PutInSystem("h", SaMatra(world));
+            Frames(world, 1);
+            var d = Draw(world);
+            int groups = d.Groups.Count;
+            var calls = c.GetProperty("calls").EnumerateArray().ToList();
+            string Kind(System.Text.Json.JsonElement k) => k[0].GetString()!;
+            var m = Touch(world, "h");
+            Assert.True(m is not null, name);
+            Assert.Equal(0, c.GetProperty("entered").GetInt32());
+            Assert.Null(world.Host.Ship.Ip!.Orbit);
+            // The talk: the Ur-Quan's conversation, bit 7, under its lock, before any second comm.
+            var comms = calls.Where(k => Kind(k) == "comm").Select(k => k[1].GetInt32()).ToList();
+            Assert.Equal(urquanComm, comms[0]);
+            Assert.Equal(("URQUAN_CONVERSATION", 1 << 7), (m!.Conversation, m.WorldTalk!.GlobalFlags));
+            Assert.Equal(128, calls.First(k => Kind(k) == "flags")[1].GetInt32());
+            Assert.Equal(1, calls.First(k => Kind(k) == "protecting")[1].GetInt32());
+            Assert.True(m.ProtectingSaMatra, name);
+            // The ships cloned, in order: the endless fleet (65535) or the six with full crews (0).
+            var clones = calls.Where(k => Kind(k) == "clone").Select(k => (k[1].GetInt32(), k[2].GetInt32())).ToList();
+            var shipOf = new Dictionary<int, string> { [Recorded("URQUAN_SHIP")] = "urquan", [Recorded("BLACK_URQUAN_SHIP")] = "blackurq" };
+            Assert.Equal((clones.Count == 1 && clones[0].Item2 == 65535 ? "infinite " : "") + string.Join(",", clones.Select(k => shipOf[k.Item1])),
+                Ships(m));
+            Assert.All(clones, k => Assert.Contains(k.Item2, new[] { 0, 65535 }));
+            // The groups put aside (no NotifyOthers: no race stands down), the talk's battle group the Sa-Matra's
+            // while this making built the guards.
+            Assert.Equal(new object[] { "put", 0, 255 }, new object[] { Kind(calls[0]), calls[0][1].GetInt32(), calls[0][2].GetInt32() });
+            Assert.Equal(story.Get("URQUAN_MESSED_UP") == 0 ? 16 : 0, groups);
+            Assert.Equal(story.Get("URQUAN_MESSED_UP") == 0 ? "SAMATRA_GRPOFFS0" : null, m.Talk!.BattleGroup);
+            // After it: with none left (the six destroyed), the last battle with the cavalry as UQM's.
+            bool noneLeft = (c.GetProperty("activity").GetInt32() & lastBattle) != 0;
+            Assert.Equal(state.GetProperty("destroy").GetInt32() == 1, noneLeft);
+            Assert.Equal(noneLeft, c.GetProperty("protecting").GetInt32() == 1);
+            if (!noneLeft)
+                continue;
+            int room = state.GetProperty("room").GetInt32();
+            bool cavalry = GameWorld.CavalryComes(story, room);
+            Assert.True(cavalry == comms.Contains(rebelComm), name);
+            Assert.Equal(story.Get("YEHAT_CIVIL_WAR") != 0, calls.Any(k => Kind(k) == "sphere"));
+            Assert.Equal(story.Get("YEHAT_CIVIL_WAR") != 0 && alive, calls.Any(k => Kind(k) == "escort"));
+            Assert.All(calls.Where(k => Kind(k) == "sphere"), k => Assert.Equal((Recorded("YEHAT_SHIP"), alive ? 1 : 0), (k[1].GetInt32(), k[2].GetInt32())));
+            Assert.All(calls.Where(k => Kind(k) == "escort"), k => Assert.Equal((Recorded("YEHAT_REBEL_SHIP"), room), (k[1].GetInt32(), k[2].GetInt32())));
+        }
+    }
+
+    [ContentFact]
+    public void AGuestsTouchBeforeAndAfterTheCompulsionMeetsTheEndlessFleetAndRetreats()
+    {
+        var world = NewGame("g");
+        var story = world.Story!;
+        world.MakeBombShip();
+        world.PutInSystem("h", SaMatra(world));
+        world.PutInSystem("g", SaMatra(world));
+        Frames(world, 1);
+        var d = Draw(world);
+        uint units = world.Find("g")!.Ship.Hold.ResourceUnits;
+        foreach (bool compelled in new[] { false, true })
+        {
+            var m = Touch(world, "g")!;
+            Assert.Equal(("infinite urquan", true), (Ships(m), m.ProtectingSaMatra));
+            Assert.Equal(compelled ? null : "SAMATRA_GRPOFFS0", m.Talk!.BattleGroup);
+            Assert.Equal(MeetingStep.Encounter, m.Step);   // the Ur-Quan's talk is hostile
+            Assert.Null(world.Find("g")!.Ship.Ip!.Orbit);
+            // The groups put aside meanwhile, none standing down.
+            Assert.All(d.Groups, g => Assert.Equal(IpGroup.OnStation | IpGroup.IgnoreFlagship, g.Task));
+            Assert.True(world.EncounterChoice("g", EncounterAction.Attack));
+            var wb = m.Battle!;
+            Assert.Equal((true, false), (wb.EnemyFleet.Infinite, wb.Start.PaysSalvage));
+            Fight(world, wb, 30, "g", ShipInput.None);
+            RunAway(world, "g");
+            Assert.Equal(MeetingStep.Done, m.Step);
+            Assert.Null(world.LastBattle);
+            Assert.Equal(units, world.Find("g")!.Ship.Hold.ResourceUnits);
+            Assert.Null(world.Find("g")!.Ship.Ip!.Orbit);   // flying on, by the Sa-Matra
+            if (!compelled)
+            {
+                story.Set("URQUAN_MESSED_UP", 1);
+                Remake(world, "h", "g");
+                d = Draw(world);
+                Assert.Empty(d.Groups);
+            }
+        }
+    }
+
+    [ContentFact]
+    public void TheBombShipsTouchBeforeTheCompulsionMeetsTheEndlessFleetAndCantRetreat()
+    {
+        var world = NewGame();
+        world.MakeBombShip();
+        world.PutInSystem("h", SaMatra(world));
+        Frames(world, 1);
+        var m = Touch(world, "h")!;
+        Assert.Equal("infinite urquan", Ships(m));
+        Assert.True(world.EncounterChoice("h", EncounterAction.Attack));
+        var wb = m.Battle!;
+        for (int i = 0; i < 400 && !wb.Fighters.Any(f => f.Player.Id == "h" && f.FlyingOwnShip && f.Starship.Ship is not null); ++i)
+            Fight(world, wb, 1, "h", ShipInput.None);
+        Assert.Contains(wb.Fighters, f => f.Player.Id == "h" && f.FlyingOwnShip && f.Code.BombCarrier);
+        Fight(world, wb, 300, "h", ShipInput.TakeOff);   // Escape held: the bomb's carrier can't run
+        Assert.Null(wb.Outcome);
+        Assert.Same(wb, world.Host.Ship.Battle);
+        Assert.Equal(MeetingStep.Battle, m.Step);
+    }
+
+    [ContentFact]
+    public void TheBombShipsTouchAfterTheCompulsionMeetsTheSixAndTheirDestructionStartsTheLastBattle()
+    {
+        var world = NewGame("g");
+        var story = world.Story!;
+        world.MakeBombShip();
+        story.Set("URQUAN_MESSED_UP", 1);
+        story.Set("YEHAT_CIVIL_WAR", 1);   // the cavalry, the host's fleet with room
+        int star = SaMatra(world);
+        world.PutInSystem("h", star);
+        world.PutInSystem("g", star);
+        Frames(world, 1);
+        Told(world);
+        uint units = world.Host.Ship.Hold.ResourceUnits;
+        var m = Touch(world, "h")!;
+        Assert.Equal((Remnants, true), (Ships(m), m.ProtectingSaMatra));
+        Assert.Null(m.Talk!.BattleGroup);   // no guards made
+        Assert.True(world.EncounterChoice("h", EncounterAction.Attack));
+        var wb = m.Battle!;
+        Assert.Equal((false, false), (wb.EnemyFleet.Infinite, wb.Start.PaysSalvage));
+        Assert.Equal(Remnants, string.Join(",", wb.EnemyFleet.Ships.Select(s => s.Ship)));
+        // A guest joins by the marker, at the Sa-Matra in the fifth planet's inner system (the host's place, by
+        // the moon's image): flying in from out of its reach, 7 pixels from it, short of touching the Sa-Matra.
+        Assert.Equal(4, wb.Place.InnerPlanet);
+        var at = IpGeometry.LocationToDisplay(new IpPoint((short)wb.Place.X, (short)wb.Place.Y), IpGeometry.MaxZoomRadius);
+        var near = IpGeometry.DisplayToLocation(new IpPoint((short)(at.X + 7), at.Y), IpGeometry.MaxZoomRadius);
+        world.Find("g")!.Ship.Ip = SystemGroupTests.FlightAt(SystemGroupTests.Systems.Value[star], near.X, near.Y, inner: 4);
+        Assert.True(world.LetIntoBattle("g"));
+        for (int i = 0; i < 60 && world.Find("g")!.Ship.Battle is null; ++i)
+            Frames(world, 1);
+        Assert.Same(wb, world.Find("g")!.Ship.Battle);
+        WorldTalkTests.WinTheBattle(world, m);
+        Frames(world, 1);
+        Assert.Equal(MeetingStep.Done, m.Step);
+        Assert.Empty(m.Left!);
+        // No salvage and no tally; the last battle due, the cavalry first, the bomb ship's player told.
+        Assert.Equal((0u, 0, units), (wb.SalvagePaid, wb.EnemiesDestroyed, world.Host.Ship.Hold.ResourceUnits));
+        Assert.Equal(("h", true), (world.LastBattle!.PlayerId, world.LastBattle.Cavalry));
+        var told = Told(world).Where(t => t.Item2.Contains("last battle", StringComparison.Ordinal)).ToList();
+        Assert.Equal(new[] { ("h", "The Ur-Quan's last ships at the Sa-Matra are destroyed: the last battle (the Yehat rebels' cavalry first) comes in a later version, so the ship flies on.") },
+            told);
+        // The ship flies on, by the Sa-Matra; saving goes on as now (nothing of it saved).
+        Assert.Null(world.Host.Ship.Ip!.Orbit);
+        Assert.Null(world.Host.Ship.Meeting);
+        var loaded = HostSave.FromJson(HostSave.ToJson(world), SystemGroupTests.Systems.Value, TestContent.Shapes);
+        Assert.Null(loaded.LastBattle);
+        Assert.Equal((1, 3), (loaded.Story!.Get("URQUAN_MESSED_UP"), loaded.Story.Get("CHMMR_BOMB_STATE")));
+    }
+
+    [ContentFact]
+    public void ACompulsionDuringAGuestsEndlessFleetMeetingLeavesThatMeetingAsItBegan()
+    {
+        var world = NewGame("g", "g2");
+        var story = world.Story!;
+        world.MakeBombShip();
+        world.SetDevice("g2", "TALKING_PET_ON_SHIP");
+        int star = SaMatra(world);
+        foreach (var id in new[] { "h", "g", "g2" })
+            world.PutInSystem(id, star);
+        Frames(world, 1);
+        var m = Touch(world, "g")!;
+        Assert.Equal("infinite urquan", Ships(m));
+        // The Pet's talk compels the Ur-Quan, the bomb ship in the system.
+        var pet = UsePet(world, "g2");
+        Assert.Equal(new[] { "I_SENSE_MY_SLAVES" }, Lines(pet.Talk!));
+        Choose(world, "g2", "compel_urquan");
+        MeetingTests.HearClosing(world, "g2");
+        Assert.Equal(1, story.Get("URQUAN_MESSED_UP"));
+        // The guest's meeting as it began: the endless fleet, its greeting the guards' (the talk's battle group).
+        Assert.Equal(("infinite urquan", true, "SAMATRA_GRPOFFS0"), (Ships(m), m.ProtectingSaMatra, m.Talk!.BattleGroup));
+        Assert.True(world.EncounterChoice("g", EncounterAction.Attack));
+        Assert.Equal((true, false), (m.Battle!.EnemyFleet.Infinite, m.Battle.Start.PaysSalvage));
+        RunAway(world, "g");
+        Assert.Null(world.LastBattle);
+    }
+
+    [ContentFact]
+    public void TheBombShipsTouchWaitsOnAGuestsUrquanLockAndMeetsTheSixAtItsNextTouch()
+    {
+        var world = NewGame("g");
+        var story = world.Story!;
+        world.MakeBombShip();
+        story.Set("URQUAN_MESSED_UP", 1);
+        int star = SaMatra(world);
+        world.PutInSystem("h", star);
+        world.PutInSystem("g", star);
+        Frames(world, 1);
+        Told(world);
+        var guest = Touch(world, "g")!;
+        Assert.Equal("infinite urquan", Ships(guest));
+        // The guest's talk holds the Ur-Quan's lock: the bomb ship's touch starts nothing, by the world, told.
+        Assert.Null(Touch(world, "h"));
+        Assert.Null(world.Host.Ship.Ip!.Orbit);
+        Assert.Contains(("h", "g is talking to the Ur-Quan."), Told(world));
+        Assert.True(world.EncounterChoice("g", EncounterAction.Attack));
+        RunAway(world, "g");
+        var m = Touch(world, "h")!;
+        Assert.Equal(Remnants, Ships(m));
+    }
+
+    [ContentFact]
+    public void AGuestsTalkWithAKohrAhGuardDoesntKeepTheBombShipsTouchWaiting()
+    {
+        // The guest meets a guard alone in the system, then the bomb ship comes in and touches the Sa-Matra.
+        foreach (string race in new[] { "URQUAN_SHIP", "BLACK_URQUAN_SHIP" })
+        {
+            var world = NewGame("g");
+            world.MakeBombShip();
+            int star = SaMatra(world);
+            world.PutInSystem("g", star);
+            Frames(world, 1);
+            var guard = MeetGuard(world, "g", Draw(world).Groups.First(g => g.Race == Race(world, race)));
+            Assert.Equal(race, guard.RaceId);
+            world.PutInSystem("h", star);
+            Frames(world, 1);
+            Told(world);
+            var m = Touch(world, "h");
+            if (race == "URQUAN_SHIP")
+            {
+                // An Ur-Quan guard's meeting holds the Ur-Quan's lock: the touch waits, the bomb ship told.
+                Assert.Null(m);
+                Assert.Contains(("h", "g is talking to the Ur-Quan."), Told(world));
+            }
+            else
+            {
+                // A Kohr-Ah guard's holds the Kohr-Ah's: the touch starts the Ur-Quan's talk.
+                Assert.Equal(("infinite urquan", "URQUAN_CONVERSATION"), (Ships(m!), m!.Conversation));
+            }
+        }
+    }
+
+    [ContentFact]
+    public void InTheFrenzyAfterTheCompulsionTheBombShipsHailEndsInPeaceTheSixLeftUntilAttacked()
+    {
+        var world = NewGame();
+        var story = world.Story!;
+        world.MakeBombShip();
+        story.Set("URQUAN_MESSED_UP", 1);
+        story.Set("KOHR_AH_FRENZY", 1);
+        world.PutInSystem("h", SaMatra(world));
+        Frames(world, 1);
+        // The first visit: INIT_FLEE_HUMAN, LoserUrquan's questions, bye_wars_over to peace.
+        var m = Touch(world, "h")!;
+        Assert.Equal((Remnants, MeetingStep.Encounter, (string?)null), (Ships(m), m.Step, m.Talk!.BattleGroup));
+        Assert.True(world.EncounterChoice("h", EncounterAction.Hail));
+        Assert.Equal(new[] { "INIT_FLEE_HUMAN" }, Lines(m.Talk));
+        Assert.Equal(new[] { "why_flee", "what_happens_now", "what_about_you", "bye_wars_over" }, Offers(m.Talk));
+        Choose(world, "h", "why_flee");
+        Assert.Contains("FLEE_BECAUSE", Lines(m.Talk));
+        Choose(world, "h", "bye_wars_over");
+        Assert.Contains("GOODBYE_WARS_OVER", Lines(m.Talk));
+        MeetingTests.HearClosing(world, "h");
+        Frames(world, 1);
+        Assert.Equal((MeetingStep.Done, 6), (m.Step, m.Left!.Count));
+        Assert.Null(world.LastBattle);
+        Assert.Null(world.Host.Ship.Ip!.Orbit);
+        Assert.Equal(1, story.Get("URQUAN_VISITS"));
+        // The next: SUBSEQUENT_FLEE_HUMAN, peace at once; six afresh.
+        var again = Touch(world, "h")!;
+        Assert.Equal(Remnants, Ships(again));
+        Assert.True(world.EncounterChoice("h", EncounterAction.Hail));
+        Assert.Equal(new[] { "SUBSEQUENT_FLEE_HUMAN" }, Lines(again.Talk!));
+        MeetingTests.HearClosing(world, "h");
+        Frames(world, 1);
+        Assert.Equal((MeetingStep.Done, 6), (again.Step, again.Left!.Count));
+        Assert.Null(world.LastBattle);
+        // Attack on the encounter screen fights them.
+        var fought = Touch(world, "h")!;
+        Assert.True(world.EncounterChoice("h", EncounterAction.Attack));
+        Assert.Equal(MeetingStep.Battle, fought.Step);
+        Assert.Equal((Remnants, false), (string.Join(",", fought.Battle!.EnemyFleet.Ships.Select(s => s.Ship)), fought.Battle.Start.PaysSalvage));
+    }
+
+    [ContentFact]
+    public void StartBombShipMakesTheHostsFlagshipTheBombShip()
+    {
+        var systems = SystemGroupTests.Systems.Value;
+        var host = HostSession.New(new GameSettings(), NewGameData.Load(DataDir, systems.Map), "host", "Host", systems, TestContent.Shapes);
+        var world = host.World;
+        var story = world.Story!;
+        var ship = world.Host.Ship;
+        int crew = ship.Hold.Crew;
+        Assert.Equal("The host's flagship is the bomb ship (the Chmmr's rebuild, the bomb installed)", host.StartBombShip());
+        // chmmrc.c's rebuild without the starbase: the modules to the back, the bomb's ten in front, a thruster and
+        // jets in every slot; its crew kept (as the hold allows), no landers, 1,000,000 RU, the Utwig bomb taken.
+        Assert.Equal(new[] { 4, 5, 3, 1, 0, 1, 3, 4, 5, 2 }.Select(b => (byte)(ShipModules.BombModule0 + b)),
+            ship.Modules.ModuleSlots.Take(10));
+        Assert.All(ship.Modules.DriveSlots, s => Assert.Equal(ShipModules.FusionThruster, s));
+        Assert.All(ship.Modules.JetSlots, s => Assert.Equal(ShipModules.TurningJets, s));
+        Assert.Equal((Math.Min(crew, ship.Hold.CrewCapacity), 0, 1_000_000u), (ship.Hold.Crew, ship.Hold.Landers, ship.Hold.ResourceUnits));
+        Assert.Equal((3, 0, 0, 0), (story.Get("CHMMR_BOMB_STATE"), story.Get("CHMMR_HOME_VISITS"), story.Get("CHMMR_STACK"),
+            story.ModuleCost(ShipModules.Names[ShipModules.PlanetLander])));
+        Assert.Equal(Allied.Good, story.Alliance("CHMMR_SHIP"));
+        Assert.True(world.IsBombShip(world.Host));
+        // Refused in a meeting.
+        var met = NewGame();
+        met.PutInSystem("h", SaMatra(met));
+        Assert.NotNull(Touch(met, "h"));
+        Assert.Throws<InvalidOperationException>(() => met.MakeBombShip());
+        Assert.Equal(0, met.Story!.Get("CHMMR_BOMB_STATE"));
     }
 }

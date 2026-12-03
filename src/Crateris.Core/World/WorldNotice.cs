@@ -163,6 +163,14 @@ public enum NoticeEvent : byte
 
     /// <summary>Another player took a leaver's container (<see cref="WorldNotice.Race"/> names the leaver).</summary>
     ContainerTaken,
+
+    /// <summary>
+    /// The bomb ship's player destroyed the Sa-Matra's six remnants (the
+    /// endgame plan's item 2): the last battle is due, but comes with
+    /// endgame item 5, so the ship flies on; <see cref="WorldNotice.Detail"/>
+    /// says if the Yehat rebels' cavalry comes first.
+    /// </summary>
+    LastBattleLater,
 }
 
 /// <summary>
@@ -218,6 +226,7 @@ public sealed record WorldNotice(string PlayerId, NoticeEvent Event, string By, 
         NoticeEvent.ContainerLeft => $"{By} left the game: {(Count == 1 ? "their device is" : $"their {Count} devices are")} in a container where their ship was.",
         NoticeEvent.ContainerYours => $"You took {Race}'s container: {(Detail.Length > 0 ? Detail : Count == 1 ? "a device" : $"{Count} devices")}.",
         NoticeEvent.ContainerTaken => $"{By} took {Race}'s container.",
+        NoticeEvent.LastBattleLater => $"The Ur-Quan's last ships at the Sa-Matra are destroyed: the last battle{Detail} comes in a later version, so the ship flies on.",
         _ => "",
     };
 }

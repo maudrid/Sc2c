@@ -452,6 +452,17 @@ public class MeetingWireTests
         var back = MeetingView.Decode(world.Encode())!;
         Assert.True(world.Same(back));
         Assert.Null(back.Ships[0].Crew);
+        // The Sa-Matra's remnants (the endgame plan's item 2): a fleet of two races under the Ur-Quan's talk, each
+        // ship its own kind, at the fifth planet's moon; no wire change.
+        var remnants = view with
+        {
+            Ships = Enumerable.Range(0, 3).SelectMany(_ => new[] { new EnemyFleetShip("urquan"), new EnemyFleetShip("blackurq") }).ToArray(),
+            Star = 313, Planet = 4, Moon = 0,
+        };
+        var mixed = MeetingView.Decode(remnants.Encode())!;
+        Assert.True(remnants.Same(mixed));
+        Assert.Equal(("URQUAN_SHIP", "urquan,blackurq,urquan,blackurq,urquan,blackurq"), (mixed.Race, string.Join(",", mixed.Ships.Select(x => x.Ship))));
+        Assert.False(remnants.Same(remnants with { Ships = remnants.Ships.Reverse().ToArray() }));
         Assert.Null(MeetingView.Decode(Protocol.NoView));
         Assert.False(view.Same(view with { Step = MeetingStep.Talk }));
         Assert.Throws<InvalidDataException>(() => MeetingView.Decode(new byte[] { 3, 9 }));   // no such step
@@ -1409,11 +1420,12 @@ public class MeetingWireTests
         var end = g1.Notices.Single(n => n.Kind == BattleNoticeKind.Ended);
         Assert.Equal((BattleOutcome.Won, 0u, 0, 0u), (end.Outcome, end.Salvage, end.Destroyed, end.Bounty));
         // The instant victory while the Ur-Quan guard the Sa-Matra wins nothing: no tally either.
-        world.Story!.Set("URQUAN_PROTECTING_SAMATRA", 1);
+        // (URQUAN_PROTECTING_SAMATRA the meeting's own, the endgame plan's item 2: set by hand.)
         game.Init = Segue.Peace;
         game.End = Segue.Victory;
         GroupBy(world, "g2", "SLYLANDRO_SHIP", ships: 2);
         FramesUntil(host, () => g2.Session.Talk is { Replies.Count: > 0 }, 300, g1, g2);
+        world.MeetingOf("g2")!.ProtectingSaMatra = true;
         g2.Session.PressMenu(MenuKey.Select);
         FramesUntil(host, () => world.MeetingOf("g2") is null, 400, g1, g2);   // its closing lines gone through (item 11)
         Frame(host, g1, g2);

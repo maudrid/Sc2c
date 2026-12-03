@@ -88,8 +88,8 @@ public sealed class ChmmrScript : CommScript
             // starbase: log_x, log_y, ShipFacing, ip_planet, in_orbit,
             // ip_location, ShipStamp: the world's, after the talk, stage 3c
             // item 11: GameWorld.StepBomb.)
-            var modules = Sis.OwnModuleSlots;
-            if (GetGameState("STARBASE_AVAILABLE") != 0)
+            bool starbase = GetGameState("STARBASE_AVAILABLE") != 0;
+            if (starbase)
             {
                 // Normal game mode: transported to the starbase.
                 Sis.Fuel = FuelReserve;
@@ -97,45 +97,58 @@ public sealed class ChmmrScript : CommScript
                 T.SetModuleCost(ShipModules.StorageBay, 0);   // disable Storage Bay
                 for (int i = 0; i < Sis.Minerals.Count; ++i)
                     Sis.Minerals[i] = 0;
-                for (int i = ShipModules.BombModules; i < modules.Count; ++i)
-                    modules[i] = ShipModules.EmptyModule;
             }
-            else
-            {
-                // 'Beating Game Differently' mode, never at the starbase:
-                // transported to Earth, the layout compressed to the back.
-                for (int i = modules.Count - 1; i > 0; --i)
-                {
-                    // The next unused slot.
-                    for (; i > 0 && modules[i] != ShipModules.EmptyModule; --i)
-                    {
-                    }
-                    if (i == 0)
-                        break;
-                    // The next module to move.
-                    int m;
-                    for (m = i - 1; m >= 0 && modules[m] == ShipModules.EmptyModule; --m)
-                    {
-                    }
-                    if (m < 0)
-                        break;
-
-                    modules[i] = modules[m];
-                    modules[m] = ShipModules.EmptyModule;
-                }
-            }
-
-            // The Chmmr's own modules.
-            var drives = Sis.OwnDriveSlots;
-            for (int i = 0; i < drives.Count; ++i)
-                drives[i] = ShipModules.FusionThruster;
-            var jets = Sis.OwnJetSlots;
-            for (int i = 0; i < jets.Count; ++i)
-                jets[i] = ShipModules.TurningJets;
-            int[] bomb = { 4, 5, 3, 1, 0, 1, 3, 4, 5, 2 };
-            for (int i = 0; i < bomb.Length; ++i)
-                modules[i] = (byte)(ShipModules.BombModule0 + bomb[i]);
+            Rebuild(Sis.OwnDriveSlots, Sis.OwnJetSlots, Sis.OwnModuleSlots, starbase);
         }
+    }
+
+    /// <summary>
+    /// "proceed"'s rebuild of the flagship's slots (chmmrc.c): with the
+    /// starbase (normal game mode) the modules after the bomb's emptied;
+    /// without it ('Beating Game Differently' mode, never at the starbase)
+    /// the layout compressed to the back; then the Chmmr's own: a fusion
+    /// thruster in every drive slot, turning jets in every jet slot and the
+    /// bomb's ten modules in front. Also the endgame's --start-bomb-ship
+    /// (GameWorld.MakeBombShip).
+    /// </summary>
+    internal static void Rebuild(IList<byte> drives, IList<byte> jets, IList<byte> modules, bool starbase)
+    {
+        if (starbase)
+        {
+            for (int i = ShipModules.BombModules; i < modules.Count; ++i)
+                modules[i] = ShipModules.EmptyModule;
+        }
+        else
+        {
+            for (int i = modules.Count - 1; i > 0; --i)
+            {
+                // The next unused slot.
+                for (; i > 0 && modules[i] != ShipModules.EmptyModule; --i)
+                {
+                }
+                if (i == 0)
+                    break;
+                // The next module to move.
+                int m;
+                for (m = i - 1; m >= 0 && modules[m] == ShipModules.EmptyModule; --m)
+                {
+                }
+                if (m < 0)
+                    break;
+
+                modules[i] = modules[m];
+                modules[m] = ShipModules.EmptyModule;
+            }
+        }
+
+        // The Chmmr's own modules.
+        for (int i = 0; i < drives.Count; ++i)
+            drives[i] = ShipModules.FusionThruster;
+        for (int i = 0; i < jets.Count; ++i)
+            jets[i] = ShipModules.TurningJets;
+        int[] bomb = { 4, 5, 3, 1, 0, 1, 3, 4, 5, 2 };
+        for (int i = 0; i < bomb.Length; ++i)
+            modules[i] = (byte)(ShipModules.BombModule0 + bomb[i]);
     }
 
     // Ready for the bomb: the Pet and the bomb aboard (chmmrc.c's two

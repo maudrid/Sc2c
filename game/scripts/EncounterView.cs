@@ -117,9 +117,7 @@ public partial class EncounterView : Node2D
             if (meeting.Ships.Count == 0)
                 throw new ArgumentException("a meeting with no ships");
             string Icons(string id) => _ships![id].Graphics.Icons ?? throw new KeyNotFoundException($"{id} has no icons");
-            var shipIcons = meeting.Infinite
-                ? Enumerable.Repeat(Icons(meeting.Ships[0].Ship), EncounterScreen.MostShips).ToList()
-                : meeting.Ships.Select(s => Icons(s.Ship)).ToList();
+            var shipIcons = EncounterScreen.ShipIcons(meeting, Icons);
             string well = EncounterScreen.WellSheet(meeting.Well, _planets!);
             var (cluster, world) = EncounterScreen.Place(meeting, _map!, _names!);
             var canvas = NewCanvas();

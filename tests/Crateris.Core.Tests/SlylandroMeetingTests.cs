@@ -183,12 +183,15 @@ public class SlylandroMeetingTests
         // Sa-Matra: nothing destroyed, no salvage, though no battle is fought.
         // The probe, one-shot from its roll, then goes all the same
         // (AddEncounterElement: re-forming and one-shot, no element made).
+        // URQUAN_PROTECTING_SAMATRA is the meeting's own (the endgame plan's
+        // item 2), and no talk at the Sa-Matra ends so: the case is the
+        // meeting's flag set by hand.
         var world = NewGame();
         world.Story!.Set("DESTRUCT_CODE_ON_SHIP", 1);
-        world.Story.Set("URQUAN_PROTECTING_SAMATRA", 1);
         var e = ProbesBy(world, "h");
         uint units = world.Host.Ship.Hold.ResourceUnits;
         var m = Meet(world, "h");
+        m.ProtectingSaMatra = true;
         Assert.True(world.EncounterChoice("h", EncounterAction.Hail));
         Assert.True(world.ChooseReply("h", 0));
         MeetingTests.HearClosing(world, "h");
@@ -449,21 +452,25 @@ public class SlylandroMeetingTests
         guarded.World.Story!.Set("STARBASE_AVAILABLE", 1);
         guarded.World.Story.Set("SLYLANDRO_MULTIPLIER", 0);
         guarded.World.Story.Set("DESTRUCT_CODE_ON_SHIP", 1);
-        guarded.World.Story.Set("URQUAN_PROTECTING_SAMATRA", 1);
         guarded.Logged += log3.Add;
         guarded.World.PutInHyperspace("host");
         guarded.StartAt(9000, 300);
         guarded.StartEncounter("slylandr:2");
         guarded.EncounterChoice = EncounterAction.Hail;
         guarded.MeetingReplies.Enqueue(0);   // destruct_code
+        // URQUAN_PROTECTING_SAMATRA is the meeting's own (the endgame plan's item 2): set by hand once it's met.
         for (int i = 0; i < 400 && guarded.World.MeetingOf("host") is not { Step: MeetingStep.Closing }; ++i)
+        {
+            if (guarded.World.MeetingOf("host") is { } met)
+                met.ProtectingSaMatra = true;
             guarded.Step(ShipInput.None);
+        }
         // The probes' last lines gone through (item 11): the group written back with every ship (it goes in
         // the next frame's encounters, one-shot from its roll), and the log says so.
         Assert.True(guarded.ClosingDone("host", guarded.World.MeetingOf("host")!.Id));
         Assert.Equal(new[] { 12, 12 }, guarded.World.Encounters!.List.Single(e => e.Race == Probe(guarded.World)).Ships);
         guarded.Step(ShipInput.None);
-        Assert.Contains("host's meeting with the Slylandro is over: an instant victory that wins nothing (the Ur-Quan guard the Sa-Matra), no ships destroyed", log3);
+        Assert.Contains("host's meeting with the Slylandro is over: an instant victory that wins nothing (at the Sa-Matra), no ships destroyed", log3);
         Assert.DoesNotContain(log3, l => l.Contains("ships destroyed,", StringComparison.Ordinal));
     }
 

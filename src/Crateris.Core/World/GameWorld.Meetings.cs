@@ -645,6 +645,7 @@ public sealed partial class GameWorld
                     continue;
                 }
             }
+            var worldTalk = end.WorldTalk ?? TalkWorldOf(end.Star, end.World, end.Race);
             var m = new Meeting(player, end.Race, Story!.Rules.Races[end.Race], end.Ships, 0)
             {
                 Encounter = met,
@@ -652,7 +653,8 @@ public sealed partial class GameWorld
                 Group = group,
                 World = end.World,
                 Infinite = end.Infinite,
-                WorldTalk = end.WorldTalk ?? TalkWorldOf(end.Star, end.World, end.Race),
+                WorldTalk = worldTalk,
+                ProtectingSaMatra = worldTalk is { SaMatra: true },
                 Step = MeetingStep.Closing,
                 Hailed = end.Hailed,
                 EndedAs = end.EndedAs,
@@ -699,7 +701,7 @@ public sealed partial class GameWorld
             if (!mayFight)
                 return false;
             m.Step = MeetingStep.Battle;
-            m.Battle = StartBattle(m.Player.Id, new EnemyFleet(m.Ships, m.Infinite), m.BattlePlanet);
+            m.Battle = StartBattle(m);
             return true;
         }
         EndMeeting(m, fought: false);
@@ -713,10 +715,12 @@ public sealed partial class GameWorld
     /// the player's side left, the other's none), so UninitEncounter tallies
     /// a battle won: every one of the group's ships destroyed, each paying
     /// the race's bounty (RACE_SHIP_COST / 8) to the answerer, the only one
-    /// in it (unless the Ur-Quan guard the Sa-Matra: no victory, nothing
-    /// destroyed). The meeting then ends as after a battle
+    /// in it (unless at the Sa-Matra, URQUAN_PROTECTING_SAMATRA the
+    /// meeting's own: <see cref="Meeting.ProtectingSaMatra"/>, no victory,
+    /// nothing destroyed; no talk there ends so, the Ur-Quan's having no
+    /// instant victory). The meeting then ends as after a battle
     /// (RaceCommunication's status 1): in hyperspace the group re-forms with
-    /// no ships (with them all while the Sa-Matra is guarded), and goes,
+    /// no ships, and goes,
     /// one-shot as every probe is from its roll; in a system the group is gone, the race's groups
     /// turn on the players (EncounterRace) and the numbers are seeded afresh
     /// (Battle's). comm.c's own clearing of the group for the Slylandro in a
@@ -726,7 +730,7 @@ public sealed partial class GameWorld
     private void InstantVictory(Meeting m)
     {
         var rules = Story!.Rules;
-        bool victory = Story.Get("URQUAN_PROTECTING_SAMATRA") == 0;
+        bool victory = !m.ProtectingSaMatra;
         m.InstantVictory = true;
         if (victory)
         {

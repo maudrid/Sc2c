@@ -185,9 +185,12 @@ public sealed partial class GameWorld
     public WorldBattle StartBattle(string id, EnemyFleet fleet, BattleStart? start = null) =>
         StartBattle(id, fleet, start ?? new BattleStart(), crewInStart: false);
 
-    // A meeting's battle, its arena's planet the one its encounter screen showed.
-    private WorldBattle StartBattle(string id, EnemyFleet fleet, byte battlePlanet) =>
-        StartBattle(id, fleet, new BattleStart(), crewInStart: false, battlePlanet);
+    // A meeting's battle, its arena's planet the one its encounter screen showed; at the Sa-Matra
+    // (URQUAN_PROTECTING_SAMATRA, the meeting's own: endgame item 2) paying no salvage and showing no tally,
+    // as UninitEncounter's VictoryState 0.
+    private WorldBattle StartBattle(Meeting m) =>
+        StartBattle(m.Player.Id, new EnemyFleet(m.Ships, m.Infinite), new BattleStart(PaysSalvage: !m.ProtectingSaMatra),
+            crewInStart: false, m.BattlePlanet);
 
     // crewInStart: the one ship's crew is the start's EnemyCrew, which the battle keeps in its Start.
     // battlePlanet: the arena's planet chosen already (a meeting's, shown on its encounter screen), or null for here and now.

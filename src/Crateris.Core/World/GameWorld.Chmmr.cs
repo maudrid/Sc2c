@@ -116,7 +116,12 @@ public sealed partial class GameWorld
     {
         if (m.RaceId != "CHMMR_SHIP" || Story?.Get("CHMMR_BOMB_STATE") != 2 || !m.Player.IsHost)
             return;
-        var ship = m.Player.Ship;
+        FitToHold(m.Player.Ship);
+    }
+
+    // A rebuilt ship's crew, fuel and minerals cut to what it holds, the commonest minerals first.
+    private static void FitToHold(PlayerShip ship)
+    {
         var hold = ship.Hold;
         if (hold.Crew > hold.CrewCapacity)
             hold.SetCrew(hold.CrewCapacity);
@@ -224,6 +229,56 @@ public sealed partial class GameWorld
         ship.Flight.Stop();
         ship.Discovery = null;
         SyncSystemPlayers();   // the system's draw made, the ship just come in
+    }
+
+    /// <summary>
+    /// --start-bomb-ship (testing, the endgame plan's item 2): the host's
+    /// flagship made the bomb ship at once, where it is, as the Chmmr's
+    /// "proceed" rebuilds it without the starbase (chmmrc.c's 'Beating Game
+    /// Differently' mode, whatever STARBASE_AVAILABLE says, so it keeps its
+    /// crew to fight: ChmmrScript.Rebuild, the modules compressed to the
+    /// back, the bomb's ten in front, a thruster in every drive slot and
+    /// jets in every jet slot), its crew, fuel and minerals cut to what it
+    /// then holds (FitBombShip's), its landers gone, 1,000,000 RU aboard
+    /// and the Utwig bomb taken; with the Chmmr allied, their counters reset
+    /// and the lander off sale (0); then the bomb installed as
+    /// InstallBombAtEarth's end installs it (CHMMR_BOMB_STATE 3, Sol's
+    /// groups gone), no days passing. Needs the story, and the host's ship
+    /// free as the Chmmr's move needs it (no wreck, in no meeting, visit,
+    /// battle or entry, its lander aboard): else an InvalidOperationException.
+    /// </summary>
+    public string MakeBombShip()
+    {
+        if (Story is not { } story)
+            throw new InvalidOperationException("the bomb ship needs the content's story");
+        var host = Host;
+        var ship = host.Ship;
+        if (!BombShipFree(ship))
+            throw new InvalidOperationException("the host's ship is a wreck, or in a meeting, visit, battle or entry, or its lander is out");
+        var m = ship.Modules;
+        var drives = m.DriveSlots.ToArray();
+        var jets = m.JetSlots.ToArray();
+        var modules = m.ModuleSlots.ToArray();
+        Comm.Scripts.ChmmrScript.Rebuild(drives, jets, modules, starbase: false);
+        for (int i = 0; i < drives.Length; ++i)
+            m.SetDrive(i, drives[i]);
+        for (int i = 0; i < jets.Length; ++i)
+            m.SetJet(i, jets[i]);
+        for (int i = 0; i < modules.Length; ++i)
+            m.SetModule(i, modules[i]);
+        ship.Refit();
+        FitToHold(ship);
+        var hold = ship.Hold;
+        hold.SetLanders(0);
+        hold.ResourceUnits = 1_000_000;
+        PlayerTalkShip.SetDeviceOf(this, host, "UTWIG_BOMB_ON_SHIP", 0);
+        story.SetRaceAllied("CHMMR_SHIP", true);
+        story.Set("CHMMR_HOME_VISITS", 0);
+        story.Set("CHMMR_STACK", 0);
+        story.SetModuleCost(ShipModules.Names[ShipModules.PlanetLander], 0);
+        story.Set("CHMMR_BOMB_STATE", 3);
+        AfterBombInstalled();
+        return "The host's flagship is the bomb ship (the Chmmr's rebuild, the bomb installed)";
     }
 
     // InstallBombAtEarth's end, the 14 days passed: the bomb installed (CHMMR_BOMB_STATE 3).

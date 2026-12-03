@@ -136,6 +136,7 @@ public class WorldTalkTests
         [("SYREEN_DEFINED", "SYREEN_SHIP", null)] = "syreen",
         [("CHMMR_DEFINED", "CHMMR_SHIP", null)] = "chmmr",   // once they're unleashed (stage 3c item 11)
         [("CHMMR_DEFINED", "ILWRATH_SHIP", null)] = "ilwrath",
+        [("SAMATRA_DEFINED", "URQUAN_SHIP", null)] = "urquan",   // the Sa-Matra (the endgame plan's item 2)
     };
 
     [ContentFact]
@@ -445,7 +446,7 @@ public class WorldTalkTests
         Plain(Listed("UTWIG_DEFINED", "UTWIG_SHIP"), 1 << 7, "genutw.c:111-139 (UTWIG_DEFINED ||)");
         Plain(Listed("SUPOX_DEFINED", "SUPOX_SHIP"), 1 << 7, "gensup.c:82-102");
         Plain(Listed("THRADD_DEFINED", "THRADDASH_SHIP"), 1 << 7, "genthrad.c:99-133 (THRADD_DEFINED ||)");
-        Assert.Equal(26, GameWorld.TalkWorlds.Count);
+        Assert.Equal(27, GameWorld.TalkWorlds.Count);
 
         // genspa.c:123-124: !SPATHI_SHIELDED_SELVES first, then StartSphereTracking.
         var spa = Listed("SPATHI_DEFINED", "SPATHI_SHIP");
@@ -652,6 +653,33 @@ public class WorldTalkTests
         Assert.Equal((false, false), Guard(procyon, StoryWith(("SUN_DEVICE_ON_SHIP", 1), ("ILWRATH_DECEIVED", 1))));
         Assert.Equal((1 << 6, Infinite, false, true, (Func<StoryState, bool, bool>?)null),
             (procyon.GlobalFlags, procyon.Fleet(s0), procyon.StandDown, procyon.PutAside, procyon.Stays));
+        Assert.All(GameWorld.TalkWorlds.Where(w => w.Special != "SAMATRA_DEFINED"), w => Assert.Equal((false, (Func<StoryState, bool, TalkFleet>?)null), (w.SaMatra, w.FleetFor)));
+
+        // gensam.c:164-221 (the endgame plan's item 2; against tests/golden/samatra-world.json in SaMatraTests):
+        // the fifth planet's moon, the Ur-Quan's conversation always (no test, no sphere asked), :168 PutGroupInfo
+        // with no NotifyOthers, :196-198 bit 7 and URQUAN_PROTECTING_SAMATRA (the meeting's own), the ship never in
+        // orbit (:223 returns). The fleet fixed at the touch by the toucher: the infinite fleet of the Ur-Quan (the
+        // Kohr-Ah in the frenzy) before the compulsion and for any ship but the bomb ship after it; the six
+        // remnants, the two races in turn, for the bomb ship after it.
+        var samatra = Listed("SAMATRA_DEFINED", "URQUAN_SHIP");
+        Assert.Equal(((int, int?))(4, 0), (samatra.Planet, samatra.Moon));
+        Assert.Equal((null, null), (samatra.Conversation, samatra.Matches));
+        Assert.Equal((true, false), Guard(samatra, s0, lives: false));
+        Assert.Equal((1 << 7, false, true, (Func<StoryState, bool, bool>?)null, (string?)null, true),
+            (samatra.GlobalFlags, samatra.StandDown, samatra.PutAside, samatra.Stays, samatra.Unguarded, samatra.SaMatra));
+        string Fleet(StoryState s, bool bombShip)
+        {
+            var f = samatra.FleetFor!(s, bombShip);
+            return (f.Infinite ? "infinite " : "") + string.Join(",", f.Races);
+        }
+        const string Remnants = "URQUAN_SHIP,BLACK_URQUAN_SHIP,URQUAN_SHIP,BLACK_URQUAN_SHIP,URQUAN_SHIP,BLACK_URQUAN_SHIP";
+        var frenzy = StoryWith(("KOHR_AH_FRENZY", 1));
+        var compelled = StoryWith(("URQUAN_MESSED_UP", 1));
+        var compelledFrenzy = StoryWith(("URQUAN_MESSED_UP", 1), ("KOHR_AH_FRENZY", 1));
+        Assert.Equal(new[] { "infinite URQUAN_SHIP", "infinite URQUAN_SHIP", "infinite BLACK_URQUAN_SHIP", "infinite BLACK_URQUAN_SHIP" },
+            new[] { Fleet(s0, false), Fleet(s0, true), Fleet(frenzy, false), Fleet(frenzy, true) });
+        Assert.Equal(new[] { "infinite URQUAN_SHIP", Remnants, "infinite BLACK_URQUAN_SHIP", Remnants },
+            new[] { Fleet(compelled, false), Fleet(compelled, true), Fleet(compelledFrenzy, false), Fleet(compelledFrenzy, true) });
     }
 
     // A finite guard of two Ilwrath at their homeworld, by genutw.c's Druuge

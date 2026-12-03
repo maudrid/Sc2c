@@ -607,11 +607,12 @@ public class NoticeTests
     }
 
     // A meeting of the guest "g" with a group by them whose talk ends as given (after its one reply).
-    private static Meeting TalkEnding(GameWorld world, Comm.Segue end, HyperEncounter group)
+    private static Meeting TalkEnding(GameWorld world, Comm.Segue end, HyperEncounter group, bool protectingSaMatra = false)
     {
         world.MeetingTalks = (_, _, seed) => MeetingTests.TestTalk(world.Story!, Comm.Segue.Peace, end, seed).Talk;
         var m = Meet(world, "g");
         Assert.Equal(MeetingStep.Talk, m.Step);
+        m.ProtectingSaMatra = protectingSaMatra;
         Told(world);
         Assert.True(world.ChooseReply("g", 0));
         return m;
@@ -645,12 +646,12 @@ public class NoticeTests
     {
         // While the Ur-Quan guard the Sa-Matra nothing is destroyed; the
         // probe (one-shot from its roll) goes all the same.
+        // URQUAN_PROTECTING_SAMATRA is the meeting's own (the endgame plan's item 2): set by hand.
         var world = InHyperspace("g", "n");
-        world.Story!.Set("URQUAN_PROTECTING_SAMATRA", 1);
         var group = GroupBy(world, "g", "SLYLANDRO_SHIP");
         group.Flags |= HyperEncounter.OneShot;
         group.Chased.Add("h");
-        var m = TalkEnding(world, Comm.Segue.Victory, group);
+        var m = TalkEnding(world, Comm.Segue.Victory, group, protectingSaMatra: true);
         Assert.True(m.InstantVictory);
         Assert.NotEmpty(m.Left!);
         Assert.Equal(new[] { ("h", "The Slylandro chasing you are gone: g talked them away."), ("n", "g made peace with the Slylandro.") },

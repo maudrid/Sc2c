@@ -560,6 +560,10 @@ public partial class Main : Node2D
                 Log(host.StartWithState(state));
             if (_options.StartDevices is { } devices)
                 Log(host.StartWithDevices(devices));
+            // The bomb ship after the story and its devices (the Utwig bomb it takes) and before the place, so a
+            // touch of the Sa-Matra at --start-orbit is the bomb ship's (the endgame plan's item 2).
+            if (_options.StartBombShip)
+                Log(host.StartBombShip());
             // The alliances and the fleet before the place too, so a world's talk at --start-orbit sees them and
             // what it gives stays (the Orz at the Taalo moon, the Pkunk's ships: stage 3b-2 item 7).
             if (_options.StartAllied is { } allied)

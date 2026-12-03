@@ -75,6 +75,7 @@ public sealed class StoryState
         ["ARILOU_SPACE_SIDE"] = "whether a ship is in hyperspace or QuasiSpace: each ship's own",
         ["PLAYER_HYPNOTIZED"] = "the Talking Pet's hypnosis of a ship's captain: each ship's own (PlayerShip.Hypnotized, the stage 3c plan's question 10)",
         ["PORTAL_COUNTER"] = "the portal spawner's portal opening: each user's own (PlayerShip.Portal, the stage 3c plan's question 7)",
+        ["URQUAN_PROTECTING_SAMATRA"] = "whether a battle won pays nothing and shows no tally: the Sa-Matra's meeting's own (Meeting.ProtectingSaMatra, the endgame plan's item 2)",
         ["PLANETARY_LANDING"] = "whether a lander is down: each ship's own (PlayerShip.Lander, stage 2b)",
         ["PLANETARY_CHANGE"] = "whether a visit changed its world (for UQM's star info file): taken nodes are saved at once (PlanetWorldState)",
     });

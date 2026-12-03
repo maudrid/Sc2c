@@ -69,8 +69,13 @@ namespace Crateris.Game;
 /// hyperspace, meets the Ur-Quan's hypnosis talk at once; stage 3c item 10) and the devices held by ships, which are set
 /// on the host's ship; set
 /// before the other --start options, so --start-orbit's world sees them),
+/// --start-bomb-ship (host: the host's flagship is the bomb ship at once, where it is: rebuilt as the Chmmr's
+/// "proceed" rebuilds it without the starbase, the modules compressed to the back and the bomb's ten in front, its crew,
+/// fuel and minerals kept to what it holds, and the bomb installed, CHMMR_BOMB_STATE 3, the Chmmr allied; the endgame
+/// plan's item 2; set after --start-state and --start-devices and before the others, so --start-orbit's world, the
+/// Sa-Matra's touch, sees it),
 /// (a --start option refused, with a notice, stops the ones after it: --start-state, then --start-devices, then
-/// --start-allied, then --start-extinct, then --start-fleet, then --start-date, then the others in the order Main.ApplyStartOptions applies them; --encounter-choice, --meeting-replies, --guests-in-orbit
+/// --start-bomb-ship, then --start-allied, then --start-extinct, then --start-fleet, then --start-date, then the others in the order Main.ApplyStartOptions applies them; --encounter-choice, --meeting-replies, --guests-in-orbit
 /// and --guests-in-battle are set before them all, so a refused one doesn't drop those),
 /// --start-fleet SHIP[:CREW][,SHIP[:CREW]] (host: the host's fleet is these ships, up to 12, by data/ships.json's id,
 /// each with that crew or its race's starting crew; not androsyn, chenjesu or mmrnmhrm, races with no fleet; set
@@ -95,8 +100,8 @@ namespace Crateris.Game;
 /// --show-report RESOURCE[:ENTRY] (shows that lander report, its first entry or the one given, as if the player's lander had found it: on the screen when the game starts in orbit, with --start-orbit; else a notice).
 /// --start-at, --start-quasispace, --start-orbit, --start-visit, --start-docked, --start-battle and --start-encounter never load the default save
 /// nor write over it: a new game unless --load names one (then they apply to it), saved only to a --save file;
-/// --start-minerals, --start-units, --start-credits, --start-fuel, --start-devices, --start-state, --start-fleet, --start-allied,
-/// --start-extinct and --start-date alone change whatever game is loaded, and are saved with it.
+/// --start-minerals, --start-units, --start-credits, --start-fuel, --start-devices, --start-state, --start-bomb-ship,
+/// --start-fleet, --start-allied, --start-extinct and --start-date alone change whatever game is loaded, and are saved with it.
 /// With no options the game starts as a solo host.
 /// </summary>
 public sealed class Options
@@ -176,6 +181,9 @@ public sealed class Options
     /// (stage 3c item 5).
     /// </summary>
     public string[]? StartDevices { get; private set; }
+
+    /// <summary>--start-bomb-ship: the host's flagship is the bomb ship at once (testing: the Sa-Matra's touch, the endgame plan's item 2).</summary>
+    public bool StartBombShip { get; private set; }
 
     /// <summary>--start-state NAME=VALUE[,...], repeatable: these story fields set at the start (testing: a story state without playing to it).</summary>
     public List<string>? StartState { get; private set; }
@@ -293,6 +301,7 @@ public sealed class Options
                 case "--start-credits": o.StartCredits = uint.Parse(Next()); break;
                 case "--start-fuel": o.StartFuel = uint.Parse(Next()); break;
                 case "--start-devices": o.StartDevices = Next().Split(',', StringSplitOptions.TrimEntries); break;
+                case "--start-bomb-ship": o.StartBombShip = true; break;
                 case "--start-state":
                     (o.StartState ??= new()).AddRange(Next().Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
                     break;

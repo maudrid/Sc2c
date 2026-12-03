@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Attack on Crateris contributors.
 // Follows The Ur-Quan Masters 0.8.0 (src/uqm/planets/generate/gen*.c: each
 // generator's generateOrbital; src/uqm/comm.c: InitCommunication;
-// src/uqm/encount.c: BuildBattle, UninitEncounter), Copyright Paul Reiche,
+// src/uqm/encount.c: BuildBattle, UninitEncounter; src/uqm/build.c:
+// EscortFeasibilityStudy), Copyright Paul Reiche,
 // Fred Ford and Toys for Bob, Inc. 1992-2002, and the UQM contributors.
 //
 // This program is free software; you can redistribute it and/or modify
@@ -128,12 +129,48 @@ internal sealed record TalkWorld(string Special, int Planet, int? Moon, string R
     public bool PetsWorldAfter { get; init; }
 
     /// <summary>
+    /// The ships there by their races (races.h's names), where they aren't
+    /// <see cref="Fleet"/>'s of the talk's race: given the story and whether
+    /// the toucher's ship is the host's bomb ship, a fleet of two races or of
+    /// a race not the talk's (gensam.c's at the Sa-Matra:
+    /// <see cref="GameWorld.SaMatraFleet"/>, fixed at the touch by the
+    /// toucher, the endgame plan's question 1). Null: <see cref="Fleet"/>.
+    /// </summary>
+    public Func<StoryState, bool, TalkFleet>? FleetFor { get; init; }
+
+    /// <summary>
+    /// Whether this is gensam.c's touch of the Sa-Matra (the endgame plan's
+    /// item 2): its URQUAN_PROTECTING_SAMATRA set, the meeting's own
+    /// (<see cref="Meeting.ProtectingSaMatra"/>: a battle won there pays
+    /// nothing and shows no tally), and with none of its ships left after
+    /// the talk and its battle, the last battle's start
+    /// (<see cref="GameWorld.LastBattle"/>).
+    /// </summary>
+    public bool SaMatra { get; init; }
+
+    /// <summary>
     /// Whether this is genpet.c's talk with no first talk (the Umgah gone):
     /// its code after the talk comes first, so a hypnotised captain's ship
     /// sets off on its journey to the Ur-Quan instead (stage 3c item 10).
     /// </summary>
     public bool PetsWorldAlone { get; init; }
 }
+
+/// <summary>
+/// A world's ships by their races (races.h's names), in the order they're
+/// cloned (<see cref="TalkWorld.FleetFor"/>), and whether they're an
+/// infinite fleet (its one ship).
+/// </summary>
+internal sealed record TalkFleet(IReadOnlyList<string> Races, bool Infinite);
+
+/// <summary>
+/// The last battle's start, as the Sa-Matra's six remnants are destroyed
+/// (gensam.c:212-221, the endgame plan's item 2): when, whose meeting it
+/// was (the bomb ship's: the host's), and whether the Yehat rebels'
+/// cavalry comes first (settled now, question 7). Endgame item 5 picks it
+/// up; until then nothing starts.
+/// </summary>
+internal sealed record LastBattleStart(long Frame, string PlayerId, bool Cavalry);
 
 /// <summary>The worlds whose orbit starts a race's talk (stage 3b-1 item 7; generalised by the stage 3b-2 plan's item 1).</summary>
 public sealed partial class GameWorld
@@ -170,7 +207,7 @@ public sealed partial class GameWorld
     /// entry's is since stage 3b-2 item 11 (the Syreen's starbase the
     /// last), so that's only without the content. The Chmmr's own talk at
     /// Procyon once they're unleashed (genchmmr.c:96, stage 3c item 11).
-    /// Left out: the Sa-Matra (gensam.c, the endgame). genpet.c's whole (stage 3c item
+    /// The Sa-Matra (gensam.c, the endgame plan's item 2). genpet.c's whole (stage 3c item
     /// 10): the Umgah's talk, the zombies' with the Pet, the Pet alone with
     /// the Umgah gone, and after them what genpet.c does next
     /// (<see cref="TalkWorld.PetsWorldAfter"/>).
@@ -325,7 +362,47 @@ public sealed partial class GameWorld
             Guarded = (s, lives) => s.HeldByAnyShip("SUN_DEVICE_ON_SHIP") && Flag(s, "ILWRATH_DECEIVED") == 0 && lives(),
             StandDown = false,
         },
+        // gensam.c:164: the Sa-Matra, the fifth planet's only moon (the endgame plan's item 2): always the Ur-Quan's
+        // talk at bit 7 (no StartSphereTracking test: InitCommunication tracks their sphere), whatever the fleet's
+        // race; no NotifyOthers; the system's groups put aside; the ship never put in orbit. Its fleet fixed at the
+        // touch by the toucher (SaMatraFleet); URQUAN_PROTECTING_SAMATRA the meeting's own; with none left after it,
+        // the last battle's start (LastBattleDue). Its greeting by the talk's battle group (BeginTalk): the
+        // Sa-Matra's while the system's present making built the guards, else none.
+        new("SAMATRA_DEFINED", 4, 0, "URQUAN_SHIP", 1 << 7, "GenerateSaMatra_generateOrbital")
+        {
+            Guarded = (_, _) => true,
+            FleetFor = SaMatraFleet,
+            StandDown = false,
+            SaMatra = true,
+        },
     };
+
+    // gensam.c's URQUAN_REMNANTS: the Ur-Quan and the Kohr-Ah left to guard the Sa-Matra once compelled, each.
+    private const int UrquanRemnants = 3;
+
+    /// <summary>
+    /// gensam.c's fleet at the Sa-Matra (:172-192), fixed at the touch by
+    /// the toucher (the endgame plan's question 1): before the Talking Pet's
+    /// compulsion (URQUAN_MESSED_UP) an infinite fleet of the Ur-Quan, or of
+    /// the Kohr-Ah in the frenzy, for every ship, the bomb ship's too; after
+    /// it the six remnants, an Ur-Quan and a Kohr-Ah in turn, three of each
+    /// with their full crews (URQUAN_REMNANTS), for the host's bomb ship
+    /// (<paramref name="bombShip"/>), and the infinite fleet still for any
+    /// other ship (UQM's one ship is the bomb ship by then).
+    /// </summary>
+    internal static TalkFleet SaMatraFleet(StoryState s, bool bombShip) =>
+        Flag(s, "URQUAN_MESSED_UP") != 0 && bombShip
+            ? new TalkFleet(Enumerable.Range(0, UrquanRemnants).SelectMany(_ => new[] { "URQUAN_SHIP", "BLACK_URQUAN_SHIP" })
+                .ToArray(), false)
+            : new TalkFleet(new[] { Flag(s, "KOHR_AH_FRENZY") == 0 ? "URQUAN_SHIP" : "BLACK_URQUAN_SHIP" }, true);
+
+    /// <summary>
+    /// Whether a player's ship is the bomb ship: the host's flagship with the
+    /// Chmmr's bomb installed (CHMMR_BOMB_STATE 3; the stage 3c plan's
+    /// question 9, Outfitting.BombInstalled's test).
+    /// </summary>
+    internal bool IsBombShip(Player player) =>
+        player.IsHost && player.Ship.Kind == ShipKind.Flagship && Story?.Get("CHMMR_BOMB_STATE") == 3;
 
     // genthrad.c:101: !HELIX_UNPROTECTED && (BYTE)(THRADD_MISSION - 1) >= 3.
     private static bool HelixGuarded(StoryState s) =>
@@ -411,7 +488,8 @@ public sealed partial class GameWorld
     /// (<see cref="WorldTalkAt"/>; the generator's generateOrbital): no
     /// orbit, the ship by the world, and the player meets the race's ships
     /// there as the generator clones them (<see cref="TalkWorld.Fleet"/>:
-    /// an infinite fleet, a guard, or none). The system's groups are put
+    /// an infinite fleet, a guard, or none; or <see cref="TalkWorld.FleetFor"/>'s,
+    /// fixed now by the toucher: the Sa-Matra's). The system's groups are put
     /// aside for the talk, the race's standing down
     /// (<see cref="SystemGroups.StartWorldMeeting"/>), where the generator
     /// does so; the talk is told where it is (its own
@@ -453,17 +531,31 @@ public sealed partial class GameWorld
         }
         if (SystemGroups is { } sg && sg.Systems.TryGetValue(star, out var d) && w.PutAside)
             sg.StartWorldMeeting(d, w.StandDown ? race : -1);
-        int fleet = w.Fleet(Story);
-        string ship = rules.RaceShips[race].Ship;
-        var ships = fleet == TalkWorld.InfiniteFleet ? new[] { new EnemyFleetShip(ship) }
-            : Enumerable.Range(0, fleet).Select(_ => new EnemyFleetShip(ship)).ToArray();
+        EnemyFleetShip[] ships;
+        bool infinite;
+        if (w.FleetFor is { } fleetFor)
+        {
+            // Its races' ships, fixed at the touch by the toucher (gensam.c's: whether it's the host's bomb ship).
+            var f = fleetFor(Story, IsBombShip(player));
+            ships = f.Races.Select(r => new EnemyFleetShip(rules.RaceShips[rules.RaceIndex(r)].Ship)).ToArray();
+            infinite = f.Infinite;
+        }
+        else
+        {
+            int fleet = w.Fleet(Story);
+            string ship = rules.RaceShips[race].Ship;
+            ships = fleet == TalkWorld.InfiniteFleet ? new[] { new EnemyFleetShip(ship) }
+                : Enumerable.Range(0, fleet).Select(_ => new EnemyFleetShip(ship)).ToArray();
+            infinite = fleet == TalkWorld.InfiniteFleet;
+        }
         var m = new Meeting(player, race, rules.Races[race], ships, NextRound())
         {
             Id = ++_meetingIds,
             Star = star,
             World = world,
-            Infinite = fleet == TalkWorld.InfiniteFleet,
+            Infinite = infinite,
             Conversation = conversation,
+            ProtectingSaMatra = w.SaMatra,   // gensam.c's SET_GAME_STATE (URQUAN_PROTECTING_SAMATRA, 1): the meeting's own
         };
         m.WorldTalk = w;
         // BuildBattle (NPC_PLAYER_NUM) in a system: ESCAPE_COUNTER, with ships to build.
@@ -504,6 +596,14 @@ public sealed partial class GameWorld
             AfterPetsWorld(m, survivors);   // genpet.c's code after the talk (stage 3c item 10)
             return;
         }
+        if (m.WorldTalk is { SaMatra: true })
+        {
+            // gensam.c:203-221: with ships left URQUAN_PROTECTING_SAMATRA back to 0 (the meeting's own, gone with
+            // it) and the ship flies on by the Sa-Matra; with none left the last battle's start.
+            if (!survivors)
+                LastBattleDue(m);
+            return;
+        }
         if (m.WorldTalk is not { Stays: { } stays } w || Story is not { } story || stays(story, survivors))
             return;
         if (w.Unguarded is { } flag)
@@ -528,6 +628,48 @@ public sealed partial class GameWorld
         else
             InOrbit(ship);
     }
+
+    /// <summary>
+    /// The last battle's start as the Sa-Matra's six remnants are destroyed
+    /// (the endgame plan's item 2), for endgame item 5 to pick up; null
+    /// before. Not saved: until item 5 nothing comes of it, and a save is
+    /// as ever (question 7's rule comes with item 5).
+    /// </summary>
+    internal LastBattleStart? LastBattle { get; private set; }
+
+    /// <summary>
+    /// gensam.c:212-221: none of the Sa-Matra's ships left after its talk
+    /// and battle (only the bomb ship's six remnants can be: an infinite
+    /// fleet never is): the last battle starts (IN_LAST_BATTLE |
+    /// START_ENCOUNTER), the Yehat rebels' cavalry first if
+    /// <see cref="CavalryComes"/>, settled now (question 7), not later.
+    /// Endgame item 5 picks it up (<see cref="LastBattle"/>); until then
+    /// the ship flies on by the Sa-Matra and its player is told so
+    /// (<see cref="NoticeEvent.LastBattleLater"/>). Nothing once the game
+    /// is over or lost (UQM's flagship dying in the fight leaves its
+    /// queue unread: the game over).
+    /// </summary>
+    private void LastBattleDue(Meeting m)
+    {
+        if (GameOver || GameLost || Story is not { } story)
+            return;
+        bool cavalry = CavalryComes(story, Fleet.Room);
+        LastBattle = new LastBattleStart(Frame, m.Player.Id, cavalry);
+        Notice(m.Player, NoticeEvent.LastBattleLater, m.Player.Id, RaceNameOf(m.Race),
+            detail: cavalry ? " (the Yehat rebels' cavalry first)" : "");
+    }
+
+    /// <summary>
+    /// gensam.c:216-218: whether the Yehat rebels' cavalry comes before the
+    /// last battle (their talk, YEHAT_REBEL_CONVERSATION): the Yehat's civil
+    /// war on (YEHAT_CIVIL_WAR), the Yehat alive (StartSphereTracking
+    /// (YEHAT_SHIP), tracking their sphere as UQM's does, asked only with
+    /// the civil war on) and the host's fleet with room
+    /// (EscortFeasibilityStudy (YEHAT_REBEL_SHIP): <paramref name="room"/>,
+    /// asked only with the Yehat alive), in that order.
+    /// </summary>
+    internal static bool CavalryComes(StoryState story, int room) =>
+        story.Get("YEHAT_CIVIL_WAR") != 0 && story.StartSphereTracking("YEHAT_SHIP") && room > 0;
 
     /// <summary>
     /// UninitEncounter (encount.c:760): Thraddash ships destroyed in a

@@ -64,6 +64,8 @@ public class EncounterScreenTests
                 $"{where}, call {i}:\n UQM  {(i < w.Count ? w[i] : "(none)")}\n port {(i < g.Count ? g[i] : "(none)")}");
     }
 
+    private static string ShipOf(string race) => OutfitTests.Rules.RaceShips[OutfitTests.Rules.RaceIndex(race)].Ship;
+
     private static (string Race, string Icons, int Crew)[] Ships(JsonElement sc)
     {
         var ships = BattleReplay.Ships;
@@ -82,10 +84,14 @@ public class EncounterScreenTests
         var sc = Scenario(name);
         var ships = Ships(sc);
         bool deep = sc.GetProperty("where").GetString() == "hyper";
-        // An infinite fleet's one ship is drawn as many times as InitEncounter draws ships.
-        var icons = ships.Length == 1 && ships[0].Crew < 0
-            ? Enumerable.Repeat(ships[0].Icons, EncounterScreen.MostShips).ToList()
-            : ships.Select(s => s.Icons).ToList();
+        // The meeting as its player is shown it, each ship its own (the Sa-Matra's remnants two races mixed: the
+        // endgame plan's item 2); an infinite fleet's one ship drawn as many times as InitEncounter draws ships.
+        var view = new World.MeetingView(1, World.MeetingStep.Encounter, ships[0].Race,
+            ships.Select(s => new World.EnemyFleetShip(ShipOf(s.Race))).ToList(), Infinite: ships.Length == 1 && ships[0].Crew < 0);
+        var icons = EncounterScreen.ShipIcons(view, id => BattleReplay.Ships[id].Graphics.Icons!);
+        Assert.Equal(view.Infinite ? Enumerable.Repeat(ships[0].Icons, EncounterScreen.MostShips) : ships.Select(s => s.Icons), icons);
+        if (name == "samatra-remnants")
+            Assert.Equal(new[] { "urquan", "kohrah", "urquan", "kohrah", "urquan", "kohrah" }.Select(r => $"ship.{r}.icons"), icons);
         var c = Canvas();
         EncounterScreen.Draw(c, Placeholder, deep ? null : "{cluster}", "{planet}", sc.GetProperty("planet").GetString()!, icons);
         Same(SpaceCalls(sc), c.Drawn, name);

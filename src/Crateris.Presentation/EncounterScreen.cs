@@ -90,6 +90,19 @@ public static class EncounterScreen
     }
 
     /// <summary>
+    /// The status icons InitEncounter draws for a meeting's ships (by each
+    /// ship's kind, <paramref name="iconsOf"/> giving its icons' sheet):
+    /// each ship's own, in the fleet's order, so a fleet of two races mixes
+    /// them (the Sa-Matra's remnants, three Ur-Quan and three Kohr-Ah in
+    /// turn: the endgame plan's item 2); an infinite fleet's one ship
+    /// <see cref="MostShips"/> times.
+    /// </summary>
+    public static IReadOnlyList<string> ShipIcons(MeetingView meeting, Func<string, string> iconsOf) =>
+        meeting.Infinite
+            ? Enumerable.Repeat(iconsOf(meeting.Ships[0].Ship), MostShips).ToList()
+            : meeting.Ships.Select(s => iconsOf(s.Ship)).ToList();
+
+    /// <summary>
     /// The gravity well's sheet for a battle's planet (a data_index:
     /// <see cref="MeetingView.Well"/>): load_gravity_well's big view of its
     /// planet type, or a shielded world's ("slaveshield") whatever its type.
