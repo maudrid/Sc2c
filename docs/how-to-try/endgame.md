@@ -1,10 +1,11 @@
 # How to try it: the endgame
 
-The endgame makes the Sa-Matra's system real, fights the last battle and ends the game in victory (`docs/plans/endgame.md`). It's being built item by item; this page grows with it. Built so far: item 1, the Sa-Matra's guards.
+The endgame makes the Sa-Matra's system real, fights the last battle and ends the game in victory (`docs/plans/endgame.md`). It's being built item by item; this page grows with it. Built so far: item 1, the Sa-Matra's guards, and item 2, the Sa-Matra's touch.
 
 What you can try, each in its item's section below:
 
 - **The Sa-Matra's guards** (item 1). Fly to Delta Crateris (star 313, at 620.0 : 593.5) and find sixteen groups of Ur-Quan and Kohr-Ah ringing its fifth planet, ignoring you. Touch one and hear the Sa-Matra's greeting; fight it or retreat, and you're put back outside the ring, the guard on station at once. Use the Talking Pet there: with the host's bomb ship elsewhere it says you still need a weapon and compels nothing; with the bomb ship in the system it compels the Ur-Quan, and every guard flees.
+- **The Sa-Matra's touch** (item 2). Touch the Sa-Matra (the fifth planet's moon) and meet the Ur-Quan's endless fleet; in a guest's ship, retreat. Once the guards are compelled, the host's bomb ship meets six remnants, three Ur-Quan and three Kohr-Ah, which it can't run from; others can join by the battle's marker. Destroy all six and the ship is told the last battle comes in a later version. `--start-bomb-ship` makes the host's flagship the bomb ship at once.
 
 Each item says what to try, the headless runs that show it (each run as the item was built, its output as it came), what's different from UQM and what's left.
 
@@ -20,7 +21,9 @@ CRATERIS_CONTENT=~/Downloads/uqm-0.8.0-content.uqm python3 tools/run_tests.py   
 
 Item 1's tests: `SaMatraTests` (topic `world`: the guards by the frenzy, ignoring the players; a guard's meeting, its talk, its re-form cancelled, only its player put out, another player touching it at once; a Kohr-Ah guard's greeting; a guest leaving mid-battle put out all the same; a guard destroyed whole, the battle won or lost, putting nobody out; a guest retreating while the host fights on put out as they leave, staying so once the guard is destroyed; the Pet used by a guest with the bomb ship elsewhere, then flying there, landed there, in a guard's meeting there and in a guard's battle there; after the compulsion the guards fleeing for everyone, none made after, and the Pet's `HELLO_AFTER_COMPEL_URQUAN`; the guards saved, loaded and made whole again), `SystemGroupTests` (topic `systems`: UQM's own guards replayed frame by frame, below; the reinit with two players' meetings) and `TalkingPetTests` (topic `story`: the place check on the talk's field, every branch).
 
-The recording is remade with `python3 tools/extract/golden_uqm.py --uqm ../uqm-0.8.0/sc2 --content PACKAGE --only system-groups` (about 15 seconds; code and the masks of a system's sheets): `tests/golden/system-groups.json` gained three scenarios at Delta Crateris (`docs/uqm-data.md`).
+Item 2's tests: `SaMatraTests` (topic `world`: `gensam.c`'s touch by state against `tests/golden/samatra-world.json`; a guest's touch before and after the compulsion meeting the endless fleet and retreating; the bomb ship's touch before it meeting the endless fleet, unable to retreat; the bomb ship's touch after it meeting the six, a guest joining by the marker, the six destroyed, no salvage, the last battle due and told; a compulsion made during a guest's endless-fleet meeting leaving that meeting as it began; the bomb ship's touch waiting on a guest's Ur-Quan lock, then meeting the six; a guest's Kohr-Ah guard's talk not keeping it waiting, an Ur-Quan guard's doing so; in the frenzy after the compulsion, `INIT_FLEE_HUMAN`, `LoserUrquan` and `bye_wars_over` to peace, then `SUBSEQUENT_FLEE_HUMAN`, the six left each time, then Attack fighting them; `--start-bomb-ship`), `WorldTalkTests` (topic `world`: the Sa-Matra's entry and its fleets), `EncounterScreenTests` (topic `drawing`: the remnants' screen, icons mixed) and `MeetingWireTests` (topic `world`: a mixed fleet's meeting round-trips).
+
+The recording is remade with `python3 tools/extract/golden_uqm.py --uqm ../uqm-0.8.0/sc2 --content PACKAGE --only system-groups` (about 15 seconds; code and the masks of a system's sheets): `tests/golden/system-groups.json` gained three scenarios at Delta Crateris (`docs/uqm-data.md`). Item 2's: `--only samatra-world` (a few seconds, code only: `tests/golden/samatra-world.json`, new) and `--only encounter-screens` (needs the content: the remnants' screen added, the earlier scenarios unchanged).
 
 ## Item 1: the Sa-Matra's guards
 
@@ -33,7 +36,7 @@ Delta Crateris is star 313 (620.0 : 593.5 in hyperspace); the Sa-Matra is its fi
    - **with the bomb installed but the host's bomb ship elsewhere** (the owner's rule, the plan's question 1): "You are not yet ready to face the Ur-Quan in a final confrontation, Captain" and "You still need a weapon of sufficient destructive force to destroy the Sa-Matra", peace, nothing compelled, and the Pet can be used again;
    - **with the bomb ship in the system** (flying, orbiting, landed, or in a meeting, talk or battle there): "I sense the presence of my ancient slaves. ...", three replies, "Employ your powers! Confuse the Ur-Quan!" the way out: "Okay. Now, whatever you do, once I've started DON'T LEAVE THE STAR SYSTEM! ...". As its talk ends (`URQUAN_MESSED_UP`; or as another player's meeting there ends first, during the Pet's closing lines) every guard flees the system, ignoring everyone, untouchable; a guard another player is meeting then flees once that meeting is over (that player isn't put out);
    - **once compelled**, wherever the bomb ship is: "WHAT ARE YOU DOING, IDIOT!! DON'T TALK TO ME! GO ATTACK THE SA-MATRA!!" (`HELLO_AFTER_COMPEL_URQUAN`).
-4. **After the compulsion.** The next time the system is made (everyone gone, then someone back) no guard is made. The Sa-Matra's touch itself is item 2's: touching it does nothing yet.
+4. **After the compulsion.** The next time the system is made (everyone gone, then someone back) no guard is made. The Sa-Matra's touch itself is item 2's (below).
 5. **Saving.** The guards are saved with their system as the other special systems' own groups are (save version 18, unchanged), and a save loads them where they were.
 
 Tried headless, each host with `--host --no-upnp --id host --name Host --save FILE` (a scratch file):
@@ -134,7 +137,101 @@ Row 95 (new: the guards shared, only the meeting's player put out (not after a g
 
 ### Known limits of item 1
 
-- **The Sa-Matra's touch** does nothing yet (item 2): touching it leaves the ship touching the moon, as at a world whose talk doesn't start (row 27).
+- **The Sa-Matra's touch** did nothing when item 1 was built; item 2 (below) starts its talk.
 - **The guards circle the ring** as UQM's do; a guard in a meeting stays where it met its player meanwhile, so the guard behind it on the ring can close up on it while the others fly on.
 - **The place check is asked as the Pet's talk is made** (as it's used): the bomb ship leaving the system during the talk doesn't change what the Pet says.
 - **A meeting in any system that ends without a battle** left the ship's velocity as it was when this item was built (UQM stops the flagship before and after every encounter); the guards' meetings always end in a battle, whose start stops the ship, so it was at rest where it's put out all the same. Since the owner's decision of 2026-11-30 every meeting's ship is stopped going in and coming out, as UQM's (`docs/differences.md` rows 69 and 71), so a talk with a guard leaves it at rest where it's put out too.
+
+## Item 2: the Sa-Matra's touch
+
+The Sa-Matra is Delta Crateris's fifth planet's only moon (star 313). Touching it (flying into it in the fifth planet's inner system) never orbits it: it starts the Ur-Quan's talk there, any player's ship at any time, with the system's groups put aside meanwhile. What the touch brings is fixed as it's made, by who touched it:
+
+1. **Before the Talking Pet's compulsion** every touch meets the endless fleet: the Ur-Quan's, or the Kohr-Ah's in the frenzy (`KOHR_AH_FRENZY`), under the Ur-Quan's talk. While the guards are there it greets with "You may not approach the ancient Sa-Matra..." (hostile: the encounter screen, then a battle). A guest's ship can retreat; the host's bomb ship can't (UQM's certain game over, kept).
+2. **After the compulsion** (`URQUAN_MESSED_UP`): the host's bomb ship (the host's flagship with the Chmmr's bomb installed) meets the six remnants, an Ur-Quan and a Kohr-Ah in turn, three of each with full crews; any other ship meets the endless fleet as before. With no guards made the greeting is the Ur-Quan's own visits' (in the frenzy "So... it is the human slave. ... FLEE!", which ends in peace however it's answered: the six left, six afresh at the next touch, unless Attack is picked on the encounter screen).
+3. **The fight there pays nothing** and shows no tally (`URQUAN_PROTECTING_SAMATRA`, the meeting's own: everyone else's battles meanwhile pay as ever). Others join by the battle's marker, at the Sa-Matra itself: entering its reach (short of touching the moon, which is a touch of their own).
+4. **The six destroyed**: the last battle is due (with the Yehat rebels' cavalry first, if the civil war has them, the Yehat live and the host's fleet has room). It comes with item 5; until then the ship flies on by the Sa-Matra and its player is told: "The Ur-Quan's last ships at the Sa-Matra are destroyed: the last battle comes in a later version, so the ship flies on." Saving goes on as before.
+5. **The Ur-Quan's lock.** A touch while another player holds the Ur-Quan's lock (talking with the Ur-Quan anywhere, an Ur-Quan guard, or the Sa-Matra's own talk) starts nothing: the ship stays by the moon and is told who's talking. A Kohr-Ah guard's talk holds the Kohr-Ah's lock, so it doesn't keep the touch waiting.
+6. **`--start-bomb-ship`** (host): the host's flagship is the bomb ship at once, where it is, rebuilt as the Chmmr rebuild it without the starbase (its modules moved to the back, the bomb's ten in front, a thruster in every drive slot and jets in every jet slot; its crew kept as the pods allow, no landers, 1,000,000 RU) and the bomb installed (`CHMMR_BOMB_STATE` 3, the Chmmr allied). Set after `--start-state` and `--start-devices`, before the place, so `--start-orbit 313:4:0` touches the Sa-Matra as the bomb ship.
+
+Tried headless, each host with `--host --no-upnp --port 24760 --id host --name Host --save FILE` (a scratch file):
+
+- A touch before the compulsion, the host not the bomb ship, attacking and retreating: `--start-orbit 313:4:0 --start-state STARBASE_AVAILABLE=1 --encounter-choice attack --script "none:20,takeoff:400" --quit-after 600`:
+
+  ```
+  Starting with 1 story field set (STARBASE_AVAILABLE=1)
+  Starting in orbit: star 313 planet 4 moon 0
+  Hosting on port 24760.
+  Saw host Talk at frame 0
+  host at the encounter screen: an infinite fleet of Ur-Quan ships, hail or attack
+    The talk with the Ur-Quan ends: hostile
+  host fights the Ur-Quan
+  Saw host Battle at frame 1
+  In battle against the urquan.
+  Battle notice: Joined In battle against the urquan.
+  host's meeting with the Ur-Quan is over
+  Battle 1 against the urquan lost: host retreated
+  Saw host InnerSystem at frame 170
+  You got away.
+  Battle notice: Ended You got away.
+  ```
+
+  (Escape held from frame 20; with it held only from frame 120 the flagship was destroyed first, frame 298, and the game was over.)
+- The bomb ship after the compulsion meets the six and can't run: `--start-state URQUAN_MESSED_UP=1,STARBASE_AVAILABLE=1 --start-bomb-ship --start-orbit 313:4:0 --encounter-choice attack --script "none:20,takeoff:300" --quit-after 330`:
+
+  ```
+  Starting with 2 story fields set (URQUAN_MESSED_UP=1, STARBASE_AVAILABLE=1)
+  The host's flagship is the bomb ship (the Chmmr's rebuild, the bomb installed)
+  Starting in orbit: star 313 planet 4 moon 0
+  Hosting on port 24760.
+  Saw host Talk at frame 0
+  host at the encounter screen: 6 Ur-Quan ships, hail or attack
+  The Chmmr's bomb is installed in host's flagship (2155-02-17)
+    The talk with the Ur-Quan ends: hostile
+  host fights the Ur-Quan
+  Saw host Battle at frame 1
+  In battle against the urquan.
+  Battle notice: Joined In battle against the urquan.
+  host's meeting with the Ur-Quan is over
+  Battle 1 against the urquan lost: host destroyed
+  Game over: the flagship was lost
+  ```
+
+  (Escape held from frame 20 to the end: no retreat; the six are three Ur-Quan and three Kohr-Ah, the log naming the talk's race.)
+- In the frenzy after the compulsion, the bomb ship hails: `--start-state URQUAN_MESSED_UP=1,KOHR_AH_FRENZY=1 --start-bomb-ship --start-orbit 313:4:0 --encounter-choice hail --meeting-replies 0,2 --quit-after 700`:
+
+  ```
+  host at the encounter screen: 6 Ur-Quan ships, hail or attack
+  The Chmmr's bomb is installed in host's flagship (2155-02-17)
+  host talks to the Ur-Quan
+    Ur-Quan: So... it is the human slave.
+  How strange. I would have thought your species was extinct by now.
+  We have a suggestion for you.
+  FLEE! Run as fast and as far as your ship will take you.
+    host's reply 0: Why should we run away?
+    host's reply 1: So what happens now?
+    host's reply 2: So what happens to you?
+    host's reply 3: Well, it's been less than uplifting. Bye.
+    host chose reply 0
+    Ur-Quan: Because you are doomed if you remain here!
+  ...
+    host chose reply 2
+    Ur-Quan: Farewell human. I hope your species survives.
+    The talk with the Ur-Quan ends: peace
+  host hears the Ur-Quan's closing lines
+  Closing lines heard
+  host: the closing lines heard
+  host's meeting with the Ur-Quan is over
+  Saw host InnerSystem at frame 75
+  ```
+
+Not tried by hand: destroying the six (a headless script can't win that fight; `SaMatraTests` destroys them with a guest joined by the marker), the lock cases and a guest's touch after the compulsion; `SaMatraTests` runs them all. Not run windowed.
+
+### What's different from UQM
+
+Row 96 (new: the touch with several players, its fleet fixed at the touch by the toucher, `URQUAN_PROTECTING_SAMATRA` the meeting's own, the last battle due but not yet started), row 36 (`URQUAN_PROTECTING_SAMATRA` among the fields not shared) and row 27 (the Sa-Matra's talk started).
+
+### Known limits of item 2
+
+- **The last battle** (the cavalry, the Sa-Matra's encounter screen, the Pet's pep talk and the battle) is item 5's: the six destroyed only tell the bomb ship's player, and the ship flies on. Nothing of it is saved: a save afterwards loads as any, and the next touch meets six afresh.
+- **The talk's race names the log's lines**: a fleet of Kohr-Ah ships (in the frenzy, or the remnants) is "Ur-Quan ships" in the host's log and the notices, as UQM's talk is the Ur-Quan's; the encounter screen shows each ship's own icon.
+- **A guest touching the Sa-Matra during the bomb ship's fight with the six** meets the endless fleet of its own (the Ur-Quan's lock is free once a talk's battle has begun); joining the six's battle is by its marker, short of the moon.
