@@ -792,6 +792,8 @@ public class SaMatraTests
         var m = Touch(world, "h")!;
         Assert.NotSame(guest, m);
         Assert.Equal((Remnants, true), (Ships(m), m.ProtectingSaMatra));
+        Frames(world, 1);   // in its own meeting, by the guest's battle, the bomb ship isn't drawn into it
+        Assert.Same(m, world.MeetingOf("h"));
         Assert.Null(world.Host.Ship.Battle);
         Assert.DoesNotContain(wb.Fighters, f => f.Player.Id == "h");
     }
