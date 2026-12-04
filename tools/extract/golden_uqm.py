@@ -8652,8 +8652,9 @@ S_SAMATRA = 313
 S_NO_SPHERE = 14
 # Goals (groups.c's): a planet, the nearest group, wait, out, away, the
 # middle of the screen, the Talking Pet used (arg 1: its talk compels the
-# Ur-Quan), a point on the screen (arg x * 1000 + y).
-G_PLANET, G_GROUP, G_WAIT, G_EXIT, G_AWAY, G_CENTER, G_PET, G_POINT = 0, 1, 2, 3, 4, 5, 6, 7
+# Ur-Quan), a point on the screen (arg x * 1000 + y), a moon of the inner
+# system's planet (arg its index).
+G_PLANET, G_GROUP, G_WAIT, G_EXIT, G_AWAY, G_CENTER, G_PET, G_POINT, G_MOON = 0, 1, 2, 3, 4, 5, 6, 7, 8
 # Below and right of the Sa-Matra's ring (its fifth planet at 143, 153 on the
 # arrival's screen), clear of the other worlds: the way in to a guard.
 SAMATRA_WAY_IN = 175 * 1000 + 175
@@ -8815,6 +8816,22 @@ def groups_scenarios():
                                   [G_GROUP, 0, 3000], [G_POINT, 230 * 1000 + 230, 40], [G_PET, 1, 1],
                                   [G_WAIT, 0, 900], [G_EXIT, 0, 4000]]],
             [S_SAMATRA, 5005, 1, [[G_WAIT, 0, 30], [G_PET, 0, 1], [G_WAIT, 0, 30]]],
+        ], jets=4),
+        # The Sa-Matra touched (endgame item 2, gensam.c's generateOrbital at
+        # the fifth planet's moon): its talk from EnterPlanetOrbit, the groups
+        # put aside for it and back after it, the game coming back by
+        # LoadSolarSys and ResetSolarSys (no reinitNpcs), the flagship at the
+        # moon's place. Before the compulsion the guards' ring round the fifth
+        # planet can't be crossed but under a meeting's escape counter, where
+        # the port's differs (row 56), so the Pet compels them first; they
+        # have fled the system by the touch, gone from it after the talk
+        # (GROUP_LOAD_IP). Its battle with the six leaves ships, the first
+        # destroyed (UninitEncounter's EncounterRace the Ur-Quan's: nobody
+        # left to turn).
+        groups_scenario("the Sa-Matra touched after the compulsion, its battle fought", [
+            [S_SAMATRA, 5006, 0, [[G_WAIT, 0, 30], [G_POINT, 160 * 1000 + 170, 1500], [G_PET, 1, 1],
+                                  [G_PLANET, 4, 3000], [G_MOON, 0, 3000], [G_WAIT, 0, 300]],
+             [[1, 7101, [0, -1]]]],
         ], jets=4),
     ]
 
@@ -8979,6 +8996,15 @@ def check_samatra_groups(visits):
         raise RuntimeError("groups: a compelled guard is still in the system")
     if any(f[12] for f in comp[1][1]):
         raise RuntimeError("groups: guards made after the compulsion")
+    # The touch (endgame item 2): in orbit of the fifth planet's moon once, the guards there before it (fled)
+    # and gone after it, the flagship back at the moon's place, no meeting.
+    touch = visits("the Sa-Matra touched after the compulsion, its battle fought")[0][1]
+    orbits = [k for k, f in enumerate(touch) if f[8] == 3]
+    if len(orbits) != 1 or touch[orbits[0]][7] != 4 or any(f[8] == 1 for f in touch):
+        raise RuntimeError("groups: the Sa-Matra wasn't touched once, or a guard was met")
+    k = orbits[0]
+    if len(touch[k][12]) != 16 or any(g[7] for g in touch[k][12]) or touch[k + 1][12]:
+        raise RuntimeError("groups: the fled guards weren't there before the touch, or not gone after it")
 
 
 def record_groups(uqm, exe, strings_exe, images_exe, package):
@@ -9011,8 +9037,11 @@ def record_groups(uqm, exe, strings_exe, images_exe, package):
         "[star, seed, days before, goals [kind, arg, frames]] (0 a planet, 1 the nearest group drawn, 2 "
         "wait, 3 out of the system, 4 away from the nearest group, 5 the middle of the screen, 6 the Talking "
         "Pet used, at once: arg 1 its talk compels the Ur-Quan, URQUAN_MESSED_UP, 7 a point on the screen, "
-        "arg x * 1000 + y). Entering orbit "
-        "comes back to flight at once, as EnterPlanetOrbit does around the orbit. A visit's fifth field, "
+        "arg x * 1000 + y, 8 a moon of the inner system's planet, arg its index). Entering orbit "
+        "comes back to flight at once, as EnterPlanetOrbit does around the orbit; at the Sa-Matra's moon "
+        "(endgame item 2) gensam.c's generateOrbital runs first, its talk comm.c's InitCommunication stood in "
+        "for (BuildBattle's EncounterRace -1 and ESCAPE_COUNTER, GLOBAL_FLAGS_AND_DATA cleared, the visit's "
+        "next meeting's end), no reinitNpcs after it. A visit's fifth field, "
         "its meetings' ends in turn (stage 3b-1 item 5): [status, seed, crews]: status 1 a battle, the "
         "group's ships as GetGroupInfo read them given those crews (-1 as it is, 0 destroyed), "
         "UninitEncounter (EncounterRace the first ship's race, the destroyed gone), TFB_Random seeded from "

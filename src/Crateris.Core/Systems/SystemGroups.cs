@@ -1020,15 +1020,18 @@ public sealed class SystemGroups
     /// groups that left the system are gone from it; after a battle with
     /// its fleet (<paramref name="battleRace"/>, the race: UninitEncounter's
     /// EncounterRace), the race's groups turn on the players as one comes
-    /// back into flight there (DoMissions). At the Sa-Matra's its own
-    /// reinitNpcs instead (<see cref="SaMatraReinit"/>: by
-    /// <paramref name="story"/>, every guard fleeing once the Pet's talk has
-    /// compelled the Ur-Quan).
+    /// back into flight there (DoMissions). At the Sa-Matra's, after a
+    /// device's talk, its own reinitNpcs instead (<see cref="SaMatraReinit"/>:
+    /// by <paramref name="story"/>, every guard fleeing once the Pet's talk
+    /// has compelled the Ur-Quan); the Sa-Matra's touch
+    /// (<paramref name="reinit"/> false: gensam.c's talk from
+    /// EnterPlanetOrbit, whose game comes back by LoadSolarSys and
+    /// ResetSolarSys alone, the endgame plan's item 2) is as any world's.
     /// </summary>
-    public void EndWorldMeeting(SystemDraw d, int battleRace = -1, StoryState? story = null)
+    public void EndWorldMeeting(SystemDraw d, int battleRace = -1, StoryState? story = null, bool reinit = true)
     {
         Flush(d);
-        if (d.Special == SaMatra)
+        if (d.Special == SaMatra && reinit)
         {
             SaMatraReinit(d, story);
             return;

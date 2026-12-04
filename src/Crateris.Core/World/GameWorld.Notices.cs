@@ -224,11 +224,13 @@ public sealed partial class GameWorld
                 Notice(p, ev, m.Player.Id, race);
         }
         // A battle's race turns on the players in the system as it comes
-        // back (DoMissions): told then to those not in the battle.
+        // back (DoMissions): told then to those not in the battle. At the
+        // Sa-Matra's touch the race is the fleet's first ship's (the Kohr-Ah's
+        // endless fleet's in the frenzy, under the Ur-Quan's talk).
         if (fought && m.Star is int star)
         {
             fighters.Add(m.Player.Id);
-            _turnOnAfter[star] = (m.Race, m.Player.Id, fighters);
+            _turnOnAfter[star] = (m.WorldTalk is { SaMatra: true } ? FirstShipRace(m) : m.Race, m.Player.Id, fighters);
         }
     }
 

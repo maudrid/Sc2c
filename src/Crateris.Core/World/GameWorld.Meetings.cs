@@ -890,6 +890,12 @@ public sealed partial class GameWorld
     // one-shot if no battle was fought (hyperspace); in a system as the game
     // comes back from it (reinitNpcs), a battle's race turning the race's
     // groups on the players (DoMissions).
+    // UninitEncounter's EncounterRace: the race of the fleet's first ship (npc_built_ship_q's head), which at the
+    // Sa-Matra needn't be the talk's (the Kohr-Ah's endless fleet in the frenzy, under the Ur-Quan's talk).
+    private int FirstShipRace(Meeting m) =>
+        Story!.Rules.RaceIndex(Story.Rules.RaceOfShip(m.Ships[0].Ship)?.Race
+                               ?? throw new InvalidOperationException($"{m.Ships[0].Ship} is no race's ship"));
+
     private void EndMeeting(Meeting m, bool fought, List<(int Crew, int Captain)>? instantLeft = null)
     {
         ReleaseMeetingLock(m);
@@ -954,6 +960,15 @@ public sealed partial class GameWorld
                 // Gone: destroyed (none left), or sent off out of the system as the game comes back (the drone,
                 // check_probe; the Zoq-Fot-Pik scout after a talk or a battle it survives, the recruited Shofixti).
                 gone = (fought || emptied) && left.Count == 0 || !fleeing && IsFleeing(g);
+            }
+            else if (m.WorldTalk is { SaMatra: true })
+            {
+                // gensam.c's touch, its game back by EnterPlanetOrbit's LoadSolarSys and ResetSolarSys (no
+                // reinitNpcs): after a battle with ships left, UninitEncounter's EncounterRace (the fleet's
+                // first ship's race: the Kohr-Ah's endless fleet's in the frenzy) turns that race's guards on
+                // the players (DoMissions); with none left gensam.c's EncounterRace -1 (:215).
+                bool turned = fought && (m.Infinite || left.Count > 0);
+                sg.EndWorldMeeting(d, turned ? FirstShipRace(m) : -1, Story, reinit: false);
             }
             else if (m.WorldTalk is not { PutAside: false })
                 sg.EndWorldMeeting(d, fought ? m.Race : -1, Story);   // the race's world's, or a device's

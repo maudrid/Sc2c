@@ -223,7 +223,29 @@ public class SystemGroupTests
                         flight.Reenter(PutOut(met));
                         d.Elements = null;
                     }
-                    if (ev == IpEvent.EnteredOrbit)
+                    if (ev == IpEvent.EnteredOrbit && d.Special == SystemGroups.SaMatra && flight.Orbit == (4, 0))
+                    {
+                        // The Sa-Matra touched (endgame item 2, GameWorld.MeetAtWorld and EndMeeting): the groups
+                        // put aside for the Ur-Quan's talk and back after it, no reinitNpcs; after a battle that
+                        // leaves ships the race of the fleet's first ship turns on the flagship (DoMissions) and the
+                        // numbers are seeded afresh (Battle's); the flight back at the moon, BuildBattle's escape
+                        // counter set.
+                        game.Groups.StartWorldMeeting(d, -1);
+                        if (meetingNo < meetings.Count && meetings[meetingNo][0].GetInt32() == 1)
+                        {
+                            var fleet = GameWorld.SaMatraFleet(game.Story, bombShip: true);
+                            game.Groups.EndWorldMeeting(d, game.Story.Rules.RaceIndex(fleet.Races[0]), game.Story, reinit: false);
+                            d.Random = new HyperspaceRandom(meetings[meetingNo][1].GetUInt32()) { Places = new List<string>() };
+                            drawn = 0;
+                        }
+                        else
+                            game.Groups.EndWorldMeeting(d, -1, game.Story, reinit: false);
+                        ++meetingNo;
+                        flight.ReturnFromOrbit();
+                        flight.EscapeCounter = IpFlight.EscapeFrames;
+                        d.Elements = null;
+                    }
+                    else if (ev == IpEvent.EnteredOrbit)
                     {
                         flight.ReturnFromOrbit();
                         d.Elements = null;

@@ -55,7 +55,8 @@
  * 5 the middle of the screen (an inner system's planet: done in orbit),
  * 6 the Talking Pet used (done at once, its frames unused: arg 1 its talk
  * compels the Ur-Quan, URQUAN_MESSED_UP, as compel_urquan's way out),
- * 7 a point on the screen (arg x * 1000 + y; done within 4 pixels of it);
+ * 7 a point on the screen (arg x * 1000 + y; done within 4 pixels of it),
+ * 8 a moon of the inner system's planet (arg its index; done in orbit);
  * each for at most its frames.
  *
  * The Talking Pet used (endgame item 1): a frame recorded as it's used
@@ -80,7 +81,11 @@
  *
  * Entering orbit (CheckShipLocation's enterOrbital) is followed as the
  * systems program's flights follow it: back to flight at once, as
- * EnterPlanetOrbit comes back (the orbit itself left out).
+ * EnterPlanetOrbit comes back (the orbit itself left out). At the
+ * Sa-Matra's moon (endgame item 2) gensam.c's generateOrbital runs
+ * first: the groups put aside, its talk (InitCommunication's stand-in:
+ * BuildBattle's EncounterRace and ESCAPE_COUNTER, then the visit's next
+ * meeting's end, as a meeting's), the groups back, and no reinitNpcs.
  *
  * Output: one JSON object per scenario, "visits": each [star, frames];
  * a frame recorded after RedrawQueue:
@@ -383,7 +388,7 @@ free_ship (RACE_DESC *RaceDescPtr, BOOLEAN FreeIconData,
 
 /* ---- The pilot ---- */
 
-enum { GOAL_PLANET, GOAL_GROUP, GOAL_WAIT, GOAL_EXIT, GOAL_AWAY, GOAL_CENTER, GOAL_PET, GOAL_POINT };
+enum { GOAL_PLANET, GOAL_GROUP, GOAL_WAIT, GOAL_EXIT, GOAL_AWAY, GOAL_CENTER, GOAL_PET, GOAL_POINT, GOAL_MOON };
 enum { INPUT_LEFT = 1, INPUT_RIGHT = 2, INPUT_THRUST = 4 };
 enum { EV_NONE, EV_MET, EV_LEFT, EV_ORBIT, EV_PET };
 
@@ -502,6 +507,10 @@ pilot (int kind, int arg)
 			target.x = arg / 1000;
 			target.y = arg % 1000;
 			return steer (target, 0);
+		case GOAL_MOON:
+			if (!playerInInnerSystem ())
+				return 0;
+			return steer (pSolarSysState->MoonDesc[arg].image.origin, 0);
 		case GOAL_EXIT:
 			target.x = GLOBAL (ShipStamp.origin.x)
 					+ (GLOBAL (ShipStamp.origin.x) - (SIS_SCREEN_WIDTH >> 1)) * 8;
@@ -656,6 +665,7 @@ static unsigned long meet_seed[MAX_MEETINGS];
 /* After a meeting: a talk without a battle, or a battle as the visit's
  * meeting says. */
 static void reenter_system (void);
+static void end_meeting (void);
 
 static void
 come_back (void)
@@ -683,6 +693,16 @@ come_back (void)
 	ZeroVelocityComponents (&GLOBAL (velocity));
 	/* RaceCommunication's BuildBattle */
 	SET_GAME_STATE (ESCAPE_COUNTER, 110);
+	end_meeting ();
+	reenter_system ();
+}
+
+/* The visit's next meeting ends: a battle (status 1) as the battle left
+ * the ships, UninitEncounter's EncounterRace (the first ship's race) and
+ * the destroyed gone, then Battle's TFB_Random; otherwise a talk. */
+static void
+end_meeting (void)
+{
 	if (meeting_no < num_meetings && meet_status[meeting_no])
 	{
 		int m = meeting_no, k = 0;
@@ -710,7 +730,22 @@ come_back (void)
 		num_draws = 0;
 	}
 	++meeting_no;
-	reenter_system ();
+}
+
+/* comm.c's InitCommunication, as gensam.c's touch of the Sa-Matra calls
+ * it (the Ur-Quan's talk, endgame item 2; the Yehat rebels' after the
+ * six are destroyed isn't recorded): BuildBattle (NPC_PLAYER_NUM)
+ * (EncounterRace -1, ESCAPE_COUNTER), GLOBAL_FLAGS_AND_DATA cleared, and
+ * the visit's next meeting's end (a battle's UninitEncounter). */
+COUNT
+InitCommunication (CONVERSATION which_comm)
+{
+	(void) which_comm;
+	EncounterRace = -1;
+	SET_GAME_STATE (ESCAPE_COUNTER, 110);
+	SET_GAME_STATE (GLOBAL_FLAGS_AND_DATA, 0);
+	end_meeting ();
+	return 0;
 }
 
 /* ExploreSolarSys again after a meeting or a talk: a new SOLARSYS_STATE,
@@ -762,7 +797,10 @@ use_pet (int compel)
 
 /* What EnterPlanetOrbit does around the orbit itself, to come back to
  * the flight (the orbit, its menus and generateOrbital left out), as the
- * systems program's flights do. */
+ * systems program's flights do; but the Sa-Matra's generateOrbital run
+ * (gensam.c: the touch of the Sa-Matra, the groups put aside and its talk,
+ * InitCommunication's stand-in, then the groups back), with no reinitNpcs
+ * after it. */
 static void
 return_from_orbit (void)
 {
@@ -774,6 +812,10 @@ return_from_orbit (void)
 		GLOBAL (ShipStamp.origin.y) = SIS_SCREEN_HEIGHT >> 1;
 	}
 	FreeSolarSys ();
+	if (CurStarDescPtr->Index == SAMATRA_DEFINED
+			&& matchWorld (pSolarSysState, pSolarSysState->pOrbitalDesc, 4, 0))
+		(*pSolarSysState->genFuncs->generateOrbital) (pSolarSysState,
+				pSolarSysState->pOrbitalDesc);
 	LoadSolarSys ();
 	CheckZoomLevel ();
 	ValidateOrbits ();
@@ -975,7 +1017,7 @@ main (int argc, char *argv[])
 					come_back ();
 				if ((kinds[g] == GOAL_PLANET && playerInInnerSystem ())
 						|| (kinds[g] == GOAL_GROUP && event == EV_MET)
-						|| (kinds[g] == GOAL_CENTER && event == EV_ORBIT)
+						|| ((kinds[g] == GOAL_CENTER || kinds[g] == GOAL_MOON) && event == EV_ORBIT)
 						|| (kinds[g] == GOAL_POINT
 						&& abs (GLOBAL (ShipStamp.origin.x) - args[g] / 1000) <= 4
 						&& abs (GLOBAL (ShipStamp.origin.y) - args[g] % 1000) <= 4)
