@@ -2998,7 +2998,7 @@ static const SAMATRA_CASE samatra_cases[] =
 	{ "compelled-none-left", 1, 0, 0, 1, 1, 12 },
 	{ "compelled-none-left-frenzy", 1, 1, 0, 1, 1, 12 },
 	{ "compelled-none-left-civil-war", 1, 0, 1, 1, 1, 5 },
-	{ "compelled-none-left-civil-war-one-room", 1, 1, 1, 1, 1, 1 },
+	{ "compelled-none-left-civil-war-frenzy-one-room", 1, 1, 1, 1, 1, 1 },
 	{ "compelled-none-left-civil-war-no-room", 1, 0, 1, 1, 1, 0 },
 	{ "compelled-none-left-civil-war-yehat-gone", 1, 0, 1, 0, 1, 12 },
 };
