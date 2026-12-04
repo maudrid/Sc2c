@@ -966,7 +966,8 @@ public sealed partial class GameWorld
                 // gensam.c's touch, its game back by EnterPlanetOrbit's LoadSolarSys and ResetSolarSys (no
                 // reinitNpcs): after a battle with ships left, UninitEncounter's EncounterRace (the fleet's
                 // first ship's race: the Kohr-Ah's endless fleet's in the frenzy) turns that race's guards on
-                // the players (DoMissions); with none left gensam.c's EncounterRace -1 (:215).
+                // the players (DoMissions; the endless fleet's one ship always left); with none left gensam.c's
+                // EncounterRace -1 (:215); with no fight BuildBattle's -1, no UninitEncounter setting it.
                 bool turned = fought && (m.Infinite || left.Count > 0);
                 sg.EndWorldMeeting(d, turned ? FirstShipRace(m) : -1, Story, reinit: false);
             }

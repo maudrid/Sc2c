@@ -861,7 +861,10 @@ public sealed class SystemGroups
 
     /// <summary>
     /// GenerateSaMatra_reinitNpcs (gensam.c:75-131), as UQM's game comes back
-    /// into the Sa-Matra's system from a meeting or a talk there: no group
+    /// into the Sa-Matra's system from a meeting or a talk there, but for the
+    /// touch of the Sa-Matra itself (which comes back by EnterPlanetOrbit's
+    /// LoadSolarSys and ResetSolarSys alone, DoMissions turning a fight's
+    /// race: <see cref="EndWorldMeeting"/> with reinit false): no group
     /// chases the players (EncounterGroup 0, EncounterRace -1: a battle
     /// with a guard turns no race on them). Once the Talking Pet has
     /// compelled the Ur-Quan (URQUAN_MESSED_UP), every group flees the

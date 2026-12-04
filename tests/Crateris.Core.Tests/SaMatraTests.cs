@@ -706,7 +706,7 @@ public class SaMatraTests
         // gensam.c's touch comes back by EnterPlanetOrbit's LoadSolarSys and ResetSolarSys, no reinitNpcs: after a
         // battle with ships left, UninitEncounter's EncounterRace (the fleet's first ship's race: the Ur-Quan's
         // endless fleet, the Kohr-Ah's in the frenzy) turns that race's guards on the players (DoMissions); the
-        // other race's stay on station, ignoring them. A touch that ends without a battle turns nobody.
+        // other race's stay on station, ignoring them. (The six destroyed: ATouchEndingWithTheSixDestroyedTurnsNobody.)
         foreach (bool frenzy in new[] { false, true })
         {
             var world = NewGame("g");
@@ -732,8 +732,68 @@ public class SaMatraTests
             Assert.All(d.Groups.Except(turned), g => Assert.Equal(IpGroup.OnStation | IpGroup.IgnoreFlagship, g.Task));
             Assert.Equal(-1, d.EncounterRace);
             // The host, not in the battle, told the race turns on them.
-            Assert.Contains(Told(world), t => t.Item1 == "h" && t.Item2.Contains(Meeting.RaceName(first), StringComparison.Ordinal));
+            Assert.Contains(("h", $"The {Meeting.RaceName(first)}'s ships turn on you."), Told(world));
         }
+    }
+
+    [ContentFact]
+    public void ATouchEndingWithTheSixDestroyedTurnsNobody()
+    {
+        // With the six destroyed (gensam.c's EncounterRace -1) nobody turns: the bomb ship, alone in the system,
+        // compels the guards with its own Pet and touches the Sa-Matra at once, the fleeing guards still there (the
+        // system's groups fly only while a player flies there). A touch ending with no fight turns nobody either
+        // (BuildBattle's EncounterRace -1, no UninitEncounter), but can't be seen to: with guards in the system every
+        // touch's talk greets with HELLO_SAMATRA, hostile, so it ends in a fight or is dropped (a player leaving,
+        // AbandonMeeting, which ends nothing); the peaceful ending comes only with no guards made.
+        var world = NewGame();
+        var story = world.Story!;
+        world.MakeBombShip();
+        world.SetDevice("h", "TALKING_PET_ON_SHIP");
+        world.PutInSystem("h", SaMatra(world));
+        Frames(world, 1);
+        UsePet(world, "h");
+        Choose(world, "h", "compel_urquan");
+        MeetingTests.HearClosing(world, "h");
+        Frames(world, 1);
+        Assert.Equal(1, story.Get("URQUAN_MESSED_UP"));
+        var d = Draw(world);
+        static bool Fleeing(IpGroup g) => (g.Task & ~IpGroup.ReformGroup) == (IpGroup.Flee | IpGroup.IgnoreFlagship);
+        Assert.Equal(16, d.Groups.Count(g => g.InSystem && Fleeing(g)));
+        var m = Touch(world, "h")!;
+        Assert.Equal(Remnants, Ships(m));
+        Assert.True(world.EncounterChoice("h", EncounterAction.Attack));
+        WorldTalkTests.WinTheBattle(world, m);
+        Frames(world, 2);
+        Assert.Equal(MeetingStep.Done, m.Step);
+        Assert.Empty(m.Left!);
+        Assert.Contains(d.Groups, g => g.InSystem);
+        // Still fleeing, ignoring the players (NotifyOthers' IPNL_INTERCEPT_PLAYER would clear IGNORE_FLAGSHIP).
+        Assert.All(d.Groups, g => Assert.True(Fleeing(g), $"{g.Task}"));
+    }
+
+    [ContentFact]
+    public void TouchingTheSaMatraDuringAnothersFightThereIsTheTouchersOwnTouch()
+    {
+        // A ship touching the moon while a guest fights the endless fleet there (the Ur-Quan's lock free once the
+        // talk's battle has begun) starts a meeting of its own, its fleet by the toucher: after the compulsion, the
+        // six for the host's bomb ship.
+        var world = NewGame("g");
+        world.MakeBombShip();
+        world.Story!.Set("URQUAN_MESSED_UP", 1);
+        int star = SaMatra(world);
+        world.PutInSystem("h", star);
+        world.PutInSystem("g", star);
+        Frames(world, 1);
+        var guest = Touch(world, "g")!;
+        Assert.Equal("infinite urquan", Ships(guest));
+        Assert.True(world.EncounterChoice("g", EncounterAction.Attack));
+        var wb = guest.Battle!;
+        Frames(world, 1);
+        var m = Touch(world, "h")!;
+        Assert.NotSame(guest, m);
+        Assert.Equal((Remnants, true), (Ships(m), m.ProtectingSaMatra));
+        Assert.Null(world.Host.Ship.Battle);
+        Assert.DoesNotContain(wb.Fighters, f => f.Player.Id == "h");
     }
 
     [ContentFact]
