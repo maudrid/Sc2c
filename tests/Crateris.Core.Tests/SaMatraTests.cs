@@ -794,6 +794,7 @@ public class SaMatraTests
         Assert.Equal((Remnants, true), (Ships(m), m.ProtectingSaMatra));
         // As if it had flown in from outside the marker's reach: only its being in its own meeting keeps it out.
         Assert.True(world.LetIntoBattle("h"));
+        Assert.True(world.InReach(wb.Place, world.Host.Ship));
         Frames(world, 1);
         Assert.Same(m, world.MeetingOf("h"));
         Assert.Null(world.Host.Ship.Battle);
