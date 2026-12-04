@@ -90,7 +90,7 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Decisions waiting on the owner
 
-- **Endgame item 1's readings** (a) to (g) (asked again 2026-12-03; the owner left them open), in its Progress row in `docs/plans/endgame.md`: only the meeting's player put out (from a battle after the battle's return; one who left during the battle all the same; a player joining by the marker not); any meeting's end there cancelling the re-form of every guard nobody else is meeting; a guard destroyed whole putting nobody out; the compulsion at the Pet's talk's end, for everyone, a guard in another's meeting fleeing once it's over; the guards' record dropped after the compulsion; the place check asked as the Pet's talk is made, counting the host's ship as the location gates do; `NEED_BOMB` with the bomb ship elsewhere.
+- **Endgame item 1's readings** (a) to (g): (a), (b), (d) and (g) accepted by the owner 2026-12-04; (c), (e) and (f) explained to the owner, answers waiting. All seven, in its Progress row in `docs/plans/endgame.md`: only the meeting's player put out (from a battle after the battle's return; one who left during the battle all the same; a player joining by the marker not); any meeting's end there cancelling the re-form of every guard nobody else is meeting; a guard destroyed whole putting nobody out; the compulsion at the Pet's talk's end, for everyone, a guard in another's meeting fleeing once it's over; the guards' record dropped after the compulsion; the place check asked as the Pet's talk is made, counting the host's ship as the location gates do; `NEED_BOMB` with the bomb ship elsewhere.
 
 ## Left for later (the owner, 2026-11-13: visual fidelity is fixed later)
 
