@@ -166,7 +166,11 @@ public sealed class BattleStatus
             return;
         if (slot.CaptainOnly)
         {   // The Sa-Matra's: only DeltaEnergy's gauge over the picture, were its energy to change (it doesn't).
-            slot.Done = state.Gone;
+            if (state.Gone)
+            {   // gone (the battle over): its picture stands as it is
+                slot.Done = true;
+                return;
+            }
             var old0 = _c.SetContext(_c.Status);
             DeltaStatistics(slot, y, 0, state.Energy - slot.Energy);
             _c.SetContext(old0);

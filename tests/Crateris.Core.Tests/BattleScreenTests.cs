@@ -441,6 +441,7 @@ public class BattleScreenTests
         Assert.NotEmpty(gauge);
         Assert.All(gauge, d => Assert.Equal(UqmDrawKind.Rect, d.Kind));   // DeltaEnergy's units over the picture
         Assert.Empty(Show(samatra with { Energy = 40, Crew = 0 }, mine).Where(InEnemySlot));   // no flash (its crew can't change)
+        Assert.Empty(Show(samatra with { Energy = 0, Gone = true }, mine).Where(InEnemySlot));   // gone: the picture stands
         // An enemy ship in an ordinary battle has its panel (InitShipStatus) and captain's window.
         var canvas2 = FakeCanvas();
         var other = new BattleScreen(canvas2, Look);
