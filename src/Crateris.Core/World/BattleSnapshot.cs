@@ -149,6 +149,17 @@ public sealed record BattleSnapshot(int Id, int Width, int Height, BattleShipSta
     /// <summary>The player's own ship in it, or null.</summary>
     public BattleFighterSnapshot? FighterOf(string id) => Fighters.FirstOrDefault(f => f.PlayerId == id);
 
+    /// <summary>
+    /// Whether it's the last battle (<see cref="Battle.LastBattle"/>,
+    /// endgame item 4): its enemy is the Sa-Matra, which is fought nowhere
+    /// else and alone there (the battle refuses it otherwise), so a client
+    /// tells it from the enemy's ship without anything more on the wire.
+    /// Each player's own camera never zooms fully in there, as the battle's
+    /// doesn't (<see cref="Battle.CalcReduction"/>), and the Sa-Matra's
+    /// status slot is its captain's window alone.
+    /// </summary>
+    public bool LastBattle => Enemy.Ship == SaMatraShip.Id;
+
     /// <summary>UQM's widest view each way, in world units (its four-times zoom of the space window): how far round a ship its player is sent the elements.</summary>
     public const int ViewWidth = (Uqm.Units.SpaceWidth << Uqm.Units.OneShift) << 2, ViewHeight = (Uqm.Units.SpaceHeight << Uqm.Units.OneShift) << 2;
 

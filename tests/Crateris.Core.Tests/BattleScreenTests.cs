@@ -16,8 +16,9 @@ namespace Crateris.Core.Tests;
 
 /// <summary>
 /// The battle screen's own parts (stage 4a item 12) that UQM's recording
-/// can't check: a player's own camera when the battle's follows another,
-/// the minimap, and the raster's scaled stamps and lines.
+/// can't check: a player's own camera when the battle's follows another
+/// (in the last battle too), the minimap, the raster's scaled stamps and
+/// lines, and the Sa-Matra's status slot frame by frame.
 /// BattleDrawTests checks the rest against UQM's drawing.
 /// </summary>
 [Trait("Topic", "drawing")]
@@ -368,5 +369,85 @@ public class BattleScreenTests
         status.Init(BattleStatus.PlayerSlot, ship, state with { Special = 0 });
         status.Update(BattleStatus.PlayerSlot, state with { Special = 0, Flags = StatusFlags.Special });
         Assert.Equal(new[] { 0, 13, 14 }, canvas.Drawn.Where(d => d.Sheet == "captain").Select(d => d.Frame));
+    }
+
+    // ---- endgame item 4: the last battle ----
+
+    /// <summary>
+    /// A player's own camera in the last battle never zooms fully in, as the
+    /// battle's doesn't (CalcReduction, endgame item 3's reading (r)): the
+    /// client tells the last battle from its enemy, the Sa-Matra. Elsewhere
+    /// the same two ships side by side are seen fully zoomed in.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnotherPlayersCameraNeverZoomsFullyInInTheLastBattle(bool step)
+    {
+        int Closest(string enemy)
+        {
+            var view = new BattleView();
+            var host = new BattleCamera(0, 0, 0, step ? 2 : 1 << 10, 0, 0, step);
+            var b = Battle((1000, 1000), (1040, 1000), host: host) with { Enemy = Status with { Ship = enemy } };
+            Assert.Equal(enemy == SaMatraShip.Id, b.LastBattle);
+            int closest = int.MaxValue;
+            for (int i = 0; i < 200; ++i)
+            {
+                view.Follow(b with { Camera = host with { Frame = i } }, "me");
+                Assert.True(i == 0 || view.Own);
+                closest = Math.Min(closest, view.Camera.ZoomOut);
+            }
+            return closest;
+        }
+        Assert.Equal(step ? 0 : 1 << BattleCamera.ZoomShift, Closest("ilwrath"));
+        Assert.Equal(step ? 1 : 2 << BattleCamera.ZoomShift, Closest(SaMatraShip.Id));
+    }
+
+    /// <summary>
+    /// The Sa-Matra's status slot (ship_preprocess in the last battle): its
+    /// captain's window stamped at the panel's corner, after the player's
+    /// slot when both come in on one frame (its last row is the player's
+    /// slot's top), and nothing more drawn there frame by frame but an
+    /// energy gauge's change, were its energy to change; no crew or energy
+    /// display. An ordinary enemy gets its panel.
+    /// </summary>
+    [Fact]
+    public void TheSaMatrasSlotIsItsCaptainsWindowAlone()
+    {
+        var canvas = FakeCanvas();
+        var screen = new BattleScreen(canvas, Look);
+        int frame = 0;
+        var samatra = new BattleShipStatus(SaMatraShip.Id, 1, 1, 42, 42);
+        var mine = new BattleShipStatus(ShipDescriptions.Flagship, 50, 50, 10, 10);
+        List<UqmDraw> Show(BattleShipStatus enemy, BattleShipStatus me)
+        {
+            canvas.Drawn.Clear();
+            var b = new BattleSnapshot(1, W, H, enemy, 3000, 3000, new[] { new BattleFighterSnapshot("me", me, 1000, 1000, true) },
+                Array.Empty<BattleElementSnapshot>(), new BattleCamera(0, 0, 0, 512, 0, 0, false, ++frame), 7);
+            Assert.NotNull(screen.Frame(b, "me", BattleSpace.SizeOf));
+            return canvas.Drawn.ToList();
+        }
+        bool InEnemySlot(UqmDraw d) => d.Y < BattleStatus.PlayerSlot;
+        var first = Show(samatra, mine);
+        var stamp = new UqmDraw(UqmDrawKind.Stamp, UqmCanvas.SpaceWidth, 0, Sheet: "captain." + SaMatraShip.Id, Frame: 0,
+            Clip: new URect(UqmCanvas.SpaceWidth, 0, UqmCanvas.StatusWidth, UqmCanvas.StatusHeight));
+        Assert.Equal(stamp, first[^1]);                                   // after the player's slot
+        Assert.True(PlayersSlotDrawnAfresh(first));
+        Assert.Single(first.Where(InEnemySlot));                          // the stamp alone: no panel, gauges or names
+        Assert.DoesNotContain(first, d => d.Sheet == "icons." + SaMatraShip.Id);
+        Assert.Empty(Show(samatra, mine with { Crew = 49 }).Where(InEnemySlot));
+        Assert.Empty(Show(samatra with { Flags = StatusFlags.Weapon | StatusFlags.Left }, mine).Where(InEnemySlot));
+        var gauge = Show(samatra with { Energy = 40 }, mine).Where(InEnemySlot).ToList();
+        Assert.NotEmpty(gauge);
+        Assert.All(gauge, d => Assert.Equal(UqmDrawKind.Rect, d.Kind));   // DeltaEnergy's units over the picture
+        Assert.Empty(Show(samatra with { Energy = 40, Crew = 0 }, mine).Where(InEnemySlot));   // no flash (its crew can't change)
+        // An enemy ship in an ordinary battle has its panel (InitShipStatus) and captain's window.
+        var canvas2 = FakeCanvas();
+        var other = new BattleScreen(canvas2, Look);
+        other.Frame(new BattleSnapshot(1, W, H, Status with { Ship = "ilwrath", Captain = 5 }, 3000, 3000,
+            new[] { new BattleFighterSnapshot("me", mine, 1000, 1000, true) }, Array.Empty<BattleElementSnapshot>(),
+            new BattleCamera(0, 0, 0, 256, 0, 0, false, 1), 7), "me", BattleSpace.SizeOf);
+        Assert.True(canvas2.Drawn.Count(InEnemySlot) > 10);
+        Assert.Contains(canvas2.Drawn, d => d.Sheet == "captain.ilwrath" && d.Y == BattleStatus.CaptainYOffs);
     }
 }

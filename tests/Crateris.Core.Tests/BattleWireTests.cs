@@ -19,7 +19,8 @@ namespace Crateris.Core.Tests;
 /// <summary>
 /// Battles on the wire (docs/plans/stage-4.md, item 11): each player's
 /// battle in its snapshot, the markers, the battle notices sent reliably,
-/// a guest's Special key and its revival request.
+/// a guest's Special key and its revival request; the last battle told by
+/// its enemy (endgame item 4).
 /// </summary>
 [Trait("Topic", "combat")]
 public class BattleWireTests
@@ -61,6 +62,64 @@ public class BattleWireTests
         session.Observe(g1);
         Assert.Same(g1.Battles![0], session.Battle);
         Assert.Contains(session.StatusLines(), l => l.StartsWith($"In battle against the {Ilwrath}: crew "));
+    }
+
+    /// <summary>
+    /// The last battle on the wire (endgame item 4): each player in it, the
+    /// host and a guest joined by its marker, is sent the Sa-Matra as its
+    /// enemy, which says it's the last battle (<see cref="BattleSnapshot.LastBattle"/>:
+    /// each player's own camera never zooms fully in, the Sa-Matra's slot is
+    /// its captain's window), every frame sent one the client loads; its
+    /// parts go as elements of its own sheets (the hull, the turret and gate,
+    /// the generators: <see cref="SaMatraBattleTests"/> sends every frame
+    /// of UQM's last battles through the codec too); an ordinary battle isn't
+    /// the last.
+    /// </summary>
+    [ContentFact]
+    public void TheLastBattleIsToldByItsEnemyAndItsPartsAreSent()
+    {
+        var host = HostSession.New(new GameSettings(), NewGameData.Load(DataDir, WorldBattleTests.Systems.Value.Map), "host", "Host",
+            WorldBattleTests.Systems.Value, TestContent.Shapes);
+        host.World.BattleKit = Kit();
+        host.StartBombShip();
+        host.StartBattle(Combat.SaMatraShip.Id);
+        host.Hello(1, "g1", "Guest 1", Protocol.Version);
+        WreckTests.JoinedInSol(host, "g1");
+        WorldSnapshot last = null!;
+        for (int i = 0; i < 3; ++i)
+            last = host.Step(ShipInput.None);
+        var frames = Golden.Load("battle-masks").GetProperty("frames");
+        // The host's own (its world's snapshot) and the guest's, through the codec.
+        foreach (var b in new[] { Assert.Single(last.Battles!), Assert.Single(SnapshotCodec.Decode(host.SnapshotFor(1)!).Battles!) })
+        {
+            Assert.True(b.LastBattle);
+            Assert.Equal((Combat.SaMatraShip.Id, 1), (b.Enemy.Ship, b.Enemy.Crew));
+            foreach (var e in b.Elements.Where(e => e.Prim is Combat.PrimType.Stamp or Combat.PrimType.StampFill))
+                Assert.True(e.Frame < frames.GetProperty(e.Sheet).GetInt32(), $"{e.Sheet} frame {e.Frame}");
+        }
+        // The world's battle as a player by the Sa-Matra is sent it (every element near it) through the codec: its parts
+        // as elements of its own sheets, the hull (0), the turret (1 to 10) and the gate (from 11) on the hull's.
+        var wb = Assert.Single(host.World.Battles);
+        var lastBattle = Assert.Single(last.Battles!);
+        var whole = lastBattle with
+        {
+            Fighters = lastBattle.Fighters.Select(f => f with { X = lastBattle.EnemyX, Y = lastBattle.EnemyY }).ToList(),
+            Elements = wb.Battle.List.Elements.Where(wb.Battle.Drawn).Select(GameWorld.ElementSnapshot).ToList(),
+        };
+        var w = new WireWriter();
+        SnapshotCodec.Encode(w, last with { Battles = new[] { whole } }, null, "g1");
+        var got = Assert.Single(SnapshotCodec.Decode(w.Written).Battles!);
+        Assert.True(got.Equals(whole.SeenBy("g1")) && got.LastBattle);
+        var hull = got.Elements.Where(e => e.Sheet == "ship.samatra.graphics.samatra.large").Select(e => e.Frame).ToList();
+        Assert.Equal(3, hull.Count);
+        Assert.Contains((ushort)0, hull);
+        Assert.Contains(hull, f => f is >= 1 and <= 10);
+        Assert.Contains(hull, f => f >= 11);
+        Assert.Equal(8, got.Elements.Count(e => e.Sheet == "ship.samatra.graphics.generator.large"));
+        var ordinary = Host();
+        WreckTests.JoinedInSol(ordinary, "g1");
+        ordinary.Step(ShipInput.None);
+        Assert.False(Assert.Single(SnapshotCodec.Decode(ordinary.SnapshotFor(1)!).Battles!).LastBattle);
     }
 
     [ContentFact]

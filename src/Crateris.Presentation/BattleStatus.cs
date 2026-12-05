@@ -113,6 +113,8 @@ public sealed class BattleStatus
         // The special key's frame of its captain's window as last drawn (0: DrawCaptainsWindow's), and the marks drawn.
         public int Special;
         public int LastMark = -1;   // the ordinal of the newest mark drawn
+        // The Sa-Matra's (InitCaptainOnly): its captain's window stamped, no panel.
+        public bool CaptainOnly;
     }
 
     private readonly Dictionary<int, Slot> _slots = new();
@@ -134,6 +136,24 @@ public sealed class BattleStatus
     }
 
     /// <summary>
+    /// The Sa-Matra arrives in a slot (endgame item 4; ship_preprocess's
+    /// first frame for the computer's ship in the last battle): its captain's
+    /// window, a picture of the whole slot, stamped at the status panel's
+    /// corner in place of InitShipStatus and DrawCaptainsWindow. After it
+    /// <see cref="Update"/> draws only what DeltaEnergy would (its crew never
+    /// changes, DeltaCrew; PreProcessStatus and PostProcessStatus pass over a
+    /// ship without a captain's name off the player's side).
+    /// </summary>
+    public void InitCaptainOnly(int y, StatusShip ship, StatusState state)
+    {
+        _slots[y] = new Slot { Ship = ship, OldFlags = state.Flags, Crew = state.Crew, Energy = state.Energy, CaptainOnly = true };
+        var old = _c.SetContext(_c.Status);
+        if (ship.Captain is { } captain)
+            _c.Stamp(captain, 0, 0, 0);   // s.origin.x = s.origin.y = 0
+        _c.SetContext(old);
+    }
+
+    /// <summary>
     /// A frame on: the captain's window's first pass for the keys changed
     /// (PreProcessStatus), the gauges to the new crew and energy
     /// (DeltaCrew's and DeltaEnergy's DeltaStatistics), then the explosion's
@@ -144,6 +164,14 @@ public sealed class BattleStatus
     {
         if (!_slots.TryGetValue(y, out var slot) || slot.Done)
             return;
+        if (slot.CaptainOnly)
+        {   // The Sa-Matra's: only DeltaEnergy's gauge over the picture, were its energy to change (it doesn't).
+            slot.Done = state.Gone;
+            var old0 = _c.SetContext(_c.Status);
+            DeltaStatistics(slot, y, 0, state.Energy - slot.Energy);
+            _c.SetContext(old0);
+            return;
+        }
         // UQM's status runs in the ship's own steps, which end with its
         // explosion: the element gone, or past its explosion (its life set
         // going again, as cleanup_dead_ship waits for the battle's end).

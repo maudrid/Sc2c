@@ -26,7 +26,9 @@ namespace Crateris.Presentation;
 /// exactly. Every other player's view keeps its own offset from the
 /// battle's frame, moved each frame as <c>PreProcessQueue</c> and
 /// <c>CalcView</c> move UQM's for two ships: the elements as sent, plus the
-/// offset, are where this camera's frame has them.
+/// offset, are where this camera's frame has them. In the last battle
+/// (<see cref="BattleSnapshot.LastBattle"/>) it never zooms fully in, as
+/// the battle's camera doesn't (endgame item 4).
 /// </summary>
 public sealed class BattleView
 {
@@ -93,7 +95,7 @@ public sealed class BattleView
             int dy = Battle.WrapDelta(Battle.DisplayAlign(ships[i].Y) - originY, h);
             originX = Battle.DisplayAlign(originX + (dx >> 1));
             originY = Battle.DisplayAlign(originY + (dy >> 1));
-            reduction = Battle.CalcReduction(zoom, zoomOut, (short)Math.Abs(dx), (short)Math.Abs(dy));
+            reduction = Battle.CalcReduction(zoom, zoomOut, (short)Math.Abs(dx), (short)Math.Abs(dy), b.LastBattle);
         }
         if (ships.Count == 0 && reduction < minimum)
             reduction = minimum;
@@ -167,8 +169,9 @@ public interface IPickLook
 /// the zoom's size, from <see cref="BattleView"/>'s camera), the status
 /// panel's two slots (the enemy's above, the player's own below, drawn
 /// incrementally as UQM's: <see cref="Status"/>'s calls are only what
-/// changed), and the arena's minimap over the space window's corner (this
-/// port's: UQM's arena is never bigger than its widest view).
+/// changed; in the last battle the Sa-Matra's slot is its captain's window
+/// alone, endgame item 4), and the arena's minimap over the space window's
+/// corner (this port's: UQM's arena is never bigger than its widest view).
 /// </summary>
 public sealed class BattleScreen
 {
@@ -306,10 +309,24 @@ public sealed class BattleScreen
         PickFlash = _pick.Flash;
     }
 
+    private static StatusState State(BattleShipStatus s) => new(s.Crew, s.Energy, s.Flags, s.ElementCrew, s.LifeSpan, s.Gone,
+        s.CaptainSpecial, s.Marks);
+
+    // The two slots, the enemy's first. In the last battle the player's comes first (endgame item 4): the Sa-Matra's
+    // captain's window reaches the player's slot's top row, and UQM stamps it after the player's panel is drawn there
+    // (the flagship's ship_preprocess runs before the Sa-Matra's); a player's ship coming in later draws its panel
+    // over that row, as UQM's next ship does.
     private void StatusFrame(BattleSnapshot b, string viewer)
     {
-        static StatusState State(BattleShipStatus s) => new(s.Crew, s.Energy, s.Flags, s.ElementCrew, s.LifeSpan, s.Gone,
-            s.CaptainSpecial, s.Marks);
+        if (!b.LastBattle)
+            EnemyStatus(b);
+        MineStatus(b, viewer);
+        if (b.LastBattle)
+            EnemyStatus(b);
+    }
+
+    private void EnemyStatus(BattleSnapshot b)
+    {
         // spawn_ship's InitShipStatus (ship_preprocess's first frame): each enemy ship coming in has its status drawn
         // afresh, in the frame it's first seen: another ship or captain, or one with crew after frames seen without (an
         // infinite fleet's back with its element, its new captain maybe the old one's; a Pkunk reborn, new_pkunk's
@@ -321,10 +338,18 @@ public sealed class BattleScreen
             _status.Update(BattleStatus.EnemySlot, State(b.Enemy));
         else
         {
-            _status.Init(BattleStatus.EnemySlot, _statusShip(b.Enemy, null), State(b.Enemy));
+            // The Sa-Matra in the last battle: its captain's window alone (ship_preprocess's IN_LAST_BATTLE branch).
+            if (b.LastBattle)
+                _status.InitCaptainOnly(BattleStatus.EnemySlot, _statusShip(b.Enemy, null), State(b.Enemy));
+            else
+                _status.Init(BattleStatus.EnemySlot, _statusShip(b.Enemy, null), State(b.Enemy));
             _enemyShown = true;
             _enemyShownAs = (b.Enemy.Ship, b.Enemy.Captain);
         }
+    }
+
+    private void MineStatus(BattleSnapshot b, string viewer)
+    {
         if (b.FighterOf(viewer) is not { } me)
             return;
         // The player's slot likewise: a ship of theirs coming in after another (the host's next pick: another ship or
