@@ -201,23 +201,28 @@ public class SaMatraBattleTests
     [ContentFact]
     public void TheCarrierDyingAsItReachesTheGateLosesTheLastBattleWhateverTheOthers()
     {
-        // A guest joined and alive; the host's flagship, the bomb's carrier, touches the black gate in the
-        // frame its last crew goes: UQM's WON_LAST_BATTLE needs the flagship's crew (comm.c), so the game is over.
-        var host = NewHost();
-        host.StartBombShip();
-        host.StartBattle(SaMatraShip.Id);
-        host.Hello(1, "g1", "Guest 1", Net.Protocol.Version);
-        var wb = WreckTests.JoinedInSol(host, "g1");
-        var world = host.World;
-        Assert.Equal(new[] { "host", "g1" }, wb.Fighters.Select(f => f.Player.Id));
-        var flagship = wb.FighterOf("host")!.Starship;
-        wb.Battle.DoDamage(flagship.Ship!, (short)flagship.Ship!.CrewLevel);
-        wb.Battle.ReachGate(flagship);
-        Run(world, 1);
-        Assert.Same(flagship, wb.Battle.GateReachedBy);
-        Assert.Equal(BattleOutcome.Lost, wb.Outcome);
-        Assert.Equal(BattleExit.Fought, wb.FighterOf("g1")!.Exit);
-        Assert.True(world.GameOver);
+        // A guest joined and alive; the host's flagship, the bomb's carrier, touches the black gate: alive, the
+        // battle is won; in the frame its last crew goes, UQM's WON_LAST_BATTLE needs the flagship's crew
+        // (comm.c), so the game is over.
+        foreach (bool dying in new[] { false, true })
+        {
+            var host = NewHost();
+            host.StartBombShip();
+            host.StartBattle(SaMatraShip.Id);
+            host.Hello(1, "g1", "Guest 1", Net.Protocol.Version);
+            var wb = WreckTests.JoinedInSol(host, "g1");
+            var world = host.World;
+            Assert.Equal(new[] { "host", "g1" }, wb.Fighters.Select(f => f.Player.Id));
+            var flagship = wb.FighterOf("host")!.Starship;
+            if (dying)
+                wb.Battle.DoDamage(flagship.Ship!, (short)flagship.Ship!.CrewLevel);
+            wb.Battle.ReachGate(flagship);
+            Run(world, 1);
+            Assert.Same(flagship, wb.Battle.GateReachedBy);
+            Assert.Equal(dying ? BattleOutcome.Lost : BattleOutcome.Won, wb.Outcome);
+            Assert.Equal(BattleExit.Fought, wb.FighterOf("g1")!.Exit);
+            Assert.Equal(dying, world.GameOver);
+        }
     }
 
     [ContentFact]
