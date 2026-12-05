@@ -72,14 +72,15 @@ public sealed partial class Battle
     /// <summary>
     /// computer_intelligence for a ship the computer flies (CYBORG_CONTROL):
     /// <see cref="TacticalIntelligence"/> at <paramref name="rating"/>, or
-    /// nothing in the last battle (IN_LAST_BATTLE), where UQM's AI doesn't
-    /// fly. For <see cref="Step(Func{Starship, BattleInput})"/>.
+    /// nothing in the last battle (<see cref="LastBattle"/>), where UQM's AI
+    /// doesn't fly. For <see cref="Step(Func{Starship, BattleInput})"/>.
     /// </summary>
-    public BattleInput ComputerIntelligence(Starship ship, CyborgRating rating = CyborgRating.Awesome,
-        bool lastBattle = false)
+    public BattleInput ComputerIntelligence(Starship ship, CyborgRating rating = CyborgRating.Awesome)
     {
+        if (LastBattle)
+            return BattleInput.None;
         ship.Rating = rating;
-        return lastBattle ? BattleInput.None : TacticalIntelligence(ship);
+        return TacticalIntelligence(ship);
     }
 
     /// <summary>

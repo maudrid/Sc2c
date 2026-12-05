@@ -113,16 +113,22 @@ public sealed partial class Battle
             curStatusFlags |= starShip.ShipInputState & StatusFlags.Keys;
         else
         {
-            // Preprocessing for the first time: InitShipStatus and the
-            // captain's window are drawing (their crew and energy come out as they were).
+            // Preprocessing for the first time.
             e.CrewLevel = rd.CrewLevel;
-            starShip.Silhouette.Clear();   // DrawCaptainsWindow
-            rd.Preprocess?.Invoke(e);
-            if (e.Target == null)
-                ShipTransition(e);
-            else
-                e.Target = null;   // the Pkunk's rebirth
-            return;
+            // The Sa-Matra (the last battle's side 1): its captain's window is
+            // stamped into the status area (drawing's); it doesn't warp in,
+            // but goes on to its step, still appearing (lastbat.c's first frame).
+            if (!IsSaMatra(e))
+            {
+                // InitShipStatus and the captain's window are drawing (their crew and energy come out as they were).
+                starShip.Silhouette.Clear();   // DrawCaptainsWindow
+                rd.Preprocess?.Invoke(e);
+                if (e.Target == null)
+                    ShipTransition(e);
+                else
+                    e.Target = null;   // the Pkunk's rebirth
+                return;
+            }
         }
         starShip.CurStatusFlags = curStatusFlags;
 
@@ -210,8 +216,13 @@ public sealed partial class Battle
         }
     }
 
+    // The Sa-Matra's element: side 1's in the last battle (playerNr == NPC_PLAYER_NUM in IN_LAST_BATTLE).
+    private bool IsSaMatra(Element e) => LastBattle && e.PlayerNr == 1;
+
     // spawn_ship: the ship's element, at a random place clear of
-    // everything, facing a random way, warping in on its first frame.
+    // everything, facing a random way, warping in on its first frame; the
+    // Sa-Matra at the arena's centre, facing 0, beyond weapons' damage
+    // (life_span NORMAL_LIFE + 1), with no random draws.
     private bool SpawnShip(Starship starShip)
     {
         var rd = starShip.Code.Load(this, starShip);
@@ -247,13 +258,24 @@ public sealed partial class Battle
         ship.ColorCycleIndex = 0;
         ship.Prim = PrimType.Stamp;
         ship.Current.FrameArray = rd.Ship;
-        starShip.ShipFacing = UqmMath.NormalizeFacing((int)Random.Next("spawn_ship"));
-        ship.Current.Frame = rd.Ship![0].SetAbs(starShip.ShipFacing);
-        do
+        if (IsSaMatra(ship))
         {
-            ship.Current.X = RandomX("spawn_ship");
-            ship.Current.Y = RandomY("spawn_ship");
-        } while (CalculateGravity(ship) || TimeSpaceMatterConflict(ship));
+            starShip.ShipFacing = 0;
+            ship.Current.Frame = rd.Ship![0].SetAbs(starShip.ShipFacing);
+            ship.Current.X = (short)(Size.Width >> 1);
+            ship.Current.Y = (short)(Size.Height >> 1);
+            ++ship.LifeSpan;
+        }
+        else
+        {
+            starShip.ShipFacing = UqmMath.NormalizeFacing((int)Random.Next("spawn_ship"));
+            ship.Current.Frame = rd.Ship![0].SetAbs(starShip.ShipFacing);
+            do
+            {
+                ship.Current.X = RandomX("spawn_ship");
+                ship.Current.Y = RandomY("spawn_ship");
+            } while (CalculateGravity(ship) || TimeSpaceMatterConflict(ship));
+        }
 
         ship.PreprocessFunc = ShipPreprocess;
         ship.PostprocessFunc = ShipPostprocess;
@@ -294,9 +316,15 @@ public sealed partial class Battle
         return ok;
     }
 
-    /// <summary>DeltaCrew: the ship's crew up (to its most) or down; false when none are left.</summary>
+    /// <summary>
+    /// DeltaCrew: the ship's crew up (to its most) or down; false when none
+    /// are left. The Sa-Matra's (side 1's in the last battle) never
+    /// changes ("Samatra can't be crew-modified").
+    /// </summary>
     public bool DeltaCrew(Element e, short crewDelta)
     {
+        if (LastBattle && e.PlayerNr == 1)
+            return true;
         var rd = e.Parent!.RaceDesc!;
         bool ok = true;
         if (crewDelta > 0)

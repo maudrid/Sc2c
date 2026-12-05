@@ -1,0 +1,225 @@
+// Attack on Crateris
+// Copyright (C) 2026 Attack on Crateris contributors.
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+
+using System.Text.Json;
+using Crateris.Core.Combat;
+using Crateris.Core.Data;
+using Crateris.Core.Session;
+using Crateris.Core.World;
+using static Crateris.Core.Tests.WorldBattleTests;
+
+namespace Crateris.Core.Tests;
+
+/// <summary>
+/// The Sa-Matra as a ship (docs/plans/endgame.md, item 3): the last battle
+/// against UQM's own (tests/golden/battle-samatra.json, recorded by
+/// tools/extract/golden/battle.c with lastbat.c linked and CurrentActivity
+/// IN_LAST_BATTLE): the flagship destroying the generators and flying into
+/// the black gate with the bomb (the battle ends) and without it (the gate
+/// is solid), into the gate while the generators live, a fleet ship
+/// against it, and comets and sentinels at a ship sitting still; every
+/// frame compared, each also on the wire. And the last battle's rules: the
+/// Sa-Matra alone on side 1 and nowhere else, no planet or asteroids, the
+/// Sa-Matra's crew never changing, no input from the computer, the camera
+/// never zoomed fully in, the world's last battle (no captain's name, won
+/// by the gate, paying nothing) and --start-battle lastbat.
+/// </summary>
+[Trait("Topic", "combat")]
+public class SaMatraBattleTests
+{
+    private static readonly Lazy<JsonElement> Reference = new(() => Golden.Load("battle-samatra"));
+    private static readonly ShipDescriptions Ships = ShipDescriptions.Load(DataDir);
+
+    public static IEnumerable<object[]> Battles() => BattleReplay.Names("battle-samatra");
+
+    [ContentTheory]
+    [MemberData(nameof(Battles))]
+    public void TheBattleIsUqms(string name)
+    {
+        var reference = Reference.Value;
+        var recorded = BattleReplay.Recorded(reference, name);
+        var input = recorded.GetProperty("input");
+        var ai = input.GetProperty("ai").EnumerateArray().Select(a => a.ValueKind == JsonValueKind.Null ? (CyborgRating?)null
+            : a.GetString() == "awesome" ? CyborgRating.Awesome : throw new InvalidDataException($"a rating {a}")).ToList();
+        var sis = new List<SisShip>();
+        var fleets = input.GetProperty("ships").EnumerateArray().Select((s, side) =>
+        {
+            var (code, crew) = ShipBattleTests.Ship(s);
+            if (code is SisShip flagship)
+                sis.Add(flagship);
+            var icons = RaceShips.Icons(BattleReplay.Ships[s.GetProperty("ship").GetString()!], r => BattleReplay.Sheets.Value.Views(r));
+            // No captain's name on either side: the first ship's and the Sa-Matra's (build.c).
+            return (IReadOnlyList<Starship>)new[] { new Starship(code, (short)side, crew, 0) { CaptainsNameIndex = 0, Icons = icons } };
+        }).ToList();
+        var shipIds = input.GetProperty("ships").EnumerateArray().Select(s => s.GetProperty("ship").GetString()!).ToArray();
+        Assert.Equal(SaMatraShip.Id, shipIds[1]);
+
+        int frame = 0;
+        var battle = BattleReplay.Run(reference, name, fleets, runAwayAllowed: false, colours: true, ai, b =>
+        {
+            RaceShipBattleTests.OnTheWire(name, frame++, b, shipIds);
+            // Its crew never changes (DeltaCrew), whatever hits it, once its first frame gives it.
+            if (frame > 1 && b.Fleet(1)[0].Ship is { } samatra)
+                Assert.True(samatra.CrewLevel == 1, $"{name} frame {frame - 1}: the Sa-Matra's crew is {samatra.CrewLevel}");
+        }, lastBattle: true);
+
+        // gate_collision: the bomb's carrier touching the black gate ended it.
+        bool carrier = recorded.GetProperty("bomb_carrier").GetInt32() == 1;
+        Assert.Equal(carrier && recorded.GetProperty("ended").GetBoolean() && sis.Count == 1, battle.GateReachedBy != null);
+        if (battle.GateReachedBy != null)
+            Assert.Same(fleets[0][0], battle.GateReachedBy);
+        Assert.Equal(carrier, sis.Any(s => s.BombCarrier));
+        ShipBattleTests.CheckFreed(reference, name, battle, sis);
+    }
+
+    private static readonly SolidGraphics Graphics = new();
+
+    private static IShipCode Code(string id) => RaceShips.Code(Ships[id], Graphics.Views);
+
+    private static Starship Ship(string id, int side) =>
+        new(Code(id), (short)side, (ushort)Ships[id].Crew, (ushort)Ships[id].MaxCrew);
+
+    private static Battle NewBattle(bool lastBattle, params Starship[] enemies) =>
+        new(Graphics.Arena(0), new[] { (IReadOnlyList<Starship>)new[] { Ship("chmmr", 0) }, enemies }, 9, lastBattle: lastBattle);
+
+    [Fact]
+    public void TheSaMatraIsTheLastBattlesSideOneAloneAndFoughtNowhereElse()
+    {
+        Assert.Throws<ArgumentException>(() => NewBattle(false, Ship(SaMatraShip.Id, 1)));
+        Assert.Throws<ArgumentException>(() => NewBattle(true, Ship("ilwrath", 1)));
+        Assert.Throws<ArgumentException>(() => NewBattle(true, Ship(SaMatraShip.Id, 1), Ship("ilwrath", 1)));
+        Assert.Throws<ArgumentException>(() => new Battle(Graphics.Arena(0),
+            new[] { (IReadOnlyList<Starship>)new[] { Ship("chmmr", 0) }, new[] { Ship(SaMatraShip.Id, 1) } }, 9,
+            infiniteEnemy: true, lastBattle: true));
+        var battle = NewBattle(true, Ship(SaMatraShip.Id, 1));
+        Assert.True(battle.LastBattle);
+        Assert.Throws<ArgumentException>(() => battle.Join(Ship("ilwrath", 1)));
+        // init_samatra's ship only as the last battle's side 1.
+        Assert.Throws<InvalidOperationException>(() => Code(SaMatraShip.Id).Load(NewBattle(false, Ship("ilwrath", 1)), Ship(SaMatraShip.Id, 1)));
+        Assert.Throws<InvalidOperationException>(() => Code(SaMatraShip.Id).Load(battle, Ship(SaMatraShip.Id, 0)));
+    }
+
+    [Fact]
+    public void TheLastBattleHasNoPlanetOrAsteroidsAndTheSaMatraPlacesItsPartsAtTheCentre()
+    {
+        var battle = NewBattle(true, Ship(SaMatraShip.Id, 1));
+        // InitShips without free_gravity_well's planet and the asteroids: the two ships alone.
+        Assert.Equal(new[] { battle.Fleet(0)[0].Ship, battle.Fleet(1)[0].Ship }, battle.List.Elements);
+        var samatra = battle.Fleet(1)[0].Ship!;
+        Assert.Equal((battle.Size.Width >> 1, battle.Size.Height >> 1), (samatra.Current.X, samatra.Current.Y));
+        Assert.Equal(0, battle.Fleet(1)[0].ShipFacing);
+
+        // Its first frame: eight generators, the turret and the gate, all its own and unmoving.
+        battle.Step(_ => BattleInput.None);
+        var parts = battle.List.Elements.Where(e => e.PlayerNr == 1 && e != samatra).ToList();
+        Assert.Equal(10, parts.Count);
+        Assert.All(parts, p => Assert.True(p.Velocity.IsZero));
+        Assert.Equal((samatra.Current.X, samatra.Current.Y), (samatra.Next.X, samatra.Next.Y));
+    }
+
+    [Fact]
+    public void TheSaMatrasCrewNeverChangesAndTheComputerGivesNoInput()
+    {
+        var battle = NewBattle(true, Ship(SaMatraShip.Id, 1));
+        battle.Step(_ => BattleInput.None);
+        var samatra = battle.Fleet(1)[0].Ship!;
+        ushort crew = samatra.CrewLevel;
+        Assert.True(battle.DeltaCrew(samatra, -5));
+        Assert.True(battle.DeltaCrew(samatra, 5));
+        battle.DoDamage(samatra, 3);
+        Assert.Equal(crew, samatra.CrewLevel);
+        // CREW_IMMUNE: the Syreen's song takes none of it away (AbandonShip).
+        var chmmr = battle.Fleet(0)[0].Ship!;
+        int elements = battle.List.Elements.Count();
+        battle.AbandonShip(samatra, chmmr, 5);
+        Assert.Equal(elements, battle.List.Elements.Count());
+        Assert.Equal(crew, samatra.CrewLevel);
+        // Elsewhere crew is crew.
+        Assert.True(battle.DeltaCrew(chmmr, -5));
+        Assert.Equal(Ships["chmmr"].Crew - 5, chmmr.CrewLevel);
+
+        // intel.c: no input from the computer in the last battle, for either side.
+        Assert.Equal(BattleInput.None, battle.ComputerIntelligence(battle.Fleet(0)[0]));
+        Assert.Equal(BattleInput.None, battle.ComputerIntelligence(battle.Fleet(1)[0]));
+    }
+
+    [Fact]
+    public void TheCameraNeverZoomsFullyIn()
+    {
+        // The ships together: the step zoom a step out, the smooth zoom at least 2x.
+        Assert.Equal(0, Battle.CalcReduction(BattleZoom.Step, 0, 0, 0));
+        Assert.Equal(1, Battle.CalcReduction(BattleZoom.Step, 0, 0, 0, lastBattle: true));
+        Assert.True(Battle.CalcReduction(BattleZoom.Smooth, 1 << 8, 0, 0) < 2 << 8);
+        Assert.Equal(2 << 8, Battle.CalcReduction(BattleZoom.Smooth, 1 << 8, 0, 0, lastBattle: true));
+        // Far apart, as anywhere.
+        Assert.Equal(Battle.CalcReduction(BattleZoom.Step, 2, 3000, 3000), Battle.CalcReduction(BattleZoom.Step, 2, 3000, 3000, lastBattle: true));
+        Assert.Equal(Battle.CalcReduction(BattleZoom.Smooth, 4 << 8, 3000, 3000),
+            Battle.CalcReduction(BattleZoom.Smooth, 4 << 8, 3000, 3000, lastBattle: true));
+    }
+
+    [Fact]
+    public void TheWorldsLastBattleIsAgainstTheSaMatraAloneAndNowhereElse()
+    {
+        var last = new BattleStart(PaysSalvage: false, LastBattle: true);
+        Assert.Throws<ArgumentException>(() => NewWorld().StartBattle("host", EnemyFleet.Of(SaMatraShip.Id)));
+        Assert.Throws<ArgumentException>(() => NewWorld().StartBattle("host", EnemyFleet.Of(Ilwrath), last));
+        Assert.Throws<ArgumentException>(() => NewWorld().StartBattle("host", EnemyFleet.Of(SaMatraShip.Id, SaMatraShip.Id), last));
+        Assert.Throws<ArgumentException>(() => NewWorld().StartBattle("host", EnemyFleet.InfiniteOf(SaMatraShip.Id), last));
+        Assert.DoesNotContain(SaMatraShip.Id, BattleKit.Enemies);
+        Assert.Contains(Ships[SaMatraShip.Id], BattleKit.Fighters(Ships));
+
+        var world = NewWorld();
+        var wb = world.StartBattle("host", EnemyFleet.Of(SaMatraShip.Id), last);
+        Assert.True(wb.Battle.LastBattle);
+        Assert.IsType<SaMatraShip>(wb.Enemy.Code);
+        Assert.Equal(0, wb.Enemy.CaptainsNameIndex);
+    }
+
+    [ContentFact]
+    public void ReachingTheBlackGateWinsTheLastBattlePayingNothing()
+    {
+        var world = InSol();
+        world.MakeBombShip();
+        var wb = world.StartBattle("host", EnemyFleet.Of(SaMatraShip.Id), new BattleStart(PaysSalvage: false, LastBattle: true));
+        var flagship = wb.FighterOf("host")!.Starship;
+        Assert.True(Assert.IsType<SisShip>(flagship.Code).BombCarrier);
+        for (int i = 0; i < 60 && !Warped(wb.Battle); ++i)
+            Run(world, 1);
+        Assert.Null(wb.Outcome);
+        wb.Battle.ReachGate(flagship);
+        Run(world, 1);
+        Assert.Equal(BattleOutcome.Won, wb.Outcome);
+        Assert.Equal(0u, wb.SalvagePaid);
+    }
+
+    [ContentFact]
+    public void StartBattleLastbatStartsTheLastBattleWithOrWithoutTheBomb()
+    {
+        foreach (bool bomb in new[] { false, true })
+        {
+            var host = NewHost();
+            if (bomb)
+                host.StartBombShip();
+            Assert.Equal("Starting in the last battle against the Sa-Matra by Earth" + (bomb ? ", carrying the bomb" : ", without the bomb"),
+                host.StartBattle(" lastbat "));
+            var wb = Assert.Single(host.World.Battles);
+            Assert.True(wb.Battle.LastBattle);
+            Assert.False(wb.Start.PaysSalvage);
+            Assert.Equal(bomb, Assert.IsType<SisShip>(wb.FighterOf("host")!.Starship.Code).BombCarrier);
+        }
+        Assert.Throws<ArgumentException>(() => NewHost().StartBattle("lastbat,ilwrath"));
+    }
+
+    private static HostSession NewHost()
+    {
+        var host = HostSession.New(new GameSettings(), NewGameData.Load(DataDir, WorldBattleTests.Systems.Value.Map), "host", "Host",
+            WorldBattleTests.Systems.Value, TestContent.Shapes);
+        host.World.BattleKit = Kit();
+        return host;
+    }
+}

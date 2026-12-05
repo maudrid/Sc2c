@@ -49,30 +49,38 @@ public sealed class BattleKit
     public static IReadOnlyList<string> Enemies => Combat.RaceShips.Ported;
 
     /// <summary>
-    /// The ships in data/ships.json no battle of the port has: the Sa-Matra
-    /// (lastbat, the endgame's last battle, not a ship of 16 facings) and
-    /// the Ur-Quan drone (probe, which never fights and has no battle graphics).
+    /// The ships in data/ships.json no battle of the port has: the Ur-Quan
+    /// drone (probe, which never fights and has no battle graphics).
     /// </summary>
-    public static readonly IReadOnlyList<string> NotFought = new[] { "lastbat", "probe" };
+    public static readonly IReadOnlyList<string> NotFought = new[] { "probe" };
+
+    /// <summary>
+    /// The Sa-Matra (lastbat, endgame item 3): fought only in the last
+    /// battle (<see cref="BattleStart.LastBattle"/>), not a race ship.
+    /// </summary>
+    public const string SaMatra = SaMatraShip.Id;
 
     /// <summary>
     /// Every race ship, in data/ships.json's order: every ship but the
-    /// flagship and <see cref="NotFought"/>'s, the Ilwrath and stage 4b's 24.
+    /// flagship, the Sa-Matra and <see cref="NotFought"/>'s, the Ilwrath and
+    /// stage 4b's 24.
     /// </summary>
     public static IEnumerable<ShipDescription> RaceShips(ShipDescriptions ships) =>
-        ships.All.Where(s => s.Id != ShipDescriptions.Flagship && !NotFought.Contains(s.Id));
+        ships.All.Where(s => s.Id != ShipDescriptions.Flagship && s.Id != SaMatra && !NotFought.Contains(s.Id));
 
     /// <summary>
     /// Every ship a battle can have, its code ported yet or not: the
     /// flagship (which escorts fly too, stage 4 decision 3), every race
-    /// ship (<see cref="RaceShips"/>), and Tanaka's damaged Shofixti scout
-    /// (<see cref="ShipDescriptions.TanakasScout"/>, stage 3b-2 item 5). The
-    /// game makes their shapes as the content is opened, headless too, and
-    /// with a window their sprites, so a broken sheet of any of them is
-    /// found then, not in a battle.
+    /// ship (<see cref="RaceShips"/>), Tanaka's damaged Shofixti scout
+    /// (<see cref="ShipDescriptions.TanakasScout"/>, stage 3b-2 item 5) and
+    /// the Sa-Matra (<see cref="SaMatra"/>, the last battle's). The game
+    /// makes their shapes as the content is opened, headless too, and with
+    /// a window their sprites, so a broken sheet of any of them is found
+    /// then, not in a battle.
     /// </summary>
     public static IEnumerable<ShipDescription> Fighters(ShipDescriptions ships) =>
-        RaceShips(ships).Prepend(ships[ShipDescriptions.Flagship]).Append(ships[ShipDescriptions.TanakasScout]);
+        RaceShips(ships).Prepend(ships[ShipDescriptions.Flagship]).Append(ships[ShipDescriptions.TanakasScout])
+            .Append(ships[SaMatra]);
 
     /// <summary>
     /// The ship a battle in the world flies for a race ship's id: the
@@ -188,12 +196,13 @@ public sealed record EnemyFleet(IReadOnlyList<EnemyFleetShip> Ships, bool Infini
 /// fleet's crews are its ships', <see cref="EnemyFleet"/>), whether an Ilwrath may cloak
 /// (<see cref="IlwrathShip.NoCloak"/>, the Earth fight's rule), whether it
 /// pays salvage (UQM marks the Earth Ilwrath's as paying none, race_id ~0),
-/// and whether it may be retreated from at all (in an encounter, as UQM's
+/// whether it may be retreated from at all (in an encounter, as UQM's
 /// RunAwayAllowed: the starbase must also be available, and the bomb's
-/// carrier can't).
+/// carrier can't), and whether it's the last battle (IN_LAST_BATTLE,
+/// endgame item 3: against the Sa-Matra alone, <see cref="Battle.LastBattle"/>).
 /// </summary>
 public sealed record BattleStart(int? EnemyCrew = null, bool NoCloak = false, bool PaysSalvage = true,
-    bool RetreatAllowed = true);
+    bool RetreatAllowed = true, bool LastBattle = false);
 
 /// <summary>
 /// Where a battle started, and its marker is: in hyperspace (no star; X and

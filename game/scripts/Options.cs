@@ -42,7 +42,9 @@ namespace Crateris.Game;
 /// zoqfot, thradd, umgah, utwig, mycon, androsyn, mmrnmhrm, chenjesu, slylandr, urquan, blackurq (the Kohr-Ah), human
 /// (the Earthling), chmmr, shofixti, syreen, orz, melnorme, vux or pkunk; up to 14 ships, each warping in when the one
 /// before it dies, and a win pays the first ship's race's bounty for each; Escape retreats; with fleet ships, from
-/// --start-fleet, the host chooses each ship to send in on the pick screen, the flagship the last choice),
+/// --start-fleet, the host chooses each ship to send in on the pick screen, the flagship the last choice; or lastbat alone:
+/// the last battle against the Sa-Matra (endgame item 3), paying nothing, its gate ending it for the host's flagship as the
+/// bomb's carrier with --start-bomb-ship, solid to any other ship),
 /// --start-encounter SHIP[:SHIPS] (host: a group of that ship's race, by data/ships.json's id as --start-battle's or a
 /// race by races.h's name, YEHAT_REBEL_SHIP for the Yehat rebels, of SHIPS ships or the race's fewest in a group, appears by the host and flies at it: in hyperspace with --start-at, else a
 /// new game after the opening, in flight by Earth, in Sol's inner system; touching it meets it: the encounter screen, chosen
@@ -151,7 +153,7 @@ public sealed class Options
     /// <summary>--start-docked: a new game starts docked at Earth's starbase's menu, as after the opening (testing).</summary>
     public bool StartDocked { get; private set; }
 
-    /// <summary>--start-battle RACE[,RACE...]: a new game starts after the opening, in a battle by Earth against a fleet of these races' ships (up to 14), one at a time (testing).</summary>
+    /// <summary>--start-battle RACE[,RACE...]: a new game starts after the opening, in a battle by Earth against a fleet of these races' ships (up to 14), one at a time, or with lastbat alone in the last battle against the Sa-Matra (testing).</summary>
     public string? StartBattle { get; private set; }
 
     /// <summary>--start-encounter SHIP[:SHIPS]: a group of that ship's race appears by the host (in hyperspace with --start-at, else after the opening by Earth) and flies at it (testing, stage 3b-1 item 5).</summary>

@@ -181,6 +181,10 @@ public sealed partial class GameWorld
     /// fleet empty or of more than MAX_SHIPS_PER_SIDE's 14, a ship not ported, a crew out of its ship's range, an
     /// infinite fleet of more than one ship or with a crew, or
     /// <see cref="BattleStart.EnemyCrew"/> given with a fleet are argument errors.
+    /// The last battle (<see cref="BattleStart.LastBattle"/>, endgame item 3)
+    /// is against the Sa-Matra alone (<see cref="BattleKit.SaMatra"/>, with
+    /// no captain's name), which isn't fought in any other: either otherwise
+    /// is an argument error.
     /// </summary>
     public WorldBattle StartBattle(string id, EnemyFleet fleet, BattleStart? start = null) =>
         StartBattle(id, fleet, start ?? new BattleStart(), crewInStart: false);
@@ -203,9 +207,14 @@ public sealed partial class GameWorld
             throw new ArgumentException("an infinite fleet is one ship, with full crew", nameof(fleet));
         if (start.EnemyCrew is not null && !crewInStart)
             throw new ArgumentException("a fleet's crews are its ships'", nameof(start));
+        // The last battle (endgame item 3) is against the Sa-Matra alone; it's fought nowhere else.
+        if (start.LastBattle && (fleet.Infinite || fleet.Ships.Count != 1 || fleet.Ships[0].Ship != BattleKit.SaMatra))
+            throw new ArgumentException($"the last battle is against the Sa-Matra ({BattleKit.SaMatra}) alone", nameof(fleet));
         foreach (var s in fleet.Ships)
-            if (!BattleKit.Enemies.Contains(s.Ship))
-                throw new ArgumentException($"{s.Ship} isn't a ship that can be fought (ported: {string.Join(", ", BattleKit.Enemies)})");
+            if (!BattleKit.Enemies.Contains(s.Ship) && !(start.LastBattle && s.Ship == BattleKit.SaMatra))
+                throw new ArgumentException(s.Ship == BattleKit.SaMatra
+                    ? $"the Sa-Matra ({BattleKit.SaMatra}) is fought only in the last battle"
+                    : $"{s.Ship} isn't a ship that can be fought (ported: {string.Join(", ", BattleKit.Enemies)})");
         var player = Find(id) ?? throw new ArgumentException($"no player {id}");
         var ship = player.Ship;
         if (GameOver || StoryPaused)
@@ -252,7 +261,9 @@ public sealed partial class GameWorld
             var enemyShip = new Starship(RaceShips.Code(description, kit.Graphics.Views, start.NoCloak), 1, (ushort)crew,
                 (ushort)description.MaxCrew) { Icons = RaceShips.Icons(description, kit.Graphics.Views) };
             byte name;
-            if (s.Captain is int captain && !fleet.Infinite)
+            if (start.LastBattle)
+                name = 0;   // the Sa-Matra has no captain's name (build.c's SAMATRA_SHIP)
+            else if (s.Captain is int captain && !fleet.Infinite)
                 name = (byte)captain;   // the group's own (a system's group file keeps each ship's)
             else
             {
@@ -269,7 +280,7 @@ public sealed partial class GameWorld
         var battle = new Battle(kit.Graphics.Arena(planet),
             new[] { fighter.Armada?.Ships ?? new[] { fighter.Starship }, enemies.Select(e => e.Item1).ToArray() },
             seed, runAwayAllowed: true, size: ArenaSize.Scaled(Settings.BattleArenaScale), maxElements: Settings.BattleMaxElements,
-            infiniteEnemy: fleet.Infinite);
+            infiniteEnemy: fleet.Infinite, lastBattle: start.LastBattle);
         var wb = new WorldBattle(number, place, planet, battle, enemies, fleet, start, id, Frame)
         {
             PlaceIp = ship.Ip is { } at ? IpFlight.AtRest(at.Save()) : null,
@@ -718,7 +729,9 @@ public sealed partial class GameWorld
     /// the pick screen is still in it (stage 4b item 8, decision 2): the
     /// flagship waits, counted; the fleet ship flown keeps its crew, or is
     /// gone; the fleet's crews are written back. Won if the
-    /// enemy is out and a player still in it (decision 9), and a
+    /// enemy is out and a player still in it (decision 9), or in the last
+    /// battle if the bomb's carrier reached the Sa-Matra's black gate
+    /// (<see cref="Battle.GateReachedBy"/>; it pays nothing), and a
     /// battle that pays salvage pays the encounter race's RACE_SHIP_COST / 8
     /// for each enemy ship (none for a race without a ship cost), split
     /// equally between those players, one share each whatever they fly
@@ -781,7 +794,9 @@ public sealed partial class GameWorld
             }
         }
 
-        bool won = survivors.Count > 0 && battle.BattleCounter[1] == 0;
+        // The last battle is won by the bomb's carrier reaching the Sa-Matra's black gate (gate_collision),
+        // which is never destroyed (endgame item 3; item 5 brings the victory after it).
+        bool won = survivors.Count > 0 && (battle.BattleCounter[1] == 0 || battle.GateReachedBy != null);
         wb.Outcome = won ? BattleOutcome.Won : BattleOutcome.Lost;
         // UninitEncounter's npc_built_ship_q: those destroyed are gone (on a win, every
         // one), the rest keeping the crew recorded (UpdateShipFragCrew, as each died,

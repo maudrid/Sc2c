@@ -237,15 +237,17 @@ public sealed partial class Battle
     }
 
     // CalcReduction: how far out to zoom for two ships dx and dy apart.
-    private int CalcReduction(short dx, short dy) => CalcReduction(Zoom, ZoomOut, dx, dy);
+    private int CalcReduction(short dx, short dy) => CalcReduction(Zoom, ZoomOut, dx, dy, LastBattle);
 
     /// <summary>
     /// CalcReduction: how far out a camera at <paramref name="zoomOut"/>
     /// zooms for two ships <paramref name="dx"/> and <paramref name="dy"/>
     /// apart (each way, not negative). A player's own camera (stage 4a item
-    /// 12) zooms as the battle's does.
+    /// 12) zooms as the battle's does. In the last battle
+    /// (<paramref name="lastBattle"/>) it never zooms fully in: the step
+    /// zoom stays a step out, the smooth zoom at least 2x.
     /// </summary>
-    public static int CalcReduction(BattleZoom zoom, int zoomOut, short dx, short dy)
+    public static int CalcReduction(BattleZoom zoom, int zoomOut, short dx, short dy, bool lastBattle = false)
     {
         int nextReduction;
         if (zoom == BattleZoom.Step)
@@ -267,6 +269,9 @@ public sealed partial class Battle
                     || ((sdy + hysteresisY) << (MaxVisReduction - nextReduction)) > TransitionHeight)
                     nextReduction += ReductionShift;   // if we don't zoom in, we want to stay at next+1
             }
+
+            if (nextReduction == 0 && lastBattle)
+                nextReduction += ReductionShift;
         }
         else
         {
@@ -283,6 +288,9 @@ public sealed partial class Battle
                 dy = MaxZoomOut;
 
             nextReduction = dy > dx ? dy : dx;
+
+            if (nextReduction < 2 << ZoomShift && lastBattle)
+                nextReduction = 2 << ZoomShift;
         }
         return (ushort)nextReduction;
     }

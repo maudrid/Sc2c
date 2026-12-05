@@ -247,9 +247,15 @@ public sealed partial class Battle
     /// one ship's crew INFINITE_FLEET): its one ship comes back each time it
     /// dies, with full crew and a new captain, so side 1 never runs out.
     /// </param>
+    /// <param name="lastBattle">
+    /// The last battle (IN_LAST_BATTLE, endgame item 3): side 1 is the
+    /// Sa-Matra alone (<see cref="SaMatraShip"/>), and the arena has no
+    /// planet or asteroids (<see cref="LastBattle"/>).
+    /// </param>
     public Battle(BattleArena arena, IReadOnlyList<IReadOnlyList<Starship>> fleets, uint seed,
         BattleZoom zoom = BattleZoom.Smooth, bool runAwayAllowed = false, List<string>? randomPlaces = null,
-        ArenaSize? size = null, int maxElements = DisplayList.MaxDisplayElements, bool infiniteEnemy = false)
+        ArenaSize? size = null, int maxElements = DisplayList.MaxDisplayElements, bool infiniteEnemy = false,
+        bool lastBattle = false)
     {
         if (fleets.Count != NumSides)
             throw new ArgumentException("a battle has two sides");
@@ -266,6 +272,11 @@ public sealed partial class Battle
         if (infiniteEnemy && _fleets[1].Count != 1)
             throw new ArgumentException("an infinite fleet is one ship, brought back each time it dies");
         InfiniteEnemy = infiniteEnemy;
+        if (lastBattle && (infiniteEnemy || _fleets[1].Count != 1 || _fleets[1][0].Code is not SaMatraShip))
+            throw new ArgumentException("the last battle's side 1 is the Sa-Matra alone");
+        if (!lastBattle && _fleets[1].Any(s => s.Code is SaMatraShip))
+            throw new ArgumentException("the Sa-Matra fights only in the last battle");
+        LastBattle = lastBattle;
         Random = new BattleRandom(seed) { Places = randomPlaces };
 
         // Side 0 may be one armada (stage 4b item 8): its player picks its first ship.
@@ -306,6 +317,36 @@ public sealed partial class Battle
 
     /// <summary>Whether the enemy's fleet is infinite (FleetIsInfinite): its one ship brought back each time it dies.</summary>
     public bool InfiniteEnemy { get; }
+
+    /// <summary>
+    /// Whether this is the last battle (IN_LAST_BATTLE, endgame item 3):
+    /// against the Sa-Matra (<see cref="SaMatraShip"/>), at the arena's
+    /// centre, facing 0; no planet or asteroids (InitShips); the camera
+    /// never zoomed fully in (CalcReduction); no input from the computer
+    /// (<see cref="ComputerIntelligence"/>); and side 1's crew unchanged by
+    /// anything (DeltaCrew).
+    /// </summary>
+    public bool LastBattle { get; }
+
+    /// <summary>
+    /// The player ship whose touch of the Sa-Matra's black gate ended the
+    /// last battle (gate_collision clearing IN_BATTLE: the bomb's carrier,
+    /// endgame item 3), or null.
+    /// </summary>
+    public Starship? GateReachedBy { get; private set; }
+
+    /// <summary>gate_collision: the bomb's carrier touches the black gate, and the last battle ends (IN_BATTLE cleared).</summary>
+    internal void ReachGate(Starship carrier)
+    {
+        GateReachedBy ??= carrier;
+        InBattle = false;
+    }
+
+    /// <summary>
+    /// The Sa-Matra's generators' places: a place aligned to the farthest
+    /// zoom's pixel (&amp; ~((SCALED_ONE &lt;&lt; MAX_VIS_REDUCTION) - 1)).
+    /// </summary>
+    internal static short VisAlign(int x) => (short)(x & ~((ScaledOne << MaxVisReduction) - 1));
 
     /// <summary>
     /// battle_counter: each side's ships still able to fight (an infinite
@@ -404,6 +445,8 @@ public sealed partial class Battle
             throw new InvalidOperationException("the battle is over");
         if (ship.PlayerNr is < 0 or >= NumSides)
             throw new ArgumentException($"a ship of side {ship.PlayerNr} can't join");
+        if (LastBattle && ship.PlayerNr == 1)
+            throw new ArgumentException("the last battle's side 1 is the Sa-Matra alone");
         if (_fleets.Any(f => f.Contains(ship)))
             throw new ArgumentException("the ship is already in the battle");
         if (ship.Armada != null)
@@ -631,11 +674,14 @@ public sealed partial class Battle
     /// <summary>MAKE_RGB15: a colour as <see cref="Element.PrimColor"/> keeps it.</summary>
     public static int Rgb15(int r, int g, int b) => (r << 10) | (g << 5) | b;
 
-    // init.c's InitShips, for a battle outside hyperspace and the last battle.
+    // init.c's InitShips, for a battle outside hyperspace: the last battle has
+    // no planet or asteroids (free_gravity_well).
     private void InitShips()
     {
         InitDisplayList();
         InitGalaxy();
+        if (LastBattle)
+            return;
         const int numAsteroids = 5;
         for (int i = 0; i < numAsteroids; ++i)
             SpawnAsteroid(null);

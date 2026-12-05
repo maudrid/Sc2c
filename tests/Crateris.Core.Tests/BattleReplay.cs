@@ -18,7 +18,8 @@ namespace Crateris.Core.Tests;
 /// <summary>
 /// Replays a battle UQM's own engine recorded (tools/extract/golden/battle.c:
 /// tests/golden/battle.json, battle-ships.json, battle-ai.json; stage 4b's
-/// race ships' battle-races-1.json to 3.json, once their code is ported) from its
+/// race ships' battle-races-1.json to 3.json, once their code is ported;
+/// endgame item 3's last battle, battle-samatra.json) from its
 /// seed and keys (or its AI), comparing every frame's random generator,
 /// camera, ships, elements (as the netplay checksum takes them) and random
 /// draws, and where recorded each side's input.
@@ -70,9 +71,12 @@ internal static class BattleReplay
     /// rest by the steps' keys; when the battle recorded each frame's inputs,
     /// they're compared too. <paramref name="eachFrame"/>, if given, is
     /// shown the battle after each frame is compared (the first before any).
+    /// <paramref name="lastBattle"/>: the last battle (battle-samatra.json's,
+    /// endgame item 3), against the Sa-Matra.
     /// </summary>
     public static Battle Run(JsonElement reference, string name, IReadOnlyList<IReadOnlyList<Starship>> fleets,
-        bool runAwayAllowed, bool colours, IReadOnlyList<CyborgRating?>? ai = null, Action<Battle>? eachFrame = null)
+        bool runAwayAllowed, bool colours, IReadOnlyList<CyborgRating?>? ai = null, Action<Battle>? eachFrame = null,
+        bool lastBattle = false)
     {
         var recorded = Recorded(reference, name);
         var input = recorded.GetProperty("input");
@@ -82,7 +86,8 @@ internal static class BattleReplay
         var arena = Sheets.Value.Arena(new[] { $"{planet}.large", $"{planet}.medium", $"{planet}.small" });
         var places = new List<string>();
         var zoom = input.TryGetProperty("zoom", out var z) && z.GetString() == "step" ? BattleZoom.Step : BattleZoom.Smooth;
-        var battle = new Battle(arena, fleets, input.GetProperty("seed").GetUInt32(), zoom, runAwayAllowed, places);
+        var battle = new Battle(arena, fleets, input.GetProperty("seed").GetUInt32(), zoom, runAwayAllowed, places,
+            lastBattle: lastBattle);
 
         // InitGalaxy's stars.
         Assert.Equal(recorded.GetProperty("stars").EnumerateArray().Select(p => (p[0].GetInt32(), p[1].GetInt32())),
@@ -132,6 +137,8 @@ internal static class BattleReplay
     /// recorded it, after the floating crew went to the ships left. A
     /// ship never picked keeps the crew it came with, which for a player
     /// ship is the port's own (none: SisShip.Load), not the recording's.
+    /// In the last battle UQM records none (UninitShips empties its race
+    /// queues outside an encounter); each ship is only freed.
     /// </summary>
     public static void End(JsonElement reference, string name, Battle battle)
     {
@@ -146,6 +153,13 @@ internal static class BattleReplay
         {
             var want = freed[side].Ints();
             var fleet = battle.Fleet(side);
+            if (battle.LastBattle)
+            {
+                // Outside an encounter UninitShips empties the race queues: nothing recorded.
+                Assert.Empty(want);
+                Assert.All(fleet, s => Assert.Null(s.RaceDesc));
+                continue;
+            }
             Assert.Equal(want.Length, fleet.Count);
             for (int i = 0; i < fleet.Count; ++i)
             {

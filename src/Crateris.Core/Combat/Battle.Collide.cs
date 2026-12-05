@@ -16,7 +16,7 @@ namespace Crateris.Core.Combat;
 // collide.c's momentum and gravity.c's pull.
 public sealed partial class Battle
 {
-    private const int CollisionTurnWait = 1;
+    internal const int CollisionTurnWait = 1;
     internal const int CollisionThrustWait = 3;
     private const int GravityThreshold = 255;
 

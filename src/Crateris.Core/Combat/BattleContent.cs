@@ -108,13 +108,17 @@ public sealed class BattleShapes
     {
         var list = ships.ToList();
         var shapes = Load(decoded, BattleResources.ContactSheets(list, planets));
-        // A ship turns through 16 facings, a frame each (ship_preprocess).
+        // A ship turns through 16 facings, a frame each (ship_preprocess). The
+        // Sa-Matra never turns: its hull is frame 0, its turret's frames 1 to
+        // 10 and its gate's from 11 on the same sheet (lastbat.c).
+        const int saMatraFrames = 12;
         foreach (var ship in list)
         {
             string hull = ShipGraphics.Sheets(ship.Graphics.Ship)?[0]
                 ?? throw new ContentPackageException($"{ship.Id} has no ship graphics to fight with");
-            if (shapes[hull].Count < UqmMath.Facings)
-                throw new ContentPackageException($"{hull} has {shapes[hull].Count} frames; a ship needs {UqmMath.Facings}");
+            int needs = ship.Id == SaMatraShip.Id ? saMatraFrames : UqmMath.Facings;
+            if (shapes[hull].Count < needs)
+                throw new ContentPackageException($"{hull} has {shapes[hull].Count} frames; {(ship.Id == SaMatraShip.Id ? "the Sa-Matra" : "a ship")} needs {needs}");
         }
         return shapes;
     }

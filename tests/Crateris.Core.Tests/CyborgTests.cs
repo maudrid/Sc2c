@@ -183,12 +183,13 @@ public class CyborgTests
         Assert.Equal(MoveState.Avoid, weapon.MoveState);
     }
 
+    // The AI gives no input in the last battle (Battle.LastBattle): SaMatraBattleTests'.
     [Fact]
-    public void TheAiDoesntFlyInTheLastBattle()
+    public void TheAiFliesOutsideTheLastBattle()
     {
         var (battle, _, ilwrath) = Fought();
+        Assert.False(battle.LastBattle);
         Assert.NotEqual(BattleInput.None, battle.ComputerIntelligence(ilwrath));
-        Assert.Equal(BattleInput.None, battle.ComputerIntelligence(ilwrath, lastBattle: true));
     }
 
     [Fact]

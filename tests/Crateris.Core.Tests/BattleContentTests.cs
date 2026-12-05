@@ -48,14 +48,18 @@ public class BattleContentTests
         Assert.Equal(all.Append(PickScreenDrawing.PickSheet).OrderBy(r => r), sprites.Resources.OrderBy(r => r));
         Assert.Equal(2, sprites.Count(PickScreenDrawing.PickSheet));
         // The flagship and 25 race ships, each with its ship sheets, a
-        // captain's window and icons, and Tanaka's damaged scout (stage 3b-2
-        // item 5), the Shofixti's icons with a hull and captain's window of its own.
-        Assert.Equal(27, Fighters.Length);
-        Assert.Equal(ShipDescriptions.TanakasScout, Fighters[^1].Id);
-        Assert.Equal(26, all.Count(r => r.EndsWith(".captain")));
+        // captain's window and icons, Tanaka's damaged scout (stage 3b-2
+        // item 5), the Shofixti's icons with a hull and captain's window of
+        // its own, and the Sa-Matra (endgame item 3), with a captain's window
+        // but no icons.
+        Assert.Equal(28, Fighters.Length);
+        Assert.Equal(ShipDescriptions.TanakasScout, Fighters[^2].Id);
+        Assert.Equal(SaMatraShip.Id, Fighters[^1].Id);
+        Assert.Equal(27, all.Count(r => r.EndsWith(".captain")));
         Assert.Single(all, r => r.EndsWith(".oldcaptain"));
         Assert.Equal(3, all.Count(r => r.Contains(".oldscout.")));
         Assert.Equal(26, all.Count(r => r.EndsWith(".icons")));
+        Assert.Null(Fighters[^1].Graphics.Icons);
         // Every resource's frames as UQM's loader loads them (battle-masks.json's frames).
         var frames = Golden.Load("battle-masks").GetProperty("frames");
         Assert.Equal(frames.EnumerateObject().Select(f => f.Name).OrderBy(n => n), all.OrderBy(r => r));
@@ -64,11 +68,14 @@ public class BattleContentTests
         // Every ship turns through 16 facings at each zoom, and every
         // captain's window has UQM's 15 frames (the background, then the
         // turn's, thrust's, weapon's and special's, DrawCaptainsWindow) but
-        // the Shofixti's 20 (its self-destruct's three more steps).
+        // the Shofixti's 20 (its self-destruct's three more steps); the
+        // Sa-Matra, which never turns, has its hull, its turret's 10 and its
+        // gate's 4, and a captain's window of one frame (it has no captain).
         foreach (var ship in Fighters)
         {
-            Assert.All(ship.Graphics.Ship, r => Assert.Equal(16, sprites.Count(r!)));
-            Assert.True(sprites.Count(ship.Graphics.Captain!) == (ship.Id == "shofixti" ? 20 : 15), $"{ship.Id}'s captain");
+            bool samatra = ship.Id == SaMatraShip.Id;
+            Assert.All(ship.Graphics.Ship, r => Assert.Equal(samatra ? 15 : 16, sprites.Count(r!)));
+            Assert.True(sprites.Count(ship.Graphics.Captain!) == (ship.Id == "shofixti" ? 20 : samatra ? 1 : 15), $"{ship.Id}'s captain");
         }
         // The package's sheets, as UQM 0.8.0's are: 16 facings of each
         // ship at each zoom, the flagship's 27 shots (blasters, cannons
@@ -118,8 +125,10 @@ public class BattleContentTests
         // The status panel names a ship from its race strings (shipstat.c:
         // entry 1) and its captain from one of the 16 from NAME_OFFSET, 5
         // (build.h, PickCaptainName). The flagship's names are the player's own.
+        // The Sa-Matra's status panel names nothing (lastbat.c's race_strings: none).
         Assert.Null(Fighters[0].RaceStrings);
-        foreach (var ship in Fighters[1..])
+        Assert.Null(Fighters[^1].RaceStrings);
+        foreach (var ship in Fighters[1..^1])
         {
             var table = TestContent.With(p => StringTable.Load(p, ship.RaceStrings!));
             Assert.True(table.Count >= 5 + 16, $"{ship.RaceStrings} has {table.Count} strings");
@@ -155,14 +164,16 @@ public class BattleContentTests
         // (Tanaka's damaged scout's own hull among them).
         int raceFrames = Fighters.Where(f => f.Id is not (ShipDescriptions.Flagship or ShipDescriptions.Ilwrath))
             .SelectMany(f => new[] { f.Graphics.Ship, f.Graphics.Weapon, f.Graphics.Special }
-                .Select(ShipGraphics.Sheets).OfType<IReadOnlyList<string>>().Select(v => v[0]).Append(f.Graphics.Icons!))
+                .Select(ShipGraphics.Sheets).OfType<IReadOnlyList<string>>().Select(v => v[0]).Append(f.Graphics.Icons).OfType<string>())
             .Distinct().Sum(id => want.GetProperty(id).GetArrayLength());
         Assert.Equal(16 + 27 + 1 + 16 + 8 + 2 + 21 + 8 + 9 + 3 + 60, frames - raceFrames);
-        // Stage 4b's 1,202, and the damaged scout's hull (16).
-        Assert.Equal(1218, frames);
+        // Stage 4b's 1,202, the damaged scout's hull (16), and the Sa-Matra's
+        // ship, weapon and special sheets (15, 30 and 22: every frame, as
+        // UQM's loader makes them).
+        Assert.Equal(1218 + 15 + 30 + 22, frames);
         // The VUX's limpets are placed on a ship's silhouette, its icons'
         // frame 1 (ModifySilhouette): every race ship's icons have it.
-        Assert.All(Fighters[1..], f => Assert.Equal(2, shapes[f.Graphics.Icons!].Count));
+        Assert.All(Fighters[1..^1], f => Assert.Equal(2, shapes[f.Graphics.Icons!].Count));
         // A planet's black corners don't touch; its middle does.
         var water = shapes["planet.water.large"][0];
         Assert.Equal(0, water.Mask![0]);

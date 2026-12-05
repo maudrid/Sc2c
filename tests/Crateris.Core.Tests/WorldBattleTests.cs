@@ -35,7 +35,7 @@ public class WorldBattleTests
     /// <summary>
     /// The battle's sheets: solid squares, ships' hulls and status icons
     /// (whose silhouette the VUX's limpets are put on) 20 pixels,
-    /// everything else smaller.
+    /// everything else smaller (24 frames, the Sa-Matra's sentinels' 30).
     /// </summary>
     internal sealed class SolidGraphics : IBattleGraphics
     {
@@ -43,6 +43,9 @@ public class WorldBattleTests
             .Select(s => ShipGraphics.Sheets(s.Graphics.Ship)?[0]).Concat(Ships.All.Select(s => s.Graphics.Icons))
             .OfType<string>().ToHashSet();
         private readonly Dictionary<string, Views> _views = new();
+
+        // The Sa-Matra's sentinels' sheet, its comets at frames 24 to 29.
+        private const string SentinelSheet = "ship.samatra.graphics.sentinel";
 
         public Views? Views(IReadOnlyList<string?> resources)
         {
@@ -53,7 +56,7 @@ public class WorldBattleTests
                 if (!_views.TryGetValue(sheets[0], out var views))
                     _views[sheets[0]] = views = Hulls.Contains(sheets[0])
                         ? BattleEndTests.Three(BattleEndTests.Solid(sheets[0], 16, 20))
-                        : BattleEndTests.Three(BattleEndTests.Solid(sheets[0], 24, 4));
+                        : BattleEndTests.Three(BattleEndTests.Solid(sheets[0], sheets[0].StartsWith(SentinelSheet) ? 30 : 24, 4));
                 return views;
             }
         }

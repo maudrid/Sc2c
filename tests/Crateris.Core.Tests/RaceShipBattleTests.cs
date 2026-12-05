@@ -108,7 +108,7 @@ public class RaceShipBattleTests
     // The frame as a snapshot sends it, each side's ship a player's (side 0's, "p") or the enemy (side 1's): through the
     // codec whole, every sheet a stamp or a captain's window's mark draws one the client loads, with the frame in it.
     // Returns the marks made on the side's windows, those sent, and what they cost in the message.
-    private static (int Marks, int Shown, int Bytes) OnTheWire(string name, int frame, Battle battle, string[] shipIds)
+    internal static (int Marks, int Shown, int Bytes) OnTheWire(string name, int frame, Battle battle, string[] shipIds)
     {
         string at = $"{name} frame {frame}";
         BattleShipStatus Status(int side) => battle.Fleet(side).FirstOrDefault(s => s.RaceDesc != null) is { } s

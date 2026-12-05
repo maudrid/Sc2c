@@ -467,12 +467,22 @@ public sealed class HostSession
     /// (stage 4b item 5), whose marker the others may fly into. Needs the
     /// content (InvalidOperationException); more than 14 ships, or a race
     /// not ported (or none between two commas), is an ArgumentException,
-    /// before anything changes.
+    /// before anything changes. <c>lastbat</c> alone is the last battle
+    /// against the Sa-Matra (endgame item 3), paying nothing: with
+    /// --start-bomb-ship the host's flagship is the bomb's carrier, whose
+    /// touch of the black gate ends it.
     /// </summary>
     public string StartBattle(string races)
     {
         if (World.BattleKit is null || World.Systems is null || World.Story is null)
             throw new InvalidOperationException("a battle needs the content");
+        if (races.Trim() == BattleKit.SaMatra)
+        {
+            AfterTheOpening();
+            World.StartBattle(HostId, EnemyFleet.Of(BattleKit.SaMatra), new BattleStart(PaysSalvage: false, LastBattle: true));
+            return "Starting in the last battle against the Sa-Matra by Earth"
+                   + (World.Story.Get("CHMMR_BOMB_STATE") == 3 ? ", carrying the bomb" : ", without the bomb");
+        }
         var fleet = races.Split(',', StringSplitOptions.TrimEntries);
         if (fleet.Length > EnemyFleet.MostShips)
             throw new ArgumentException($"{fleet.Length} ships: a fleet has {EnemyFleet.MostShips} at most");
