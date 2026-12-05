@@ -1,13 +1,14 @@
 # How to try it: the endgame
 
-The endgame makes the Sa-Matra's system real, fights the last battle and ends the game in victory (`docs/plans/endgame.md`). It's being built item by item; this page grows with it. Built so far: item 1, the Sa-Matra's guards, item 2, the Sa-Matra's touch, and item 3, the Sa-Matra as a ship (headless only).
+The endgame makes the Sa-Matra's system real, fights the last battle and ends the game in victory (`docs/plans/endgame.md`). It's being built item by item; this page grows with it. Built so far: item 1, the Sa-Matra's guards, item 2, the Sa-Matra's touch, item 3, the Sa-Matra as a ship, and item 4, the Sa-Matra drawn.
 
 What you can try, each in its item's section below:
 
 - **The Sa-Matra's guards** (item 1). Fly to Delta Crateris (star 313, at 620.0 : 593.5) and find sixteen groups of Ur-Quan and Kohr-Ah ringing its fifth planet, ignoring you. Touch one and hear the Sa-Matra's greeting; fight it or retreat, and you're put back outside the ring, the guard on station at once. Use the Talking Pet there: with the host's bomb ship elsewhere it says you still need a weapon and compels nothing; with the bomb ship in the system it compels the Ur-Quan, and every guard flees.
 - **The Sa-Matra's touch** (item 2). Touch the Sa-Matra (the fifth planet's moon) and meet the Ur-Quan's endless fleet; in a guest's ship, retreat. Once the guards are compelled, the host's bomb ship meets six remnants, three Ur-Quan and three Kohr-Ah, which it can't run from; others can join by the battle's marker. Destroy all six and the ship is told the last battle comes in a later version. `--start-bomb-ship` makes the host's flagship the bomb ship at once.
 
-- **The Sa-Matra as a ship** (item 3). `--start-battle lastbat` fights the last battle headless: the Sa-Matra at the arena's centre with its eight generators, turret and gate, comets and sentinels at the players' ships, no planet or asteroids; destroy the generators and the gate turns black, ending the battle for the bomb's carrier (`--start-bomb-ship`). It isn't drawn yet (item 4), and the world doesn't lead to it yet (item 5).
+- **The Sa-Matra as a ship** (item 3). `--start-battle lastbat` fights the last battle headless: the Sa-Matra at the arena's centre with its eight generators, turret and gate, comets and sentinels at the players' ships, no planet or asteroids; destroy the generators and the gate turns black, ending the battle for the bomb's carrier (`--start-bomb-ship`). The world doesn't lead to it yet (item 5).
+- **The Sa-Matra drawn** (item 4). Windowed, `--start-battle lastbat` shows the last battle as UQM draws it: the Sa-Matra's hull, its turret's furnace, its gate (a blue force field, black once the generators are gone), the red generators and their deaths, the yellow comets, the green sentinels and their deaths, and the blasts of their hits; the status panel's top half is the Sa-Matra's captain's window alone; and no player's camera ever zooms fully in.
 
 Each item says what to try, the headless runs that show it (each run as the item was built, its output as it came), what's different from UQM and what's left.
 
@@ -27,7 +28,9 @@ Item 2's tests: `SaMatraTests` (topic `world`: `gensam.c`'s touch by state again
 
 Item 3's tests: `SaMatraBattleTests` (topic `combat`: UQM's own last battle replayed frame by frame from `tests/golden/battle-samatra.json`, each frame also through the wire; with several players, only the carrier ending it at the black gate, sentinels chasing each player's ship, a sentinel's crewless target giving way, the knock's cap; the carrier dying as it reaches the gate losing it; the Sa-Matra only as the last battle's side 1, alone; no planet or asteroids, its parts placed on its first frame; its crew unchanged by damage, crew changes and the Syreen's song; no input from the computer; the camera's zoom limit; the world's last battle (no captain's name, refused elsewhere) won by the gate, paying nothing; `--start-battle lastbat` with and without the bomb) and `BattleContentTests` (topic `combat`: its sheets' frames and masks as UQM's loader makes them).
 
-The recording is remade with `python3 tools/extract/golden_uqm.py --uqm ../uqm-0.8.0/sc2 --content PACKAGE --only system-groups` (about 15 seconds; code and the masks of a system's sheets): `tests/golden/system-groups.json` gained three scenarios at Delta Crateris (`docs/uqm-data.md`). Item 3's: `--only battle-samatra,battle-masks` (needs the content; about a minute: `tests/golden/battle-samatra.json`, new, and the Sa-Matra's sheets added to `battle-masks.json`; the other battle recordings re-record as before). Item 2's: `--only samatra-world` (a few seconds, code only: `tests/golden/samatra-world.json`, new) and `--only encounter-screens` (needs the content: the remnants' screen added, the earlier scenarios unchanged).
+Item 4's tests: `BattleDrawTests` (topic `drawing`: `draw-last`, UQM's own last battle replayed from `tests/golden/battle-samatra.json`, each frame sent as the host sends it to the player the camera follows and drawn by `BattleScreen` as the game's client draws it: the status panel pixel for pixel every frame, the Sa-Matra's captain's window among it, and the space window's calls UQM's at every frame recorded, below; the camera the battle's, never fully in), `BattleScreenTests` (topic `drawing`: another player's own camera never fully in in the last battle, at either zoom, where it is elsewhere; the Sa-Matra's slot its captain's window alone, stamped after the player's slot, nothing more drawn there but an energy change's gauge) and `BattleWireTests` (topic `combat`: the last battle told by its enemy on the wire, to the host and a guest joined by its marker, its parts sent as elements of its own sheets).
+
+The recording is remade with `python3 tools/extract/golden_uqm.py --uqm ../uqm-0.8.0/sc2 --content PACKAGE --only system-groups` (about 15 seconds; code and the masks of a system's sheets): `tests/golden/system-groups.json` gained three scenarios at Delta Crateris (`docs/uqm-data.md`). Item 4's: `--only battle-draw` (needs the content; about 20 seconds: `draw-last` added to `tests/golden/battle-draw.json`, replaying `battle-samatra.json`'s `samatra-bomb` in the draw build; the two earlier fights re-record unchanged). Item 3's: `--only battle-samatra,battle-masks` (needs the content; about a minute: `tests/golden/battle-samatra.json`, new, and the Sa-Matra's sheets added to `battle-masks.json`; the other battle recordings re-record as before). Item 2's: `--only samatra-world` (a few seconds, code only: `tests/golden/samatra-world.json`, new) and `--only encounter-screens` (needs the content: the remnants' screen added, the earlier scenarios unchanged).
 
 ## Item 1: the Sa-Matra's guards
 
@@ -243,7 +246,7 @@ Row 96 (new: the touch with several players, its fleet fixed at the touch by the
 
 ## Item 3: the Sa-Matra as a ship
 
-The Sa-Matra's battle code (`lastbat.c`) and the last battle's rules, in the engine: not yet drawn (item 4) nor reached through the game (item 5), so it's tried headless with `--start-battle lastbat` (host), which starts a new game after the opening in the last battle by Earth, paying nothing:
+The Sa-Matra's battle code (`lastbat.c`) and the last battle's rules, in the engine: not reached through the game (item 5), and as item 3 was built not drawn as UQM draws it (item 4 draws it), so it's tried headless with `--start-battle lastbat` (host), which starts a new game after the opening in the last battle by Earth, paying nothing:
 
 1. **The Sa-Matra** sits at the arena's centre, facing up, unmoving, its crew never changing whatever hits it (no weapon, crew-stealing or not, takes any). On its first frame it places eight generators round itself, its turret and its gate (below the hull). There is no planet and there are no asteroids, and the camera never zooms fully in.
 2. **While any generator lives** it launches up to three yellow comets (homing, 2 damage each, each spawning the next as it fades) and up to four green sentinels, which chase a player's ship and knock it back; its gate hurts a player's ship touching it (1 a frame) and destroys players' shots. A generator takes 15 hits.
@@ -283,7 +286,7 @@ Tried headless, each host with `--host --no-upnp --port 24760 --id host --name H
   Game over: the flagship was lost
   ```
 
-Not tried by hand: destroying the generators and flying into the gate (a headless script can't fly that fight; the recording's `samatra-bomb` does it in UQM's engine and `SaMatraBattleTests` replays it frame by frame, and tests the world's win by the gate). Not run windowed: nothing of it is drawn yet.
+Not tried by hand: destroying the generators and flying into the gate (a headless script can't fly that fight; the recording's `samatra-bomb` does it in UQM's engine and `SaMatraBattleTests` replays it frame by frame, and tests the world's win by the gate). Not run windowed as item 3 was built (item 4's runs are).
 
 ### What's different from UQM
 
@@ -291,5 +294,42 @@ Row 52 (the gate ends the battle for the bomb's carrier, the host's flagship flo
 
 ### Known limits of item 3
 
-- **Not drawn as UQM draws it**: a windowed client stamps the Sa-Matra, its parts, comets and sentinels as it does any battle's elements (seen in a windowed run: a comet and a sentinel near the ship), but the status panel shows the Sa-Matra's captain's window over a crew and energy display, and the players' own cameras still zoom fully in; item 4 draws it as UQM does and checks it against UQM's drawing.
+- **Not drawn as UQM draws it** *[drawn as UQM draws it since item 4, below]*: a windowed client stamps the Sa-Matra, its parts, comets and sentinels as it does any battle's elements (seen in a windowed run: a comet and a sentinel near the ship), but the status panel shows the Sa-Matra's captain's window over a crew and energy display, and the players' own cameras still zoom fully in; item 4 draws it as UQM does and checks it against UQM's drawing.
 - **Not reached through the game**: only `--start-battle lastbat` starts it; the win ends the battle and nothing follows (item 5 brings the encounter screen, the pep talk and the victory). The logs call it "the lastbat".
+
+## Item 4: the Sa-Matra drawn
+
+The last battle as UQM draws it, on each player's screen: the Sa-Matra's sprites were already loaded with every other ship's (its hull sheet, its weapon sheet of sentinels, comets and blasts, and its special sheet of generators, at the three sizes, and its captain's window), and its elements go to the clients as any battle's. What item 4 adds is checked against UQM's own drawing (`tests/golden/battle-draw.json`'s `draw-last`):
+
+1. **The space window**: the Sa-Matra's hull at the arena's centre; its turret's furnace cycling (the hull sheet's frames 1 to 10) and its gate below it, a blue force field cycling (frames from 11) while generators live, then drawn as a black filled stamp; the eight red generators (the special sheet's frames 0 to 9) and their deaths (9 to 21); the yellow comets (the weapon sheet's 24 to 29); the green sentinels (0 to 5) and their deaths (6 to 11); and the blasts of their hits on the weapon sheet's frames 16 to 29 (a weapon whose sheet has more than 16 frames blasts on its own). Element by element, place, sheet, frame and colour, as UQM's `DrawBatch` draws them.
+2. **The status panel**: the top slot is the Sa-Matra's captain's window alone, a picture of the whole slot (its name, "SA-MATRA", in it), stamped as the battle starts in place of a ship's crew and energy display; nothing more is drawn there (no keys, crew or explosion). Its last row is the player's slot's top row, drawn after the player's slot as UQM's is; a player's next ship coming in draws its panel over that row, as UQM's does.
+3. **The cameras**: the battle's camera (the one the followed player sees) never zooms fully in, as item 3 made it; since item 4 every other player's own camera keeps the same limit (the smooth zoom at least 2x, the step zoom a step out). A client tells the last battle from its enemy, the Sa-Matra, which is fought nowhere else: nothing new on the wire (protocol 43).
+
+Tried windowed (a host under `xvfb-run`, `--host --no-upnp --port 24761 --id host --name Host --save FILE`, a scratch file, the ship given no keys; `--screenshot FILE.png` taken as it quits):
+
+- With the bomb: `--start-bomb-ship --start-battle lastbat --quit-after 260 --screenshot bomb.png`:
+
+  ```
+  New game
+  The host's flagship is the bomb ship (the Chmmr's rebuild, the bomb installed)
+  Starting in the last battle against the Sa-Matra by Earth, carrying the bomb
+  Hosting on port 24761.
+  Saw host Battle at frame 0
+  The Chmmr's bomb is installed in host's flagship (2155-02-17)
+  In battle against the lastbat.
+  Battle notice: Joined In battle against the lastbat.
+  ```
+
+  The screenshot: the status panel's top half the Sa-Matra's captain's window, the flagship's panel below it (Vindicator, Zelnick, crew 44 of 51 by then); in the space window the stars and two green sentinels coming; the minimap shows the flagship and the Sa-Matra far apart.
+- Without the bomb: `--start-battle lastbat --quit-after 260 --screenshot nobomb.png`: the same lines but "Starting in the last battle against the Sa-Matra by Earth, without the bomb" and no bomb line, and the same screen: nothing in the drawing tells the bomb's carrier (the black gate is drawn alike; only the carrier's touch ends the battle).
+
+At the default arena (1.5 times UQM's each way, `differences.md` row 7) the flagship starts farther from the Sa-Matra than the widest view shows, so the camera, between them, shows neither until the ship closes in; the minimap shows both. The Sa-Matra itself, its parts and the black gate were seen by drawing the recorded `samatra-bomb` battle (UQM's arena) through `BattleScreen` frame by frame, as the client does: the generators round the hull with the gate's force field below at frame 200, the hull alone with the gate black once the generators are gone at frame 1,060.
+
+### What's different from UQM
+
+Row 6: another player's own camera in the last battle keeps the battle's zoom limit (UQM has one camera). The arena's size is row 7's, as in every battle.
+
+### Known limits of item 4
+
+- **Not reached through the game**: only `--start-battle lastbat` starts it (item 5 brings it from the world). The logs and status lines still call it "the lastbat".
+- **No sounds**: the Sa-Matra's sounds are the audio stage's, as every battle's.
