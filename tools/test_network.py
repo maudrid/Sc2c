@@ -50,6 +50,11 @@ with none bad.
 The host's fleet (stage 4b, item 9): a host in a battle with fleet ships
 picks one, which retreats while guest R fights; R sees the host's fleet,
 the marker's race and the host's pick screen.
+
+The victory (the endgame plan's item 6): a host with the bomb ship and
+--start-ending 96; guest V joins before it and is sent the victory with
+the host's flagship's slots, and stays on its screen once the host has
+gone; guest W, coming after it, is refused; nothing is saved.
 """
 
 import json
@@ -539,6 +544,43 @@ def main():
     check(n["most_marks"] > 0, f"the VUX's limpets went on the wire ({n['most_marks']} marks on one ship at most)")
     check(per < 1500 and n["most_battle_bytes"] < 1500,
           f"a battle with limpets costs under 1,500 bytes a snapshot ({per:.0f}, {n['most_battle_bytes']} at most)")
+
+    # The endgame plan's item 6: the victory. The host, its flagship the bomb
+    # ship, brings the victory at world frame 96 (--start-ending 96, 4 s);
+    # guest V joins at 1 s and is sent it with the host's flagship's slots
+    # (the bomb's ten modules among them), and stays on its screen once the
+    # host has quit at 10 s, let go, not "closed"; guest W joins at 6 s, after
+    # it, and is refused with the victory's words; nothing is saved, so the
+    # new game's save file is never written.
+    save12 = os.path.join(out, "save12.json")
+    host12 = start(out, "host12", "--host", "--no-upnp", "--port", PORT,
+                   "--name", "Host", "--id", "host", "--save", save12,
+                   "--start-bomb-ship", "--start-ending", "96", "--script", "thrust:300", "--quit-after", "240")
+    time.sleep(1)
+    gv = start(out, "v", "--join", f"127.0.0.1:{PORT}", "--name", "V",
+               "--id", "guest-v", "--script", "right:400", "--quit-after", "360")
+    time.sleep(5)
+    gw = start(out, "w", "--join", f"127.0.0.1:{PORT}", "--name", "W",
+               "--id", "guest-w", "--quit-after", "120")
+    for proc in (gw, host12, gv):
+        proc.wait(timeout=90)
+    h12, rv, rw = report(out, "host12"), report(out, "v"), report(out, "w")
+    hl12 = [line.split("] ", 1)[1] for line in h12["log"]]
+    vl = [line.split("] ", 1)[1] for line in rv["log"]]
+    wl = [line.split("] ", 1)[1] for line in rw["log"]]
+    check(host12.returncode == 0 and h12.get("won") is True
+          and any(l.startswith("Victory: the Sa-Matra is destroyed and the war is won") for l in hl12),
+          "the host brought the victory (--start-ending) and is shown it")
+    check(rv["welcome"] == "Joined" and rv.get("won") is True and "Victory" in (rv.get("battle_notices") or []),
+          "V joined before the victory and was sent it")
+    vf, hf = rv.get("victory_flagship"), h12.get("victory_flagship")
+    check(vf is not None and vf == hf and sum(1 for m in vf["modules"] if 14 <= m < 20) == 10,
+          "V was sent the host's flagship's slots, the bomb ship's, with the victory")
+    check(gv.returncode == 0 and rv["status"] != "The host closed the game." and "The host closed the game." not in vl,
+          "V stayed on the victory's screen once the host had gone, let go")
+    check(any("The game is over: the Sa-Matra is destroyed and the war is won." in l for l in wl)
+          and "W (guest-w): GameOver" in hl12, "W, coming after the victory, was refused, saying why")
+    check(not os.path.exists(save12), "nothing was saved after the victory")
 
     print(f"\nlogs and reports in {out}")
     if failures:
