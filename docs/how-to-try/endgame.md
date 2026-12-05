@@ -1,6 +1,6 @@
 # How to try it: the endgame
 
-The endgame makes the Sa-Matra's system real, fights the last battle and ends the game in victory (`docs/plans/endgame.md`). It's being built item by item; this page grows with it. Built so far: item 1, the Sa-Matra's guards, item 2, the Sa-Matra's touch, item 3, the Sa-Matra as a ship, item 4, the Sa-Matra drawn, and item 5, the last battle in the world.
+The endgame makes the Sa-Matra's system real, fights the last battle and ends the game in victory (`docs/plans/endgame.md`). It's being built item by item; this page grows with it. Built so far: item 1, the Sa-Matra's guards, item 2, the Sa-Matra's touch, item 3, the Sa-Matra as a ship, item 4, the Sa-Matra drawn, item 5, the last battle in the world, and item 6, the victory.
 
 What you can try, each in its item's section below:
 
@@ -9,7 +9,8 @@ What you can try, each in its item's section below:
 
 - **The Sa-Matra as a ship** (item 3). `--start-battle lastbat` fights the last battle headless: the Sa-Matra at the arena's centre with its eight generators, turret and gate, comets and sentinels at the players' ships, no planet or asteroids; destroy the generators and the gate turns black, ending the battle for the bomb's carrier (`--start-bomb-ship`). The world doesn't lead to it yet (item 5) *[since item 5 it does, below]*.
 - **The Sa-Matra drawn** (item 4). Windowed, `--start-battle lastbat` shows the last battle as UQM draws it: the Sa-Matra's hull, its turret's furnace, its gate (a blue force field, black once the generators are gone), the red generators and their deaths, the yellow comets, the green sentinels and their deaths, and the blasts of their hits; the status panel's top half is the Sa-Matra's captain's window alone; and no player's camera ever zooms fully in.
-- **The last battle in the world** (item 5). Destroy the six remnants with the host's bomb ship and the finale follows: the Yehat rebels' cavalry (if the civil war has them), a story pause for everyone, their ships joining the host's fleet; the host's encounter screen with the Sa-Matra, no ships, Hail and Attack alike; the Talking Pet's pep talk, another story pause; then the last battle at the Sa-Matra's place, which anyone may join by its marker. Through the bomb ship's death the game is over; through the gate everyone is told the battle is won, and the game goes on (the victory is item 6). A save made in the finale loads back into it. The Kohr-Ah's genocide waits meanwhile.
+- **The last battle in the world** (item 5). Destroy the six remnants with the host's bomb ship and the finale follows: the Yehat rebels' cavalry (if the civil war has them), a story pause for everyone, their ships joining the host's fleet; the host's encounter screen with the Sa-Matra, no ships, Hail and Attack alike; the Talking Pet's pep talk, another story pause; then the last battle at the Sa-Matra's place, which anyone may join by its marker. Through the bomb ship's death the game is over; through the gate everyone is told the battle is won, and the game goes on (the victory is item 6) *[since item 6 the gate is the victory, below]*. A save made in the finale loads back into it. The Kohr-Ah's genocide waits meanwhile.
+- **The victory** (item 6). The bomb ship through the gate ends the game for everyone, won: the world stops wherever each player is, every screen fades to black and says the war is won (the ending's slides, credits and out-takes come with items 7, 8 and 10), nothing is saved after it, and a guest coming later is refused. `--start-ending` brings it at once, or a few seconds on so a guest can join first.
 
 Each item says what to try, the headless runs that show it (each run as the item was built, its output as it came), what's different from UQM and what's left.
 
@@ -32,6 +33,8 @@ Item 3's tests: `SaMatraBattleTests` (topic `combat`: UQM's own last battle repl
 Item 4's tests: `BattleDrawTests` (topic `drawing`: `draw-last`, UQM's own last battle replayed from `tests/golden/battle-samatra.json`, each frame sent as the host sends it to the player the camera follows and drawn by `BattleScreen` as the game's client draws it: the status panel pixel for pixel every frame, the Sa-Matra's captain's window among it, and the space window's calls UQM's at every frame recorded, below; the camera the battle's, never fully in), `BattleScreenTests` (topic `drawing`: another player's own camera never fully in in the last battle, at either zoom, where it is elsewhere; the Sa-Matra's slot its captain's window alone, stamped after the player's slot, nothing more drawn there but an energy change's gauge) and `BattleWireTests` (topic `combat`: the last battle told by its enemy on the wire, to the host and a guest joined by its marker, its parts sent as elements of its own sheets).
 
 Item 5's tests: `LastBattleTests` (topic `world`: the whole finale, the cavalry's lines on everyone's screen, no lock, eight ships given, the screen's view, Attack into the pep talk, each pause's closing lines on a round of its own, the battle with the host's armada (the flagship last), the host's pick, a guest told and joining by the marker, the gate reached, the notices, no salvage or tally; Hail as Attack with no cavalry; a guest holding the Yehat's lock as the six die; the world running while the host's screen is up, and the screen again for a host back; question 7's saves: before the cavalry's ships into their talk, after them into the screen, no ships given twice; one in the last battle, the host at the screen, a guest outside, a fleet ship lost gone; one with no cavalry due; finale saves refused without the bomb ship at the Sa-Matra, condition by condition; a cavalry with room for one giving one Terminator and no Fury; the battle waiting for the host's ship back in flight in the Sa-Matra's system; a guest's Pet talk frozen under the pep talk keeping its "compel that ship"), `KohrAhTests` (topic `story`: a genocide step held a week on at the screen, after a load and in the battle; one due in the cavalry's or the pep talk's pause waiting for its end, then held; none held in a guest's endless-fleet fight or the six's fight, held once they're destroyed; the win ending the hold), `SaMatraTests` (topic `world`: the six's destruction starting the finale, with or without the cavalry), `EncounterScreenTests` (topic `drawing`: the last battle's screen against UQM's, from its meeting), `MeetingWireTests` (topic `world`: its screen over the wire unchanged) and `BattleWireTests` (topic `combat`: its end told with no tally).
+
+Item 6's tests: `VictoryTests` (topic `net`: the gate won with three guests, one in the last battle, one in a battle of its own and one in orbit: the victory in that frame, everyone sent it with the host's flagship's slots and each client showing it, the world stopped (no frame, no ship moving, the other battle frozen), told once, nothing saved, a late guest and a guest who left refused with the victory's words; the carrier dying at the gate the game over, not the victory; `--start-ending` at its frame with a guest in a battle, a story pause on and the host's pause on, at once, refused, and dropped once the game is lost; the notice's slots on the wire, only the victory's, bad ones refused; the victory taking over the client's screen), `LastBattleTests` (the gate's win the victory), `KohrAhTests` (the win ending the hold with the world), `SaMatraBattleTests` (the gate's win with the carrier alive the victory, dying the game over) and `MeetingWireTests` (protocol 45). `tools/test_network.py` checks it with real processes (below).
 
 The recording is remade with `python3 tools/extract/golden_uqm.py --uqm ../uqm-0.8.0/sc2 --content PACKAGE --only system-groups` (about 15 seconds; code and the masks of a system's sheets): `tests/golden/system-groups.json` gained three scenarios at Delta Crateris (`docs/uqm-data.md`). Item 5's: `--only encounter-screens` (needs the content: the last battle's screen added, `last-battle`, the earlier scenarios unchanged). Item 4's: `--only battle-draw` (needs the content; about 20 seconds: `draw-last` added to `tests/golden/battle-draw.json`, replaying `battle-samatra.json`'s `samatra-bomb` in the draw build; the two earlier fights re-record unchanged). Item 3's: `--only battle-samatra,battle-masks` (needs the content; about a minute: `tests/golden/battle-samatra.json`, new, and the Sa-Matra's sheets added to `battle-masks.json`; the other battle recordings re-record as before). Item 2's: `--only samatra-world` (a few seconds, code only: `tests/golden/samatra-world.json`, new) and `--only encounter-screens` (needs the content: the remnants' screen added, the earlier scenarios unchanged).
 
@@ -345,7 +348,7 @@ The host's bomb ship destroying the six remnants at the Sa-Matra (item 2) starts
 2. **The host's encounter screen**: the Sa-Matra's picture, no ships, "Encounter at Delta Crateris Planet V"; Hail and Attack both go on (UQM's Attack hails there), and the host has the game menu entry as on any encounter screen. It's outside the story pauses: the world runs while it's up, and only the host's screen shows it. It comes up once the host's ship is in flight in the Sa-Matra's system (not in orbit, on a planet, in a talk or battle).
 3. **The Talking Pet's pep talk**: a story pause for everyone again, its closing lines held for the host, whoever holds the Pet.
 4. **The last battle** at the Sa-Matra's place (item 3's battle, item 4's drawing): the host picks from the pick screen, the fleet's ships with the flagship last in its armada; others join by the battle's marker once the host has picked, and everyone else is told "Host is fighting the Sa-Matra." No salvage, no tally, no battle-won screen.
-5. **Its end.** The bomb ship lost: the game over, as before. The bomb ship through the gate: the host's log says "The bomb ship is through the Sa-Matra's gate.", and every player present is told "Host's bomb ship flew into the Sa-Matra's gate: the last battle is won. The victory comes in a later version, so the game goes on." (The victory, for everyone, is item 6.)
+5. **Its end.** The bomb ship lost: the game over, as before. The bomb ship through the gate: the host's log says "The bomb ship is through the Sa-Matra's gate.", and every player present is told "Host's bomb ship flew into the Sa-Matra's gate: the last battle is won. The victory comes in a later version, so the game goes on." (The victory, for everyone, is item 6.) *[Since item 6 the gate is the victory (below); that notice is gone.]*
 6. **The genocide waits.** From the six's destruction to the battle's end a step of the Kohr-Ah's genocide falling due waits 7 days at a time, in the frenzy or not (UQM's clock never runs in the finale); one falling in the cavalry's or the pep talk's pause waits for the pause's end, as the clock does, and is held then. The world and its clock run on. Only the finale holds it: the six's fight, a guest's endless-fleet fight, the guards' fights hold nothing new.
 7. **Saving.** The host's saves go on (the autosave, the save on quitting) and record the finale's step: before the cavalry's talk, `"finale": "cavalry"`; from it on, `"finale": "last_battle"` (save version 19). A cavalry save loads into the cavalry's talk (its ships given then); a last-battle save loads the host at the last battle's encounter screen, the cavalry's ships already in the fleet and not given again. A save made during the battle loads the same, the host's fleet ships destroyed before it gone, and a guest who was in it outside it. A finale save whose host isn't the bomb ship, with the Ur-Quan compelled, in flight in the Sa-Matra's system is refused.
 
@@ -424,6 +427,56 @@ Row 2 (the cavalry and the pep talk as story pauses for everyone, their closing 
 
 ### Known limits of item 5
 
-- **The victory** is item 6's: through the gate the host's log and a notice say the battle is won, and the game goes on as before, nothing saved of the win; a later touch of the Sa-Matra by the bomb ship meets the six again, and destroying them starts the finale again.
+- **The victory** is item 6's: through the gate the host's log and a notice say the battle is won, and the game goes on as before, nothing saved of the win; a later touch of the Sa-Matra by the bomb ship meets the six again, and destroying them starts the finale again. *[Since item 6 the gate is the victory, the game over for everyone, below.]*
 - **The screen's game menu** says it comes in a later stage, as on every encounter screen; the finale's save is the autosave's and the save on quitting's meanwhile.
 - **No sounds or music**: the finale's are the audio stage's.
+
+## Item 6: the victory
+
+The bomb ship through the Sa-Matra's gate, alive, is UQM's `WON_LAST_BATTLE`: the game's end, won, for everyone (the plan's question 4). What happens:
+
+1. **At once.** In the frame the last battle ends won, the game is over for everyone: the world stops wherever each player is (flying, in orbit or on a planet, in a talk or a battle of their own, in a story pause, on the hypnotised journey), every other battle stopping unfinished with it, as at the flagship's loss. The finale is over (the genocide's hold with it), and the host's pause, if on, is lifted. A last battle started by `--start-battle lastbat --start-bomb-ship` and won is the victory too.
+2. **Everyone told.** The host's log says "Victory: the Sa-Matra is destroyed and the war is won; the game is over for everyone, and nothing is saved after it". Every player present is sent the victory with the host's flagship's slots (its drive, jet and module slots, the bomb's ten among them), which the ending's slides will draw it from (item 7); a player in the last battle is told its end first ("The bomb ship is through the Sa-Matra's gate.").
+3. **Every screen.** Each client fades to black over half a second (UQM's `Victory` fade) and shows "VICTORY", "The Sa-Matra is destroyed: the war is won.", "Nothing is saved after the victory: the host's save is the last one before it." and "Press Enter or Esc to leave." over whatever was on it. The ending's own screens (the slides, then the credits with the out-takes) take its place with items 7, 8 and 10.
+4. **The end.** The host's game ends when the host's player leaves the screen (Enter or Esc); the guests are let go, each staying on its own screen until its player leaves it, as after a game over.
+5. **Nothing saved.** No save is made after the victory: not the autosave, not the save on quitting or closing the window. The host's save stays the last one before it (a finale save, which loads back into the finale: question 7).
+6. **Late guests refused.** A guest joining after the victory, or one who'd left coming back, is refused: "The game is over: the Sa-Matra is destroyed and the war is won."
+
+**`--start-ending [FRAMES]`** (host): the victory at once (no FRAMES, or 0), or once the world has run FRAMES more frames (24 a second: 120 is 5 s), so guests can join first; wherever the host and the guests are then. The host's flagship is as it is: add `--start-bomb-ship` for the bomb ship's slots, as UQM's ending always has. It's a testing start: a new game unless `--load` names one, and the default save is neither loaded nor written. If the game is over first, it brings nothing (the log says so).
+
+Tried headless, each run with `--host --no-upnp --port 24770 --id host --name Host --save FILE` (a scratch file):
+
+- With a guest, and a late one: the host `--start-bomb-ship --start-ending 120 --script "thrust:400" --quit-after 300`; a guest 1.5 s later, `--join 127.0.0.1 --port 24770 --id guest-v --name V --script "right:400" --quit-after 400`; another 8 s after that, `--join 127.0.0.1 --port 24770 --id guest-w --name W --quit-after 100`. The host's log:
+
+  ```
+  New game
+  The host's flagship is the bomb ship (the Chmmr's rebuild, the bomb installed)
+  The victory comes in 120 frames (--start-ending)
+  Hosting on port 24770.
+  Saw host Hyperspace at frame 0
+  The Chmmr's bomb is installed in host's flagship (2155-02-17)
+  V (guest-v): Joined
+  Saw guest-v Hyperspace at frame 37
+  Victory: the Sa-Matra is destroyed and the war is won; the game is over for everyone, and nothing is saved after it
+  The Sa-Matra is destroyed: the war is won.
+  Battle notice: Victory The Sa-Matra is destroyed: the war is won.
+  W (guest-w): GameOver
+  ```
+
+  The first guest's ends "Undocked. You're flying your escort.", "The Sa-Matra is destroyed: the war is won.", "Battle notice: Victory The Sa-Matra is destroyed: the war is won.", with no "The host closed the game." after the host quit (it was let go, its screen kept); its report's `victory_flagship` is the host's slots, the bomb's modules (14 to 19) in the first ten module slots. The late guest's: "The game is over: the Sa-Matra is destroyed and the war is won." The save file was never written.
+
+Tried windowed (under `xvfb-run`, port 24771, `--screenshot FILE.png` as each quits): the host `--start-bomb-ship --start-ending 150 --quit-after 260`, a guest joining 3 s later with `--quit-after 400`. Both screenshots: a black screen, "VICTORY" in gold, then the three lines above; the guest's taken some seconds after the host had gone.
+
+`tools/test_network.py` checks the first run's case with real processes: the host's victory, the guest sent it with the bomb ship's slots and kept on its screen after the host has gone, the late guest refused, no save written.
+
+Not tried by hand: winning through the gate (a headless script can't fly the last battle; `VictoryTests` and `LastBattleTests` do it in the world), and the victory reaching a guest in a talk, a battle, a story pause or orbit (`VictoryTests`).
+
+### What's different from UQM
+
+Row 97 (the victory with several players: everyone's game over, won; nothing saved; late guests refused; each client's own screen) and row 50 (the victory ends the game as a loss does). UQM goes on to its slides, credits and out-takes and then its main menu; here the victory's words stand in for the first three until items 7, 8 and 10, and the port has no main menu, so leaving the screen ends the program.
+
+### Known limits of item 6
+
+- **The ending's screens** are items 7 (the slides' pictures), 8 (their text) and 10 (the credits and the out-takes): until then the victory's words on the game over's screen.
+- **The out-takes' Utwig song field** (`UTWIG_HAVE_ULTRON`, for the audio stage) isn't sent with the victory.
+- **No sounds or music**: the ending's are the audio stage's.
