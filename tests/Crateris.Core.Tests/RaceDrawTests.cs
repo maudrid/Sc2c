@@ -67,12 +67,15 @@ public class RaceDrawTests
         var reference = Parts[part - 1].Value;
         var input = BattleReplay.Recorded(reference, name).GetProperty("input");
         int[] fleetSizes = input.TryGetProperty("fleet", out var fleet) ? fleet.Ints() : new[] { 1, 1 };
+        // shofixti-old-keys: Tanaka's damaged scout (the Shofixti not recruited), as RaceShipBattleTests flies it.
+        bool recruited = input.TryGetProperty("shofixti_recruited", out var rec) && rec.GetBoolean();
         var sis = new List<SisShip>();
-        var shipIds = input.GetProperty("ships").EnumerateArray().Select(s => s.GetProperty("ship").GetString()!).ToArray();
+        var shipIds = input.GetProperty("ships").EnumerateArray().Select(s => s.GetProperty("ship").GetString()!)
+            .Select(id => id == ShofixtiShip.Id && !recruited ? ShipDescriptions.TanakasScout : id).ToArray();
         var fleets = input.GetProperty("ships").EnumerateArray().Select((s, side) =>
             (IReadOnlyList<Starship>)Enumerable.Range(0, fleetSizes[side]).Select(_ =>
             {
-                var (code, crew) = ShipBattleTests.Ship(s);
+                var (code, crew) = ShipBattleTests.Ship(s, shofixtiRecruited: recruited);
                 if (code is SisShip flagship)
                     sis.Add(flagship);
                 var icons = RaceShips.Icons(BattleReplay.Ships[shipIds[side]], r => BattleReplay.Sheets.Value.Views(r));
@@ -152,7 +155,11 @@ public class RaceDrawTests
                 + $"UQM drew {string.Join(" ", drawn[n][0].EnumerateArray().Take(40))}, the port {string.Join(" ", screen.Status.Take(40).Select(Short))}");
         });
         Assert.Equal(drawn.Count, frame);
-        Assert.Equal(name == "shofixti-keys" ? 1 : 0, centres);   // its Glory Device goes off once; its second ship lives
+        // The Shofixti's Glory Device goes off once, its second ship living, with its thrust lit: the thrust frames' flame
+        // covers the window's centre. Tanaka's scout's goes off twice (shofixti-old-keys' frames 315 and 699), but its
+        // window's centre is black whatever it shows (its background, its thrust frames' black there: oldscout-cap),
+        // so UQM's black pixel changes nothing.
+        Assert.Equal(name == "shofixti-keys" ? 1 : 0, centres);
         Assert.True(spaces > 4, $"{name}: only {spaces} frames' space compared");
     }
 }

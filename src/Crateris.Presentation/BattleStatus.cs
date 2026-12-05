@@ -39,13 +39,14 @@ public sealed record StatusShip(string? Icons, string? Captain, int MaxCrew, int
 /// explosion over: the panel stands as it last was). Since stage 4b item
 /// 10, what its own code did to its panel: the frame of its captain's
 /// window its special key shows (<see cref="Special"/>: the Shofixti's
-/// Glory Device stepping it; 0 for DrawCaptainsWindow's 12), and the marks
+/// Glory Device stepping it, any frame of its sheet; DrawCaptainsWindow's
+/// <see cref="BattleShipStatus.DrawnSpecial"/> for every other), and the marks
 /// ModifySilhouette made on it still showing, in order
 /// (<see cref="Marks"/>: <see cref="SilhouetteMarkSnapshot"/>, the Orz's
 /// marines, the VUX's limpets; null for none).
 /// </summary>
 public readonly record struct StatusState(int Crew, int Energy, StatusFlags Flags, int ElementCrew, int LifeSpan, bool Gone = false,
-    int Special = 0, IReadOnlyList<SilhouetteMarkSnapshot>? Marks = null);
+    int Special = BattleShipStatus.DrawnSpecial, IReadOnlyList<SilhouetteMarkSnapshot>? Marks = null);
 
 /// <summary>
 /// UQM's battle status panel, as status.c and shipstat.c draw it in the
@@ -110,8 +111,8 @@ public sealed class BattleStatus
         // of frames missed are drawn as the next is seen, or as the slot stops.
         public int FlashedTo = NumExplosionFrames * 3;
         public bool Done;
-        // The special key's frame of its captain's window as last drawn (0: DrawCaptainsWindow's), and the marks drawn.
-        public int Special;
+        // The special key's frame of its captain's window as last drawn, and the marks drawn.
+        public int Special = BattleShipStatus.DrawnSpecial;
         public int LastMark = -1;   // the ordinal of the newest mark drawn
         // The Sa-Matra's (InitCaptainOnly): its captain's window stamped, no panel.
         public bool CaptainOnly;
@@ -450,7 +451,7 @@ public sealed class BattleStatus
         int count = _c.FrameCount(captain);
         int Rel(int f, int n) => ((f + n) % count + count) % count;
         const int turn = 1, thrust = 6, weapon = 9;   // DrawCaptainsWindow's frames, from the background (0)
-        int special = slot.Special != 0 ? slot.Special : 12;   // its 12, unless the ship's code moved it
+        int special = slot.Special;   // DrawCaptainsWindow's 12, unless the ship's code moved it (to any frame, 0 too)
         if ((delta & StatusFlags.Left) != 0)
         {
             int f = turn;

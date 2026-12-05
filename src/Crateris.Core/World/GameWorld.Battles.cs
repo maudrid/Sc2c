@@ -866,11 +866,14 @@ public sealed partial class GameWorld
         if (s.Ship is { CrewLevel: 0 })
             drawn |= StatusFlags.Left | StatusFlags.Right | StatusFlags.Thrust | StatusFlags.Weapon | StatusFlags.Special;
         var flags = (s.CurStatusFlags & ~drawn) | (s.OldStatusFlags & drawn);
+        // The special key's frame: the ship's code's own where it keeps one (any frame of its sheet: the old scout's
+        // 15-frame window wraps to 0), DrawCaptainsWindow's otherwise.
+        int special = s.CaptainSpecial.IsNull ? BattleShipStatus.DrawnSpecial : s.CaptainSpecial.Index;
         return s.RaceDesc is { } r
             ? new BattleShipStatus(ship, r.CrewLevel, r.MaxCrew, r.EnergyLevel, r.MaxEnergy, s.CaptainsNameIndex, flags,
-                s.Ship?.CrewLevel ?? 0, s.Ship?.LifeSpan ?? 0, s.Ship is null, s.CaptainSpecial.Index, marks)
+                s.Ship?.CrewLevel ?? 0, s.Ship?.LifeSpan ?? 0, s.Ship is null, special, marks)
             : new BattleShipStatus(ship, s.CrewLevel, s.MaxCrew, 0, 0, s.CaptainsNameIndex, flags, Gone: s.Ship is null,
-                CaptainSpecial: s.CaptainSpecial.Index, Marks: marks);
+                CaptainSpecial: special, Marks: marks);
     }
 
     // A battle as the snapshot holds it: its ships' status and places (the

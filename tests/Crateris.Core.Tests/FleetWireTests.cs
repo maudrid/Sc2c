@@ -215,9 +215,10 @@ public class FleetWireTests
         Assert.Equal(13, Sent(world.Snapshot(), "g1").Battles!.Single().FighterOf("host")!.Status.CaptainSpecial);
         RunDisarmed(world, wb, 1);
         Assert.Equal(14, Sent(world.Snapshot(), "g1").Battles!.Single().FighterOf("host")!.Status.CaptainSpecial);
-        // Every other ship keeps DrawCaptainsWindow's: none of its own.
-        Assert.Equal(0, Sent(world.Snapshot(), "g1").Battles!.Single().FighterOf("g1")!.Status.CaptainSpecial);
-        Assert.Equal(0, Sent(world.Snapshot(), "g1").Battles!.Single().Enemy.CaptainSpecial);
+        // Every other ship keeps DrawCaptainsWindow's, sent as 12 (protocol 44: 0 is a frame like any, the one Tanaka's
+        // scout's 15-frame window wraps to, BattleScreenTests' AGloryDeviceCounterWrappedToFrame0ShowsFrame0).
+        Assert.Equal(12, Sent(world.Snapshot(), "g1").Battles!.Single().FighterOf("g1")!.Status.CaptainSpecial);
+        Assert.Equal(12, Sent(world.Snapshot(), "g1").Battles!.Single().Enemy.CaptainSpecial);
     }
 
     [Fact]

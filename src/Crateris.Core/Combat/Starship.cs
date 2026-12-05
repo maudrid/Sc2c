@@ -219,7 +219,7 @@ public sealed class Starship
     /// for every other ship, whose window shows DrawCaptainsWindow's. Kept
     /// here, not in the ship's RaceDesc, so a ship gone keeps it: its panel
     /// stands as it last was. The snapshot sends it for the client (stage
-    /// 4b item 9).
+    /// 4b item 9), DrawCaptainsWindow's 12 for the null frame.
     /// </summary>
     public Frame CaptainSpecial;
 }

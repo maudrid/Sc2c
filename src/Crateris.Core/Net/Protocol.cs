@@ -221,7 +221,11 @@ public static class Protocol
     /// 43: the Chmmr, review round 2: a gift may be refused as
     /// TradeRefusal.BombShipHeld (to or from the bomb ship held by the
     /// starbase while its visit waits).
-    public const int Version = 43;
+    /// 44: a ship's status sends its captain's window's special frame as
+    /// is (BattleShipStatus.CaptainSpecial: DrawCaptainsWindow's 12 for a
+    /// ship whose code keeps none), so 0 is the frame 0 a Glory Device
+    /// counter wraps to on Tanaka's 15-frame window, no longer "none".
+    public const int Version = 44;
     public const int DefaultPort = 24642;
 
     /// <summary>

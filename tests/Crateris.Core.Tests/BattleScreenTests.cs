@@ -245,8 +245,8 @@ public class BattleScreenTests
     // ---- stage 4b item 10: the player's slot, the captain's window's marks ----
 
     // A canvas whose every sheet has 20 frames, each 5 by 5 with its hot spot at (2, 2).
-    private static UqmCanvas FakeCanvas() =>
-        new(_ => 20, (_, _) => new URect(-2, -2, 5, 5), new Dictionary<string, int> { ["starcon"] = 11, ["tiny"] = 10 });
+    private static UqmCanvas FakeCanvas(int captainFrames = 20) =>
+        new(sheet => sheet == "captain" ? captainFrames : 20, (_, _) => new URect(-2, -2, 5, 5), new Dictionary<string, int> { ["starcon"] = 11, ["tiny"] = 10 });
 
     private static StatusShip Look(BattleShipStatus s, string? player) =>
         new("icons." + s.Ship, "captain." + s.Ship, s.MaxCrew, s.MaxEnergy, false, false, false, s.Ship, $"captain {s.Captain}");
@@ -364,11 +364,38 @@ public class BattleScreenTests
         canvas.Drawn.Clear();
         status.Update(BattleStatus.EnemySlot, state with { Special = 14 });   // released: stepped again
         Assert.Equal(new[] { 14, 14 }, canvas.Drawn.Where(d => d.Sheet == "captain").Select(d => d.Frame));
-        // 0 is DrawCaptainsWindow's 12.
+        // A ship whose code keeps no frame of its own is sent DrawCaptainsWindow's 12 (the default).
+        canvas.Drawn.Clear();
+        status.Init(BattleStatus.PlayerSlot, ship, new StatusState(6, 4, StatusFlags.None, 6, 0));
+        status.Update(BattleStatus.PlayerSlot, new StatusState(6, 4, StatusFlags.Special, 6, 0));
+        Assert.Equal(new[] { 0, 13, 14 }, canvas.Drawn.Where(d => d.Sheet == "captain").Select(d => d.Frame));
+    }
+
+    [Fact]
+    public void AGloryDeviceCounterWrappedToFrame0ShowsFrame0()
+    {
+        // Tanaka's scout's captain's window has 15 frames (oldcaptain): the Glory Device's counter steps 12, 13, 14 and
+        // wraps to 0 (IncFrameIndex), which the window shows as frame 0, not DrawCaptainsWindow's 12.
+        var canvas = FakeCanvas(captainFrames: 15);
+        var status = new BattleStatus(canvas);
+        var ship = new StatusShip("icons", "captain", 6, 4, false, false, false, "Shofixti", "captain");
+        var state = new StatusState(6, 4, StatusFlags.None, 6, 0, Special: 14);
+        status.Init(BattleStatus.EnemySlot, ship, state);
+        // Pressed: the first pass with the frame as it was, 14, one on (wrapping to 0 on the 15-frame sheet), the second
+        // with the one its postprocess stepped to, 0, two on: 0 and 2, as UQM draws shofixti-old-keys' frame 75
+        // (battle-races-draw.json; the old sentinel drew 0 and 14).
+        canvas.Drawn.Clear();
+        status.Update(BattleStatus.EnemySlot, state with { Flags = StatusFlags.Special, Special = 0 });
+        Assert.Equal(new[] { 0, 2 }, canvas.Drawn.Where(d => d.Sheet == "captain").Select(d => d.Frame));
+        // Released: stepped again, to 1; the first pass 0 one on, the second 1 as it is.
+        canvas.Drawn.Clear();
+        status.Update(BattleStatus.EnemySlot, state with { Special = 1 });
+        Assert.Equal(new[] { 1, 1 }, canvas.Drawn.Where(d => d.Sheet == "captain").Select(d => d.Frame));
+        // A slot drawn afresh with the counter at 0, the special then pressed: 0 shown, not 12.
         canvas.Drawn.Clear();
         status.Init(BattleStatus.PlayerSlot, ship, state with { Special = 0 });
         status.Update(BattleStatus.PlayerSlot, state with { Special = 0, Flags = StatusFlags.Special });
-        Assert.Equal(new[] { 0, 13, 14 }, canvas.Drawn.Where(d => d.Sheet == "captain").Select(d => d.Frame));
+        Assert.Equal(new[] { 0, 1, 2 }, canvas.Drawn.Where(d => d.Sheet == "captain").Select(d => d.Frame));
     }
 
     // ---- endgame item 4: the last battle ----

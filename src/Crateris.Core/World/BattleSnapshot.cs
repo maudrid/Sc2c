@@ -29,17 +29,26 @@ public sealed record BattleMarkerSnapshot(int Id, int? Star, int? InnerPlanet, i
 /// and its element's crew and life, or that it's gone (the panel stops as
 /// the ship's explosion ends, status.c's). Since stage 4b item 9, what the
 /// ship's own code does to its captain's window: the frame its special key
-/// shows there where the code keeps its own (<see cref="CaptainSpecial"/>,
-/// the Shofixti's Glory Device's cover; 0 for DrawCaptainsWindow's), and
+/// shows (<see cref="CaptainSpecial"/>: the Shofixti's Glory Device's
+/// cover where its code keeps its own, any frame of its sheet, 0 too;
+/// every other ship DrawCaptainsWindow's <see cref="DrawnSpecial"/>), and
 /// of the marks ModifySilhouette made on it since it was drawn, those still
 /// showing, in order (<see cref="Marks"/>: <see cref="SilhouetteMarks.Shown"/>,
 /// the Orz's marines aboard, the VUX's limpets; on the wire the newest
 /// 1,024 at most). Equal by value.
 /// </summary>
 public sealed record BattleShipStatus(string Ship, int Crew, int MaxCrew, int Energy, int MaxEnergy, int Captain = 0,
-    StatusFlags Flags = StatusFlags.None, int ElementCrew = 0, int LifeSpan = 0, bool Gone = false, int CaptainSpecial = 0,
-    IReadOnlyList<SilhouetteMarkSnapshot>? Marks = null)
+    StatusFlags Flags = StatusFlags.None, int ElementCrew = 0, int LifeSpan = 0, bool Gone = false,
+    int CaptainSpecial = BattleShipStatus.DrawnSpecial, IReadOnlyList<SilhouetteMarkSnapshot>? Marks = null)
 {
+    /// <summary>
+    /// The captain's window's frame DrawCaptainsWindow gives the special
+    /// key (its background, then turn +1, thrust +5, weapon +3, special +3),
+    /// which a ship's code may step from (the Shofixti's Glory Device, from
+    /// the same frame: ShofixtiShip.Load).
+    /// </summary>
+    public const int DrawnSpecial = 1 + 5 + 3 + 3;
+
     public bool Equals(BattleShipStatus? other) =>
         other is not null && (Ship, Crew, MaxCrew, Energy, MaxEnergy, Captain, Flags, ElementCrew, LifeSpan, Gone, CaptainSpecial)
             == (other.Ship, other.Crew, other.MaxCrew, other.Energy, other.MaxEnergy, other.Captain, other.Flags, other.ElementCrew,
