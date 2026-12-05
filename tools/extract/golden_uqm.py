@@ -10299,7 +10299,9 @@ def encounter_scenarios():
     nor for another race; and the Sa-Matra's remnants (the endgame plan's
     item 2: gensam.c's three Ur-Quan and three Kohr-Ah, alternating, at
     the fifth planet of Delta Crateris, a magma world), two races' icons
-    mixed."""
+    mixed; and the last battle's (the endgame plan's item 5: IN_LAST_BATTLE,
+    the Sa-Matra's picture, planet.samatra.large, BuildBattle's
+    load_gravity_well (NUMBER_OF_PLANET_TYPES), and no ships drawn)."""
     out = []
 
     def add(name, where, planet, ships, step, ship_name="EARTHLING CRUISER", body=0, manner=0):
@@ -10329,6 +10331,7 @@ def encounter_scenarios():
     add("ended-thraddash-infinite", "system", "planet.water.large", [("THRADDASH_SHIP", -1)], "ended", body=3)
     add("samatra-remnants", "system", "planet.magma.large", [("URQUAN_SHIP", 42), ("BLACK_URQUAN_SHIP", 42)] * 3,
         "encounter")
+    add("last-battle", "last", "planet.samatra.large", [], "encounter")
     return out
 
 
@@ -10386,7 +10389,8 @@ def record_encounter(uqm, exe, strings_exe, package):
         "their leading.",
         "Each scenario: where (hyper: IN_HYPERSPACE, \"ENCOUNTER IN DEEP "
         "SPACE\"; system: IN_INTERPLANETARY, \"ENCOUNTER AT\" the cluster, "
-        "{cluster}, and GLOBAL_SIS (PlanetName), {planet}), the gravity "
+        "{cluster}, and GLOBAL_SIS (PlanetName), {planet}; last: "
+        "IN_LAST_BATTLE, titled as system, its ships not drawn), the gravity "
         "well's resource (planet[0], drawn in the screen's middle), the "
         "flagship's name, the group's ships (npc_built_ship_q: [race, crew], "
         "crew -1 an infinite fleet; each race's strings read {gs:1000 + its "

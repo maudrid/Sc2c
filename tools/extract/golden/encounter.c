@@ -23,8 +23,10 @@
  *   the frame counts: "RESOURCE COUNT ..." pairs;
  *   the frames' rectangles: "RESOURCE:INDEX:HOTX:HOTY:WIDTH:HEIGHT ...";
  *   the fonts' leading: StarCon, Tiny, Micro;
- *   where: "hyper" (IN_HYPERSPACE) or "system" (IN_INTERPLANETARY, by
- *     the planet {planet}: ip_planet 1);
+ *   where: "hyper" (IN_HYPERSPACE), "system" (IN_INTERPLANETARY, by
+ *     the planet {planet}: ip_planet 1) or "last" (IN_LAST_BATTLE: the
+ *     last battle's screen, the Sa-Matra's, which draws no ships; the
+ *     endgame plan's item 5);
  *   the gravity well's resource (planet[0], BuildBattle's centrepiece);
  *   the ship's name (GLOBAL_SIS (ShipName));
  *   the group's ships (npc_built_ship_q), each "RACE ICONS CREW", CREW
@@ -110,7 +112,8 @@ main (void)
 	read_line (line, sizeof line);
 	sscanf (line, "%d %d %d", &starcon.leading, &tiny.leading, &micro.leading);
 	read_line (line, sizeof line);
-	GLOBAL (CurrentActivity) = !strcmp (line, "hyper") ? IN_HYPERSPACE : IN_INTERPLANETARY;
+	GLOBAL (CurrentActivity) = !strcmp (line, "hyper") ? IN_HYPERSPACE
+			: !strcmp (line, "last") ? IN_LAST_BATTLE : IN_INTERPLANETARY;
 	GLOBAL (ip_planet) = 1;   /* in a system, by a planet: the battle-won screen's title its name */
 	read_line (line, sizeof line);
 	planet[0] = CaptureDrawable (LoadGraphic (strdup (line)));

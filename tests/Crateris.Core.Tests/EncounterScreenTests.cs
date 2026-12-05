@@ -84,6 +84,15 @@ public class EncounterScreenTests
         var sc = Scenario(name);
         var ships = Ships(sc);
         bool deep = sc.GetProperty("where").GetString() == "hyper";
+        if (sc.GetProperty("where").GetString() == "last")
+        {
+            // The last battle's screen (the endgame plan's item 5): titled as a system's, the Sa-Matra's picture, no
+            // ships drawn.
+            var last = Canvas();
+            EncounterScreen.Draw(last, Placeholder, "{cluster}", "{planet}", sc.GetProperty("planet").GetString()!, []);
+            Same(SpaceCalls(sc), last.Drawn, name);
+            return;
+        }
         // The meeting as its player is shown it, each ship its own (the Sa-Matra's remnants two races mixed: the
         // endgame plan's item 2); an infinite fleet's one ship drawn as many times as InitEncounter draws ships.
         var view = new World.MeetingView(1, World.MeetingStep.Encounter, ships[0].Race,
