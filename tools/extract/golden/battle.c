@@ -54,7 +54,7 @@
  *   name seed scale runaway planet0 planet1 planet2
  *   ship0 ship1 fleet0 fleet1  nsteps (frames keys0 keys1)...
  *   nevents (frame side target crew)...  control0 control1 earth recruited
- *   mask0 unless0 mask1 unless1
+ *   mask0 unless0 mask1 unless1 last
  * seed is TFB_SeedRandom's; scale 0 the step zoom (TFB_SCALE_STEP), 1 the
  * smooth (TFB_SCALE_TRILINEAR, UQM's default); runaway 1 sets
  * STARBASE_AVAILABLE, so side 0 can retreat (BATTLE_ESCAPE); planet0..2
@@ -102,7 +102,10 @@
  * damaged scout, init_shofixti). mask and unless take keys away from a
  * side's input (the keys' or the AI's) each frame: mask's, unless one of
  * unless's is pressed too (0 0 for none): golden_uqm.py's check that a
- * key has an effect runs the battle without it.
+ * key has an effect runs the battle without it. last 1 is the last battle
+ * (endgame item 3): IN_LAST_BATTLE rather than IN_ENCOUNTER, side 1 a race
+ * ship "lastbat" (lastbat.c's init_samatra) alone, with no captain's name
+ * (captains_name_index 0, as build.c leaves the Sa-Matra's).
  *
  * Output: one JSON object per battle: its stars (InitGalaxy's
  * log_star_array, [x, y] each), and its frames: the first after the
@@ -793,6 +796,7 @@ extern RACE_DESC *init_utwig (void);
 extern RACE_DESC *init_vux (void);
 extern RACE_DESC *init_yehat (void);
 extern RACE_DESC *init_zoqfotpik (void);
+extern RACE_DESC *init_samatra (void);
 
 /* The race ships by their folder's name (data/ships.json's id). */
 static const struct
@@ -812,6 +816,8 @@ static const struct
 	{ "umgah", init_umgah }, { "urquan", init_urquan },
 	{ "utwig", init_utwig }, { "vux", init_vux }, { "yehat", init_yehat },
 	{ "zoqfot", init_zoqfotpik },
+	/* The Sa-Matra (endgame item 3), only in the last battle ("last"). */
+	{ "lastbat", init_samatra },
 };
 #define NUM_RACES ((int) (sizeof races / sizeof races[0]))
 
@@ -967,6 +973,9 @@ scripted_keys (InputContext *context, STARSHIP *StarShipPtr)
 /* Who flies each side: 0 the keys, else the AI at a rating (1 standard,
  * 2 good, 3 awesome); and PROBE_ILWRATH_ENCOUNTER. */
 static int side_control[NUM_SIDES], earth;
+/* IN_LAST_BATTLE rather than IN_ENCOUNTER (endgame item 3): side 1 the
+ * Sa-Matra, with no captain's name. */
+static int last_battle;
 static int side_mask[NUM_SIDES], side_unless[NUM_SIDES];
 static int frame_input[NUM_SIDES];   /* this frame's, -1 none */
 
@@ -1299,7 +1308,7 @@ fight (const char *name, int scale, int runaway)
 
 	memset (&GlobData, 0, sizeof GlobData);
 	GLOBAL (DisplayArray) = DisplayArray;
-	GLOBAL (CurrentActivity) = IN_ENCOUNTER;
+	GLOBAL (CurrentActivity) = last_battle ? IN_LAST_BATTLE : IN_ENCOUNTER;
 	SET_GAME_STATE (STARBASE_AVAILABLE, runaway);
 	SET_GAME_STATE (CHMMR_BOMB_STATE, sis_bomb);
 	SET_GAME_STATE (PROBE_ILWRATH_ENCOUNTER, earth);
@@ -1329,7 +1338,8 @@ fight (const char *name, int scale, int runaway)
 			memset (s, 0, sizeof *s);
 			s->SpeciesID = i == 0 ? SIS_SHIP_ID : ILWRATH_ID;
 			s->playerNr = i;
-			s->captains_name_index = i == 0 ? 0 : 5;
+			/* build.c names no captain of the Sa-Matra's */
+			s->captains_name_index = i == 0 || last_battle ? 0 : 5;
 			s->crew_level = ship_crew[i];
 			s->max_crew = ship_kind[i] == K_TEST
 					? test_ships[i].desc.ship_info.max_crew : 0;
@@ -1457,6 +1467,11 @@ main (int argc, char *argv[])
 		if (scanf ("%d %d %d %d", &side_mask[0], &side_unless[0],
 				&side_mask[1], &side_unless[1]) != 4)
 			return bad_input (name, "the sides' masks");
+		if (scanf ("%d", &last_battle) != 1 || last_battle < 0 || last_battle > 1
+				|| (last_battle && (ship_kind[1] != K_RACE
+				|| strcmp (races[ship_race[1]].id, "lastbat") != 0
+				|| fleet_size[1] != 1)))
+			return bad_input (name, "the last battle's flag (1 with the Sa-Matra alone on side 1)");
 		battle_seed = s;
 		fight (name, scale, runaway);
 	}

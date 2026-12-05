@@ -1921,9 +1921,10 @@ OLD_CAPTAIN = "ship.shofixti.graphics.oldcaptain"
 def battle_sheets():
     """The sheets a battle tests for contact, the big size only (farray[0],
     InitIntersectFrame in collide.h): every ship's (the flagship's, the
-    Ilwrath's and stage 4b's race ships') ship and weapon (and special, for
-    a ship that has one) as their RACE_DESCs name them (data/ships.json),
-    and its status panel's icons, whose frame 1 ModifySilhouette tests the
+    Ilwrath's, stage 4b's race ships' and the Sa-Matra's) ship and weapon
+    (and special, for a ship that has one) as their RACE_DESCs name them
+    (data/ships.json), and its status panel's icons (the Sa-Matra has
+    none), whose frame 1 ModifySilhouette tests the
     VUX's limpets against (weapon.c), the arena's asteroids, blasts
     and explosions (InitSpace, init.c), stars_in_space, whose last frame
     is floating crew, lasers and ion trails (graphics.stars), and every
@@ -1936,10 +1937,11 @@ def battle_sheets():
     with open(os.path.join(REPO, "data", "planet-types.json")) as f:
         planets = json.load(f)
     ids = []
-    for ship in BATTLE_SHIPS + RACE_SHIPS:
+    for ship in BATTLE_SHIPS + RACE_SHIPS + [SAMATRA]:
         g = ships[ship]["graphics"]
         ids += [g[k][0] for k in ("ship", "weapon", "special") if g[k][0]]
-        ids.append(g["icons"])
+        if g["icons"]:   # the Sa-Matra has none
+            ids.append(g["icons"])
     ids.append(OLD_SCOUT[0])
     ids += ["graphics.asteroid.large", "graphics.blast.large",
             "graphics.boom.large", "graphics.stars"]
@@ -1959,11 +1961,11 @@ def battle_resources():
     with open(os.path.join(REPO, "data", "planet-types.json")) as f:
         planets = json.load(f)
     ids = []
-    for ship in BATTLE_SHIPS + RACE_SHIPS:
+    for ship in BATTLE_SHIPS + RACE_SHIPS + [SAMATRA]:
         g = ships[ship]["graphics"]
         for k in ("ship", "weapon", "special"):
             ids += [r for r in g[k] if r]
-        ids += [g["captain"], g["icons"]]
+        ids += [r for r in (g["captain"], g["icons"]) if r]
     ids += OLD_SCOUT + [OLD_CAPTAIN]
     ids += ["graphics.stars", "graphics.status"]
     for base in ["graphics.boom", "graphics.blast", "graphics.asteroid"]:
@@ -2006,8 +2008,10 @@ def record_battle_masks(uqm, strings_exe, images_exe, package):
         "step, as its SDL stand-in has no conversion.",
         "Collisions test the big size only (InitIntersectFrame takes the "
         "frame from farray[0]), so only it is here: "
-        f"{', '.join(BATTLE_SHIPS + RACE_SHIPS)}'s ship, weapon and special sheets as "
-        "data/ships.json names them, and their status panel's icons (frame 1 "
+        f"{', '.join(BATTLE_SHIPS + RACE_SHIPS + [SAMATRA])}'s ship, weapon and special sheets as "
+        "data/ships.json names them (every frame of each, as the loader makes a mask "
+        "for each: the Sa-Matra's hull, turret and gate, generators, sentinels and "
+        "comets among them), and their status panel's icons (the Sa-Matra has none; frame 1 "
         "is the ship's silhouette, which ModifySilhouette in weapon.c tests "
         "the VUX's limpets against: every frame is here), the asteroids, blasts and explosions "
         "(InitSpace), graphics.stars (floating crew, lasers and ion "
@@ -2112,6 +2116,11 @@ RACE_SHIP_PARTS = [
 ]
 RACE_SHIPS = [ship for part in RACE_SHIP_PARTS for ship in part]
 BATTLE_LINK += [f"uqm/ships/{ship}/{ship}.c" for ship in sorted(RACE_SHIPS)]
+# The Sa-Matra (endgame item 3): linked into the battle program too, but
+# named only in battle-samatra.json's sources (the earlier recordings
+# don't run it, and their sources stay as they were).
+SAMATRA = "lastbat"
+SAMATRA_LINK = [f"uqm/ships/{SAMATRA}/{SAMATRA}.c"]
 BATTLE_STUBS = os.path.join(HERE, "golden", "battle_stubs.c")
 
 # The planets the battles have (load_gravity_well's battle sprites).
@@ -2236,6 +2245,8 @@ def battle_line(scenario, numbers):
     # side_input; only the race battles' checks set it).
     for mask, unless in scenario.get("mask", [[0, 0], [0, 0]]):
         parts += [mask, unless]
+    # The last battle (endgame item 3: IN_LAST_BATTLE, the Sa-Matra on side 1).
+    parts.append(1 if scenario.get("last") else 0)
     return " ".join(str(p) for p in parts)
 
 
@@ -3909,6 +3920,327 @@ def record_battle_races(uqm, battle_exe, strings_exe, images_exe, package):
         data["battles"] = out
         files[f"battle-races-{n}"] = data
     return files
+
+
+# ---- The Sa-Matra (endgame item 3) ----
+
+# The race ship flown against it as a fleet ship would be.
+SAMATRA_FLEET_SHIP = "chmmr"
+DEFY_PHYSICS_FLAG, COLLISION_FLAG, NONSOLID_FLAG = 1 << 9, 1 << 7, 1 << 6
+
+
+def samatra(crew=1):
+    """The Sa-Matra (lastbat.c's init_samatra), side 1's in the last battle."""
+    return dict(ship=SAMATRA, kind="race", crew=crew)
+
+
+def samatra_program_sheets():
+    """The sheets the battle program loads for the last battle, numbered:
+    the flagship's ship and weapon sheets and its status icons, the
+    Sa-Matra's ship, weapon (sentinels and comets) and special (generators)
+    sheets at three sizes and its captain's window, the fleet ship's sheets
+    as race_program_sheets has a race ship's, the arena's asteroids, blasts
+    and explosions and the battles' planets at three sizes, and the stars."""
+    ships, _ = battle_ships()
+    g = ships["sis_ship"]["graphics"]
+    ids = g["ship"] + g["weapon"] + [g["icons"]]
+    for ship in (SAMATRA, SAMATRA_FLEET_SHIP):
+        g = ships[ship]["graphics"]
+        for k in ("ship", "weapon", "special"):
+            ids += [r for r in g[k] if r]
+        ids += [r for r in (g["icons"], g["captain"]) if r]
+    for base in ["graphics.asteroid", "graphics.blast", "graphics.boom"] + BATTLE_PLANETS:
+        ids += [f"{base}.large", f"{base}.medium", f"{base}.small"]
+    ids.append("graphics.stars")
+    return list(dict.fromkeys(ids))
+
+
+def samatra_sheet(program, kind):
+    """The program's numbers of one of the Sa-Matra's sheets (samatra,
+    sentinel or generator) at its three sizes: an element's frame is the
+    size the zoom draws."""
+    return {program.numbers[f"ship.samatra.graphics.{kind}.{size}"] for size in ("large", "medium", "small")}
+
+
+def living_generators(program, frame):
+    gen = samatra_sheet(program, "generator")
+    return [e for e in frame[F_ELEMENTS] if e[E_SHEET] in gen and not e[E_FLAGS] & FINITE_LIFE_FLAG]
+
+
+def black_gate(program, frame):
+    """The gate, once it's black and solid (STAMPFILL), or None."""
+    hull = samatra_sheet(program, "samatra")
+    return next((e for e in frame[F_ELEMENTS] if e[E_SHEET] in hull and e[E_FRAME] >= 11
+                 and e[E_PRIM] == STAMPFILL_PRIM), None)
+
+
+def samatra_centre(f):
+    """Where the Sa-Matra is (its hull, side 1's ship), as the frame has
+    it: the camera's scroll moves every element, so not the arena's centre."""
+    hull = ship_of(f, 1)
+    return (hull[E_CX], hull[E_CY]) if hull else None
+
+
+def turn_to(f, side, target):
+    """Keys turning side's ship towards target, and how many facings off it is."""
+    ship = ship_of(f, side)
+    dx = wrap_delta(target[0] - ship[E_CX], 8192)
+    dy = wrap_delta(target[1] - ship[E_CY], 7680)
+    diff = (facing_towards(dx, dy) - fighting(f, side)[2]) % 16
+    return (0 if diff == 0 else B_RIGHT if diff < 8 else B_LEFT), diff
+
+
+def living_sentinels(program, frame):
+    sentinel = samatra_sheet(program, "sentinel")
+    return [e for e in frame[F_ELEMENTS] if e[E_SHEET] in sentinel and e[E_FRAME] < 6
+            and not e[E_FLAGS] & NONSOLID_FLAG]
+
+
+def generator_hunter(program, approach=700, sentinel_reach=600, then_gate=True, weapon=B_WEAPON):
+    """Side 0's keys against the Sa-Matra's generators (which sit on its
+    hull, solid to shots): a sentinel within sentinel_reach is shot first
+    (they knock the ship about); otherwise it turns to the nearest living
+    generator, thrusting at it while further than approach, and fires
+    when it faces its target; with every generator gone, into the gate
+    (if asked)."""
+    def pilot(f, side, t):
+        ship = ship_of(f, side)
+        if ship is None or fighting(f, side) is None:
+            return 0
+        gens = living_generators(program, f)
+        if not gens:
+            return steer(f, side, samatra_centre) if then_gate else 0
+        near = [e for e in living_sentinels(program, f) if distance(e, ship) < sentinel_reach]
+        if near:
+            target = min(near, key=lambda e: distance(e, ship))
+            keys, diff = turn_to(f, side, (target[E_CX], target[E_CY]))
+            return keys | (weapon if diff in (0, 1, 15) else 0)
+        target = min(gens, key=lambda e: distance(e, ship))
+        keys, diff = turn_to(f, side, (target[E_CX], target[E_CY]))
+        if diff in (0, 1, 15) and distance(target, ship) > approach:
+            keys |= B_THRUST
+        return keys | (weapon if diff == 0 else 0)
+    return pilot
+
+
+# Where the gate is from the Sa-Matra's centre, in world units: at its
+# hull's bottom (its frames' hot spot is (58, -62), 87 by 10 pixels).
+SAMATRA_GATE = (-60, 300)
+
+
+def relative(f, e):
+    """An element's place from the Sa-Matra's centre."""
+    centre = samatra_centre(f)
+    return wrap_delta(e[E_CX] - centre[0], 8192), wrap_delta(e[E_CY] - centre[1], 7680)
+
+
+def gate_runner(fire=False, top_speed=24):
+    """Side 0's keys into the gate from below it: turning to it, thrusting
+    only while it closes on it slower than top_speed (world units a frame),
+    firing in bursts, if asked."""
+    def pilot(f, side, t):
+        ship, centre = ship_of(f, side), samatra_centre(f)
+        if ship is None or centre is None or fighting(f, side) is None:
+            return 0
+        # Under the gate first (the hull's sides are solid), then up into it.
+        x, y = relative(f, ship)
+        if abs(x - SAMATRA_GATE[0]) > 80:
+            target = (centre[0] + SAMATRA_GATE[0], centre[1] + max(y, SAMATRA_GATE[1] + 400))
+        else:
+            target = (centre[0] + SAMATRA_GATE[0], centre[1] + SAMATRA_GATE[1])
+        keys, diff = turn_to(f, side, target)
+        dx = wrap_delta(target[0] - ship[E_CX], 8192)
+        dy = wrap_delta(target[1] - ship[E_CY], 7680)
+        closing = (ship[7] * dx + ship[8] * dy) / max(1.0, (dx * dx + dy * dy) ** 0.5)
+        if diff in (0, 1, 15) and closing < top_speed:
+            keys |= B_THRUST
+        return keys | (B_WEAPON if fire else 0)
+    return pilot
+
+
+def below_samatra(program, scenario, first):
+    """The first seed from first whose ship 0 warps in below the Sa-Matra
+    (within 120 world units across of the gate, 450 to 1100 below the
+    centre), so it flies straight up into the gate quickly."""
+    for seed in range(first, first + 2000):
+        f = program.run([dict(scenario, seed=seed, steps=[(1, 0, 0)])])[0]["frames"][-1]
+        x, y = relative(f, ship_of(f, 0))
+        if abs(x - SAMATRA_GATE[0]) < 120 and 450 < y < 1100:
+            return seed
+    raise RuntimeError("battle-samatra: no seed puts the ship below the Sa-Matra")
+
+
+def samatra_flagship(bomb, fast=False):
+    """The flagship for the last battle: crew pods for many hits, a cannon
+    at the front, dynamos and a furnace for the energy, with the bomb
+    installed (CHMMR_BOMB_STATE 3, so init_sis sets BOMB_CARRIER) or not;
+    fast, every drive and jet slot filled."""
+    modules = {i: M_CREW_POD for i in range(6)}
+    modules.update({6: M_DYNAMO, 7: M_DYNAMO, 8: M_FURNACE, 9: M_FURNACE, 10: M_FURNACE, 11: M_FURNACE,
+                    12: M_FURNACE, 15: M_CANNON})
+    if fast:
+        return sis(300, modules, thrusters=range(11), jets=range(8), bomb=3 if bomb else 0)
+    return sis(300, modules, bomb=3 if bomb else 0)
+
+
+def samatra_scenarios(program):
+    """The last battle's cases, each flown by keys (side 1 is the AI's, which
+    gives the Sa-Matra no input there): the flagship with the bomb destroying
+    the generators and flying into the black gate (the battle ends); the
+    same without the bomb (the gate is solid: it bounces off, the battle goes
+    on); the flagship flying into the gate while the generators live (1
+    damage a frame, its shots destroyed); the Chmmr Avatar, a fleet ship,
+    against it (its laser at the generators, its tractor beam pressed, its
+    satellites firing at what comes near); and the flagship sitting still, hit by comets and
+    knocked back by sentinels."""
+    base = dict(planet=BATTLE_PLANETS[0], last=True, ai=[None, "awesome"], steps=[(4, 0, 0)])
+    out = []
+    # Without the bomb, the same battle as with it until the gate (nothing
+    # else reads BOMB_CARRIER), then 200 frames more: the gate is solid.
+    reached = None
+    for bomb in (True, False):
+        s = dict(base, name=f"samatra-{'bomb' if bomb else 'no-bomb'}", seed=12001,
+                 ships=[samatra_flagship(bomb), samatra()], full=40)
+        s = piloted(program, s, 3200 if bomb else reached + 200, [generator_hunter(program), None], chunk=8)
+        reached = sum(step[0] for step in s["steps"])
+        out.append(s)
+    s = dict(base, name="samatra-gate-early", ships=[samatra_flagship(True, fast=True), samatra()], full=40)
+    s["seed"] = below_samatra(program, s, 12003)
+    out.append(piloted(program, s, 400, [gate_runner(fire=True, top_speed=48), None], chunk=8))
+    s = dict(base, name="samatra-fleet-ship", seed=12004, ships=[race(SAMATRA_FLEET_SHIP), samatra()], full=40)
+    hunter = generator_hunter(program, approach=450, then_gate=False)
+    fleet = lambda f, side, t: hunter(f, side, t) | (B_SPECIAL if t % 12 < 2 else 0)
+    out.append(piloted(program, s, 1200, [fleet, None], chunk=8))
+    s = dict(base, name="samatra-comets", seed=12005, ships=[samatra_flagship(True), samatra()], full=40,
+             steps=[(900, 0, 0)])
+    out.append(s)
+    return out
+
+
+def check_samatra_battles(program, battles):
+    """Each battle shows what it's for (a RuntimeError if not)."""
+    by_name = {b["name"]: b for b in battles}
+    def fail(name, what):
+        raise RuntimeError(f"battle-samatra {name}: {what}")
+    hull = samatra_sheet(program, "samatra")
+    sentinel = samatra_sheet(program, "sentinel")
+    for name, b in by_name.items():
+        first = b["frames"][1]
+        # The Sa-Matra at the centre, its eight generators, its turret and gate made on its first frame.
+        if len(living_generators(program, first)) != 8:
+            fail(name, "eight generators aren't made on its first frame")
+        if not any(e[E_SHEET] in hull and e[E_FRAME] >= 11 for e in first[F_ELEMENTS]):
+            fail(name, "no gate")
+    for name in ("samatra-bomb", "samatra-no-bomb"):
+        b = by_name[name]
+        if living_generators(program, b["frames"][-1]) or not black_gate(program, b["frames"][-1]):
+            fail(name, "the generators aren't all destroyed, the gate black")
+        # Touching the black gate (solid, of the most mass), the flagship bounces off it.
+        def bounced(i):
+            f, g = b["frames"][i], b["frames"][i - 1]
+            s, t, h = ship_of(f, 0), ship_of(g, 0), ship_of(f, 1)
+            return (black_gate(program, g) and s and t and h and distance(s, h) < 800
+                    and s[7] * t[7] + s[8] * t[8] < 0)
+        if not any(bounced(i) for i in range(2, len(b["frames"]))):
+            fail(name, "the flagship never bounces off the black gate")
+    if not by_name["samatra-bomb"]["ended"] or by_name["samatra-bomb"]["bomb_carrier"] != 1:
+        fail("samatra-bomb", "the bomb's carrier touching the gate doesn't end the battle")
+    if by_name["samatra-no-bomb"]["ended"] or by_name["samatra-no-bomb"]["bomb_carrier"] != 0:
+        fail("samatra-no-bomb", "the battle ends without the bomb")
+    b = by_name["samatra-gate-early"]
+    near = [i for i, f in enumerate(b["frames"]) if (s := ship_of(f, 0)) and (h := ship_of(f, 1))
+            and abs(wrap_delta(s[E_CX] - h[E_CX] - SAMATRA_GATE[0], 8192))
+            + abs(wrap_delta(s[E_CY] - h[E_CY] - SAMATRA_GATE[1], 7680)) < 200
+            and living_generators(program, f)]
+    if not near:
+        fail("samatra-gate-early", "the flagship never reaches the gate while generators live")
+    b = by_name["samatra-fleet-ship"]
+    if len(living_generators(program, b["frames"][-1])) == 8:
+        fail("samatra-fleet-ship", "no generator destroyed")
+    b = by_name["samatra-comets"]
+    comets = any(e[E_SHEET] in sentinel and 24 <= e[E_FRAME] <= 29 for f in b["frames"] for e in f[F_ELEMENTS])
+    knocked = any(e[E_SHEET] in sentinel and e[E_FRAME] < 6 and e[E_FLAGS] & DEFY_PHYSICS_FLAG and e[4] == 12
+                  for f in b["frames"] for e in f[F_ELEMENTS])
+    hurt = fighting(b["frames"][-1], 0) is None or fighting(b["frames"][-1], 0)[0] < fighting(b["frames"][1], 0)[0]
+    if not comets or not knocked or not hurt:
+        fail("samatra-comets", f"comets {comets}, a ship knocked by a sentinel {knocked}, hurt {hurt}")
+
+
+def record_battle_samatra(uqm, battle_exe, strings_exe, images_exe, package):
+    """The last battle against the Sa-Matra (endgame item 3) in UQM's own
+    battle engine (battle.c with lastbat.c), IN_LAST_BATTLE."""
+    ids = samatra_program_sheets()
+    with tempfile.TemporaryDirectory() as tmp:
+        masks, hashes = write_masks(strings_exe, images_exe, package, tmp, list(enumerate(ids)))
+        sheets_file = os.path.join(tmp, "sheets.txt")
+        with open(sheets_file, "w") as f:
+            for i, key in enumerate(ids):
+                f.write(f"{i} {key} {len(hashes[key])}\n")
+        program = BattleProgram(battle_exe, sheets_file, masks, ids=ids)
+        scenarios = samatra_scenarios(program)
+        battles = run_race_battles(program, scenarios)
+        if run_race_battles(program, scenarios) != battles:
+            raise RuntimeError("battle-samatra: recorded twice, they differ")
+        check_samatra_battles(program, battles)
+    out = []
+    for scenario, battle in zip(scenarios, battles):
+        full = scenario["full"]
+        frames = [f if i <= full else f[:F_SHIPS] + [len(f[F_ELEMENTS]), battle_frame_hash(f)]
+                  for i, f in enumerate(battle["frames"])]
+        inputs = {k: v for k, v in scenario.items() if k not in ("name", "full")}
+        out.append({"name": scenario["name"], "input": inputs, "full": full, "ended": battle["ended"],
+                    "crew_enlisted": battle["crew_enlisted"], "bomb_carrier": battle["bomb_carrier"],
+                    "stars": battle["stars"], "inputs": battle["inputs"], "frames": frames,
+                    "crew_floating": battle["crew_floating"], "freed": battle["freed"]})
+    data = header(uqm, ["tools/extract/golden/battle.c", "tools/extract/golden/battle_stubs.c"]
+                  + [f"src/{f}" for f in BATTLE_LINK + SAMATRA_LINK]
+                  + ["src/uqm/battle.c", "src/uqm/galaxy.c", "src/libs/math/random.c"], [
+        "The last battle against the Sa-Matra (endgame item 3; "
+        "src/uqm/ships/lastbat/lastbat.c: its generators, turret and gate placed "
+        "on its first frame, its comets and sentinels, the generators' deaths, "
+        "the gate hurting player ships and destroying their shots, then black "
+        "and solid, and ending the battle for the bomb's carrier), in UQM 0.8.0's "
+        "own battle engine, recorded by the program battle.json, battle-ai.json "
+        "and battle-races-*.json are (tools/extract/golden/battle.c; see their "
+        "notes for the engine, the sheets, the masks, the flagship and the "
+        "frames) with CurrentActivity IN_LAST_BATTLE rather than IN_ENCOUNTER: "
+        "no planet or asteroids (init.c), the camera never zoomed fully in "
+        "(process.c's CalcReduction), the Sa-Matra at the arena's centre facing "
+        "0 (ship.c's spawn_ship), its captain's window stamped rather than its "
+        "warp-in (ship_preprocess), no input from the computer (intel.c), its "
+        "crew unchanged (status.c's DeltaCrew), no captain's name (side 1's "
+        "captains_name_index 0, as build.c leaves the Sa-Matra's). Side 1 is "
+        "flown by the AI (awesome), which gives it no input there: so are the "
+        "port's.",
+        "Each battle is flown by keys (side 0's, made by pilots, recorded in "
+        "input): samatra-bomb, the flagship with the bomb installed "
+        "(CHMMR_BOMB_STATE 3, so init_sis sets BOMB_CARRIER; crew pods, a "
+        "cannon, dynamos and furnaces) destroying the eight generators, "
+        "then flying into the black gate, which ends the battle (IN_BATTLE "
+        "cleared); samatra-no-bomb, the same without the bomb: the black gate "
+        "is solid to it, and the battle goes on; samatra-gate-early, the "
+        "flagship (every drive and jet slot filled), warped in under the "
+        "gate, flying into it while the generators live, firing (1 "
+        "damage a frame touching it, its shots destroyed); "
+        f"samatra-fleet-ship, the {SAMATRA_FLEET_SHIP} (a race ship, as a "
+        "fleet ship is) against it, hunting the generators and pressing its "
+        "special; samatra-comets, the flagship still, hit by comets and knocked "
+        "back by sentinels. Checked when recorded: recorded twice, they're the "
+        "same, and each shows what it's for (the generators all destroyed and "
+        "the black gate touched, the battle ended with the bomb only; the gate "
+        "reached with generators alive; a generator destroyed by the fleet "
+        "ship; comets, a ship knocked back by a sentinel, and crew lost).",
+        "input: as battle-races-*.json's; last: the last battle "
+        "(IN_LAST_BATTLE), side 1 the Sa-Matra alone (a race ship of id "
+        "lastbat and 1 crew).",
+        "frames, inputs, crew_enlisted, bomb_carrier, crew_floating and "
+        "freed: as battle-ai.json's; the first full frames whole, the rest "
+        "hashed (battle_frame_hash). The frames' draws name UQM's functions, "
+        "lastbat.c's static ones among them.",
+    ])
+    data["sheets"] = ids
+    data["battles"] = out
+    return data
 
 
 # ---- The battle's drawing (stage 4a item 12) ----
@@ -10550,7 +10882,7 @@ def main():
         outfit = os.path.join(build_dir, "outfit")
         build(uqm, OUTFIT_PROGRAM, OUTFIT_LINK, outfit, extra=[OUTFIT_STUBS], libs=["-lm"])
         battle = os.path.join(build_dir, "battle")
-        build(uqm, os.path.join(HERE, "golden", "battle.c"), BATTLE_LINK, battle,
+        build(uqm, os.path.join(HERE, "golden", "battle.c"), BATTLE_LINK + SAMATRA_LINK, battle,
               extra=[BATTLE_STUBS])
         hyperspace = os.path.join(build_dir, "hyperspace")
         if args.content:
@@ -10559,7 +10891,7 @@ def main():
         if args.content:
             build(uqm, GROUPS_PROGRAM, groups_link(uqm), groups, extra=[GROUPS_STUBS], libs=["-lm"])
         battle_draw = os.path.join(build_dir, "battledraw")
-        build(uqm, os.path.join(HERE, "golden", "battle.c"), BATTLE_LINK, battle_draw,
+        build(uqm, os.path.join(HERE, "golden", "battle.c"), BATTLE_LINK + SAMATRA_LINK, battle_draw,
               extra=[BATTLE_STUBS], defines=["RECORD_DRAW"])
         strings = os.path.join(build_dir, "strings")
         build(uqm, os.path.join(HERE, "golden", "strings.c"), STRINGS_LINK,
@@ -10620,6 +10952,7 @@ def main():
                      ("battle-races", lambda: record_battle_races(uqm, battle, strings, images, args.content)),
                      ("battle-races-draw", lambda: record_battle_races_draw(uqm, battle_draw, strings, images,
                                                                             args.content)),
+                     ("battle-samatra", lambda: record_battle_samatra(uqm, battle, strings, images, args.content)),
                      ("lander-pickups", lambda: record_lander_pickups(uqm, lander, strings, images, args.content)),
                      ("lander-creatures", lambda: record_lander_creatures(uqm, lander, strings, images, args.content)),
                      ("lander-hazards", lambda: record_lander_hazards(uqm, lander, strings, images, args.content)),
