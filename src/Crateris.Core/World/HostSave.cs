@@ -644,8 +644,8 @@ public static class HostSave
         world.RunDayEvents(loading: true);
         return world;
     }
-    // The finale a save was made in (the endgame plan's question 7): the host's flagship the bomb ship, its crew
-    // aboard, in the Sa-Matra's system (where the finale was, its last battle saved as the host joined it), the
+    // The finale a save was made in (the endgame plan's question 7): the host's flagship the bomb ship (a wrecked
+    // flagship is refused before), in the Sa-Matra's system (where the finale was, its last battle saved as the host joined it), the
     // Ur-Quan compelled; it loads into its step as the game starts (before the events of the days passed, which
     // the finale holds: question 6), the host at it as they're back.
     private static void LoadFinale(GameWorld world, FinaleSave finale)
@@ -656,7 +656,7 @@ public static class HostSave
             throw new InvalidDataException("The save has a finale, but no data was given to load it with.");
         var host = world.Players.FirstOrDefault(p => p.IsHost)
                    ?? throw new InvalidDataException("The save has a finale, but no host.");
-        if (host.Ship.Kind != ShipKind.Flagship || host.Ship.Destroyed || story.Get("CHMMR_BOMB_STATE") != 3
+        if (host.Ship.Kind != ShipKind.Flagship || story.Get("CHMMR_BOMB_STATE") != 3
             || story.Get("URQUAN_MESSED_UP") == 0)
             throw new InvalidDataException("The save has a finale, but the host's flagship isn't the bomb ship with the Ur-Quan compelled.");
         if (host.Ship.SystemStar is not int star || systems.Map.Stars[star].Special != SystemGroups.SaMatra

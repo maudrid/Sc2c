@@ -222,10 +222,7 @@ public sealed partial class GameWorld
     private void OpenLastBattleScreen(LastBattleState lb, Player host)
     {
         var ship = host.Ship;
-        if (lb.Step != LastBattleStep.ScreenDue || !host.Present || !host.InWorld || ship.Destroyed
-            || ship is not { Meeting: null, Visit: null, Battle: null, Entry: null, Lander: null, Journey: null }
-            || ship.Activity is not (Activity.OuterSystem or Activity.InnerSystem) || ship.Ip is not { Orbit: null }
-            || !InSystemOf(host, SystemGroups.SaMatra, everyone: false) || Story is not { } story)
+        if (lb.Step != LastBattleStep.ScreenDue || !HostFreeAtTheSaMatra(host) || Story is not { } story)
             return;
         var m = new Meeting(host, story.Rules.RaceIndex("URQUAN_DRONE_SHIP"), Meeting.SaMatraRace,
             new[] { new EnemyFleetShip(BattleKit.SaMatra) }, NextRound())
@@ -271,6 +268,12 @@ public sealed partial class GameWorld
     // its closing line held, then the battle.
     private void StartPepTalk(LastBattleState lb, Player host)
     {
+        // Its Intro clears SHIP_TO_COMPEL (talkpet.c's IN_LAST_BATTLE branch), shared story; UQM's one player has no
+        // other Pet talk then. Taking no lock (question 3), the pep talk may freeze another player's Pet talk under
+        // its pause (the Pet used as a device, under the Umgah's lock), whose "compel that ship" reads the field
+        // when it goes on: that talk keeps its value. Outside a Pet talk the field is 0 anyway (each use writes it
+        // afresh, each Pet talk's end clears it).
+        int compel = Story?.Get("SHIP_TO_COMPEL") ?? 0;
         var pause = StartStoryPause(host, "the Talking Pet's pep talk", 0, "talkpet", race: "UMGAH_SHIP",
             activity: TalkActivity.InLastBattle, holdsClosing: true,
             then: _ =>
@@ -281,18 +284,27 @@ public sealed partial class GameWorld
                 if (Find(lb.PlayerId) is { } h)
                     StartLastBattle(lb, h);
             });
+        if (pause is not null && Story is { } story && DialogueLocks?.Holder(PetConversation) is not null)
+            story.Set("SHIP_TO_COMPEL", compel);
         if (pause is not null && LastBattle == lb && lb.Step == LastBattleStep.PepTalkDue)
             lb.Step = LastBattleStep.PepTalk;
     }
 
+    // The host's ship free in flight in the Sa-Matra's system, as the finale's screen and battle need it: there, alive,
+    // not orbiting, landed, visiting, meeting, fighting, entering a star or on the hypnotised journey.
+    private bool HostFreeAtTheSaMatra(Player host) =>
+        host.Present && host.InWorld
+        && host.Ship is { Destroyed: false, Meeting: null, Visit: null, Battle: null, Entry: null, Lander: null, Journey: null }
+        && host.Ship.Activity is (Activity.OuterSystem or Activity.InnerSystem)
+        && host.Ship.Ip is { Orbit: null }
+        && InSystemOf(host, SystemGroups.SaMatra, everyone: false);
+
     // EncounterBattle in IN_LAST_BATTLE: the battle against the Sa-Matra alone where the host's ship is, paying no
     // salvage (no tally, no battle-won screen), the host's fleet ships brought along, the flagship last (stage 4b
-    // item 8); joined by its marker (question 2). Waits while the host's ship can't fight (away).
+    // item 8); joined by its marker (question 2). Waits until the host's ship is free there, as the screen does.
     private void StartLastBattle(LastBattleState lb, Player host)
     {
-        if (lb.Step != LastBattleStep.BattleDue || BattleKit is null || StoryPaused || !host.Present || !host.InWorld
-            || host.Ship is not { Meeting: null, Visit: null, Battle: null, Destroyed: false, Entry: null }
-            || host.Ship.Activity is not (Activity.OuterSystem or Activity.InnerSystem))
+        if (lb.Step != LastBattleStep.BattleDue || BattleKit is null || StoryPaused || !HostFreeAtTheSaMatra(host))
             return;
         lb.Battle = StartBattle(host.Id, EnemyFleet.Of(BattleKit.SaMatra), new BattleStart(PaysSalvage: false, LastBattle: true));
         lb.Step = LastBattleStep.Battle;

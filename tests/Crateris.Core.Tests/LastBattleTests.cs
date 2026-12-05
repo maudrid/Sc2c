@@ -353,6 +353,100 @@ public class LastBattleTests
         Assert.NotSame(screen, TheScreen(world));
     }
 
+    [ContentFact]
+    public void ACavalryWithRoomForOneGivesOneTerminatorAndNoFury()
+    {
+        // rebel.c's Intro: half the room (rounded up) rebels, the rest Pkunk; with room for one, one rebel and
+        // AddEscortShips (PKUNK_SHIP, 0), which adds none (UQM's assert is off in its release build).
+        var world = AtTheSaMatra(civilWar: true);
+        uint n = 0;
+        world.Fleet.Add(world.Story!.Rules, "ARILOU_SHIP", HostFleet.MaxShips - 1, () => n++);
+        Assert.Equal(1, world.Fleet.Room);
+        DestroyTheSix(world);
+        Assert.True(world.LastBattle!.Cavalry);
+        var cavalry = Assert.IsType<StoryPause>(world.StoryShown);
+        Assert.Equal(new[] { "YEHAT_CAVALRY" }, Lines(Assert.Single(cavalry.Talks)));
+        Assert.Equal(string.Join(",", Enumerable.Repeat("ARILOU_SHIP", HostFleet.MaxShips - 1).Append("YEHAT_REBEL_SHIP")), Fleet(world));
+        HearThePause(world, Cavalry);
+        TheScreen(world);
+    }
+
+    [ContentFact]
+    public void TheBattleWaitsForTheHostsShipFreeInFlightInTheSaMatrasSystem()
+    {
+        // As the screen does: a host whose ship is elsewhere as the pep talk ends (another system, then in orbit
+        // there) has the battle once back in flight in the Sa-Matra's system.
+        var world = AtTheSaMatra(civilWar: false);
+        DestroyTheSix(world);
+        TheScreen(world);
+        Assert.True(world.EncounterChoice("h", EncounterAction.Attack));
+        var pep = Assert.IsType<StoryPause>(world.StoryShown);
+        int elsewhere = world.Systems!.Map.Stars.First(s => s.Number != SaMatra(world)).Number;
+        world.PutInSystem("h", elsewhere);
+        HearThePause(world, PepTalk);
+        Assert.True(pep.Done);
+        Frames(world, 3);
+        Assert.Equal(LastBattleStep.BattleDue, world.LastBattle!.Step);
+        Assert.Null(world.Host.Ship.Battle);
+        world.PutInSystem("h", SaMatra(world));
+        world.PutInOrbit("h", SaMatra(world), 0);
+        Frames(world, 3);
+        Assert.Equal(LastBattleStep.BattleDue, world.LastBattle.Step);
+        Assert.Null(world.Host.Ship.Battle);
+        world.PutInSystem("h", SaMatra(world));
+        Frames(world, 1);
+        Assert.Equal(LastBattleStep.Battle, world.LastBattle.Step);
+        Assert.Same(world.LastBattle.Battle, world.Host.Ship.Battle);
+    }
+
+    [ContentFact]
+    public void AGuestsPetTalkFrozenUnderThePepTalkKeepsItsShipToCompel()
+    {
+        // The pep talk takes no lock (question 3) and its Intro clears SHIP_TO_COMPEL: a guest's Pet talk (the
+        // device, a group near) frozen under its pause keeps the field, its "compel that ship" offered as it goes on.
+        var world = AtTheSaMatra(civilWar: false, "g");
+        var story = world.Story!;
+        world.PutInHyperspace("g");
+        Frames(world, 1);
+        DestroyTheSix(world);
+        TheScreen(world);
+        world.SetDevice("g", "TALKING_PET_ON_SHIP");
+        world.Encounters!.List.Clear();
+        world.AddEncounterNear("g", story.Rules.RaceIndex("SPATHI_SHIP"), 1);
+        int pet = story.Rules.Devices.All.Single(d => d.Name == "TALKING_PET_DEVICE").Id;
+        Assert.Equal(DeviceOutcome.Used, world.UseDevice("g", pet));
+        var m = world.MeetingOf("g")!;
+        Assert.True(m.PetDevice);
+        Assert.Equal(1, story.Get("SHIP_TO_COMPEL"));
+        Assert.Equal("g", world.DialogueLocks!.Holder("UMGAH_CONVERSATION"));
+        Assert.True(world.EncounterChoice("h", EncounterAction.Attack));
+        Assert.Equal(new[] { "HUMAN_PEP_TALK" }, Lines(Assert.Single(Assert.IsType<StoryPause>(world.StoryShown).Talks)));
+        Assert.Equal(1, story.Get("SHIP_TO_COMPEL"));
+        HearThePause(world, PepTalk);
+        Assert.Same(m, world.MeetingOf("g"));
+        Assert.Equal("g", world.DialogueLocks.Holder("UMGAH_CONVERSATION"));
+        Choose(world, "g", "whats_up_onboard");
+        Assert.Contains("compel_that_ship", Offers(m.Talk!));
+        Choose(world, "g", "compel_that_ship");
+        Assert.Equal(0, story.Get("SHIP_TO_COMPEL"));
+    }
+
+    private static int Reply(Talk talk, string phrase)
+    {
+        int n = Scripts[talk.Script.Phrases.Name].PhraseNumber(phrase);
+        int i = talk.Replies.ToList().FindIndex(r => r.Phrase == n);
+        return i >= 0 ? i : throw new Xunit.Sdk.XunitException($"{phrase} isn't offered");
+    }
+
+    private static string[] Offers(Talk talk)
+    {
+        var names = Scripts[talk.Script.Phrases.Name];
+        return talk.Replies.Select(r => names.Phrases[r.Phrase - 1]).ToArray();
+    }
+
+    private static void Choose(GameWorld world, string id, string phrase) =>
+        Assert.True(world.ChooseReply(id, Reply(world.MeetingOf(id)!.Talk!, phrase)));
+
     // ---- question 7: saving in the finale
 
     [ContentFact]
@@ -467,9 +561,41 @@ public class LastBattleTests
         e = Assert.Throws<InvalidDataException>(() =>
             HostSave.FromJson(save.ToJsonString(), SystemGroupTests.Systems.Value, TestContent.Shapes));
         Assert.Contains("Sa-Matra's system", e.Message);
+        // The bomb ship at the Sa-Matra, its save loading; then each condition broken alone.
+        var there = AtTheSaMatra(civilWar: false);
+        var good = JsonNode.Parse(HostSave.ToJson(there))!;
+        good["finale"] = "last_battle";
+        Assert.NotNull(HostSave.FromJson(good.ToJsonString(), SystemGroupTests.Systems.Value, TestContent.Shapes).LastBattle);
+        foreach (var (why, broken) in new (string, Action<JsonNode>)[]
+                 {
+                     ("not a flagship", j => j["players"]![0]!["kind"] = "escort"),
+                     ("not compelled", j => SetStory(j, "URQUAN_MESSED_UP", 0)),
+                     ("no bomb", j => SetStory(j, "CHMMR_BOMB_STATE", 2)),
+                 })
+        {
+            var bad = JsonNode.Parse(good.ToJsonString())!;
+            broken(bad);
+            e = Assert.Throws<InvalidDataException>(() =>
+                HostSave.FromJson(bad.ToJsonString(), SystemGroupTests.Systems.Value, TestContent.Shapes));
+            Assert.True(e.Message.Contains("bomb ship", StringComparison.Ordinal), $"{why}: {e.Message}");
+        }
+        // A wrecked flagship is refused for every save, before the finale is asked.
+        var wreck = JsonNode.Parse(good.ToJsonString())!;
+        wreck["players"]![0]!["wrecked"] = true;
+        e = Assert.Throws<InvalidDataException>(() =>
+            HostSave.FromJson(wreck.ToJsonString(), SystemGroupTests.Systems.Value, TestContent.Shapes));
+        Assert.Contains("can't be a wreck", e.Message);
         save["finale"] = 7;
         e = Assert.Throws<InvalidDataException>(() =>
             HostSave.FromJson(save.ToJsonString(), SystemGroupTests.Systems.Value, TestContent.Shapes));
         Assert.Contains("no step", e.Message);
+    }
+
+    // A story field set in a save's JSON (its shared story's fields by name).
+    private static void SetStory(JsonNode save, string field, int value)
+    {
+        var story = save["story"]!;
+        var fields = story["fields"] ?? story;
+        fields[field] = value;
     }
 }
