@@ -199,7 +199,7 @@ public class SaMatraBattleTests
     }
 
     [ContentFact]
-    public void TheCarrierDyingAsItReachesTheGateLosesTheLastBattleWhateverTheOthers()
+    public void TheGatesWinNeedsTheCarrierAliveWhateverTheOthers()
     {
         // A guest joined and alive; the host's flagship, the bomb's carrier, touches the black gate: alive, the
         // battle is won; in the frame its last crew goes, UQM's WON_LAST_BATTLE needs the flagship's crew
