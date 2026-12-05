@@ -1,14 +1,15 @@
 # How to try it: the endgame
 
-The endgame makes the Sa-Matra's system real, fights the last battle and ends the game in victory (`docs/plans/endgame.md`). It's being built item by item; this page grows with it. Built so far: item 1, the Sa-Matra's guards, item 2, the Sa-Matra's touch, item 3, the Sa-Matra as a ship, and item 4, the Sa-Matra drawn.
+The endgame makes the Sa-Matra's system real, fights the last battle and ends the game in victory (`docs/plans/endgame.md`). It's being built item by item; this page grows with it. Built so far: item 1, the Sa-Matra's guards, item 2, the Sa-Matra's touch, item 3, the Sa-Matra as a ship, item 4, the Sa-Matra drawn, and item 5, the last battle in the world.
 
 What you can try, each in its item's section below:
 
 - **The Sa-Matra's guards** (item 1). Fly to Delta Crateris (star 313, at 620.0 : 593.5) and find sixteen groups of Ur-Quan and Kohr-Ah ringing its fifth planet, ignoring you. Touch one and hear the Sa-Matra's greeting; fight it or retreat, and you're put back outside the ring, the guard on station at once. Use the Talking Pet there: with the host's bomb ship elsewhere it says you still need a weapon and compels nothing; with the bomb ship in the system it compels the Ur-Quan, and every guard flees.
-- **The Sa-Matra's touch** (item 2). Touch the Sa-Matra (the fifth planet's moon) and meet the Ur-Quan's endless fleet; in a guest's ship, retreat. Once the guards are compelled, the host's bomb ship meets six remnants, three Ur-Quan and three Kohr-Ah, which it can't run from; others can join by the battle's marker. Destroy all six and the ship is told the last battle comes in a later version. `--start-bomb-ship` makes the host's flagship the bomb ship at once.
+- **The Sa-Matra's touch** (item 2). Touch the Sa-Matra (the fifth planet's moon) and meet the Ur-Quan's endless fleet; in a guest's ship, retreat. Once the guards are compelled, the host's bomb ship meets six remnants, three Ur-Quan and three Kohr-Ah, which it can't run from; others can join by the battle's marker. Destroy all six and the finale begins (item 5). `--start-bomb-ship` makes the host's flagship the bomb ship at once.
 
-- **The Sa-Matra as a ship** (item 3). `--start-battle lastbat` fights the last battle headless: the Sa-Matra at the arena's centre with its eight generators, turret and gate, comets and sentinels at the players' ships, no planet or asteroids; destroy the generators and the gate turns black, ending the battle for the bomb's carrier (`--start-bomb-ship`). The world doesn't lead to it yet (item 5).
+- **The Sa-Matra as a ship** (item 3). `--start-battle lastbat` fights the last battle headless: the Sa-Matra at the arena's centre with its eight generators, turret and gate, comets and sentinels at the players' ships, no planet or asteroids; destroy the generators and the gate turns black, ending the battle for the bomb's carrier (`--start-bomb-ship`). The world doesn't lead to it yet (item 5) *[since item 5 it does, below]*.
 - **The Sa-Matra drawn** (item 4). Windowed, `--start-battle lastbat` shows the last battle as UQM draws it: the Sa-Matra's hull, its turret's furnace, its gate (a blue force field, black once the generators are gone), the red generators and their deaths, the yellow comets, the green sentinels and their deaths, and the blasts of their hits; the status panel's top half is the Sa-Matra's captain's window alone; and no player's camera ever zooms fully in.
+- **The last battle in the world** (item 5). Destroy the six remnants with the host's bomb ship and the finale follows: the Yehat rebels' cavalry (if the civil war has them), a story pause for everyone, their ships joining the host's fleet; the host's encounter screen with the Sa-Matra, no ships, Hail and Attack alike; the Talking Pet's pep talk, another story pause; then the last battle at the Sa-Matra's place, which anyone may join by its marker. Through the bomb ship's death the game is over; through the gate everyone is told the battle is won, and the game goes on (the victory is item 6). A save made in the finale loads back into it. The Kohr-Ah's genocide waits meanwhile.
 
 Each item says what to try, the headless runs that show it (each run as the item was built, its output as it came), what's different from UQM and what's left.
 
@@ -30,7 +31,9 @@ Item 3's tests: `SaMatraBattleTests` (topic `combat`: UQM's own last battle repl
 
 Item 4's tests: `BattleDrawTests` (topic `drawing`: `draw-last`, UQM's own last battle replayed from `tests/golden/battle-samatra.json`, each frame sent as the host sends it to the player the camera follows and drawn by `BattleScreen` as the game's client draws it: the status panel pixel for pixel every frame, the Sa-Matra's captain's window among it, and the space window's calls UQM's at every frame recorded, below; the camera the battle's, never fully in), `BattleScreenTests` (topic `drawing`: another player's own camera never fully in in the last battle, at either zoom, where it is elsewhere; the Sa-Matra's slot its captain's window alone, stamped after the player's slot, nothing more drawn there but an energy change's gauge) and `BattleWireTests` (topic `combat`: the last battle told by its enemy on the wire, to the host and a guest joined by its marker, its parts sent as elements of its own sheets).
 
-The recording is remade with `python3 tools/extract/golden_uqm.py --uqm ../uqm-0.8.0/sc2 --content PACKAGE --only system-groups` (about 15 seconds; code and the masks of a system's sheets): `tests/golden/system-groups.json` gained three scenarios at Delta Crateris (`docs/uqm-data.md`). Item 4's: `--only battle-draw` (needs the content; about 20 seconds: `draw-last` added to `tests/golden/battle-draw.json`, replaying `battle-samatra.json`'s `samatra-bomb` in the draw build; the two earlier fights re-record unchanged). Item 3's: `--only battle-samatra,battle-masks` (needs the content; about a minute: `tests/golden/battle-samatra.json`, new, and the Sa-Matra's sheets added to `battle-masks.json`; the other battle recordings re-record as before). Item 2's: `--only samatra-world` (a few seconds, code only: `tests/golden/samatra-world.json`, new) and `--only encounter-screens` (needs the content: the remnants' screen added, the earlier scenarios unchanged).
+Item 5's tests: `LastBattleTests` (topic `world`: the whole finale, the cavalry's lines on everyone's screen, no lock, eight ships given, the screen's view, Attack into the pep talk, each pause's closing lines on a round of its own, the battle with the host's armada (the flagship last), the host's pick, a guest told and joining by the marker, the gate reached, the notices, no salvage or tally; Hail as Attack with no cavalry; a guest holding the Yehat's lock as the six die; the world running while the host's screen is up, and the screen again for a host back; question 7's saves: before the cavalry's ships into their talk, after them into the screen, no ships given twice; one in the last battle, the host at the screen, a guest outside, a fleet ship lost gone; one with no cavalry due; finale saves refused without the bomb ship at the Sa-Matra), `KohrAhTests` (topic `story`: a genocide step held a week on at the screen, after a load and in the battle; one due in the cavalry's or the pep talk's pause waiting for its end, then held; none held in a guest's endless-fleet fight or the six's fight, held once they're destroyed; the win ending the hold), `SaMatraTests` (topic `world`: the six's destruction starting the finale, with or without the cavalry), `EncounterScreenTests` (topic `drawing`: the last battle's screen against UQM's, from its meeting), `MeetingWireTests` (topic `world`: its screen over the wire unchanged) and `BattleWireTests` (topic `combat`: its end told with no tally).
+
+The recording is remade with `python3 tools/extract/golden_uqm.py --uqm ../uqm-0.8.0/sc2 --content PACKAGE --only system-groups` (about 15 seconds; code and the masks of a system's sheets): `tests/golden/system-groups.json` gained three scenarios at Delta Crateris (`docs/uqm-data.md`). Item 5's: `--only encounter-screens` (needs the content: the last battle's screen added, `last-battle`, the earlier scenarios unchanged). Item 4's: `--only battle-draw` (needs the content; about 20 seconds: `draw-last` added to `tests/golden/battle-draw.json`, replaying `battle-samatra.json`'s `samatra-bomb` in the draw build; the two earlier fights re-record unchanged). Item 3's: `--only battle-samatra,battle-masks` (needs the content; about a minute: `tests/golden/battle-samatra.json`, new, and the Sa-Matra's sheets added to `battle-masks.json`; the other battle recordings re-record as before). Item 2's: `--only samatra-world` (a few seconds, code only: `tests/golden/samatra-world.json`, new) and `--only encounter-screens` (needs the content: the remnants' screen added, the earlier scenarios unchanged).
 
 ## Item 1: the Sa-Matra's guards
 
@@ -157,7 +160,7 @@ The Sa-Matra is Delta Crateris's fifth planet's only moon (star 313). Touching i
 2. **After the compulsion** (`URQUAN_MESSED_UP`): the host's bomb ship (the host's flagship with the Chmmr's bomb installed) meets the six remnants, an Ur-Quan and a Kohr-Ah in turn, three of each with full crews; any other ship meets the endless fleet as before. With no guards made the greeting is the Ur-Quan's own visits' (in the frenzy "So... it is the human slave. ... FLEE!", which ends in peace however it's answered: the six left, six afresh at the next touch, unless Attack is picked on the encounter screen).
 3. **The fight there pays nothing** and shows no tally (`URQUAN_PROTECTING_SAMATRA`, the meeting's own: everyone else's battles meanwhile pay as ever). Others join by the battle's marker, at the Sa-Matra itself. Flying in, a ship may either enter the marker's reach and join, or touch the moon first (by its approach and speed: the marker sits a little off the moon's centre, its reach 8 pixels, a placeholder setting the game doesn't let the host change), which is a touch of its own, its fleet by the toucher. **Host, beware:** the bomb ship can't retreat from the endless fleet either way in: joining a guest's fight with it there (before the compulsion or after it), or touching the moon itself before the compulsion. The game is then lost: touching the moon too early is UQM's own; joining a guest's fight is the owner's decision (2026-12-04: the bomb ship flies into the same situation as UQM's, which can't escape). Keep the bomb ship clear of the Sa-Matra while a guest fights the endless fleet there.
 4. **After a fight there that leaves ships** (the endless fleet retreated from: the bomb ship can't retreat, so the six's fight ends with them destroyed or the game lost), the race of the fleet's first ship turns its guards on the players as the ship comes back into flight, as UQM's do after any battle in a system: the Ur-Quan guards, or the Kohr-Ah ones in the frenzy (the endless fleet's race), the others in the system told they turn on them. A touch that ends without a fight, or with the six destroyed, turns nobody.
-5. **The six destroyed**: the last battle is due (with the Yehat rebels' cavalry first, if the civil war has them, the Yehat live and the host's fleet has room). It comes with item 5; until then the ship flies on by the Sa-Matra and its player is told: "The Ur-Quan's last ships at the Sa-Matra are destroyed: the last battle comes in a later version, so the ship flies on." Saving goes on as before.
+5. **The six destroyed**: the last battle is due (with the Yehat rebels' cavalry first, if the civil war has them, the Yehat live and the host's fleet has room). It comes with item 5; until then the ship flies on by the Sa-Matra and its player is told: "The Ur-Quan's last ships at the Sa-Matra are destroyed: the last battle comes in a later version, so the ship flies on." Saving goes on as before. *[Since item 5 the finale follows, below; the notice is gone.]*
 6. **The Ur-Quan's lock.** A touch while another player holds the Ur-Quan's lock (talking with the Ur-Quan anywhere, an Ur-Quan guard, or the Sa-Matra's own talk) starts nothing: the ship stays by the moon and is told who's talking. A Kohr-Ah guard's talk holds the Kohr-Ah's lock, so it doesn't keep the touch waiting.
 7. **`--start-bomb-ship`** (host): the host's flagship is the bomb ship at once, where it is, rebuilt as the Chmmr rebuild it without the starbase (its modules moved to the back, the bomb's ten in front, a thruster in every drive slot and jets in every jet slot; its crew kept as the pods allow, no landers, 1,000,000 RU) and the bomb installed (`CHMMR_BOMB_STATE` 3, the Chmmr allied). Set after `--start-state` and `--start-devices`, before the place, so `--start-orbit 313:4:0` touches the Sa-Matra as the bomb ship.
 
@@ -240,7 +243,7 @@ Row 96 (new: the touch with several players, its fleet fixed at the touch by the
 
 ### Known limits of item 2
 
-- **The last battle** (the cavalry, the Sa-Matra's encounter screen, the Pet's pep talk and the battle) is item 5's: the six destroyed only tell the bomb ship's player, and the ship flies on. Nothing of it is saved: a save afterwards loads as any, and the next touch meets six afresh.
+- **The last battle** (the cavalry, the Sa-Matra's encounter screen, the Pet's pep talk and the battle) is item 5's: the six destroyed only tell the bomb ship's player, and the ship flies on. Nothing of it is saved: a save afterwards loads as any, and the next touch meets six afresh. *[Built in item 5, below.]*
 - **The talk's race names the log's lines**: a fleet of Kohr-Ah ships (in the frenzy, or the remnants) is "Ur-Quan ships" in the host's log and the notices, as UQM's talk is the Ur-Quan's (but the notice of a race turning on the players after the fight names the race that turns); the encounter screen shows each ship's own icon.
 - **A guest flying in during the bomb ship's fight with the six** may join the six by the marker, or, by its approach and speed, touch the moon first: a touch of its own, meeting an endless fleet of its own (the Ur-Quan's lock is free once a talk's battle has begun).
 
@@ -295,7 +298,7 @@ Row 52 (the gate ends the battle for the bomb's carrier, the host's flagship flo
 ### Known limits of item 3
 
 - **Not drawn as UQM draws it** *[drawn as UQM draws it since item 4, below]*: a windowed client stamps the Sa-Matra, its parts, comets and sentinels as it does any battle's elements (seen in a windowed run: a comet and a sentinel near the ship), but the status panel shows the Sa-Matra's captain's window over a crew and energy display, and the players' own cameras still zoom fully in; item 4 draws it as UQM does and checks it against UQM's drawing.
-- **Not reached through the game**: only `--start-battle lastbat` starts it; the win ends the battle and nothing follows (item 5 brings the encounter screen, the pep talk and the victory). The logs call it "the lastbat".
+- **Not reached through the game**: only `--start-battle lastbat` starts it; the win ends the battle and nothing follows (item 5 brings the encounter screen, the pep talk and the victory). The logs call it "the lastbat". *[Reached through the game since item 5, and the logs call it "the Sa-Matra"; the victory is item 6's.]*
 
 ## Item 4: the Sa-Matra drawn
 
@@ -331,5 +334,96 @@ Row 6: another player's own camera in the last battle keeps the battle's zoom li
 
 ### Known limits of item 4
 
-- **Not reached through the game**: only `--start-battle lastbat` starts it (item 5 brings it from the world). The logs and status lines still call it "the lastbat".
+- **Not reached through the game**: only `--start-battle lastbat` starts it (item 5 brings it from the world). The logs and status lines still call it "the lastbat". *[Both since item 5: reached from the world, and called "the Sa-Matra".]*
 - **No sounds**: the Sa-Matra's sounds are the audio stage's, as every battle's.
+
+## Item 5: the last battle in the world
+
+The host's bomb ship destroying the six remnants at the Sa-Matra (item 2) starts the finale, as UQM's `gensam.c` starts `IN_LAST_BATTLE`. It goes, step by step, each once nothing else holds it (another story pause, the host's pause, the host away):
+
+1. **The Yehat rebels' cavalry** (only if, as the six die, the civil war has them, the Yehat live and the host's fleet has room): their talk as a story pause for everyone, the host replying (it has no replies), taking no lock. As it begins their ships join the host's fleet, half Yehat Terminators (rounded up) and half Pkunk Furies, up to the fleet's room (a room of 1 gives one Terminator). Its closing line is held until the host has heard it.
+2. **The host's encounter screen**: the Sa-Matra's picture, no ships, "Encounter at Delta Crateris Planet V"; Hail and Attack both go on (UQM's Attack hails there), and the host has the game menu entry as on any encounter screen. It's outside the story pauses: the world runs while it's up, and only the host's screen shows it. It comes up once the host's ship is in flight in the Sa-Matra's system (not in orbit, on a planet, in a talk or battle).
+3. **The Talking Pet's pep talk**: a story pause for everyone again, its closing lines held for the host, whoever holds the Pet.
+4. **The last battle** at the Sa-Matra's place (item 3's battle, item 4's drawing): the host picks from the pick screen, the fleet's ships with the flagship last in its armada; others join by the battle's marker once the host has picked, and everyone else is told "Host is fighting the Sa-Matra." No salvage, no tally, no battle-won screen.
+5. **Its end.** The bomb ship lost: the game over, as before. The bomb ship through the gate: the host's log says "The bomb ship is through the Sa-Matra's gate.", and every player present is told "Host's bomb ship flew into the Sa-Matra's gate: the last battle is won. The victory comes in a later version, so the game goes on." (The victory, for everyone, is item 6.)
+6. **The genocide waits.** From the six's destruction to the battle's end a step of the Kohr-Ah's genocide falling due waits 7 days at a time, in the frenzy or not (UQM's clock never runs in the finale); one falling in the cavalry's or the pep talk's pause waits for the pause's end, as the clock does, and is held then. The world and its clock run on. Only the finale holds it: the six's fight, a guest's endless-fleet fight, the guards' fights hold nothing new.
+7. **Saving.** The host's saves go on (the autosave, the save on quitting) and record the finale's step: before the cavalry's talk, `"finale": "cavalry"`; from it on, `"finale": "last_battle"` (save version 19). A cavalry save loads into the cavalry's talk (its ships given then); a last-battle save loads the host at the last battle's encounter screen, the cavalry's ships already in the fleet and not given again. A save made during the battle loads the same, the host's fleet ships destroyed before it gone, and a guest who was in it outside it. A finale save whose host isn't the bomb ship, with the Ur-Quan compelled, in flight in the Sa-Matra's system is refused.
+
+Tried headless, each host with `--host --no-upnp --port 24760 --id host --name Host --save FILE` (a scratch file). A headless script can't win the six's fight, so the finale was entered from a save: a game with the bomb ship in flight by the Sa-Matra after the compulsion, `--start-state URQUAN_MESSED_UP=1,YEHAT_CIVIL_WAR=1,STARBASE_AVAILABLE=1 --start-bomb-ship --start-orbit 313:4 --script "none:5,action:1,none:20" --quit-after 60` (out of the fifth planet's orbit at once), its save given `"finale": "cavalry"` by hand.
+
+- The finale from the cavalry: `--load FILE --encounter-choice attack --script "none:1700,select:1,none:300" --quit-after 2000` (the talks' lines cut here):
+
+  ```
+  Loaded FILE
+  Hosting on port 24760.
+  Saw host InnerSystem at frame 60
+  A story pause for everyone: the Yehat rebels' cavalry
+  The story's talk (rebel), host replying, shown to everyone
+    rebel: Greetings human friend! We know ye are about to be attacking the Sa-Matra
+  ...
+  Now, Captain, together we can attack the Sa-Matra!
+    The story's talk ends
+  Closing lines heard
+  host: the story's closing lines heard
+  host at the last battle's encounter screen: the Sa-Matra; hail or attack, either brings the Talking Pet's pep talk
+  host is done with the last battle's encounter screen
+  The story pause is over: the Yehat rebels' cavalry
+  A story pause for everyone: the Talking Pet's pep talk
+  The story's talk (talkpet), host replying, shown to everyone
+  ...
+    The story's talk ends
+  Closing lines heard
+  host: the story's closing lines heard
+  The story pause is over: the Talking Pet's pep talk
+  Saw host Battle at frame 207
+  In battle against the Sa-Matra.
+  Battle notice: Joined In battle against the Sa-Matra.
+  Picked the flagship, crew 50
+  ```
+
+  The save on quitting (in the battle): version 19, `"finale": "last_battle"`, the fleet four Yehat Terminators and four Pkunk Furies.
+- That save loaded (port 24764): `--load FILE --quit-after 120`:
+
+  ```
+  Loaded FILE
+  Hosting on port 24764.
+  Saw host InnerSystem at frame 2060
+  host at the last battle's encounter screen: the Sa-Matra; hail or attack, either brings the Talking Pet's pep talk
+  Saw host Talk at frame 2061
+  Encounter: the Sa-Matra, the last battle before it at Planet V, Delta Crateris
+  ```
+
+  Its save again `"finale": "last_battle"`, the same eight ships.
+- With a guest: the cavalry save loaded as the first run (port 24762), and four seconds later a guest `--join 127.0.0.1 --port 24762 --name Guest --id guest-1 --quit-after 1800`. The guest joined during the pep talk, was shown it, and was told of the battle; the host's log:
+
+  ```
+  ...
+  A story pause for everyone: the Talking Pet's pep talk
+  The story's talk (talkpet), host replying, shown to everyone
+  ...
+    The story's talk ends
+  Guest (guest-1): Joined
+  Saw guest-1 InnerSystem at frame 162
+  Closing lines heard
+  host: the story's closing lines heard
+  guest-1: Host is fighting the Sa-Matra.
+  The story pause is over: the Talking Pet's pep talk
+  Saw host Battle at frame 207
+  Picked the flagship, crew 50
+  ```
+
+  and the guest's: "Joined. Your escort is undocking from the flagship.", the pep talk's whole text, "Host is fighting the Sa-Matra.", "Battle notice: Told Host is fighting the Sa-Matra.", "Undocked. You're flying your escort."
+
+Tried windowed (a host under `xvfb-run`, port 24765, `--screenshot FILE.png` taken as it quits): the save made in the battle loaded, `--load FILE --quit-after 200 --screenshot screen.png`, the log as the second run's. The screenshot: "ENCOUNTER AT Delta Crateris Planet V" over the Sa-Matra's picture (its ring of asteroids, the hull, the gate's force field below), no ships; the status lines "Encounter: the Sa-Matra, the last battle before it at Planet V, Delta Crateris" and "> Hail <   Attack   Game menu".
+
+Not tried by hand: destroying the six and the finale following (`SaMatraTests` and `LastBattleTests` do), winning the last battle through the gate (`LastBattleTests` and `BattleWireTests` do, as item 3's tests), a guest flying into the battle's marker (`LastBattleTests`), and the genocide's hold (`KohrAhTests`).
+
+### What's different from UQM
+
+Row 2 (the cavalry and the pep talk as story pauses for everyone, their closing lines held for the host), row 69 (the last battle's encounter screen, the host's alone, the world running; the finale's saves loading into it or the cavalry's talk), row 51 (a save in the last battle loading the host at its screen, the guests outside), row 88 (the genocide held through the finale, the world running on), row 96 (the six's destruction starting the finale) and row 13 (save version 19).
+
+### Known limits of item 5
+
+- **The victory** is item 6's: through the gate the host's log and a notice say the battle is won, and the game goes on as before, nothing saved of the win; a later touch of the Sa-Matra by the bomb ship meets the six again, and destroying them starts the finale again.
+- **The screen's game menu** says it comes in a later stage, as on every encounter screen; the finale's save is the autosave's and the save on quitting's meanwhile.
+- **No sounds or music**: the finale's are the audio stage's.
