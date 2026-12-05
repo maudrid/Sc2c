@@ -1159,12 +1159,15 @@ public sealed class Talk : ITalkStory
     /// fleet (the host's, whoever answers: stage 4b, decision 3), as many
     /// as it has room for, their captains named from the talk's generator
     /// (NameCaptain's TFB_Random); then DeltaSISGauges redraws everything.
-    /// Returns how many joined.
+    /// Returns how many joined. A count of none adds none, as UQM's release
+    /// build does with its assert (count > 0) off: the cavalry before the
+    /// last battle with room for one ship gives one rebel Yehat and no Pkunk
+    /// (rebel.c's NumVisits &gt;&gt; 1; the endgame plan's item 5).
     /// </summary>
     public int AddEscortShips(int race, int count)
     {
         Check();
-        int added = Ship.AddEscorts(race, count, Random);
+        int added = count > 0 ? Ship.AddEscorts(race, count, Random) : 0;
         _events.Add(new EscortsAdded(race, count, added));
         Check();
         DeltaSISGauges(UndefinedDelta, UndefinedDelta, UndefinedDelta);

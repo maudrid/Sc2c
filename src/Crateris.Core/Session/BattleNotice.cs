@@ -152,6 +152,8 @@ public sealed record BattleNotice(BattleNoticeKind Kind, int Battle = 0, string 
             (BattleExit.Destroyed, _) => $"Your ship was destroyed fighting the {Enemy}.",
             (BattleExit.Retreated, _) => "You got away.",
             (BattleExit.Disconnected, _) => "You left the battle.",
+            // The last battle won: the bomb ship through the Sa-Matra's gate (the endgame plan's item 5), nothing destroyed.
+            (_, BattleOutcome.Won) when Enemy == Combat.ShipDescriptions.SaMatraName => "The bomb ship is through the Sa-Matra's gate.",
             (_, BattleOutcome.Won) when Destroyed > 1 => $"The {Enemy} battle group is destroyed: {Destroyed} ships, {Salvage} RU of salvage.",
             (_, BattleOutcome.Won) => Salvage > 0 ? $"The {Enemy} is destroyed: {Salvage} RU of salvage." : $"The {Enemy} is destroyed.",
             _ => $"The battle against the {Enemy} is lost.",

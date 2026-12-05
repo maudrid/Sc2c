@@ -120,10 +120,13 @@ public sealed partial class GameWorld
     /// A player away doesn't either, but while a save loads
     /// (<paramref name="everyone"/>), before anyone is back in the game,
     /// every saved player's ship counts where the save has it. Without the
-    /// systems, nobody is.
+    /// systems, nobody is. Asked <see cref="StoryState.InTheFinale"/>, it
+    /// says whether the finale is going on (the endgame plan's question 6:
+    /// <see cref="LastBattle"/>), which holds the genocide.
     /// </summary>
     internal bool PlayerInSystem(string special, bool everyone = false) =>
-        InSystemForTests?.Invoke(special) ?? _players.Any(p => InSystemOf(p, special, everyone));
+        special == StoryState.InTheFinale ? LastBattle is not null
+        : InSystemForTests?.Invoke(special) ?? _players.Any(p => InSystemOf(p, special, everyone));
 
     /// <summary>
     /// Whether the host's ship is in the system of the special star named,

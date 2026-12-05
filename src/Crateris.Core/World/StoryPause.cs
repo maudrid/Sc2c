@@ -45,7 +45,7 @@ namespace Crateris.Core.World;
 /// </summary>
 public sealed class StoryPause : TalkSequence
 {
-    private readonly (string Script, Dictionary<string, int> Own, string? Race, CommIntro? Intro)? _talk;
+    private readonly (string Script, Dictionary<string, int> Own, string? Race, CommIntro? Intro, TalkActivity? Activity)? _talk;
 
     /// <param name="world">The world it pauses.</param>
     /// <param name="starter">Who its talk's replies are first (and who it's started by).</param>
@@ -56,20 +56,23 @@ public sealed class StoryPause : TalkSequence
     /// <param name="own">The talk's own fields (GLOBAL_FLAGS_AND_DATA and the like).</param>
     /// <param name="race">The talk's race, whose sphere it starts tracking (RACE_SHIP_FOR_COMM); null for none.</param>
     /// <param name="intro">How the talk's screen comes in (SetCommIntroMode before InitCommunication); null for the default.</param>
+    /// <param name="activity">Where the talk is, as its script reads it (<see cref="Talk.Activity"/>: the last
+    /// battle's talks, the endgame plan's item 5, are IN_LAST_BATTLE's); null for the default.</param>
     internal StoryPause(GameWorld world, Player starter, int firstRound, string what, int days,
-        string? script = null, Dictionary<string, int>? own = null, string? race = null, CommIntro? intro = null)
+        string? script = null, Dictionary<string, int>? own = null, string? race = null, CommIntro? intro = null,
+        TalkActivity? activity = null)
         : base(world, starter, firstRound)
     {
         if (days <= 0 && script is null)
             throw new ArgumentException("a story pause skips days, has a talk, or both");
         if (script is not null && world.TalkLibrary is null)
             throw new InvalidOperationException("a story pause's talk needs the talks' content");
-        if (script is not null && !TalkRules.IsStory(script, world.Story!))
+        if (script is not null && !TalkRules.IsStory(script, world.Story!, activity ?? TalkActivity.SuperMelee))
             throw new InvalidOperationException($"the {script} talk isn't story: a story pause's talk is (TalkRules)");
         What = what;
         Skip = days > 0 ? new TimeSkip(days) : null;
         if (script is not null)
-            _talk = (script, own ?? new Dictionary<string, int>(), race, intro);
+            _talk = (script, own ?? new Dictionary<string, int>(), race, intro, activity);
         // Begun by the world as it makes it its pause (Begin).
     }
 
@@ -162,6 +165,12 @@ public sealed class StoryPause : TalkSequence
         // InitCommunication: StartSphereTracking for the talk's race.
         if (_talk?.Race is { } race)
             _world.Story!.StartSphereTracking(race);
+    }
+
+    private protected override void BeforeStart(Talk talk)
+    {
+        if (_talk?.Activity is { } activity)
+            talk.Activity = activity;
     }
 
     private protected override void TalkEnded()

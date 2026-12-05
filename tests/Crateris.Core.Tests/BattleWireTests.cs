@@ -122,6 +122,44 @@ public class BattleWireTests
         Assert.False(Assert.Single(SnapshotCodec.Decode(ordinary.SnapshotFor(1)!).Battles!).LastBattle);
     }
 
+    /// <summary>
+    /// The last battle won (the endgame plan's item 5): each fighter is told
+    /// its end as any battle's, the enemy named the Sa-Matra, nothing
+    /// destroyed and no salvage, so no client shows a tally (no battle-won
+    /// screen); the host's log names it. No wire change.
+    /// </summary>
+    [ContentFact]
+    public void TheLastBattlesEndIsToldWithNoTally()
+    {
+        var host = HostSession.New(new GameSettings(), NewGameData.Load(DataDir, WorldBattleTests.Systems.Value.Map), "host", "Host",
+            WorldBattleTests.Systems.Value, TestContent.Shapes);
+        host.World.BattleKit = Kit();
+        var log = new List<string>();
+        host.Logged += log.Add;
+        host.StartBombShip();
+        host.StartBattle(Combat.SaMatraShip.Id);
+        host.Hello(1, "g1", "Guest 1", Protocol.Version);
+        var wb = WreckTests.JoinedInSol(host, "g1");
+        host.TakeBattleNotices();
+        var flagship = wb.FighterOf("host")!.Starship;
+        wb.Battle.ReachGate(flagship);
+        host.Step(ShipInput.None);
+        Assert.Equal(BattleOutcome.Won, wb.Outcome);
+        var (own, guests) = host.TakeBattleNotices();
+        var ended = new[] { Assert.Single(own, n => n.Kind == BattleNoticeKind.Ended), Assert.Single(guests, g => g.Notice.Kind == BattleNoticeKind.Ended).Notice };
+        var client = new PlayerSession(WorldBattleTests.Systems.Value, null, "g1", TestContent.Shapes.HyperFlagship.Count);
+        foreach (var n in ended)
+        {
+            var back = BattleNotice.Decode(n.Encode());
+            Assert.Equal(n, back);
+            Assert.Equal(("Sa-Matra", BattleOutcome.Won, 0u, 0, 0u), (back.Enemy, back.Outcome!.Value, back.Salvage, back.Destroyed, back.Bounty));
+            Assert.Equal("The bomb ship is through the Sa-Matra's gate.", back.Describe());
+            client.ShowBattleNotice(back);
+            Assert.Null(client.Tally);
+        }
+        Assert.Contains(log, l => l.StartsWith($"Battle {wb.Id} against the Sa-Matra won", StringComparison.Ordinal));
+    }
+
     [ContentFact]
     public void ABattlesStartEndAndWrecksAreToldToItsPlayers()
     {

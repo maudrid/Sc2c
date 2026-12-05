@@ -276,8 +276,23 @@ public sealed class Meeting
     /// </summary>
     public bool SunDevice { get; internal init; }
 
+    /// <summary>
+    /// Whether this is the last battle's encounter screen (the endgame
+    /// plan's item 5: comm.c's RaceCommunication in IN_LAST_BATTLE, the
+    /// Sa-Matra cloned, the pep talk's hostile init showing InitEncounter):
+    /// the host's, with the Sa-Matra alone (<see cref="SaMatraRace"/>), no
+    /// group, no talk of its own and no lock; either choice hails
+    /// (DoSelectAction), bringing the Talking Pet's pep talk
+    /// (<see cref="GameWorld.LastBattle"/>). The world runs on meanwhile:
+    /// it's outside the story pauses.
+    /// </summary>
+    public bool LastBattle { get; internal init; }
+
+    /// <summary>The last battle's encounter screen's race (races.h's SAMATRA_SHIP, the drone's number): <see cref="LastBattle"/>.</summary>
+    public const string SaMatraRace = "SAMATRA_SHIP";
+
     /// <summary>Whether the meeting has no group of the system's (Fwiffo's, a device's) or of hyperspace's (the Arilou at home, the Pet's): none stands down for it.</summary>
-    internal bool NoGroup => Fwiffo || CasterFlags != 0 || ArilouHome || PetDevice || SunDevice;
+    internal bool NoGroup => Fwiffo || CasterFlags != 0 || ArilouHome || PetDevice || SunDevice || LastBattle;
 
     // How a saved copy's stand-in for a meeting at its closing lines ended its talk (no Talk there: question 13).
     internal Segue? EndedAs;
@@ -301,6 +316,7 @@ public sealed class Meeting
         "ZOQFOTPIK_SHIP" => "Zoq-Fot-Pik",
         "YEHAT_REBEL_SHIP" => "Yehat",
         "HUMAN_SHIP" => "Earthlings",
+        SaMatraRace => "Sa-Matra",
         _ => race.EndsWith("_SHIP", StringComparison.Ordinal)
             ? race[0] + race[1..^5].ToLowerInvariant()
             : race,

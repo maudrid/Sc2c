@@ -494,6 +494,25 @@ public class MeetingWireTests
             BattleNotice.Decode((tally with { Destroyed = BattleNotice.MostDestroyed + 1 }).Encode()));
     }
 
+    [ContentFact]
+    public void TheLastBattlesScreenGoesOverTheWireUnchanged()
+    {
+        // The endgame plan's item 5: the Sa-Matra's race and ship, its picture as the well (NUMBER_OF_PLANET_TYPES),
+        // at the fifth planet of Delta Crateris; told apart by its race, no wire change.
+        var view = new MeetingView(9, MeetingStep.Encounter, Meeting.SaMatraRace, new[] { new EnemyFleetShip(Combat.SaMatraShip.Id) },
+            Star: 313, Planet: 4, Well: WorldTypes.NumberOfPlanetTypes);
+        var back = MeetingView.Decode(view.Encode())!;
+        Assert.True(view.Same(back));
+        Assert.True(back.LastBattle && back.OffersChoice);
+        Assert.False(new MeetingView(1, MeetingStep.Encounter, "URQUAN_SHIP", view.Ships).LastBattle);
+        Assert.Empty(Presentation.EncounterScreen.ShipIcons(back, _ => throw new KeyNotFoundException("the Sa-Matra has no icons")));
+        Assert.Equal("planet.samatra.large", Presentation.EncounterScreen.WellSheet(back.Well, PlanetTypes.Load(Path.Combine(AppContext.BaseDirectory, "data"))));
+        var client = new PlayerSession(SystemGroupTests.Systems.Value, null, "g1", TestContent.Shapes.HyperFlagship.Count);
+        client.ShowMeeting(back);
+        Assert.Same(back, client.Meeting);
+        Assert.Equal("Sa-Matra", Meeting.RaceName(back.Race));
+    }
+
     [Fact]
     public void ATalksScreenGoesOverTheWireAndBadOnesAreRefused()
     {

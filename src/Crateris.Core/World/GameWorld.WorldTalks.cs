@@ -163,15 +163,6 @@ internal sealed record TalkWorld(string Special, int Planet, int? Moon, string R
 /// </summary>
 internal sealed record TalkFleet(IReadOnlyList<string> Races, bool Infinite);
 
-/// <summary>
-/// The last battle's start, as the Sa-Matra's six remnants are destroyed
-/// (gensam.c:212-221, the endgame plan's item 2): when, whose meeting it
-/// was (the bomb ship's: the host's), and whether the Yehat rebels'
-/// cavalry comes first (settled now, question 7). Endgame item 5 picks it
-/// up; until then nothing starts.
-/// </summary>
-internal sealed record LastBattleStart(long Frame, string PlayerId, bool Cavalry);
-
 /// <summary>The worlds whose orbit starts a race's talk (stage 3b-1 item 7; generalised by the stage 3b-2 plan's item 1).</summary>
 public sealed partial class GameWorld
 {
@@ -627,36 +618,6 @@ public sealed partial class GameWorld
             ip.ReturnFromOrbit();
         else
             InOrbit(ship);
-    }
-
-    /// <summary>
-    /// The last battle's start as the Sa-Matra's six remnants are destroyed
-    /// (the endgame plan's item 2), for endgame item 5 to pick up; null
-    /// before. Not saved: until item 5 nothing comes of it, and a save is
-    /// as ever (question 7's rule comes with item 5).
-    /// </summary>
-    internal LastBattleStart? LastBattle { get; private set; }
-
-    /// <summary>
-    /// gensam.c:212-221: none of the Sa-Matra's ships left after its talk
-    /// and battle (only the bomb ship's six remnants can be: an infinite
-    /// fleet never is): the last battle starts (IN_LAST_BATTLE |
-    /// START_ENCOUNTER), the Yehat rebels' cavalry first if
-    /// <see cref="CavalryComes"/>, settled now (question 7), not later.
-    /// Endgame item 5 picks it up (<see cref="LastBattle"/>); until then
-    /// the ship flies on by the Sa-Matra and its player is told so
-    /// (<see cref="NoticeEvent.LastBattleLater"/>). Nothing once the game
-    /// is over or lost (UQM's flagship dying in the fight leaves its
-    /// queue unread: the game over).
-    /// </summary>
-    private void LastBattleDue(Meeting m)
-    {
-        if (GameOver || GameLost || Story is not { } story)
-            return;
-        bool cavalry = CavalryComes(story, Fleet.Room);
-        LastBattle = new LastBattleStart(Frame, m.Player.Id, cavalry);
-        Notice(m.Player, NoticeEvent.LastBattleLater, m.Player.Id, RaceNameOf(m.Race),
-            detail: cavalry ? " (the Yehat rebels' cavalry first)" : "");
     }
 
     /// <summary>

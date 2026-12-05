@@ -1167,7 +1167,8 @@ public sealed class HostSession
             // The Talking Pet's talk, under the Umgah's lock (stage 3c item 10), named for whom it's with.
             string with = m.Conversation == "TALKING_PET_CONVERSATION" || m.Talk?.Script is Comm.Scripts.TalkingPetScript
                 ? "Talking Pet" : race;
-            string ships = m.Infinite ? $"an infinite fleet of {race} ships"
+            string ships = m.LastBattle ? "the Sa-Matra"   // the last battle's screen (the endgame plan's item 5)
+                : m.Infinite ? $"an infinite fleet of {race} ships"
                 : m.Ships.Count == 0 ? $"no {race} ships"   // a world's talk with none there (the Syreen's starbase)
                 : $"{m.Ships.Count} {race} ship{(m.Ships.Count == 1 ? "" : "s")}";
             int events = logged;
@@ -1207,9 +1208,11 @@ public sealed class HostSession
                 Logged?.Invoke(m.Step switch
                 {
                     MeetingStep.Spin => $"{id} meets a group of {ships}",
+                    MeetingStep.Encounter when m.LastBattle => $"{id} at the last battle's encounter screen: {ships}; hail or attack, either brings the Talking Pet's pep talk",
                     MeetingStep.Encounter => $"{id} at the encounter screen: {ships}, hail or attack",
                     MeetingStep.Closing => $"{id} hears the {with}'s closing lines",
                     MeetingStep.Battle => $"{id} fights the {race}",
+                    _ when m.LastBattle => $"{id} is done with the last battle's encounter screen",
                     _ => m.InstantVictory
                         ? m.Left is { Count: > 0 }
                             ? $"{id}'s meeting with the {race} is over: an instant victory that wins nothing (at the Sa-Matra), no ships destroyed"

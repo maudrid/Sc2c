@@ -239,6 +239,7 @@ public sealed partial class GameWorld
     private void TellBattleStarted(Player player, EnemyFleet fleet)
     {
         string race = player.Ship.Meeting is { } m ? RaceNameOf(m.Race)
+            : fleet.Ships[0].Ship == BattleKit.SaMatra ? Combat.ShipDescriptions.SaMatraName   // the last battle
             : Story?.Rules.RaceOfShip(fleet.Ships[0].Ship) is { } r ? Meeting.RaceName(r.Race)
             : fleet.Ships[0].Ship;
         foreach (var p in Others(player.Id))

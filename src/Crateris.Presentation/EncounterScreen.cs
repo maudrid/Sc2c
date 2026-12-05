@@ -95,21 +95,31 @@ public static class EncounterScreen
     /// each ship's own, in the fleet's order, so a fleet of two races mixes
     /// them (the Sa-Matra's remnants, three Ur-Quan and three Kohr-Ah in
     /// turn: the endgame plan's item 2); an infinite fleet's one ship
-    /// <see cref="MostShips"/> times.
+    /// <see cref="MostShips"/> times; none for the last battle's screen
+    /// (InitEncounter draws no ships in IN_LAST_BATTLE: the endgame plan's
+    /// item 5, <see cref="MeetingView.LastBattle"/>).
     /// </summary>
     public static IReadOnlyList<string> ShipIcons(MeetingView meeting, Func<string, string> iconsOf) =>
-        meeting.Infinite
+        meeting.LastBattle ? Array.Empty<string>()
+        : meeting.Infinite
             ? Enumerable.Repeat(iconsOf(meeting.Ships[0].Ship), MostShips).ToList()
             : meeting.Ships.Select(s => iconsOf(s.Ship)).ToList();
 
     /// <summary>
     /// The gravity well's sheet for a battle's planet (a data_index:
     /// <see cref="MeetingView.Well"/>): load_gravity_well's big view of its
-    /// planet type, or a shielded world's ("slaveshield") whatever its type.
+    /// planet type, or a shielded world's ("slaveshield") whatever its type;
+    /// for <see cref="WorldTypes.NumberOfPlanetTypes"/> the Sa-Matra's
+    /// picture (load_gravity_well (NUMBER_OF_PLANET_TYPES): the last
+    /// battle's screen, the endgame plan's item 5).
     /// </summary>
     public static string WellSheet(byte battlePlanet, PlanetTypes planets) =>
-        (WorldTypes.IsShielded(battlePlanet) ? planets.ShieldedBattleSprites
+        battlePlanet == WorldTypes.NumberOfPlanetTypes ? SaMatraWell
+        : (WorldTypes.IsShielded(battlePlanet) ? planets.ShieldedBattleSprites
             : planets[WorldTypes.PlanetType(battlePlanet)].BattleSprites)[0];
+
+    /// <summary>The Sa-Matra's picture, the last battle's well (load_gravity_well's SAMATRA_BIG_MASK_PMAP_ANIM).</summary>
+    public const string SaMatraWell = "planet.samatra.large";
 
     /// <summary>
     /// Where the title says the meeting is: in deep space no cluster (null);

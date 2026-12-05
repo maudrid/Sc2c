@@ -770,6 +770,7 @@ public sealed partial class GameWorld
         StepHypnosis();   // a hypnotised ship's journey and its Ur-Quan meeting (stage 3c item 10)
         StepBomb();   // the Chmmr's bomb ship taken to Earth (stage 3c item 11)
         BeforeEndOfFrameForTests?.Invoke();
+        StepLastBattle();   // the finale's next step (the endgame plan's item 5), behind any story pause begun this frame
         // The clock, and hyperspace's encounters (GameWorld.Encounters.cs).
         EndOfFrame();
         // The Kohr-Ah's victory in the day just begun: the game's end starts now, before anything else can.
@@ -1372,17 +1373,25 @@ public sealed partial class GameWorld
     /// starts whatever is shown and the game being lost: it takes over from
     /// the story pause or story visit (which stop where they are, the
     /// pause's <see cref="StoryPause.Then"/> never run), and holds its
-    /// closing lines (<see cref="StoryPause.HoldsClosing"/>).
+    /// closing lines (<see cref="StoryPause.HoldsClosing"/>), as the last
+    /// battle's talks do (<paramref name="holdsClosing"/>: the endgame
+    /// plan's item 5, whose next screen waits for them). Its talk is where
+    /// <paramref name="activity"/> says (<see cref="Talk.Activity"/>), the
+    /// default if null.
     /// </summary>
     internal StoryPause? StartStoryPause(Player starter, string what, int days, string? script = null,
         Dictionary<string, int>? own = null, string? race = null, CommIntro? intro = null, Action<StoryPause>? then = null,
-        bool theEnd = false)
+        bool theEnd = false, TalkActivity? activity = null, bool holdsClosing = false)
     {
         if (GameOver || Story is null || (!theEnd && (StoryPaused || GameLost)))
             return null;
-        var pause = new StoryPause(this, starter, NextRound(), what, days, script, own, race, intro)
+        // One holding its closing lines has a round of its own (NewRound), which its replier's StoryClosingDone
+        // names: two such pauses one after the other, neither offering replies (the last battle's cavalry and pep
+        // talk), aren't taken for one another, as they would be sharing the game's rounds so far.
+        bool holds = theEnd || holdsClosing;
+        var pause = new StoryPause(this, starter, holds ? NewRound() : NextRound(), what, days, script, own, race, intro, activity)
         {
-            Then = then, TakesOver = theEnd, HoldsClosing = theEnd,
+            Then = then, TakesOver = theEnd, HoldsClosing = holds,
         };
         Pause = pause;
         _newPauses.Add(pause);

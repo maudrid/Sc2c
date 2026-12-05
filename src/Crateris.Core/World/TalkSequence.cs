@@ -184,6 +184,7 @@ public abstract class TalkSequence
         Talk = library.Create(script, _world.Story!, own, _ship, _world.Clock, seed);
         Talk.IntroBefore = intro;
         Talk.RoundSource = _world.NewRound;
+        BeforeStart(Talk);
         Talks.Add(Talk);
         if (story)
             _storyTalks.Add(Talk);
@@ -194,6 +195,11 @@ public abstract class TalkSequence
 
     /// <summary>What comes before a talk is made (InitCommunication's StartSphereTracking): nothing by default.</summary>
     private protected virtual void BeforeTalk(string script)
+    {
+    }
+
+    /// <summary>What a talk is given once it's made, before it starts (where it is: <see cref="Talk.Activity"/>): nothing by default.</summary>
+    private protected virtual void BeforeStart(Talk talk)
     {
     }
 }

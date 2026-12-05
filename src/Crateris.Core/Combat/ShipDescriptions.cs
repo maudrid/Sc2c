@@ -135,8 +135,20 @@ public sealed class ShipDescriptions
             _ships[TanakasScout] = TanakasScoutOf(shofixti);
     }
 
-    /// <summary>A ship's id as the players' words name it: Tanaka's damaged scout is the Shofixti's, any other its own.</summary>
-    public static string Named(string id) => id == TanakasScout ? "shofixti" : id;
+    /// <summary>
+    /// A ship's id as the players' words name it: Tanaka's damaged scout is
+    /// the Shofixti's, the Sa-Matra (lastbat, the endgame plan's item 5) is
+    /// "Sa-Matra", any other its own.
+    /// </summary>
+    public static string Named(string id) => id switch
+    {
+        TanakasScout => "shofixti",
+        SaMatraShip.Id => SaMatraName,
+        _ => id,
+    };
+
+    /// <summary>The Sa-Matra as the players' words name it (<see cref="Named"/>).</summary>
+    public const string SaMatraName = "Sa-Matra";
 
     /// <summary>
     /// init_shofixti for an encounter's Shofixti without SHOFIXTI_RECRUITED

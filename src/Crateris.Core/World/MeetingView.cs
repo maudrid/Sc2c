@@ -49,6 +49,15 @@ public sealed record MeetingView(int Id, MeetingStep Step, string Race, IReadOnl
     /// <summary>Whether the encounter screen is up, offering Hail or Attack.</summary>
     public bool OffersChoice => Step == MeetingStep.Encounter;
 
+    /// <summary>
+    /// Whether it's the last battle's encounter screen (the endgame plan's
+    /// item 5: <see cref="Meeting.LastBattle"/>): the Sa-Matra's race, its
+    /// one ship the Sa-Matra, its well the Sa-Matra's picture
+    /// (<see cref="Systems.WorldTypes.NumberOfPlanetTypes"/>, BuildBattle's
+    /// load_gravity_well), no ship drawn.
+    /// </summary>
+    public bool LastBattle => Race == Meeting.SaMatraRace;
+
     public byte[] Encode()
     {
         var w = new WireWriter();

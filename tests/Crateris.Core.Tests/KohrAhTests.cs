@@ -416,4 +416,141 @@ public class KohrAhTests
         var notice = Assert.Single(host.TakeBattleNotices().Host, n => n.Kind == BattleNoticeKind.GameOver);
         Assert.Equal("Game over: the Kohr-Ah have destroyed every race.", notice.Describe());
     }
+
+    // ---- the finale's hold (the endgame plan's item 5, question 6)
+
+    // A genocide step queued for tomorrow, the day passing at the next frame: whether it was held, queued again
+    // 7 days on (the Kohr-Ah not set off), or ran (their course set, nothing queued 7 days on).
+    private static bool GenocideHeld(GameWorld world, Action<GameWorld>? frame = null)
+    {
+        var story = world.Story!;
+        Assert.Equal(0, story.Fleet("BLACK_URQUAN_SHIP").DaysLeft);
+        Assert.True(story.AddEvent(true, 0, 1, 0, "KOHR_AH_GENOCIDE_EVENT", world.Clock));
+        DayNextFrame(world);
+        if (frame is null)
+            LastBattleTests.Frames(world, 1);
+        else
+            frame(world);
+        var week = new DateTime(world.Clock.Year, world.Clock.Month, world.Clock.Day).AddDays(7);
+        bool requeued = story.Events.Contains(At("KOHR_AH_GENOCIDE_EVENT", week.Year, week.Month, week.Day));
+        bool ran = story.Fleet("BLACK_URQUAN_SHIP").DaysLeft > 0;
+        Assert.NotEqual(requeued, ran);
+        world.Clock.FramesIntoDay = -100000;
+        return requeued;
+    }
+
+    // In the frenzy: the gate at the Sa-Matra holds nothing, only the finale does.
+    private static GameWorld InTheFrenzyAtTheSaMatra(bool civilWar, params string[] guests)
+    {
+        var world = LastBattleTests.AtTheSaMatra(civilWar, guests);
+        world.Story!.Set("KOHR_AH_FRENZY", 1);
+        return world;
+    }
+
+    [ContentFact]
+    public void AGenocideStepInTheFinaleIsHeldAWeekOnTheScreenAfterALoadAndInTheLastBattle()
+    {
+        var world = InTheFrenzyAtTheSaMatra(civilWar: false);
+        LastBattleTests.DestroyTheSix(world);
+        LastBattleTests.TheScreen(world);
+        // The host's encounter screen up, the world running: held.
+        Assert.True(GenocideHeld(world));
+        Assert.Equal(1, world.Story!.Get("KOHR_AH_FRENZY"));
+        // Loaded at the screen (question 7), the host not back yet, then back: held both times.
+        var loaded = LastBattleTests.SavedAndLoaded(world, out _);
+        Assert.True(GenocideHeld(loaded));
+        LastBattleTests.Rejoin(loaded, "h");
+        LastBattleTests.Frames(loaded, 1);
+        LastBattleTests.TheScreen(loaded);
+        Assert.True(GenocideHeld(loaded));
+        // In the last battle: held.
+        var wb = LastBattleTests.ToTheBattle(loaded);
+        Assert.True(GenocideHeld(loaded));
+        Assert.Same(wb, loaded.Host.Ship.Battle);
+        // A save due on loading holds it too (RunDayEvents as it loads: the finale's restored first).
+        Assert.True(loaded.Story!.AddEvent(true, 0, 1, 0, "KOHR_AH_GENOCIDE_EVENT", loaded.Clock));
+        loaded.Clock.NextDay();
+        var again = LastBattleTests.SavedAndLoaded(loaded, out _);
+        var week = new DateTime(again.Clock.Year, again.Clock.Month, again.Clock.Day).AddDays(7);
+        Assert.Contains(At("KOHR_AH_GENOCIDE_EVENT", week.Year, week.Month, week.Day), again.Story!.Events);
+        Assert.Equal(0, again.Story.Fleet("BLACK_URQUAN_SHIP").DaysLeft);
+    }
+
+    [ContentFact]
+    public void AGenocideStepDueDuringTheCavalryOrThePepTalkWaitsForItsEndAndIsHeld()
+    {
+        // The clock stops in the story pauses (row 2): a day due in one passes once it's over, still in the
+        // finale (the screen, the battle): held.
+        var world = InTheFrenzyAtTheSaMatra(civilWar: true);
+        LastBattleTests.DestroyTheSix(world);
+        Assert.Equal(LastBattleStep.Cavalry, world.LastBattle!.Step);
+        var today = Date(world.Clock);
+        Assert.True(GenocideHeld(world, w =>
+        {
+            LastBattleTests.Frames(w, 10);
+            Assert.Equal(today, Date(w.Clock));
+            LastBattleTests.HearThePause(w, LastBattleTests.Cavalry);
+            LastBattleTests.TheScreen(w);
+            LastBattleTests.Frames(w, 1);
+        }));
+        Assert.True(world.EncounterChoice("h", EncounterAction.Hail));
+        today = Date(world.Clock);
+        Assert.True(GenocideHeld(world, w =>
+        {
+            LastBattleTests.Frames(w, 10);
+            Assert.Equal(today, Date(w.Clock));
+            LastBattleTests.HearThePause(w, LastBattleTests.PepTalk);
+            LastBattleTests.Frames(w, 1);
+        }));
+        Assert.Equal(LastBattleStep.Battle, world.LastBattle!.Step);
+    }
+
+    [ContentFact]
+    public void AGenocideStepDuringAGuestsEndlessFleetFightOrTheSixsFightIsNotHeld()
+    {
+        // In the frenzy only the finale holds the genocide: not a guest's fight with the endless fleet there,
+        // nor the bomb ship's with the six before they die.
+        var world = InTheFrenzyAtTheSaMatra(civilWar: false, "g");
+        if (world.Find("g")!.Ship.Ip is { } ip)
+            ip.EscapeCounter = 0;
+        world.PutInOrbit("g", LastBattleTests.SaMatra(world), 4, 0);
+        var guest = world.MeetingOf("g")!;
+        Assert.True(guest.Infinite);
+        Assert.True(world.EncounterChoice("g", EncounterAction.Attack));
+        Assert.NotNull(world.Find("g")!.Ship.Battle);
+        Assert.False(GenocideHeld(world));
+        Assert.Null(world.LastBattle);
+
+        world = InTheFrenzyAtTheSaMatra(civilWar: false);
+        if (world.Host.Ship.Ip is { } hostIp)
+            hostIp.EscapeCounter = 0;
+        world.PutInOrbit("h", LastBattleTests.SaMatra(world), 4, 0);
+        var six = world.MeetingOf("h")!;
+        Assert.Equal(6, six.Ships.Count);
+        Assert.True(world.EncounterChoice("h", EncounterAction.Attack));
+        Assert.NotNull(six.Battle);
+        Assert.False(GenocideHeld(world));
+        Assert.Null(world.LastBattle);
+        // The six destroyed after: the finale, which holds the next.
+        WorldTalkTests.WinTheBattle(world, six);
+        Assert.NotNull(world.LastBattle);
+        world.Story!.SetFleet("BLACK_URQUAN_SHIP", world.Story.Fleet("BLACK_URQUAN_SHIP") with { DaysLeft = 0 });
+        Assert.True(GenocideHeld(world));
+    }
+
+    [ContentFact]
+    public void TheLastBattleWonEndsTheHold()
+    {
+        var world = InTheFrenzyAtTheSaMatra(civilWar: false);
+        LastBattleTests.DestroyTheSix(world);
+        var wb = LastBattleTests.ToTheBattle(world);
+        var flagship = wb.FighterOf("h")!.Starship;
+        for (int i = 0; i < 200 && flagship.Ship is null; ++i)
+            LastBattleTests.Frames(world, 1);
+        wb.Battle.ReachGate(flagship);
+        LastBattleTests.Frames(world, 1);
+        Assert.Equal(BattleOutcome.Won, wb.Outcome);
+        Assert.Null(world.LastBattle);
+        Assert.False(GenocideHeld(world));
+    }
 }

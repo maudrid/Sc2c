@@ -1008,7 +1008,8 @@ public sealed class PlayerSession
     private string EncounterWith(MeetingView m)
     {
         string race = World.Meeting.RaceName(m.Race);
-        string ships = m.Infinite ? $"an endless fleet of {race} ships"
+        string ships = m.LastBattle ? "the Sa-Matra, the last battle before it"   // the endgame plan's item 5
+            : m.Infinite ? $"an endless fleet of {race} ships"
             : m.Ships.Count == 0 ? $"no {race} ships"
             : $"{m.Ships.Count} {race} ship{(m.Ships.Count == 1 ? "" : "s")}";
         if (m.Star is not int star)

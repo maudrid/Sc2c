@@ -85,8 +85,20 @@ public static class HostSave
     /// hypnotised host's flagship (the owner's decision of 2026-11-29)
     /// rides along and undocks at the journey's end; one aboard a flagship
     /// on no journey is refused.
+    ///
+    /// A save made in the finale (the endgame plan's item 5, question 7:
+    /// from the Sa-Matra's six remnants destroyed to the last battle's end)
+    /// records its step (<see cref="FinaleSave"/>): the Yehat rebels'
+    /// cavalry due, their ships not given yet, or (once their talk has
+    /// begun, or with no cavalry) the last battle's encounter screen. It
+    /// loads into that step for the host, whose flagship must be the bomb
+    /// ship in flight in the Sa-Matra's system: the cavalry's talk (its
+    /// ships given then) or the encounter screen, then the pep talk and the
+    /// battle; a save during the last battle loads the host at the screen,
+    /// the others outside the battle as any battle's save has them.
+    /// Version 19 since item 5.
     /// </summary>
-    public const int Version = 18;
+    public const int Version = 19;
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -99,7 +111,7 @@ public static class HostSave
         int Version, GameSettings Settings, ClockState Clock, long Frame, List<PlayerState> Players,
         List<WorldState>? Worlds = null, StoryState.Saved? Story = null, bool CommanderMet = false,
         List<FleetShip>? Fleet = null, List<EncounterState>? Encounters = null,
-        SystemGroupsState? SystemGroups = null, List<ContainerState>? Containers = null);
+        SystemGroupsState? SystemGroups = null, List<ContainerState>? Containers = null, FinaleSave? Finale = null);
 
     /// <summary>
     /// A leaver's container (stage 3c item 5): whose it was
@@ -336,7 +348,9 @@ public static class HostSave
                 .ToList() : null,
             SystemGroupsForSave(world),
             world.Containers.Count == 0 ? null : world.Containers.Select(c => new ContainerState(c.Owner, c.OwnerName,
-                c.Place.Star, c.Place.InnerPlanet, c.Place.X, c.Place.Y, c.Devices.ToList(), c.Place.Quasi)).ToList());
+                c.Place.Star, c.Place.InnerPlanet, c.Place.X, c.Place.Y, c.Devices.ToList(), c.Place.Quasi)).ToList(),
+            // The finale's step (the endgame plan's question 7): the cavalry's talk due, or the last battle's screen.
+            world.LastBattle?.Saved);
         return JsonSerializer.Serialize(save, Options);
     }
 
@@ -620,6 +634,8 @@ public static class HostSave
         // them (stage 3c item 5), and go back to their ship as they rejoin while the container is there.
         foreach (var p in world.Players)
             world.LeaveDevicesBehind(p);
+        if (save.Finale is { } finale)
+            LoadFinale(world, finale);
         // The events whose day has passed run now, in date order. The
         // location gates count every saved player's ship, nobody being
         // in the game yet. A genocide that kills the last race here (or a
@@ -628,6 +644,27 @@ public static class HostSave
         world.RunDayEvents(loading: true);
         return world;
     }
+    // The finale a save was made in (the endgame plan's question 7): the host's flagship the bomb ship, its crew
+    // aboard, in the Sa-Matra's system (where the finale was, its last battle saved as the host joined it), the
+    // Ur-Quan compelled; it loads into its step as the game starts (before the events of the days passed, which
+    // the finale holds: question 6), the host at it as they're back.
+    private static void LoadFinale(GameWorld world, FinaleSave finale)
+    {
+        if (!Enum.IsDefined(finale))
+            throw new InvalidDataException($"The save's finale ({(int)finale}) is no step of it.");
+        if (world.Story is not { } story || world.Systems is not { } systems)
+            throw new InvalidDataException("The save has a finale, but no data was given to load it with.");
+        var host = world.Players.FirstOrDefault(p => p.IsHost)
+                   ?? throw new InvalidDataException("The save has a finale, but no host.");
+        if (host.Ship.Kind != ShipKind.Flagship || host.Ship.Destroyed || story.Get("CHMMR_BOMB_STATE") != 3
+            || story.Get("URQUAN_MESSED_UP") == 0)
+            throw new InvalidDataException("The save has a finale, but the host's flagship isn't the bomb ship with the Ur-Quan compelled.");
+        if (host.Ship.SystemStar is not int star || systems.Map.Stars[star].Special != SystemGroups.SaMatra
+            || host.Ship.Ip is not { Orbit: null })
+            throw new InvalidDataException("The save has a finale, but the host's flagship isn't in flight in the Sa-Matra's system.");
+        world.LoadFinale(finale, host.Id);
+    }
+
     // The devices held by ships and the containers (stage 3c item 5): each
     // a device a ship holds (listed, not shared), one of a field's at most
     // on a ship or in a container, none held twice in the game; each

@@ -465,7 +465,13 @@ public sealed partial class GameWorld
             _heldChoices.Add((id, action, m.Id));
             return true;
         }
-        var talk = m.Talk!;   // a meeting at the encounter screen has its talk (BeginTalk)
+        if (m.LastBattle)
+        {
+            // The last battle's screen (the endgame plan's item 5): Attack hails too (DoSelectAction), the pep talk next.
+            LastBattleScreenChosen(m);
+            return true;
+        }
+        var talk = m.Talk!;   // a meeting at the encounter screen has its talk (BeginTalk), but the last battle's
         if (action == EncounterAction.Hail)
         {
             m.Hailed = true;

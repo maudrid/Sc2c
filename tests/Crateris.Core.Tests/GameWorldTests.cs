@@ -72,8 +72,8 @@ public class GameWorldTests
 
     [Theory]
     [InlineData(1)]
-    [InlineData(17)]
-    [InlineData(19)]
+    [InlineData(18)]
+    [InlineData(20)]
     public void A_save_of_another_version_is_refused(int version)
     {
         var node = System.Text.Json.Nodes.JsonNode.Parse(HostSave.ToJson(NewWorld()))!;

@@ -86,10 +86,15 @@ public class EncounterScreenTests
         bool deep = sc.GetProperty("where").GetString() == "hyper";
         if (sc.GetProperty("where").GetString() == "last")
         {
-            // The last battle's screen (the endgame plan's item 5): titled as a system's, the Sa-Matra's picture, no
-            // ships drawn.
+            // The last battle's screen (the endgame plan's item 5) as its host is shown it: titled as a system's, the
+            // Sa-Matra's picture (its well NUMBER_OF_PLANET_TYPES), no ships drawn.
+            var lastView = new World.MeetingView(1, World.MeetingStep.Encounter, World.Meeting.SaMatraRace,
+                new[] { new World.EnemyFleetShip(Combat.SaMatraShip.Id) }, Star: 313, Planet: 4, Well: Systems.WorldTypes.NumberOfPlanetTypes);
+            var none = EncounterScreen.ShipIcons(lastView, id => throw new KeyNotFoundException(id));
+            string well = EncounterScreen.WellSheet(lastView.Well, Data.PlanetTypes.Load(Path.Combine(AppContext.BaseDirectory, "data")));
+            Assert.Equal(sc.GetProperty("planet").GetString(), well);
             var last = Canvas();
-            EncounterScreen.Draw(last, Placeholder, "{cluster}", "{planet}", sc.GetProperty("planet").GetString()!, []);
+            EncounterScreen.Draw(last, Placeholder, "{cluster}", "{planet}", well, none);
             Same(SpaceCalls(sc), last.Drawn, name);
             return;
         }
@@ -200,6 +205,8 @@ public class EncounterScreenTests
         Assert.Equal("planet.water.large", EncounterScreen.WellSheet(water, planets));
         byte shielded = (byte)Enumerable.Range(0, 256).First(i => Systems.WorldTypes.IsShielded((byte)i));
         Assert.Equal("planet.slaveshield.large", EncounterScreen.WellSheet(shielded, planets));
+        // NUMBER_OF_PLANET_TYPES: the Sa-Matra's picture (the last battle's screen, the endgame plan's item 5).
+        Assert.Equal("planet.samatra.large", EncounterScreen.WellSheet(Systems.WorldTypes.NumberOfPlanetTypes, planets));
     }
 
     [ContentFact]

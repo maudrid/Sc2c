@@ -67,6 +67,7 @@ public static class TalkRules
         // (RACE_SHIP_FOR_COMM).
         ["vux"] = _ => false,
         ["yehat"] = _ => false,
+        // The rebels' cavalry before the last battle is story (LastBattleTalks).
         ["rebel"] = _ => false,
         // Stage 3b-2 item 7: the Orz (in space, at home, at the Taalo
         // protector's moon) and the Pkunk (in space, at home), ordinary, each
@@ -87,7 +88,8 @@ public static class TalkRules
         // Helix's world) and the Umgah (in space, at home), ordinary, each
         // under its race's lock; the Talking Pet's under the Umgah's
         // (RACE_SHIP_FOR_COMM), though nothing in play starts it before
-        // stage 3c.
+        // stage 3c; its pep talk before the last battle is story
+        // (LastBattleTalks).
         ["thradd"] = _ => false,
         ["umgah"] = _ => false,
         ["talkpet"] = _ => false,
@@ -104,10 +106,20 @@ public static class TalkRules
         ["chmmr"] = _ => false,
     };
 
-    /// <summary>Whether a talk with this script, in the story as it stands as it starts, is story.</summary>
-    public static bool IsStory(string script, StoryState story) =>
+    // The endgame plan's item 5 (question 3): the talks of the last battle (IN_LAST_BATTLE, comm.c's
+    // RaceCommunication after the Sa-Matra's six remnants die), the Yehat rebels' cavalry and the Talking Pet's pep
+    // talk, are story: two story pauses that take no lock, shown to everyone. Met anywhere else they're ordinary, as
+    // their rules above say.
+    private static readonly HashSet<string> LastBattleTalks = ["rebel", "talkpet"];
+
+    /// <summary>
+    /// Whether a talk with this script, in the story as it stands as it
+    /// starts, is story: where it is (<paramref name="activity"/>) counts
+    /// only for the last battle's talks (the endgame plan's item 5).
+    /// </summary>
+    public static bool IsStory(string script, StoryState story, TalkActivity activity = TalkActivity.SuperMelee) =>
         Rules.TryGetValue(script, out var rule)
-            ? rule(story)
+            ? rule(story) || (activity == TalkActivity.InLastBattle && LastBattleTalks.Contains(script))
             : throw new KeyNotFoundException($"no rule for the {script} conversation");
 
     /// <summary>The scripts with a rule.</summary>

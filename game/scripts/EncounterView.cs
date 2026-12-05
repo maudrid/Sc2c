@@ -116,6 +116,7 @@ public partial class EncounterView : Node2D
         {
             if (meeting.Ships.Count == 0)
                 throw new ArgumentException("a meeting with no ships");
+            // The last battle's screen draws no ships (the endgame plan's item 5): its one ship is the Sa-Matra.
             string Icons(string id) => _ships![id].Graphics.Icons ?? throw new KeyNotFoundException($"{id} has no icons");
             var shipIcons = EncounterScreen.ShipIcons(meeting, Icons);
             string well = EncounterScreen.WellSheet(meeting.Well, _planets!);

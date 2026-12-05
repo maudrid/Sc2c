@@ -822,7 +822,7 @@ public class SaMatraTests
     }
 
     [ContentFact]
-    public void TheBombShipsTouchAfterTheCompulsionMeetsTheSixAndTheirDestructionStartsTheLastBattle()
+    public void TheBombShipsTouchAfterTheCompulsionMeetsTheSixAndTheirDestructionStartsTheFinale()
     {
         var world = NewGame("g");
         var story = world.Story!;
@@ -856,22 +856,22 @@ public class SaMatraTests
         Frames(world, 1);
         Assert.Equal(MeetingStep.Done, m.Step);
         Assert.Empty(m.Left!);
-        // No salvage and no tally; the last battle due, the cavalry first, the bomb ship's player told.
+        // No salvage and no tally; the finale begun (endgame item 5): the cavalry first, their talk's story pause
+        // begun at the frame's end, the host its replier (LastBattleTests has the rest).
         Assert.Equal((0u, 0, units), (wb.SalvagePaid, wb.EnemiesDestroyed, world.Host.Ship.Hold.ResourceUnits));
-        Assert.Equal(("h", true), (world.LastBattle!.PlayerId, world.LastBattle.Cavalry));
-        var told = Told(world).Where(t => t.Item2.Contains("last battle", StringComparison.Ordinal)).ToList();
-        Assert.Equal(new[] { ("h", "The Ur-Quan's last ships at the Sa-Matra are destroyed: the last battle (the Yehat rebels' cavalry first) comes in a later version, so the ship flies on.") },
-            told);
-        // The ship flies on, by the Sa-Matra; saving goes on as now (nothing of it saved).
+        Assert.Equal(("h", true, LastBattleStep.Cavalry), (world.LastBattle!.PlayerId, world.LastBattle.Cavalry, world.LastBattle.Step));
+        Assert.Equal(("the Yehat rebels' cavalry", "h"), (world.Pause!.What, world.Pause.Replier.Id));
+        Assert.DoesNotContain(Told(world), t => t.Item2.Contains("later version", StringComparison.Ordinal));
         Assert.Null(world.Host.Ship.Ip!.Orbit);
         Assert.Null(world.Host.Ship.Meeting);
+        // A save now loads into the finale at its encounter screen, the cavalry's ships given already (question 7).
         var loaded = HostSave.FromJson(HostSave.ToJson(world), SystemGroupTests.Systems.Value, TestContent.Shapes);
-        Assert.Null(loaded.LastBattle);
+        Assert.Equal(("h", false, LastBattleStep.ScreenDue), (loaded.LastBattle!.PlayerId, loaded.LastBattle.Cavalry, loaded.LastBattle.Step));
         Assert.Equal((1, 3), (loaded.Story!.Get("URQUAN_MESSED_UP"), loaded.Story.Get("CHMMR_BOMB_STATE")));
     }
 
     [ContentFact]
-    public void WithTheHostsFleetFullOrTheYehatGoneTheLastBattleIsDueWithoutTheCavalry()
+    public void WithTheHostsFleetFullOrTheYehatGoneTheFinaleBeginsWithoutTheCavalry()
     {
         // gensam.c:216-218 through the game: the civil war on, but the host's fleet without room
         // (EscortFeasibilityStudy) or the Yehat gone (StartSphereTracking): no cavalry, told without it.
@@ -901,9 +901,10 @@ public class SaMatraTests
             WorldTalkTests.WinTheBattle(world, m);
             Frames(world, 1);
             Assert.Empty(m.Left!);
-            Assert.Equal(("h", false), (world.LastBattle!.PlayerId, world.LastBattle.Cavalry));
-            Assert.Contains(("h", "The Ur-Quan's last ships at the Sa-Matra are destroyed: the last battle comes in a later version, so the ship flies on."),
-                Told(world));
+            // No cavalry: the host's encounter screen with the Sa-Matra at once, at the frame's end (endgame item 5).
+            Assert.Equal(("h", false, LastBattleStep.Screen), (world.LastBattle!.PlayerId, world.LastBattle.Cavalry, world.LastBattle.Step));
+            Assert.True(world.MeetingOf("h") is { LastBattle: true, Step: MeetingStep.Encounter });
+            Assert.False(world.StoryPaused);
         }
     }
 

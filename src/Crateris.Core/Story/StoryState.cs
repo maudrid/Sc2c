@@ -516,6 +516,14 @@ public sealed class StoryState
         "ADVANCE_UTWIG_SUPOX_MISSION", "KOHR_AH_VICTORIOUS_EVENT", "KOHR_AH_GENOCIDE_EVENT",
     };
 
+    /// <summary>
+    /// The location gates' question for the finale (the endgame plan's
+    /// question 6): asked of the world's answer (the run's playerInSystem),
+    /// true while the finale goes on, from the Sa-Matra's six remnants
+    /// destroyed to the last battle's end, which holds the genocide.
+    /// </summary>
+    public const string InTheFinale = "IN_LAST_BATTLE";
+
     /// <summary>The races' missions' events (stage 3c item 3), each also a fleet's arrival.</summary>
     public static readonly IReadOnlySet<string> MissionEvents = new HashSet<string>
     {
@@ -791,8 +799,11 @@ public sealed class StoryState
                 }
                 goto case "KOHR_AH_GENOCIDE_EVENT";   // FALLTHROUGH, gate and all
             case "KOHR_AH_GENOCIDE_EVENT":
-                // Before the frenzy, held while a player is at the Sa-Matra (queued again as the genocide).
-                if (Get("KOHR_AH_FRENZY") == 0 && playerInSystem?.Invoke("SAMATRA_DEFINED") == true)
+                // Before the frenzy, held while a player is at the Sa-Matra (queued again as the genocide); and,
+                // the endgame plan's question 6, held through the finale, from the Sa-Matra's six remnants
+                // destroyed to the last battle's end (UQM's clock never runs there), frenzy or not.
+                if (Get("KOHR_AH_FRENZY") == 0 && playerInSystem?.Invoke("SAMATRA_DEFINED") == true
+                    || playerInSystem?.Invoke(InTheFinale) == true)
                 {
                     AddEvent(true, 0, 7, 0, "KOHR_AH_GENOCIDE_EVENT", clock, playerInSystem);
                     return true;
