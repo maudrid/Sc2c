@@ -2889,7 +2889,7 @@ RANDOM_SHIP_BATTLES = 6
 # The flagship's shots' life by damage when first recorded (sis_ship.c:
 # BLASTER_LIFE + 3 a step, less the frame they're fired in).
 SIS_SHOT_LIFE = {2: 11, 4: 14, 6: 17}
-LINE_PRIM, STAMPFILL_PRIM = 3, 2
+STAMP_PRIM, LINE_PRIM, STAMPFILL_PRIM = 1, 3, 2
 
 
 def sis(crew, modules=None, thrusters=(5, 6), jets=(0, 6), bomb=0):
@@ -4285,9 +4285,103 @@ def battle_draw_scenarios(program):
     return out
 
 
+# The last battle drawn (endgame item 4): battle-samatra.json's battle run
+# again in the draw build, its space kept at every LAST_DRAW_SPACE_EVERY-th
+# frame and at the first frame each frame of a sheet (or a filled stamp's
+# colour) is drawn.
+LAST_DRAW_BATTLE = "samatra-bomb"
+LAST_DRAW_SPACE_EVERY = 20
+
+
+def last_draw_sheets():
+    """The last battle's draw program's sheets: battle-samatra.json's
+    program's, then the flagship's captain's window and graphics.status."""
+    ships, _ = battle_ships()
+    return list(dict.fromkeys(samatra_program_sheets() + [ships["sis_ship"]["graphics"]["captain"],
+                                                         "graphics.status"]))
+
+
+def last_draw_kept(ids, drawn):
+    """The frames whose space the last battle's drawing keeps: every
+    LAST_DRAW_SPACE_EVERY-th, and the first to draw each frame of a sheet
+    as a stamp, or as a filled stamp in a colour (the stars aside)."""
+    seen, kept = set(), set()
+    for t, (_, space) in enumerate(drawn):
+        if t % LAST_DRAW_SPACE_EVERY == 0:
+            kept.add(t)
+        for p in space[:-1]:
+            if p[0] in (STAMP_PRIM, STAMPFILL_PRIM) and ids[p[5]] != "graphics.stars":
+                key = (p[5], p[6], p[0], p[7] if p[0] == STAMPFILL_PRIM else None)
+                if key not in seen:
+                    seen.add(key)
+                    kept.add(t)
+    return kept
+
+
+def check_last_draw(ids, drawn):
+    """The last battle's drawing has what endgame item 4 draws (a
+    RuntimeError if not): the Sa-Matra's captain's window stamped in the
+    status panel's corner, and in the space kept its hull (frame 0), the
+    turret's frames 1 to 10, the gate's from 11 and the black gate (a
+    filled stamp in black), the generators' frames 0 to 9 and their deaths'
+    9 to 21, and on the weapon sheet the sentinels' frames 0 to 5, their
+    deaths' 6 to 11 and the blasts' (and comets') 16 to 29."""
+    def sheet(kind):
+        return {ids.index(f"ship.samatra.graphics.{kind}.{size}") for size in ("large", "medium", "small")}
+    captain = ids.index("ship.samatra.graphics.captain")
+    if not any(c[:5] == ["s", captain, 0, 0, 0] for status, _ in drawn for c in status):
+        raise RuntimeError("battle-draw: the last battle doesn't stamp the Sa-Matra's captain's window")
+    stamps = {}
+    filled = set()
+    for _, space in drawn:
+        for p in (space or [])[:-1]:
+            if p[0] == STAMP_PRIM:
+                stamps.setdefault(p[5], set()).add(p[6])
+            elif p[0] == STAMPFILL_PRIM:
+                filled.add((p[5], p[6], p[7]))
+    def frames(kind):
+        return set().union(*(stamps.get(s, set()) for s in sheet(kind)))
+    wants = [("samatra", range(0, 15)), ("generator", range(0, 22)), ("sentinel", list(range(0, 12)) + list(range(16, 30)))]
+    for kind, want in wants:
+        missing = set(want) - frames(kind)
+        if missing:
+            raise RuntimeError(f"battle-draw: the last battle's {kind} frames {sorted(missing)} aren't drawn")
+    if not any(s in sheet("samatra") and f >= 11 and c == 0 for s, f, c in filled):
+        raise RuntimeError("battle-draw: the last battle's black gate isn't drawn")
+
+
+def record_last_draw(uqm, draw_exe, strings_exe, images_exe, package):
+    """The last battle drawn (endgame item 4): battle-samatra.json's
+    LAST_DRAW_BATTLE run again from its recorded input in the draw build,
+    checked to run the same battle."""
+    ids = last_draw_sheets()
+    with open(os.path.join(REPO, "tests", "golden", "battle-samatra.json")) as f:
+        recorded = {b["name"]: b for b in json.load(f)["battles"]}[LAST_DRAW_BATTLE]
+    scenario = dict(name=LAST_DRAW_BATTLE, full=0, **recorded["input"])
+    with tempfile.TemporaryDirectory() as tmp:
+        masks, hashes = write_masks(strings_exe, images_exe, package, tmp, list(enumerate(ids)))
+        sheets_file = os.path.join(tmp, "sheets.txt")
+        with open(sheets_file, "w") as f:
+            for i, key in enumerate(ids):
+                f.write(f"{i} {key} {len(hashes[key])}\n")
+        battle = BattleProgram(draw_exe, sheets_file, masks, ids=ids).run([scenario], colours=True)[0]
+    if len(battle["drawn"]) != len(battle["frames"]):
+        raise RuntimeError(f"{LAST_DRAW_BATTLE}: {len(battle['drawn'])} frames drawn, {len(battle['frames'])} run")
+    full = recorded["full"]
+    frames = [f if i <= full else f[:F_SHIPS] + [len(f[F_ELEMENTS]), battle_frame_hash(f)]
+              for i, f in enumerate(battle["frames"])]
+    if battle["inputs"] != recorded["inputs"] or frames != recorded["frames"]:
+        raise RuntimeError(f"{LAST_DRAW_BATTLE}: the draw build's battle isn't battle-samatra's")
+    kept = last_draw_kept(ids, battle["drawn"])
+    drawn = [[status, space if t in kept else None] for t, (status, space) in enumerate(battle["drawn"])]
+    check_last_draw(ids, drawn)
+    return {"name": "draw-last", "battle": LAST_DRAW_BATTLE, "sheets": ids, "drawn": drawn}
+
+
 def record_battle_draw(uqm, battle_exe, draw_exe, strings_exe, images_exe, package):
     """What UQM draws in a battle (battle.c built with RECORD_DRAW): each
-    frame's status panel calls and the space's primitives."""
+    frame's status panel calls and the space's primitives; and since
+    endgame item 4 the last battle's (record_last_draw)."""
     ids = battle_draw_sheets()
     with tempfile.TemporaryDirectory() as tmp:
         masks, hashes = write_masks(strings_exe, images_exe, package, tmp, list(enumerate(ids)))
@@ -4305,9 +4399,10 @@ def record_battle_draw(uqm, battle_exe, draw_exe, strings_exe, images_exe, packa
             raise RuntimeError(f"{scenario['name']}: {len(battle['drawn'])} frames drawn, {len(battle['frames'])} run")
         out.append({"name": scenario["name"], "input": inputs, "ended": battle["ended"], "stars": battle["stars"],
                     "views": [f[:F_SHIPS] for f in battle["frames"]], "drawn": battle["drawn"]})
+    out.append(record_last_draw(uqm, draw_exe, strings_exe, images_exe, package))
     data = header(uqm, ["tools/extract/golden/battle.c", "tools/extract/golden/battle_stubs.c"]
-                  + [f"src/{f}" for f in BATTLE_LINK] + ["src/uqm/battle.c", "src/uqm/galaxy.c",
-                                                         "src/libs/graphics/frame.c"], [
+                  + [f"src/{f}" for f in BATTLE_LINK + SAMATRA_LINK] + ["src/uqm/battle.c", "src/uqm/galaxy.c",
+                                                                        "src/libs/graphics/frame.c"], [
         "What UQM 0.8.0 draws in a battle, recorded by the battle program "
         "(tools/extract/golden/battle.c; battle.json's notes say how it runs "
         "a battle) built with RECORD_DRAW: its drawing calls are recorded "
@@ -4335,6 +4430,27 @@ def record_battle_draw(uqm, battle_exe, draw_exe, strings_exe, images_exe, packa
         "(RGB15, -1 never set)], at the display coordinates PostProcessQueue "
         "and MoveGalaxy gave them; then the graphic scale it's drawn at "
         "(SetGraphicScale: 0 none).",
+        "Since endgame item 4 also draw-last, the last battle drawn: "
+        f"battle-samatra.json's {LAST_DRAW_BATTLE} (the flagship with the "
+        "bomb destroying the eight generators, comets and sentinels about, "
+        "then flying into the black gate) run again from its recorded input "
+        "in the draw build (lastbat.c linked, IN_LAST_BATTLE), checked to run "
+        "the same battle (the same inputs, and every frame as that file "
+        "keeps it). battle: that file's battle. sheets: its program's sheets "
+        "(battle-samatra.json's), then the flagship's captain's window and "
+        "graphics.status, numbered. drawn: each frame's [status, space] as "
+        "the other battles', the space only at every "
+        f"{LAST_DRAW_SPACE_EVERY}th frame and at the first frame drawing "
+        "each frame of a sheet (a filled stamp's in each colour), the stars "
+        "aside (null otherwise). Checked when recorded: the Sa-Matra's "
+        "captain's window stamped at the status panel's corner "
+        "(ship_preprocess, in place of its panel), and in the space kept its "
+        "hull, the turret's frames 1 to 10, the gate's from 11 and the black "
+        "gate (a filled stamp in black), the generators' frames 0 to 21 "
+        "(living 0 to 9, dying 9 to 21), and on its weapon sheet the "
+        "sentinels' 0 to 5, their deaths' 6 to 11 and the blasts' (and the "
+        "comets') 16 to 29 (weapon.c: a weapon whose sheet has more than 16 "
+        "frames blasts on its frames from 16).",
     ])
     data["sheets"] = ids
     data["battles"] = out
