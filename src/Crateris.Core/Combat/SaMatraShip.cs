@@ -49,7 +49,8 @@ namespace Crateris.Core.Combat;
 /// the owner's decision on endgame reading (q)), where other shots that keep
 /// their target take the nearest (<see cref="Battle.DropDeadTarget"/>,
 /// stage 4b decision 6). With one such ship it is tracked as now, nothing
-/// drawn, so a one-player battle is UQM's.
+/// drawn; a one-player battle has no other ship, so the target is kept and
+/// nothing drawn, as UQM's.
 /// </para>
 /// </summary>
 public sealed class SaMatraShip : IShipCode
