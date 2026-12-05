@@ -366,7 +366,7 @@ public class SaMatraBattleTests
     }
 
     [Fact]
-    public void TheSentinelsChaseEveryPlayersShipAndADrainedTargetGivesWay()
+    public void TheSentinelsChaseEveryPlayersShipAndADrainedTargetGivesWayToOneAtRandom()
     {
         var (battle, escort, _, guest) = SeveralPlayers(Graphics.Views, Graphics.Arena(0), 3);
         // Each player's ship apart from the other, still.
@@ -387,18 +387,78 @@ public class SaMatraBattleTests
                 }
         }
         Assert.Equal(new HashSet<Starship> { escort, guest }, chased);
-
-        // The escort's crew gone (as a drain takes it, the ship still there): the sentinel chasing it (put clear
-        // of everything, due to steer this frame) turns to the guest's ship, the other with crew, where UQM's
-        // would keep chasing the one without.
         Assert.NotNull(sentinel);
-        Put(battle, sentinel!, centre.Current.X, centre.Current.Y - 1500, dy: -8);
-        sentinel!.TurnWait = 0;
+
+        // Two more guests' flagships joined and warped in: four players' ships, put about the arena, still,
+        // the guest's the nearest to the sentinel by far.
+        var guest2 = Flagship(Graphics.Views, bomb: false);
+        var guest3 = Flagship(Graphics.Views, bomb: false);
+        Assert.True(battle.Join(guest2));
+        Assert.True(battle.Join(guest3));
+        for (int i = 0; i < 200 && !(In(guest2) && In(guest3)); ++i)
+            battle.Step(_ => BattleInput.None);
+        Assert.True(In(guest2) && In(guest3), "the guests warped in");
+        Assert.Contains(sentinel!, Sentinels(battle));
+        Put(battle, escort.Ship!, centre.Current.X - 2000, centre.Current.Y + 1500);
+        Put(battle, guest.Ship!, centre.Current.X + 2000, centre.Current.Y + 1500);
+        Put(battle, guest2.Ship!, centre.Current.X - 2500, centre.Current.Y - 2500);
+        Put(battle, guest3.Ship!, centre.Current.X + 2500, centre.Current.Y - 2500);
+        Put(battle, sentinel!, centre.Current.X + 1600, centre.Current.Y + 1400, dy: -8);
+
+        // The escort's crew gone (as a drain takes it, the ship still there). The sentinel, due to steer (its
+        // preprocess called alone: no other draw), turns from it to one of the three with crew chosen by one draw
+        // of the battle's generator, the next number's remainder by three indexing them in the list's order;
+        // UQM's would keep chasing the one without crew, stage 4b's rule would take the nearest (the guest's).
         battle.DeltaCrew(escort.Ship!, (short)-escort.Ship!.CrewLevel);
         Assert.Equal(0, escort.RaceDesc!.CrewLevel);
-        Assert.Same(escort.Ship, sentinel.Target);
-        battle.Step(_ => BattleInput.None);
-        Assert.Same(guest.Ship, sentinel.Target);
+        var places = new List<string>();
+        battle.Random.Places = places;
+        Element? Steer()
+        {
+            sentinel.Target = escort.Ship;
+            sentinel.TurnWait = 0;
+            sentinel.StateFlags &= ~ElementFlags.NonSolid;
+            places.Clear();
+            sentinel.PreprocessFunc!(sentinel);
+            return sentinel.Target;
+        }
+        IReadOnlyList<Element> InList(params Starship[] ships) =>
+            battle.List.Elements.Where(e => ships.Any(s => s.Ship == e)).ToList();
+        void AtRandom(IReadOnlyList<Element> candidates)
+        {
+            var picked = new HashSet<Element>();
+            for (int i = 0; i < 30; ++i)
+            {
+                uint next = new TfbRandom(battle.Random.Seed).Next();
+                var target = Steer();
+                Assert.Equal(new[] { "sentinel_preprocess" }, places);
+                Assert.Same(candidates[(int)(next % (uint)candidates.Count)], target);
+                Assert.True(target!.Parent!.RaceDesc!.CrewLevel > 0);
+                picked.Add(target);
+            }
+            // Every one taken in turn, the nearest's not the only one.
+            Assert.Equal(candidates.ToHashSet(), picked);
+        }
+        AtRandom(InList(guest, guest2, guest3));
+
+        // A cloaked ship is never taken (as stage 4b's rule and TrackShip leave it): two left to pick from.
+        var prim = guest3.Ship!.Prim;
+        guest3.Ship.Prim = PrimType.None;
+        AtRandom(InList(guest, guest2));
+        guest3.Ship.Prim = prim;
+
+        // With one other with crew left, nothing is drawn: the dead target is dropped and tracked again as
+        // before, taking that one in the same frame.
+        battle.DeltaCrew(guest2.Ship!, (short)-guest2.Ship!.CrewLevel);
+        battle.DeltaCrew(guest3.Ship!, (short)-guest3.Ship!.CrewLevel);
+        Assert.Same(guest.Ship, Steer());
+        Assert.DoesNotContain("sentinel_preprocess", places);
+
+        // With none, the target is kept, as UQM's, nothing drawn.
+        battle.DeltaCrew(guest.Ship!, (short)-guest.Ship!.CrewLevel);
+        Assert.Same(escort.Ship, Steer());
+        Assert.DoesNotContain("sentinel_preprocess", places);
+        battle.Random.Places = null;
     }
 
     [Fact]

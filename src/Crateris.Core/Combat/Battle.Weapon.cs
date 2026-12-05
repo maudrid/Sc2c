@@ -294,27 +294,60 @@ public sealed partial class Battle
     /// opposing ship that <see cref="TrackShip"/> would take still has
     /// crew, so the shot takes the nearest of those (stage 4b, decision 6).
     /// With no other, as in UQM's one against one, the target is kept.
-    /// Returns whether it was dropped.
+    /// Returns whether it was dropped. (The Sa-Matra's sentinels take one
+    /// at random instead: <see cref="RetargetDeadTargetAtRandom"/>.)
     /// </summary>
     internal bool DropDeadTarget(Element tracker)
     {
-        var target = tracker.Target;
-        if (target == null || (target.StateFlags & ElementFlags.PlayerShip) == 0 || Alive(target))
+        if (!TargetDead(tracker))
             return false;
         for (var e = List.Head; e != null; e = e.Succ)
         {
-            if (e != target && (e.StateFlags & ElementFlags.PlayerShip) != 0 && e.PlayerNr != tracker.PlayerNr
-                && !ObjectCloaked(e) && Alive(e))
+            if (TakenForDeadTarget(tracker, e))
             {
                 tracker.Target = null;
                 return true;
             }
         }
         return false;
-
-        // TrackShip's test of a ship it may take.
-        static bool Alive(Element ship) => ship.LifeSpan != 0 && ship.Parent?.RaceDesc is { CrewLevel: not 0 };
     }
+
+    /// <summary>
+    /// The Sa-Matra's sentinels' rule (endgame item 3, the owner's decision
+    /// on reading (q)): as <see cref="DropDeadTarget"/>, but with two or more
+    /// other opposing ships that <see cref="TrackShip"/> would take still
+    /// with crew, the tracker takes one of them at random (uniformly, in the
+    /// list's order, by one draw of the battle's own generator under
+    /// <paramref name="place"/>) instead of the nearest. With one such ship
+    /// the target is dropped and nothing drawn, so tracking again takes it,
+    /// as <see cref="DropDeadTarget"/>; with none it is kept, as UQM's one
+    /// against one. Returns whether the target was dropped or changed.
+    /// </summary>
+    internal bool RetargetDeadTargetAtRandom(Element tracker, string place)
+    {
+        if (!TargetDead(tracker))
+            return false;
+        List<Element>? others = null;
+        for (var e = List.Head; e != null; e = e.Succ)
+            if (TakenForDeadTarget(tracker, e))
+                (others ??= new List<Element>()).Add(e);
+        if (others == null)
+            return false;
+        tracker.Target = others.Count == 1 ? null : others[(int)(Random.Next(place) % (uint)others.Count)];
+        return true;
+    }
+
+    // A kept target that is a player's ship whose crew is gone.
+    private static bool TargetDead(Element tracker) =>
+        tracker.Target is { } target && (target.StateFlags & ElementFlags.PlayerShip) != 0 && !TrackedAlive(target);
+
+    // Another opposing ship, uncloaked, that TrackShip would take in a dead target's place.
+    private static bool TakenForDeadTarget(Element tracker, Element e) =>
+        e != tracker.Target && (e.StateFlags & ElementFlags.PlayerShip) != 0 && e.PlayerNr != tracker.PlayerNr
+        && !ObjectCloaked(e) && TrackedAlive(e);
+
+    // TrackShip's test of a ship it may take.
+    private static bool TrackedAlive(Element ship) => ship.LifeSpan != 0 && ship.Parent?.RaceDesc is { CrewLevel: not 0 };
 
     /// <summary>OBJECT_CLOAKED: not drawn, or drawn filled black (the Ilwrath cloaked).</summary>
     public static bool ObjectCloaked(Element e) =>

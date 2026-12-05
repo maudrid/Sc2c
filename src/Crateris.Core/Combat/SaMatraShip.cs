@@ -43,9 +43,13 @@ namespace Crateris.Core.Combat;
 /// Co-op: the gate takes only the bomb's carrier, the host's flagship
 /// flown as itself (<see cref="SisShip.BombCarrier"/>: UQM's BOMB_CARRIER
 /// is a game state, set as the flagship comes in with the bomb); a
-/// sentinel's target whose crew is gone gives way to the nearest with crew
-/// (<see cref="Battle.DropDeadTarget"/>, stage 4b decision 6), as other
-/// shots that keep their target do.
+/// sentinel's target whose crew is gone gives way to another player's ship
+/// with crew chosen at random, one draw of the battle's generator when
+/// there are two or more (<see cref="Battle.RetargetDeadTargetAtRandom"/>,
+/// the owner's decision on endgame reading (q)), where other shots that keep
+/// their target take the nearest (<see cref="Battle.DropDeadTarget"/>,
+/// stage 4b decision 6). With one such ship it is tracked as now, nothing
+/// drawn, so a one-player battle is UQM's.
 /// </para>
 /// </summary>
 public sealed class SaMatraShip : IShipCode
@@ -383,7 +387,8 @@ public sealed class SaMatraShip : IShipCode
 
     // sentinel_preprocess: a sentinel counts itself, lives on, spins through
     // frames 0 to 5; every TRACK_WAIT + 1 frames it turns a step towards
-    // where its target will be (the nearest player ship, kept once chosen),
+    // where its target will be (the nearest player ship, kept once chosen;
+    // co-op, one whose crew is gone gives way to one with crew at random),
     // or home to the Sa-Matra when it's further from home than the target
     // is; non-solid after knocking a ship back, it sets off a random way.
     private static void SentinelPreprocess(Battle battle, Element e, Kit k)
@@ -417,8 +422,9 @@ public sealed class SaMatraShip : IShipCode
             e.Velocity.SetVector(k.SentinelSpeed, facing);
         }
         facing = UqmMath.NormalizeFacing(facing);
-        // Co-op: a kept target whose crew is gone gives way to the nearest with crew (decision 6).
-        battle.DropDeadTarget(e);
+        // Co-op: a kept target whose crew is gone gives way to a player's ship with crew chosen at random
+        // (the owner's decision on endgame reading (q)); with only one, it is dropped and tracked again below.
+        battle.RetargetDeadTargetAtRandom(e, "sentinel_preprocess");
         if (e.Target == null)
         {
             ushort f = (ushort)facing;
