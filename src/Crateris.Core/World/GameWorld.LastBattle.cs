@@ -143,11 +143,13 @@ public sealed partial class GameWorld
     /// hold with it), the host's flagship's slots kept for the ending, the
     /// game over for everyone, the host's pause lifted (the game has stopped
     /// for good). False, nothing done, once the game is over or being lost
-    /// (the flagship's crew run out, its surrender, the Kohr-Ah's victory).
+    /// (the flagship's crew run out, its surrender, the Kohr-Ah's victory),
+    /// its surrender's closing lines being heard included
+    /// (<see cref="FlagshipSurrendering"/>: its game over is to come then).
     /// </summary>
     internal bool WinTheGame()
     {
-        if (GameOver || GameLost || Host.Ship.Destroyed)
+        if (GameOver || GameLost || Host.Ship.Destroyed || FlagshipSurrendering)
             return false;
         LastBattle = null;
         Won = true;

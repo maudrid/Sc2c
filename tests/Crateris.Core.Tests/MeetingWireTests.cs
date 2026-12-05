@@ -1284,6 +1284,33 @@ public class MeetingWireTests
     }
 
     [ContentFact]
+    public void StartEndingBringsNoVictoryWhileTheFlagshipSurrenders()
+    {
+        // The endgame plan's item 6: the flagship waiting at the closing lines of a talk it surrendered in, the game
+        // is being lost (its game over to come): --start-ending's frame coming then brings no victory, saying why,
+        // and the surrender's game over follows once the lines are heard.
+        var game = NewGame(guests: 0);
+        game.Init = Segue.Peace;
+        game.End = Segue.Defeat;
+        GroupBy(game.World, "h", "URQUAN_SHIP");
+        FramesUntil(game.Host, () => game.World.MeetingOf("h") is { Step: MeetingStep.Talk, Talk.Replies.Count: > 0 }, 300);
+        var m = game.World.MeetingOf("h")!;
+        Assert.True(game.World.ChooseReply("h", 0, m.Round));
+        Assert.True(game.World.FlagshipSurrendering);
+        Assert.False(game.World.FlagshipLost);   // not yet: once the lines are heard
+        Assert.Equal("The victory comes at once (--start-ending)", game.Host.StartEnding());
+        game.Host.Step(ShipInput.None);
+        Assert.False(game.World.Won);
+        Assert.Null(game.World.VictoryFlagship);
+        Assert.Contains("--start-ending: no victory, the game being lost (its game over to come)", game.Log);
+        Assert.False(game.World.WinTheGame());   // nor through the world, while the lines play
+        Assert.False(game.World.GameOver);
+        MeetingTests.HearClosing(game.World, "h");
+        Assert.True(game.World.GameOver);
+        Assert.Equal((false, GameLoss.Surrendered), (game.World.Won, game.World.Loss));
+    }
+
+    [ContentFact]
     public void TheDronesMessageIsShownToTheGuestItMet()
     {
         var game = NewGame(guests: 1, testTalks: false);

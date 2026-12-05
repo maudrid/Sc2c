@@ -184,7 +184,9 @@ public sealed class HostSession
     /// has run FRAMES frames more, wherever the host and the guests are then,
     /// so guests can join first; with the host's flagship as it is (with
     /// --start-bomb-ship, the bomb ship), whose slots the ending's slides draw.
-    /// Nothing once the game is over or being lost by then. Refused
+    /// Nothing once the game is over by then (won already, or lost), or being
+    /// lost (its game over to come: the flagship surrendering at its talk's
+    /// closing lines, say), the log saying which. Refused
     /// (InvalidOperationException) once the game is over, and for FRAMES
     /// below 0 (ArgumentOutOfRangeException).
     /// </summary>
@@ -1480,7 +1482,9 @@ public sealed class HostSession
         {
             _endingAt = null;
             if (!World.WinTheGame())
-                Logged?.Invoke("--start-ending: no victory, the game being over or lost already");
+                Logged?.Invoke(World.Won ? "--start-ending: no victory to bring, the war won already"
+                    : World.GameOver ? "--start-ending: no victory, the game over and lost already"
+                    : "--start-ending: no victory, the game being lost (its game over to come)");
         }
         World.SubmitInput(HostId, World.Frame + World.Settings.InputDelayFrames, hostInput);
         World.Step();

@@ -122,11 +122,15 @@ public class VictoryTests
         Assert.NotNull(host.SaveJson());   // saved up to the victory (the finale's save, question 7)
         Notices(host);
         log.Clear();
+        Assert.Equal("The victory comes in 5000 frames (--start-ending)", host.StartEnding(5000));   // the gate first
 
-        // The bomb's carrier through the black gate, alive: won, and the victory at once, in that frame.
+        // The bomb's carrier through the black gate, alive: won, and the victory at once, in that frame; g2's battle,
+        // stepped after the last battle, doesn't step in it (every other battle stops in that very frame).
         wb.Battle.ReachGate(flagship);
         long frame = world.Frame + 1;
+        int ownBefore = own.Battle.Frames;
         host.Step(ShipInput.None);
+        Assert.Equal(ownBefore, own.Battle.Frames);
         Assert.Equal(BattleOutcome.Won, wb.Outcome);
         Assert.True(world.Won && world.GameOver);
         Assert.Equal((GameLoss.None, false, false), (world.Loss, world.GameLost, world.FlagshipLost));
@@ -164,6 +168,7 @@ public class VictoryTests
         var again = Notices(host);
         Assert.Empty(again.Host);
         Assert.Empty(again.Guests);
+        Assert.Contains("--start-ending: no victory to bring, the war won already", log);   // its frame dropped, saying so
 
         // Nothing is saved after it, nor can be; a late guest and a guest who left are refused, saying why.
         Assert.Null(host.SaveJson());
@@ -281,7 +286,7 @@ public class VictoryTests
             host.Step(ShipInput.None);
         Assert.True(host.World.GameOver);
         Assert.Equal((false, GameLoss.KohrAhVictorious), (host.World.Won, host.World.Loss));
-        Assert.Contains("--start-ending: no victory, the game being over or lost already", log);
+        Assert.Contains("--start-ending: no victory, the game over and lost already", log);
         Assert.Equal(new[] { BattleNoticeKind.GameOver }, Notices(host).Host.Select(n => n.Kind));
     }
 
