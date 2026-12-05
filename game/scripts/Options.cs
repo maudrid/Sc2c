@@ -76,6 +76,12 @@ namespace Crateris.Game;
 /// fuel and minerals kept to what it holds, and the bomb installed, CHMMR_BOMB_STATE 3, the Chmmr allied; the endgame
 /// plan's item 2; set after --start-state and --start-devices and before the others, so --start-orbit's world, the
 /// Sa-Matra's touch, sees it),
+/// --start-ending [FRAMES] (host: the victory, as the bomb's carrier flying into the Sa-Matra's gate brings it, the endgame
+/// plan's item 6: at once, or once the world has run FRAMES frames more (so guests can join first: 120 is 5 s), wherever
+/// the host and guests are then; the game over for everyone, won: every screen fades to black over half a second and
+/// says the war is won (until the ending's slides, credits and out-takes are built: items 7, 8 and 10), late guests are
+/// refused and nothing is saved after it; the host's flagship as it is, whose slots go with the victory for the
+/// ending's flagship (with --start-bomb-ship, the bomb ship's, as UQM's ending always has); set last, after the place),
 /// (a --start option refused, with a notice, stops the ones after it: --start-state, then --start-devices, then
 /// --start-bomb-ship, then --start-allied, then --start-extinct, then --start-fleet, then --start-date, then the others in the order Main.ApplyStartOptions applies them; --encounter-choice, --meeting-replies, --guests-in-orbit
 /// and --guests-in-battle are set before them all, so a refused one doesn't drop those),
@@ -100,7 +106,7 @@ namespace Crateris.Game;
 /// --first-run-tick FILE[,FILE] (the first-run screen ticks these add-ons, by file name, before --first-run-use),
 /// --start-site X:Y (the landing site starts at this scan map pixel, not the middle: a script can't move it),
 /// --show-report RESOURCE[:ENTRY] (shows that lander report, its first entry or the one given, as if the player's lander had found it: on the screen when the game starts in orbit, with --start-orbit; else a notice).
-/// --start-at, --start-quasispace, --start-orbit, --start-visit, --start-docked, --start-battle and --start-encounter never load the default save
+/// --start-at, --start-quasispace, --start-orbit, --start-visit, --start-docked, --start-battle, --start-encounter and --start-ending never load the default save
 /// nor write over it: a new game unless --load names one (then they apply to it), saved only to a --save file;
 /// --start-minerals, --start-units, --start-credits, --start-fuel, --start-devices, --start-state, --start-bomb-ship,
 /// --start-fleet, --start-allied, --start-extinct and --start-date alone change whatever game is loaded, and are saved with it.
@@ -184,6 +190,9 @@ public sealed class Options
     /// </summary>
     public string[]? StartDevices { get; private set; }
 
+    /// <summary>--start-ending [FRAMES]: the victory at once (0) or once the world has run FRAMES frames more (testing: the ending, the endgame plan's item 6); null for none.</summary>
+    public long? StartEnding { get; private set; }
+
     /// <summary>--start-bomb-ship: the host's flagship is the bomb ship at once (testing: the Sa-Matra's touch, the endgame plan's item 2).</summary>
     public bool StartBombShip { get; private set; }
 
@@ -220,12 +229,12 @@ public sealed class Options
     /// <summary>
     /// Whether an option puts the host somewhere (--start-at, --start-quasispace,
     /// --start-orbit, --start-visit, --start-docked, --start-battle,
-    /// --start-encounter): a testing start, which
+    /// --start-encounter), or brings the victory (--start-ending): a testing start, which
     /// never loads the default save nor writes over it; a new game unless
     /// --load names one, saved only to a --save file.
     /// </summary>
     public bool StartsNewGame => StartAt != null || StartOrbit != null || StartVisit || StartDocked || StartBattle != null
-                                 || StartEncounter != null || StartQuasiSpace != null;
+                                 || StartEncounter != null || StartQuasiSpace != null || StartEnding != null;
 
     public static Options Parse(string[] args)
     {
@@ -304,6 +313,16 @@ public sealed class Options
                 case "--start-fuel": o.StartFuel = uint.Parse(Next()); break;
                 case "--start-devices": o.StartDevices = Next().Split(',', StringSplitOptions.TrimEntries); break;
                 case "--start-bomb-ship": o.StartBombShip = true; break;
+                case "--start-ending":
+                    o.StartEnding = 0;
+                    // An optional FRAMES: the next argument, if it's a number (not another option).
+                    if (i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                    {
+                        if (!long.TryParse(args[++i], out long frames) || frames < 0)
+                            throw new ArgumentException($"--start-ending's FRAMES is a number of frames from 0, not {args[i]}");
+                        o.StartEnding = frames;
+                    }
+                    break;
                 case "--start-state":
                     (o.StartState ??= new()).AddRange(Next().Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
                     break;

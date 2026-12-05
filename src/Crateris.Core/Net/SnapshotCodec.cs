@@ -222,7 +222,7 @@ public static partial class SnapshotCodec
     }
 
     // A ship's slots: none, or its drive, jet and module slots and its kit's crew.
-    private static void WriteModules(WireWriter w, ModulesState? m)
+    internal static void WriteModules(WireWriter w, ModulesState? m)
     {
         if (m is null)
         {
@@ -239,7 +239,7 @@ public static partial class SnapshotCodec
         w.UInt((ulong)m.KitCrew);
     }
 
-    private static ModulesState? ReadModules(ref WireReader r)
+    internal static ModulesState? ReadModules(ref WireReader r)
     {
         ulong present = r.UInt();
         if (present == 0)

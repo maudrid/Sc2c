@@ -34,7 +34,12 @@ public enum PlayerScreen
     /// <summary>A battle this player's ship is in (fighting, or watching once destroyed): <see cref="PlayerSession.Battle"/>.</summary>
     Battle,
 
-    /// <summary>The game is over, the flagship lost or surrendered (<see cref="PlayerSession.GameOver"/>).</summary>
+    /// <summary>
+    /// The game is over, the flagship lost or surrendered
+    /// (<see cref="PlayerSession.GameOver"/>), or won (<see cref="PlayerSession.Won"/>,
+    /// the endgame plan's item 6: the victory's words until the ending's
+    /// screens come, items 7, 8 and 10).
+    /// </summary>
     GameOver,
 
     /// <summary>Docked at the allied starbase: its menu, outfitting or the shipyard (<see cref="PlayerSession.Starbase"/>).</summary>
@@ -1205,8 +1210,22 @@ public sealed class PlayerSession
     /// </summary>
     public string? RescueOffer { get; private set; }
 
-    /// <summary>Whether the host has said the game is over (how: <see cref="Loss"/>).</summary>
+    /// <summary>Whether the host has said the game is over (how: <see cref="Loss"/>, or <see cref="Won"/>).</summary>
     public bool GameOver { get; private set; }
+
+    /// <summary>
+    /// Whether the game over the host told of is the victory (the endgame
+    /// plan's item 6, <see cref="BattleNoticeKind.Victory"/>): won, not lost
+    /// (<see cref="Loss"/> stays <see cref="GameLoss.None"/>).
+    /// </summary>
+    public bool Won { get; private set; }
+
+    /// <summary>
+    /// The host's flagship's slots the victory was sent with
+    /// (<see cref="BattleNotice.Flagship"/>), for the ending's slides to draw
+    /// the flagship from (<c>DRAW SIS</c>, the endgame plan's item 7); null before.
+    /// </summary>
+    public ModulesState? VictoryFlagship { get; private set; }
 
     /// <summary>How the game over the host told of came: the flagship lost in a battle, its surrender (<see cref="BattleNotice.Surrender"/>), or the Kohr-Ah's victory (<see cref="BattleNotice.KilledAll"/>); <see cref="GameLoss.None"/> before.</summary>
     public GameLoss Loss { get; private set; }
@@ -1239,6 +1258,11 @@ public sealed class PlayerSession
             case BattleNoticeKind.GameOver:
                 GameOver = true;
                 Loss = BattleNotice.LossOf(notice.Text);
+                break;
+            case BattleNoticeKind.Victory:
+                GameOver = true;
+                Won = true;
+                VictoryFlagship = notice.Flagship;
                 break;
         }
         FollowRescue();

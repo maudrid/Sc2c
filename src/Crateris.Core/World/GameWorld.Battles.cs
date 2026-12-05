@@ -66,7 +66,9 @@ public sealed partial class GameWorld
     /// (<see cref="FlagshipSurrendering"/> while the lines play). The
     /// Kohr-Ah destroying every race is the game over too (stage 3c item 4,
     /// <see cref="KohrAhVictorious"/>), once the Black Ur-Quan's last talk
-    /// has been gone through. How it was lost: <see cref="Loss"/>.
+    /// has been gone through. How it was lost: <see cref="Loss"/>. The
+    /// victory ends it too, won, not lost (<see cref="Won"/>, the endgame
+    /// plan's item 6): the world stops as at any game over.
     /// </summary>
     public bool GameOver { get; private set; }
 
@@ -798,7 +800,7 @@ public sealed partial class GameWorld
         // The last battle is won by the bomb's carrier reaching the Sa-Matra's black gate (gate_collision),
         // which is never destroyed, and only with the carrier still alive at the end: UQM's WON_LAST_BATTLE
         // needs the flagship's crew (comm.c: CrewEnlisted not ~0); a carrier whose last crew went in the
-        // frame it reached the gate is lost, the game over (endgame item 3; item 5 brings the victory).
+        // frame it reached the gate is lost, the game over (endgame item 3); won, it is the victory (item 6: below).
         bool gateWon = battle.GateReachedBy is { } carrier && survivors.Any(f => f.Starship == carrier);
         bool won = survivors.Count > 0 && (battle.BattleCounter[1] == 0 || gateWon);
         wb.Outcome = won ? BattleOutcome.Won : BattleOutcome.Lost;
@@ -830,6 +832,10 @@ public sealed partial class GameWorld
         _battles.Remove(wb);
         _toldFull.RemoveWhere(t => t.Battle == wb.Id);
         _endedBattles.Add(wb);
+        // The last battle won is the victory (comm.c: WON_LAST_BATTLE once the battle is over with the flagship's
+        // crew), at once: the world stops in this frame, every other battle with it (the endgame plan's item 6).
+        if (won && wb.Start.LastBattle)
+            WinTheGame();
     }
 
     /// <summary>

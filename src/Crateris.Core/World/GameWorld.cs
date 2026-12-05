@@ -28,7 +28,7 @@ public enum JoinResult
     AlreadyPresent,
     /// <summary>The game already has the most players allowed.</summary>
     Full,
-    /// <summary>The game is over: the flagship was lost (stage 4 decision 12) or surrendered (GameWorld.Surrendered), or the Kohr-Ah have destroyed every race (stage 3c item 4, GameWorld.Loss), and the world has stopped.</summary>
+    /// <summary>The game is over: the flagship was lost (stage 4 decision 12) or surrendered (GameWorld.Surrendered), or the Kohr-Ah have destroyed every race (stage 3c item 4, GameWorld.Loss), or the game is won (the endgame plan's item 6, GameWorld.Won), and the world has stopped.</summary>
     GameOver,
 }
 

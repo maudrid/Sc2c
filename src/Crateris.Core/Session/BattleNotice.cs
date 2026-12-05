@@ -57,6 +57,14 @@ public enum BattleNoticeKind : byte
     /// (<see cref="BattleNotice.KilledAll"/>, stage 3c item 4). The world has stopped.
     /// </summary>
     GameOver,
+
+    /// <summary>
+    /// The victory (the endgame plan's item 6, question 4): the game is over
+    /// for everyone, won, the world stopped (<see cref="GameWorld.Won"/>).
+    /// It carries the host's flagship's slots (<see cref="BattleNotice.Flagship"/>),
+    /// which the ending's slides draw the flagship from (item 7). Protocol 45.
+    /// </summary>
+    Victory,
 }
 
 /// <summary>
@@ -70,8 +78,15 @@ public enum BattleNoticeKind : byte
 /// (0 for none: lost, out of it before its end, or paying no salvage).
 /// </summary>
 public sealed record BattleNotice(BattleNoticeKind Kind, int Battle = 0, string Enemy = "", BattleOutcome? Outcome = null,
-    BattleExit? Exit = null, uint Salvage = 0, int Crew = 0, string Other = "", string Text = "", int Destroyed = 0, uint Bounty = 0)
+    BattleExit? Exit = null, uint Salvage = 0, int Crew = 0, string Other = "", string Text = "", int Destroyed = 0, uint Bounty = 0,
+    ModulesState? Flagship = null)
 {
+    /// <summary>
+    /// The victory's notice (<see cref="BattleNoticeKind.Victory"/>), with
+    /// the host's flagship's slots as the victory came (<see cref="GameWorld.VictoryFlagship"/>).
+    /// </summary>
+    public static BattleNotice Victory(ModulesState flagship) => new(BattleNoticeKind.Victory, Flagship: flagship);
+
     /// <summary>The most enemy ships a tally counts (a fleet has 14 at most; a probe's group a few).</summary>
     public const int MostDestroyed = 256;
 
@@ -86,6 +101,9 @@ public sealed record BattleNotice(BattleNoticeKind Kind, int Battle = 0, string 
 
     /// <summary>The game over's <see cref="Text"/> when the host's ship set off the Utwig bomb (GameWorld.BombSetOff, stage 3c item 8).</summary>
     public const string Bomb = "bomb";
+
+    /// <summary>The victory in words (<see cref="BattleNoticeKind.Victory"/>): the notice's, the game over screen's until the ending's screens come (the endgame plan's items 7, 8 and 10).</summary>
+    public const string VictoryText = "The Sa-Matra is destroyed: the war is won.";
 
     /// <summary>The game over's <see cref="Text"/> for how the game was lost ("" for the flagship lost in a battle).</summary>
     public static string GameOverText(GameLoss loss) => loss switch
@@ -119,6 +137,9 @@ public sealed record BattleNotice(BattleNoticeKind Kind, int Battle = 0, string 
         w.String(Text);
         w.UInt((ulong)Destroyed);
         w.UInt(Bounty);
+        // The victory's notice alone carries the host's flagship's slots (protocol 45).
+        if (Kind == BattleNoticeKind.Victory)
+            SnapshotCodec.WriteModules(w, Flagship ?? throw new InvalidOperationException("the victory's notice carries the flagship's slots"));
         return w.Written.ToArray();
     }
 
@@ -136,11 +157,14 @@ public sealed record BattleNotice(BattleNoticeKind Kind, int Battle = 0, string 
         ulong salvage = r.UInt(), crew = r.UInt();
         string other = r.String() ?? "", text = r.String() ?? "";
         ulong destroyed = r.UInt(), bounty = r.UInt();
+        var flagship = kind == BattleNoticeKind.Victory
+            ? SnapshotCodec.ReadModules(ref r) ?? throw new InvalidDataException("A victory without the flagship's slots.")
+            : null;
         if (battle > int.MaxValue || salvage > uint.MaxValue || crew > int.MaxValue || destroyed > MostDestroyed
                 || bounty > uint.MaxValue || !r.AtEnd)
             throw new InvalidDataException("Bad battle notice.");
         return new BattleNotice(kind, (int)battle, enemy, outcome == 0 ? null : (BattleOutcome)(outcome - 1),
-            exit == 0 ? null : (BattleExit)(exit - 1), (uint)salvage, (int)crew, other, text, (int)destroyed, (uint)bounty);
+            exit == 0 ? null : (BattleExit)(exit - 1), (uint)salvage, (int)crew, other, text, (int)destroyed, (uint)bounty, flagship);
     }
 
     /// <summary>In words, for the player it's for.</summary>
@@ -170,6 +194,7 @@ public sealed record BattleNotice(BattleNoticeKind Kind, int Battle = 0, string 
             GameLoss.UtwigBomb => "Game over: the flagship set off the Utwig bomb.",
             _ => "Game over: the flagship was lost.",
         },
+        BattleNoticeKind.Victory => VictoryText,
         _ => "",
     };
 }

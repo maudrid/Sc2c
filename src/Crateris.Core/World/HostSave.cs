@@ -212,8 +212,9 @@ public static class HostSave
     /// (<see cref="GameWorld.FlagshipLost"/>), or the Kohr-Ah have destroyed
     /// every race (<see cref="GameWorld.KohrAhVictorious"/>), or while it waits at the
     /// closing lines of a talk it surrendered in
-    /// (<see cref="GameWorld.FlagshipSurrendering"/>): the host's save is
-    /// kept as it was (decision 12). A meeting waiting at its closing lines
+    /// (<see cref="GameWorld.FlagshipSurrendering"/>), or once the game is
+    /// won (<see cref="GameWorld.Won"/>, the endgame plan's item 6): the
+    /// host's save is kept as it was (decision 12). A meeting waiting at its closing lines
     /// has its talk's end made in the save, not in the world (the owner,
     /// 2026-11-21, question 13), and a meeting's talk still going on has
     /// what it would settle if dropped now settled in the save, not in the
@@ -229,6 +230,8 @@ public static class HostSave
             throw new InvalidOperationException("the Kohr-Ah have destroyed every race: the game isn't saved (its save is kept as it was)");
         if (world.FlagshipSurrendering)
             throw new InvalidOperationException("the flagship surrenders: the game isn't saved (its save is kept as it was)");
+        if (world.Won)
+            throw new InvalidOperationException("the game is won: nothing is saved after the victory (the save before it is kept)");
         string json = Write(world);
         // A meeting waiting at its player's closing lines is saved with its
         // talk's end made, as leaving then makes it (the owner, 2026-11-21,

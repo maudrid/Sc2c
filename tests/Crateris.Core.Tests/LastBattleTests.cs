@@ -25,7 +25,7 @@ namespace Crateris.Core.Tests;
 /// screen with the Sa-Matra (outside the pauses, the world running, either
 /// choice hailing), the Talking Pet's pep talk (a story pause too), then
 /// the battle at the Sa-Matra's place, joined by its marker, paying
-/// nothing; the gate reached is the victory, told (item 6 carries it); and
+/// nothing; the gate reached is the victory (item 6: VictoryTests); and
 /// a save made in the finale loads into its step (question 7).
 /// </summary>
 [Trait("Topic", "world")]
@@ -267,16 +267,15 @@ public class LastBattleTests
         for (int i = 0; i < 60 && world.Find("g")!.Ship.Battle is null; ++i)
             Frames(world, 1);
         Assert.Same(wb, world.Find("g")!.Ship.Battle);
-        // The bomb's carrier through the gate: won, nothing paid, the finale over; everyone told (item 6 brings the victory).
+        // The bomb's carrier through the gate: won, nothing paid, the finale over; the victory (item 6: VictoryTests).
         uint units = world.Host.Ship.Hold.ResourceUnits;
         Told(world);
         ThroughTheGate(world, wb);
         Assert.Equal((0u, 0, units), (wb.SalvagePaid, wb.EnemiesDestroyed, world.Host.Ship.Hold.ResourceUnits));
         Assert.Null(world.LastBattle);
-        Assert.True(world.LastBattleWon);
-        Assert.False(world.GameOver);
-        const string won = "Host's bomb ship flew into the Sa-Matra's gate: the last battle is won. The victory comes in a later version, so the game goes on.";
-        Assert.Equal(new[] { ("h", won), ("g", won) }, Told(world).Where(t => t.Item2.Contains("gate", StringComparison.Ordinal)));
+        Assert.True(world.Won && world.GameOver);
+        Assert.Equal(GameLoss.None, world.Loss);
+        Assert.DoesNotContain(Told(world), t => t.Item2.Contains("gate", StringComparison.Ordinal));   // the victory's own notice, not item 5's
         Assert.Equal("The bomb ship is through the Sa-Matra's gate.",
             new BattleNotice(BattleNoticeKind.Ended, wb.Id, ShipDescriptions.Named(wb.EnemyShip.Id), BattleOutcome.Won, BattleExit.Fought).Describe());
     }

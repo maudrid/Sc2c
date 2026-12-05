@@ -202,8 +202,8 @@ public class SaMatraBattleTests
     public void TheGatesWinNeedsTheCarrierAliveWhateverTheOthers()
     {
         // A guest joined and alive; the host's flagship, the bomb's carrier, touches the black gate: alive, the
-        // battle is won; in the frame its last crew goes, UQM's WON_LAST_BATTLE needs the flagship's crew
-        // (comm.c), so the game is over.
+        // battle is won, the victory (endgame item 6); in the frame its last crew goes, UQM's WON_LAST_BATTLE needs
+        // the flagship's crew (comm.c), so the game is over, lost.
         foreach (bool dying in new[] { false, true })
         {
             var host = NewHost();
@@ -221,7 +221,8 @@ public class SaMatraBattleTests
             Assert.Same(flagship, wb.Battle.GateReachedBy);
             Assert.Equal(dying ? BattleOutcome.Lost : BattleOutcome.Won, wb.Outcome);
             Assert.Equal(BattleExit.Fought, wb.FighterOf("g1")!.Exit);
-            Assert.Equal(dying, world.GameOver);
+            Assert.True(world.GameOver);
+            Assert.Equal((!dying, dying ? GameLoss.FlagshipLost : GameLoss.None), (world.Won, world.Loss));
         }
     }
 

@@ -108,7 +108,8 @@ public sealed partial class GameWorld
 {
     /// <summary>
     /// The finale going on (the endgame plan's item 5), from the Sa-Matra's
-    /// six remnants destroyed to the last battle's end; null outside it.
+    /// six remnants destroyed to the last battle's end (or the victory);
+    /// null outside it.
     /// It holds the Kohr-Ah's genocide (question 6:
     /// <see cref="StoryState.InTheFinale"/>), and a save made during it
     /// loads into it (question 7: <see cref="LastBattleState.Saved"/>).
@@ -116,11 +117,45 @@ public sealed partial class GameWorld
     public LastBattleState? LastBattle { get; private set; }
 
     /// <summary>
-    /// The last battle won (the bomb's carrier through the Sa-Matra's gate):
-    /// the victory, which endgame item 6 carries to everyone; until then
-    /// the host's log and a notice say so, and the game goes on. Not saved.
+    /// The victory (the endgame plan's item 6; question 4): the last battle
+    /// won, the bomb's carrier through the Sa-Matra's gate alive
+    /// (comm.c's WON_LAST_BATTLE), or <c>--start-ending</c>
+    /// (<see cref="Session.HostSession.StartEnding"/>). The game is over for
+    /// everyone (<see cref="GameOver"/>, not lost: <see cref="Loss"/> stays
+    /// <see cref="GameLoss.None"/>): the world stops wherever each player is,
+    /// late guests are refused, and nothing is saved after it
+    /// (<see cref="Session.HostSession.SaveJson"/>, <see cref="HostSave.ToJson"/>),
+    /// as UQM's RestartMenu saves nothing on its way to Victory and the
+    /// credits (restart.c:262-289). Not saved.
     /// </summary>
-    public bool LastBattleWon { get; private set; }
+    public bool Won { get; private set; }
+
+    /// <summary>
+    /// The host's flagship's slots as the victory came (its drive, jet and
+    /// module slots), sent to every player with it for the ending's slides,
+    /// whose <c>DRAW SIS</c> draws the flagship from them
+    /// (intro.c's Present_GenerateSIS; the endgame plan's item 7); null before.
+    /// </summary>
+    public ModulesState? VictoryFlagship { get; private set; }
+
+    /// <summary>
+    /// The victory, now (<see cref="Won"/>): the finale over (the genocide's
+    /// hold with it), the host's flagship's slots kept for the ending, the
+    /// game over for everyone, the host's pause lifted (the game has stopped
+    /// for good). False, nothing done, once the game is over or being lost
+    /// (the flagship's crew run out, its surrender, the Kohr-Ah's victory).
+    /// </summary>
+    internal bool WinTheGame()
+    {
+        if (GameOver || GameLost || Host.Ship.Destroyed)
+            return false;
+        LastBattle = null;
+        Won = true;
+        VictoryFlagship = Host.Ship.Modules.Save();
+        GameOver = true;
+        HostPaused = false;
+        return true;
+    }
 
     /// <summary>
     /// gensam.c:212-221: none of the Sa-Matra's ships left after its talk
@@ -310,21 +345,12 @@ public sealed partial class GameWorld
         lb.Step = LastBattleStep.Battle;
     }
 
-    // The last battle over. Won (the bomb's carrier through the gate, alive): the victory, which item 6 carries to
-    // everyone; until then everyone is told, and the finale is over (the genocide's hold with it). Lost with the game
-    // over (the bomb ship lost): nothing more. Lost otherwise (its host left it, and everyone else too): the
-    // encounter screen again once the host's back, as a save made in the battle loads.
+    // The last battle over and not won (a win is the victory, at the battle's end: WinTheGame, which stops the world
+    // before this runs). Lost with the game over (the bomb ship lost): nothing more. Lost otherwise (its host left it,
+    // and everyone else too): the encounter screen again once the host's back, as a save made in the battle loads.
     private void AfterLastBattle(LastBattleState lb, WorldBattle wb)
     {
         lb.Battle = null;
-        if (wb.Outcome == BattleOutcome.Won)
-        {
-            LastBattle = null;
-            LastBattleWon = true;
-            foreach (var p in _players.Where(p => p.Present))
-                Notice(p, NoticeEvent.LastBattleWon, lb.PlayerId, "Sa-Matra");
-            return;
-        }
         if (GameOver || GameLost)
         {
             LastBattle = null;

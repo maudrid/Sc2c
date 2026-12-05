@@ -32,6 +32,9 @@ public sealed class HostSession
 
     private HostSession(GameWorld world) => World = world;
 
+    /// <summary>A host session over a world made otherwise (tests: a world set up as the endgame's helpers make it).</summary>
+    internal static HostSession Over(GameWorld world) => new(world);
+
     public GameWorld World { get; }
 
     /// <summary>The host's player id (a loaded game's is the save's).</summary>
@@ -68,12 +71,14 @@ public sealed class HostSession
     /// goes back to before the battle the flagship was lost in, or the talk
     /// it surrendered in), or while it waits at the closing lines of the talk
     /// it surrenders in (<see cref="GameWorld.FlagshipSurrendering"/>: the
-    /// game over to come), so neither the autosave nor quitting writes one.
-    /// Meetings at their closing lines are saved with their talks' ends
-    /// (question 13), what couldn't be made logged.
+    /// game over to come), so neither the autosave nor quitting writes one;
+    /// nor once the game is won (the endgame plan's item 6, question 4:
+    /// nothing is saved after the victory, the host's save the last one
+    /// before it). Meetings at their closing lines are saved with their
+    /// talks' ends (question 13), what couldn't be made logged.
     /// </summary>
     public string? SaveJson() =>
-        World.GameLost || World.FlagshipSurrendering ? null : HostSave.ToJson(World, Logged);
+        World.GameLost || World.Won || World.FlagshipSurrendering ? null : HostSave.ToJson(World, Logged);
 
     /// <summary>
     /// --start-at: the host's ship in hyperspace at universe coordinates, at
@@ -168,6 +173,30 @@ public sealed class HostSession
     /// bomb installed). Needs the story (InvalidOperationException).
     /// </summary>
     public string StartBombShip() => World.MakeBombShip();
+
+    // --start-ending's victory: the world frame it comes at (null: none due).
+    private long? _endingAt;
+
+    /// <summary>
+    /// --start-ending [FRAMES] (testing, the endgame plan's item 6): the
+    /// victory, as the bomb's carrier through the Sa-Matra's gate brings it
+    /// (<see cref="GameWorld.Won"/>), at the next step (0) or once the world
+    /// has run FRAMES frames more, wherever the host and the guests are then,
+    /// so guests can join first; with the host's flagship as it is (with
+    /// --start-bomb-ship, the bomb ship), whose slots the ending's slides draw.
+    /// Nothing once the game is over or being lost by then. Refused
+    /// (InvalidOperationException) once the game is over, and for FRAMES
+    /// below 0 (ArgumentOutOfRangeException).
+    /// </summary>
+    public string StartEnding(long frames = 0)
+    {
+        if (frames < 0)
+            throw new ArgumentOutOfRangeException(nameof(frames), "--start-ending's frames are 0 or more");
+        if (World.GameOver)
+            throw new InvalidOperationException("the game is over");
+        _endingAt = World.Frame + frames;
+        return frames == 0 ? "The victory comes at once (--start-ending)" : $"The victory comes in {frames} frames (--start-ending)";
+    }
 
     /// <summary>
     /// --start-devices (testing): these devices (by globdata.h's name, as
@@ -608,7 +637,7 @@ public sealed class HostSession
             result = World.Join(playerId, name);
             message = Protocol.Accepted(result) && World.Find(playerId)?.Ship.Aboard == true
                 ? Protocol.DescribeAboard(result)   // aboard the hypnotised host's flagship (stage 3c item 10)
-                : Protocol.Describe(result, World.Loss);
+                : Protocol.Describe(result, World.Loss, World.Won);
         }
         // A repeated hello is answered (and logged) with the player already on the connection.
         string answered = already ?? playerId;
@@ -1347,6 +1376,16 @@ public sealed class HostSession
             });
         LogMeetings();
         LogStory();
+        if (World.Won && !_gameOverLogged)
+        {
+            // The victory (the endgame plan's item 6): every player present told, wherever they are, with the host's
+            // flagship's slots for the ending's slides (as the game over is told: one away can't come back).
+            _gameOverLogged = true;
+            Logged?.Invoke("Victory: the Sa-Matra is destroyed and the war is won; the game is over for everyone, "
+                + "and nothing is saved after it");
+            foreach (var p in World.Players)
+                Tell(p.Id, BattleNotice.Victory(World.VictoryFlagship!));
+        }
         if (World.GameOver && !_gameOverLogged)
         {
             _gameOverLogged = true;
@@ -1435,6 +1474,14 @@ public sealed class HostSession
     /// <summary>One world frame: the host's input (with the game's input delay), the step, and the snapshot for everyone.</summary>
     public WorldSnapshot Step(ShipInput hostInput)
     {
+        // --start-ending's victory, once its frame has come (before the world's frame, which it stops); dropped if
+        // the game is over first (its frames then never come).
+        if (_endingAt is { } endingAt && (World.Frame >= endingAt || World.GameOver))
+        {
+            _endingAt = null;
+            if (!World.WinTheGame())
+                Logged?.Invoke("--start-ending: no victory, the game being over or lost already");
+        }
         World.SubmitInput(HostId, World.Frame + World.Settings.InputDelayFrames, hostInput);
         World.Step();
         foreach (var id in _toJoinBattle.ToList())

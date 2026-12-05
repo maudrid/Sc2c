@@ -163,13 +163,6 @@ public enum NoticeEvent : byte
 
     /// <summary>Another player took a leaver's container (<see cref="WorldNotice.Race"/> names the leaver).</summary>
     ContainerTaken,
-
-    /// <summary>
-    /// The bomb ship flew into the Sa-Matra's black gate: the last battle
-    /// is won (the endgame plan's item 5), told to everyone; the victory
-    /// comes with endgame item 6, so the game goes on meanwhile.
-    /// </summary>
-    LastBattleWon,
 }
 
 /// <summary>
@@ -225,7 +218,6 @@ public sealed record WorldNotice(string PlayerId, NoticeEvent Event, string By, 
         NoticeEvent.ContainerLeft => $"{By} left the game: {(Count == 1 ? "their device is" : $"their {Count} devices are")} in a container where their ship was.",
         NoticeEvent.ContainerYours => $"You took {Race}'s container: {(Detail.Length > 0 ? Detail : Count == 1 ? "a device" : $"{Count} devices")}.",
         NoticeEvent.ContainerTaken => $"{By} took {Race}'s container.",
-        NoticeEvent.LastBattleWon => $"{By}'s bomb ship flew into the Sa-Matra's gate: the last battle is won. The victory comes in a later version, so the game goes on.",
         _ => "",
     };
 }

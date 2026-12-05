@@ -601,10 +601,13 @@ public partial class Main : Node2D
                 Log(host.StartBattle(race));
             if (_options.StartEncounter is { } encounter)
                 Log(host.StartEncounter(encounter));
+            // The victory last, wherever the others have put the host (the endgame plan's item 6).
+            if (_options.StartEnding is { } endingFrames)
+                Log(host.StartEnding(endingFrames));
         }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException)
         {
-            // A notice: the hosting status set after this would hide a status line.
+            // A notice: the hosting status set after this would hide a status line. (ArgumentOutOfRangeException is an ArgumentException.)
             _player!.Notify($"Can't start there: {e.Message}", 20);
         }
     }
@@ -858,7 +861,7 @@ public partial class Main : Node2D
         Multiplayer.ServerDisconnected += () =>
         {
             if (_player?.GameOver == true)
-                _connected = false;   // let go after the game over: its screen stays till a key leaves
+                _connected = false;   // let go after the game over or the victory: its screen stays till a key leaves
             else
                 Fail("The host closed the game.");
         };
@@ -1417,6 +1420,7 @@ public partial class Main : Node2D
             _ => GameOverView.Lost,
         };
         _gameOverView.BombFlash = player.Loss == GameLoss.UtwigBomb;
+        _gameOverView.Won = player.Won;   // the victory's words (the endgame plan's item 6) until the ending's screens come
         _gameOverView.Follow(screen == PlayerScreen.GameOver, 1.0 / Engine.PhysicsTicksPerSecond);
         // The captain's log while the player's ship is on its journey to the Ur-Quan (stage 3c item 10).
         _logView.Visible = screen == PlayerScreen.HypnosisLog && !Headless;
@@ -1574,6 +1578,12 @@ public partial class Main : Node2D
                     }
                     : null,
                 battle_notices = _player?.BattleNotices.Select(n => n.Kind.ToString()).ToList(),
+                // The game over, and whether it was the victory with the host's flagship's slots (the endgame plan's item 6).
+                game_over = _player?.GameOver,
+                won = _player?.Won,
+                victory_flagship = _player?.VictoryFlagship is { } vf
+                    ? new { drives = vf.Drives!.Select(b => (int)b).ToList(), jets = vf.Jets!.Select(b => (int)b).ToList(), modules = vf.Modules!.Select(b => (int)b).ToList() }
+                    : null,
                 // The host's fleet, on the host (stage 4b item 6; the wire sends it in the host's ship since item 9).
                 fleet = _host?.World.Fleet.Ships.Select(f => new { race = f.Race, crew = f.Crew, captain = f.Captain, slot = f.Slot }).ToList(),
             };

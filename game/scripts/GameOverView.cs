@@ -22,7 +22,11 @@ namespace Crateris.Game;
 /// RestartMenu's flash), then says the game is over, which of the four ended it
 /// (<c>Why</c>) and the key that ends it. The host's game then ends, its
 /// save as it was before (nothing is saved once the game is lost), and the
-/// guests are let go.
+/// guests are let go. The victory (the endgame plan's item 6,
+/// <see cref="Won"/>) shows here too until the ending's screens are built
+/// (items 7, 8 and 10: the slides, the credits and the out-takes): UQM's
+/// Victory fades to black over half a second (fmv.c), then the words say
+/// the war is won and that nothing is saved after it.
 /// </summary>
 public partial class GameOverView : Node2D
 {
@@ -32,6 +36,13 @@ public partial class GameOverView : Node2D
     public const string Title = "GAME OVER", Lost = "The flagship was lost.", Surrendered = "The flagship surrendered.",
         KilledAll = "The Kohr-Ah have destroyed every race.", Bomb = "The flagship set off the Utwig bomb.", Again = "The host's save is kept as it was: the loss isn't saved.",
         KeyLine = "Press Enter or Esc to leave.";
+
+    /// <summary>The victory's words (the endgame plan's item 6), until the ending's screens come.</summary>
+    public const string VictoryTitle = "VICTORY", VictoryWhy = Crateris.Core.Session.BattleNotice.VictoryText,
+        VictoryAgain = "Nothing is saved after the victory: the host's save is the last one before it.";
+
+    /// <summary>The victory's fade to black, in seconds: Victory's FadeAllToBlack over ONE_SECOND / 2 (fmv.c).</summary>
+    public const double VictoryFadeSeconds = 0.5;
 
     private double _shown = -1;
 
@@ -45,11 +56,17 @@ public partial class GameOverView : Node2D
     /// </summary>
     public bool BombFlash { get; set; }
 
+    /// <summary>Whether the game over is the victory (PlayerSession.Won): its title, words and half-second fade.</summary>
+    public bool Won { get; set; }
+
+    // The fade to black's length: the victory's half second, or the game over's second.
+    private double Fade => Won ? VictoryFadeSeconds : FadeSeconds;
+
     /// <summary>The window's size, which the fade covers.</summary>
     public Vector2 Size { get; set; } = new(1024, 768);
 
     /// <summary>Whether the fade is over and the words are up: a key now ends the game.</summary>
-    public bool Shown => _shown >= (BombFlash ? DeviceFlashes.BombSeconds : FadeSeconds);
+    public bool Shown => _shown >= (BombFlash ? DeviceFlashes.BombSeconds : Fade);
 
     /// <summary>Shown (the game is over) or not, as time passes.</summary>
     public void Follow(bool over, double seconds)
@@ -76,16 +93,16 @@ public partial class GameOverView : Node2D
         }
         else
         {
-            float fade = (float)System.Math.Clamp(_shown / FadeSeconds, 0, 1);
+            float fade = (float)System.Math.Clamp(_shown / Fade, 0, 1);
             DrawRect(new Rect2(Vector2.Zero, Size), new Color(0, 0, 0, fade));
         }
         if (!Shown)
             return;
         var font = ThemeDB.FallbackFont;
         float y = Size.Y / 2 - 60;
-        DrawString(font, new Vector2(0, y), Title, HorizontalAlignment.Center, Size.X, 48, Colors.Red);
-        DrawString(font, new Vector2(0, y + 50), Why, HorizontalAlignment.Center, Size.X, 20, Colors.White);
-        DrawString(font, new Vector2(0, y + 80), Again, HorizontalAlignment.Center, Size.X, 16, Colors.Gray);
+        DrawString(font, new Vector2(0, y), Won ? VictoryTitle : Title, HorizontalAlignment.Center, Size.X, 48, Won ? Colors.Gold : Colors.Red);
+        DrawString(font, new Vector2(0, y + 50), Won ? VictoryWhy : Why, HorizontalAlignment.Center, Size.X, 20, Colors.White);
+        DrawString(font, new Vector2(0, y + 80), Won ? VictoryAgain : Again, HorizontalAlignment.Center, Size.X, 16, Colors.Gray);
         DrawString(font, new Vector2(0, y + 120), KeyLine, HorizontalAlignment.Center, Size.X, 16, Colors.Gray);
     }
 }

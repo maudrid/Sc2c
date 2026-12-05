@@ -539,8 +539,10 @@ public class KohrAhTests
     }
 
     [ContentFact]
-    public void TheLastBattleWonEndsTheHold()
+    public void TheLastBattleWonEndsTheHoldWithTheWorld()
     {
+        // The win is the victory (the endgame plan's item 6): the finale over, its hold with it, and the world
+        // stopped, so no genocide step runs or is queued again after it, whatever is due, and the clock stands.
         var world = InTheFrenzyAtTheSaMatra(civilWar: false);
         LastBattleTests.DestroyTheSix(world);
         var wb = LastBattleTests.ToTheBattle(world);
@@ -551,6 +553,15 @@ public class KohrAhTests
         LastBattleTests.Frames(world, 1);
         Assert.Equal(BattleOutcome.Won, wb.Outcome);
         Assert.Null(world.LastBattle);
-        Assert.False(GenocideHeld(world));
+        Assert.True(world.Won && world.GameOver);
+        var story = world.Story!;
+        Assert.True(story.AddEvent(true, 0, 1, 0, "KOHR_AH_GENOCIDE_EVENT", world.Clock));
+        int events = story.Events.Count;
+        var day = (world.Clock.Year, world.Clock.Month, world.Clock.Day);
+        DayNextFrame(world);
+        LastBattleTests.Frames(world, 5);
+        Assert.Equal(day, (world.Clock.Year, world.Clock.Month, world.Clock.Day));
+        Assert.Equal(events, story.Events.Count);
+        Assert.Equal(0, story.Fleet("BLACK_URQUAN_SHIP").DaysLeft);
     }
 }

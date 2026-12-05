@@ -225,7 +225,11 @@ public static class Protocol
     /// is (BattleShipStatus.CaptainSpecial: DrawCaptainsWindow's 12 for a
     /// ship whose code keeps none), so 0 is the frame 0 a Glory Device
     /// counter wraps to on Tanaka's 15-frame window, no longer "none".
-    public const int Version = 44;
+    /// 45: the victory (the endgame plan's item 6): a battle notice of its
+    /// own (BattleNoticeKind.Victory), the game over won for everyone,
+    /// carrying the host's flagship's slots (BattleNotice.Flagship) for the
+    /// ending's slides; a join refused after it says so (JoinResult.GameOver's words).
+    public const int Version = 45;
     public const int DefaultPort = 24642;
 
     /// <summary>
@@ -260,9 +264,14 @@ public static class Protocol
         ? "Welcome back. Your escort is aboard the flagship."
         : "Joined. Your escort is aboard the flagship.";
 
-    /// <summary>A join's answer in words; <paramref name="loss"/>: how a game over came (GameWorld.Loss).</summary>
-    public static string Describe(JoinResult result, GameLoss loss = GameLoss.None) => result switch
+    /// <summary>
+    /// A join's answer in words; <paramref name="loss"/>: how a game over
+    /// came (GameWorld.Loss), or <paramref name="won"/>: the victory ended it
+    /// (GameWorld.Won, the endgame plan's item 6).
+    /// </summary>
+    public static string Describe(JoinResult result, GameLoss loss = GameLoss.None, bool won = false) => result switch
     {
+        JoinResult.GameOver when won => VictoryRefusal,
         JoinResult.Joined => "Joined. Your escort is undocking from the flagship.",
         JoinResult.Rejoined => "Welcome back. Your ship is where you left it.",
         JoinResult.AlreadyPresent => "That player is already connected.",
@@ -276,6 +285,9 @@ public static class Protocol
         },
         _ => result.ToString(),
     };
+
+    /// <summary>A join refused after the victory (late guests, the endgame plan's item 6), in words.</summary>
+    public const string VictoryRefusal = "The game is over: the Sa-Matra is destroyed and the war is won.";
 
     /// <summary>A refused join closes the connection.</summary>
     public static bool Accepted(JoinResult result) => result is JoinResult.Joined or JoinResult.Rejoined;
