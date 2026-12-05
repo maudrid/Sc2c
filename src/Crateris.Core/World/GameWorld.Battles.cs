@@ -731,7 +731,8 @@ public sealed partial class GameWorld
     /// gone; the fleet's crews are written back. Won if the
     /// enemy is out and a player still in it (decision 9), or in the last
     /// battle if the bomb's carrier reached the Sa-Matra's black gate
-    /// (<see cref="Battle.GateReachedBy"/>; it pays nothing), and a
+    /// (<see cref="Battle.GateReachedBy"/>) and is still in it, alive (it
+    /// pays nothing), and a
     /// battle that pays salvage pays the encounter race's RACE_SHIP_COST / 8
     /// for each enemy ship (none for a race without a ship cost), split
     /// equally between those players, one share each whatever they fly
@@ -795,8 +796,11 @@ public sealed partial class GameWorld
         }
 
         // The last battle is won by the bomb's carrier reaching the Sa-Matra's black gate (gate_collision),
-        // which is never destroyed (endgame item 3; item 5 brings the victory after it).
-        bool won = survivors.Count > 0 && (battle.BattleCounter[1] == 0 || battle.GateReachedBy != null);
+        // which is never destroyed, and only with the carrier still alive at the end: UQM's WON_LAST_BATTLE
+        // needs the flagship's crew (comm.c: CrewEnlisted not ~0); a carrier whose last crew went in the
+        // frame it reached the gate is lost, the game over (endgame item 3; item 5 brings the victory).
+        bool gateWon = battle.GateReachedBy is { } carrier && survivors.Any(f => f.Starship == carrier);
+        bool won = survivors.Count > 0 && (battle.BattleCounter[1] == 0 || gateWon);
         wb.Outcome = won ? BattleOutcome.Won : BattleOutcome.Lost;
         // UninitEncounter's npc_built_ship_q: those destroyed are gone (on a win, every
         // one), the rest keeping the crew recorded (UpdateShipFragCrew, as each died,

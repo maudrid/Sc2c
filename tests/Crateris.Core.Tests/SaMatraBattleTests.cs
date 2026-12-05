@@ -10,6 +10,7 @@ using System.Text.Json;
 using Crateris.Core.Combat;
 using Crateris.Core.Data;
 using Crateris.Core.Session;
+using Crateris.Core.Uqm;
 using Crateris.Core.World;
 using static Crateris.Core.Tests.WorldBattleTests;
 
@@ -198,6 +199,28 @@ public class SaMatraBattleTests
     }
 
     [ContentFact]
+    public void TheCarrierDyingAsItReachesTheGateLosesTheLastBattleWhateverTheOthers()
+    {
+        // A guest joined and alive; the host's flagship, the bomb's carrier, touches the black gate in the
+        // frame its last crew goes: UQM's WON_LAST_BATTLE needs the flagship's crew (comm.c), so the game is over.
+        var host = NewHost();
+        host.StartBombShip();
+        host.StartBattle(SaMatraShip.Id);
+        host.Hello(1, "g1", "Guest 1", Net.Protocol.Version);
+        var wb = WreckTests.JoinedInSol(host, "g1");
+        var world = host.World;
+        Assert.Equal(new[] { "host", "g1" }, wb.Fighters.Select(f => f.Player.Id));
+        var flagship = wb.FighterOf("host")!.Starship;
+        wb.Battle.DoDamage(flagship.Ship!, (short)flagship.Ship!.CrewLevel);
+        wb.Battle.ReachGate(flagship);
+        Run(world, 1);
+        Assert.Same(flagship, wb.Battle.GateReachedBy);
+        Assert.Equal(BattleOutcome.Lost, wb.Outcome);
+        Assert.Equal(BattleExit.Fought, wb.FighterOf("g1")!.Exit);
+        Assert.True(world.GameOver);
+    }
+
+    [ContentFact]
     public void StartBattleLastbatStartsTheLastBattleWithOrWithoutTheBomb()
     {
         foreach (bool bomb in new[] { false, true })
@@ -213,6 +236,204 @@ public class SaMatraBattleTests
             Assert.Equal(bomb, Assert.IsType<SisShip>(wb.FighterOf("host")!.Starship.Code).BombCarrier);
         }
         Assert.Throws<ArgumentException>(() => NewHost().StartBattle("lastbat,ilwrath"));
+    }
+
+    // ------------------------------------------------------------ several players' ships
+
+    // A flagship with a gun in the nose, two thrusters and jets and a crew pod, the bomb's carrier or not.
+    private static Starship Flagship(Func<IReadOnlyList<string?>, Views?> views, bool bomb, int crew = 40)
+    {
+        var modules = Enumerable.Repeat(ShipModules.EmptyModule, ShipModules.ModuleSlotCount).ToArray();
+        modules[2] = ShipModules.CrewPod;
+        modules[15] = ShipModules.GunWeapon;
+        var loadout = new SisLoadout(
+            Enumerable.Range(0, ShipModules.DriveSlotCount).Select(i => i < 2 ? ShipModules.FusionThruster : ShipModules.EmptyDrive).ToArray(),
+            Enumerable.Range(0, ShipModules.JetSlotCount).Select(i => i < 2 ? ShipModules.TurningJets : ShipModules.EmptyJet).ToArray(),
+            modules, crew, carriesBomb: bomb);
+        var d = Ships[ShipDescriptions.Flagship];
+        return new Starship(new SisShip(d, views(d.Graphics.Ship), views(d.Graphics.Weapon), loadout), 0, 0, 0);
+    }
+
+    private static Starship RaceShip(Func<IReadOnlyList<string?>, Views?> views, string id, int side) =>
+        new(RaceShips.Code(Ships[id], views), (short)side, (ushort)Ships[id].Crew, (ushort)Ships[id].MaxCrew);
+
+    // The last battle of several players' ships: the host's armada (a Chmmr picked first, its flagship, the
+    // bomb's carrier, waiting) and a guest's flagship joined, every ship warped in.
+    private static (Battle Battle, Starship Escort, Starship Carrier, Starship Guest) SeveralPlayers(
+        Func<IReadOnlyList<string?>, Views?> views, BattleArena arena, uint seed)
+    {
+        var escort = RaceShip(views, "chmmr", 0);
+        var carrier = Flagship(views, bomb: true);
+        var armada = new Armada(new[] { escort }, carrier);
+        var battle = new Battle(arena, new[] { armada.Ships, new[] { RaceShip(views, SaMatraShip.Id, 1) } }, seed, lastBattle: true);
+        Assert.True(battle.Pick(escort));
+        var guest = Flagship(views, bomb: false);
+        Assert.True(battle.Join(guest));
+        bool Warped() => battle.Fleet(0).Where(s => s.Ship != null).All(In);
+        for (int i = 0; i < 200 && !Warped(); ++i)
+            battle.Step(_ => BattleInput.None);
+        Assert.True(Warped(), "every ship warped in");
+        return (battle, escort, carrier, guest);
+    }
+
+    // A ship warped in: drawn and solid.
+    private static bool In(Starship s) =>
+        s.Ship is { Prim: PrimType.Stamp } e && (e.StateFlags & (ElementFlags.Appearing | ElementFlags.NonSolid)) == 0;
+
+    private static bool Sheet(Element e, string sheet) => e.Current.Frame.Sheet?.Id.StartsWith($"ship.samatra.graphics.{sheet}") == true;
+
+    private static Element Gate(Battle battle) =>
+        battle.List.Elements.Single(e => e.PlayerNr == 1 && Sheet(e, "samatra") && e.Current.Frame.Index >= 11);
+
+    private static IEnumerable<Element> Sentinels(Battle battle) =>
+        battle.List.Elements.Where(e => e.PlayerNr == 1 && Sheet(e, "sentinel") && e.Current.Frame.Index < 6
+                                        && (e.StateFlags & ElementFlags.Disappearing) == 0);
+
+    // An element put at a place moving dx, dy world units a frame, its contact test starting there.
+    private static void Put(Battle battle, Element e, int x, int y, int dx = 0, int dy = 0)
+    {
+        e.Current.X = e.Next.X = (short)battle.WrapX(x);
+        e.Current.Y = e.Next.Y = (short)battle.WrapY(y);
+        e.Intersect.OriginX = e.Intersect.EndX = Battle.WorldToDisplay(e.Current.X);
+        e.Intersect.OriginY = e.Intersect.EndY = Battle.WorldToDisplay(e.Current.Y);
+        e.Velocity.SetComponents((short)Velocity.WorldToVelocity(dx), (short)Velocity.WorldToVelocity(dy));
+    }
+
+    // Every generator destroyed (15 hits each), and frames until the gate is black.
+    private static void DestroyTheGenerators(Battle battle)
+    {
+        var generators = battle.List.Elements.Where(e => e.PlayerNr == 1 && Sheet(e, "generator")).ToList();
+        Assert.Equal(8, generators.Count);
+        foreach (var g in generators)
+            battle.DoDamage(g, 15);
+        for (int i = 0; i < 40 && Gate(battle).Prim != PrimType.StampFill; ++i)
+            battle.Step(_ => BattleInput.None);
+        Assert.Equal(PrimType.StampFill, Gate(battle).Prim);
+        Assert.Equal(0, battle.Fleet(1)[0].RaceDesc!.Characteristics.MaxThrust);
+    }
+
+    // The ship flown straight up into the gate from under it (lastbat.c's gate image: 87 by 10 pixels from
+    // (-58, 62) by the Sa-Matra's place): true once it has touched it (bounced back down, or the battle over).
+    private static bool IntoTheGate(Battle battle, Starship ship)
+    {
+        var gate = Gate(battle);
+        var e = ship.Ship!;
+        Put(battle, e, gate.Current.X - 58, gate.Current.Y + 288 + 200, dy: -24);
+        for (int i = 0; i < 30 && battle.InBattle; ++i)
+        {
+            battle.Step(_ => BattleInput.None);
+            if (e.Velocity.Current().dy > 0)
+                return true;
+        }
+        return !battle.InBattle;
+    }
+
+    [ContentFact]
+    public void OnlyTheBombsCarrierEndsTheLastBattleAtTheBlackGateWithSeveralPlayers()
+    {
+        Views? Views(IReadOnlyList<string?> r) => BattleReplay.Sheets.Value.Views(r);
+        var arena = BattleReplay.Sheets.Value.Arena(new[] { "planet.water.large", "planet.water.medium", "planet.water.small" });
+        var (battle, escort, carrier, guest) = SeveralPlayers(Views, arena, 5);
+        Assert.True(Assert.IsType<SisShip>(carrier.Code).BombCarrier);
+        Assert.False(Assert.IsType<SisShip>(guest.Code).BombCarrier);
+        DestroyTheGenerators(battle);
+
+        // The host's fleet ship (the carrier waiting in the armada) and the guest's flagship bounce off it.
+        foreach (var ship in new[] { escort, guest })
+        {
+            Assert.True(IntoTheGate(battle, ship), "the ship reached the gate");
+            Assert.True(battle.InBattle, "the gate ended the battle for a ship not the bomb's carrier");
+            Assert.Null(battle.GateReachedBy);
+        }
+
+        // The escort gone, the host picks the flagship, whose touch ends it.
+        battle.DoDamage(escort.Ship!, (short)escort.Ship!.CrewLevel);
+        var armada = carrier.Armada!;
+        for (int i = 0; i < 200 && !armada.Picking; ++i)
+            battle.Step(_ => BattleInput.None);
+        Assert.True(battle.Pick(carrier));
+        for (int i = 0; i < 200 && !In(carrier); ++i)
+            battle.Step(_ => BattleInput.None);
+        Assert.True(In(carrier), "the flagship warped in");
+        Assert.True(IntoTheGate(battle, carrier), "the carrier reached the gate");
+        Assert.False(battle.InBattle);
+        Assert.Same(carrier, battle.GateReachedBy);
+    }
+
+    [Fact]
+    public void TheSentinelsChaseEveryPlayersShipAndADrainedTargetGivesWay()
+    {
+        var (battle, escort, _, guest) = SeveralPlayers(Graphics.Views, Graphics.Arena(0), 3);
+        // Each player's ship apart from the other, still.
+        var centre = battle.Fleet(1)[0].Ship!;
+        Put(battle, escort.Ship!, centre.Current.X - 2000, centre.Current.Y + 1500);
+        Put(battle, guest.Ship!, centre.Current.X + 2000, centre.Current.Y + 1500);
+        var chased = new HashSet<Starship>();
+        Element? sentinel = null;
+        for (int i = 0; i < 2000 && (chased.Count < 2 || sentinel == null); ++i)
+        {
+            battle.Step(_ => BattleInput.None);
+            foreach (var s in Sentinels(battle))
+                if (s.Target?.Parent is { } target && (target == escort || target == guest))
+                {
+                    chased.Add(target);
+                    if (target == escort)
+                        sentinel = s;
+                }
+        }
+        Assert.Equal(new HashSet<Starship> { escort, guest }, chased);
+
+        // The escort's crew gone (as a drain takes it, the ship still there): the sentinel chasing it (put clear
+        // of everything, due to steer this frame) turns to the guest's ship, the other with crew, where UQM's
+        // would keep chasing the one without.
+        Assert.NotNull(sentinel);
+        Put(battle, sentinel!, centre.Current.X, centre.Current.Y - 1500, dy: -8);
+        sentinel!.TurnWait = 0;
+        battle.DeltaCrew(escort.Ship!, (short)-escort.Ship!.CrewLevel);
+        Assert.Equal(0, escort.RaceDesc!.CrewLevel);
+        Assert.Same(escort.Ship, sentinel.Target);
+        battle.Step(_ => BattleInput.None);
+        Assert.Same(guest.Ship, sentinel.Target);
+    }
+
+    [Fact]
+    public void ASentinelsKnockIsCappedAtTheMostRecoil()
+    {
+        var (battle, escort, _, _) = SeveralPlayers(Graphics.Views, Graphics.Arena(0), 3);
+        Element? sentinel = null;
+        for (int i = 0; i < 400 && sentinel == null; ++i)
+        {
+            battle.Step(_ => BattleInput.None);
+            sentinel = Sentinels(battle).FirstOrDefault();
+        }
+        Assert.NotNull(sentinel);
+        var ship = escort.Ship!;
+        var d = Ships[SaMatraShip.Id];
+        int recoil = d.Define("RECOIL_VELOCITY"), most = d.Define("MAX_RECOIL_VELOCITY");
+        Assert.Equal((1280, 5120), (recoil, most));
+
+        // sentinel_collision on the ship, the sentinel going right: RECOIL_VELOCITY added along its way, and the
+        // ship's velocity then cut to MAX_RECOIL_VELOCITY along its own way if more.
+        (short, short) Knock(short dx, short dy)
+        {
+            sentinel!.HitPoints = 10;
+            sentinel.LifeSpan = 1;
+            sentinel.StateFlags &= ~(ElementFlags.Disappearing | ElementFlags.DefyPhysics);
+            sentinel.Velocity.SetComponents(1024, 0);
+            ship.Velocity.SetComponents(dx, dy);
+            ship.TurnWait = ship.ThrustWait = 0;
+            sentinel.CollisionFunc!(sentinel, (sentinel.Current.X, sentinel.Current.Y), ship, (ship.Current.X, ship.Current.Y));
+            Assert.Equal(12, sentinel.TurnWait);
+            return ship.Velocity.Current();
+        }
+        // Under the cap: the knock added.
+        Assert.Equal((2000 + 1280, 0), Knock(2000, 0));
+        // Over it: cut to 5120 along the way the knock left it going.
+        Assert.Equal((5120, 0), Knock(4800, 0));
+        ushort angle = UqmMath.ArcTan(4000 + 1280, 3000);
+        Assert.Equal((UqmMath.Cosine(angle, 5120), UqmMath.Sine(angle, 5120)), Knock(4000, 3000));
+        var (x, y) = ship.Velocity.Current();
+        Assert.InRange(Math.Sqrt(x * x + y * y), 5100, 5130);
     }
 
     private static HostSession NewHost()
