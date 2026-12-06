@@ -1444,13 +1444,43 @@ FONT_TEXTS = [
     b"ok\xc3", b"ok\xc0\xafthen", b"ok\xe2\x82then",
     b"x" * 99, b"y" * 100, b"z" * 101, b"w" * 150,
 ]
+# The slide shows' fonts, which they load by folder (intro.c's FONT, not a
+# resource), and the show whose words are laid out in it, centred as TFI
+# lays them out (endgame item 8).
+SLIDE_FONTS = ["base/fonts/slides.fon"]
+SLIDE_TEXT_SHOW = "base/cutscene/ending/final.txt"
+
+
+def slide_text_lines(data):
+    """Each line of a slide show's TFI commands, in order: the show's
+    strings split as _GetStringData splits them (a line starting with '#'
+    and something but parentheses starts the next; the newlines at the end
+    trimmed), each TFI's words after the opcode and its blank, split at
+    newlines as ParseTextLines splits them."""
+    strings, cur = [], None
+    for line in data.split(b"\n"):
+        if line.startswith(b"#") and line[1:].strip(b"()"):
+            if cur is not None:
+                strings.append(cur)
+            cur = b""
+        elif cur is not None and not line.startswith(b"#"):
+            cur += line + b"\n"
+    if cur is not None:
+        strings.append(cur)
+    lines = []
+    for text in strings:
+        text = text.rstrip(b"\r\n")
+        if text.startswith(b"TFI "):
+            lines += text[4:].split(b"\n")
+    return lines
 
 
 def record_fonts(uqm, fonts_exe, strings_exe, package):
     """Every font of the official content package as UQM's _GetFontData
     loads it, and texts laid out by its TextRect and _text_blt: our own
-    texts, and the game strings the orbit screen draws. Fonts and what is
-    drawn with them are content, so only hashes are kept."""
+    texts, the game strings the orbit screen draws and the ending's slides'
+    words. Fonts and what is drawn with them are content, so only hashes
+    are kept."""
     import hashlib
     import zipfile
 
@@ -1479,7 +1509,8 @@ def record_fonts(uqm, fonts_exe, strings_exe, package):
         fonts = {key: path for key, (kind, path)
                  in read_resource_index(strings_exe, index_file).items()
                  if kind == "FONTRES"}
-        for path in set(fonts.values()):
+        slide_lines = slide_text_lines(z.read(SLIDE_TEXT_SHOW))
+        for path in set(fonts.values()) | set(SLIDE_FONTS):
             for n in z.namelist():
                 if n.startswith(path + "/") and not n.endswith("/"):
                     local = os.path.join(tmp, n)
@@ -1488,7 +1519,7 @@ def record_fonts(uqm, fonts_exe, strings_exe, package):
                         f.write(z.read(n))
         cases = []
         lines = []
-        for path in sorted(set(fonts.values())):
+        for path in sorted(set(fonts.values()) | set(SLIDE_FONTS)):
             lines.append(f"font {path} {os.path.join(tmp, path)}")
         for key in FONT_TEXT_FONTS:
             for align in (0, 1, 2):
@@ -1504,6 +1535,11 @@ def record_fonts(uqm, fonts_exe, strings_exe, package):
                                   "game_string": n})
                     lines.append(f"text {fonts[key]} {align} "
                                  f"{game[n].hex() or '-'}")
+        for folder in SLIDE_FONTS:
+            for n, text in enumerate(slide_lines):
+                cases.append({"font": folder, "align": 1,
+                              "slide_text": [SLIDE_TEXT_SHOW, n]})
+                lines.append(f"text {folder} 1 {text.hex() or '-'}")
         case_file = os.path.join(tmp, "cases.txt")
         with open(case_file, "w") as f:
             f.write("\n".join(lines) + "\n")
@@ -1535,12 +1571,17 @@ def record_fonts(uqm, fonts_exe, strings_exe, package):
         "texts laid out by UQM's TextRect and _text_blt (see "
         "tools/extract/golden/fonts.c). Fonts are content (CC BY-NC-SA "
         "2.5), so everything here is a SHA-256 of compact JSON.",
+        "Also the slide shows' fonts (SLIDE_FONTS), which intro.c's FONT "
+        "loads by folder, not as a resource.",
         "fonts: by folder. metrics: [Leading, LeadingWidth]. glyphs: by "
         "character number, [char, width, height, hot_x, hot_y, disp_width, "
         "disp_height, alpha as lowercase hex].",
         "resources: the FONTRES ids and the folder each names.",
-        "texts: a text (our own, in hex, or a game string by number) laid "
-        "out in a font with an alignment (0 left, 1 center, 2 right) at "
+        "texts: a text (our own, in hex; a game string by number; or "
+        "slide_text, [show, n]: the show's nth TFI line, its TFI commands' "
+        "words split at their newlines in order) laid out in a font (a "
+        "resource, or a slide font's folder) with an alignment (0 left, 1 "
+        "center, 2 right) at "
         "baseline 0, 0. result: [[TextRect's result (1 or 0), corner x, "
         "corner y, width, height, CharCount], then each character drawn, "
         "[char, pen x, pen y]].",
@@ -10462,7 +10503,42 @@ PRESENTATION_SYNTHETIC = {
         "DRAW 2 100 80 256 30", "DRAW SIS 100 80 256 30", "DRAW 2 110 90 200 30", "DRAW 2 110 90 200 -45",
         "ANI base/cutscene/ending/victory1.ani", "DRAW 1 60 60 256 -45", "DRAW 1 60 60 256 90", "DRAW 0 0 0 128 180",
         "WAIT 100"],
+    # The text's opcodes (endgame item 8), every edge the content's slide shows don't reach: TFI and TEXT before
+    # any font (no font: a Leading of 0, nothing drawn), bad FONT commands (an index of 5 or -1, no number, not a
+    # number; the first two still write the buffer), a folder that isn't there and a file that isn't a folder (no
+    # font), a font chosen with blanks after its index (no file), colours that aren't numbers, too big for sscanf's
+    # %x (saturated: white), negative (-1: white), with 0x and with a sign and 0x; TVA's T, M (in lower case), B, two blanks (the first byte
+    # after the opcode's blank is a blank: the bottom), none and another letter; TE's T in lower case, NONE and none;
+    # TEXT with too few numbers, centred, off the clip, with blanks before its words; TFI with 17 lines (15 drawn,
+    # the rectangle above the clip), an empty line, a carriage return, a line past MAX_DELTAS, more than the buffer
+    # holds (511 bytes), no words; TFO after TEXT, ANI and FONT wrote over TFI's buffer (its lines read what's
+    # there: the middle of a character, the ANI's file, an empty first line), and in another font; a font
+    # reloaded while it's the context's; characters the font hasn't got; a CALL of a show with its own fonts (none
+    # at first) and TFO without TFI (no lines, an empty rectangle), the caller's font back after it.
+    "synthetic/text.txt": [
+        "DIMS 320 200", "ANI base/cutscene/ending/ending.ani", "DRAW 0", "TFI no font yet",
+        "TEXT 160 100 no font either", "FONT 5 base/fonts/starcon.fon", "FONT -1 base/fonts/starcon.fon", "FONT",
+        "FONT x", "FONT 1 base/fonts/missing.fon", "FONT 2 base/cutscene/ending/ending.txt",
+        "FONT 0 base/fonts/slides.fon", "FONT 3 base/fonts/starcon.fon", "FONT 0   ", "TC zz",
+        "TFC 123456789abcdef0123", "TFC 0C1C78", "TC -1", "TBC 0x000080", "TE TRACED", "TVA T",
+        "TFI one line at the top\nand a second", "WAIT 500", "TFO", "DRAW 0", "TVA m", "TFI\tthe middle", "TFO",
+        "WAIT 300", "TVA  T", "TFI at the bottom\n\nafter an empty line", "TFO", "TVA", "TVA x", "TE NONE",
+        "TFI plain\r\nwith a carriage return", "TFO", "TE t", "TE", "TEXT 10 20", "TEXT 10", "TEXT",
+        "TEXT 160 120 centred words", "TEXT -5 300 off the clip", "TE TRACED", "TEXT 160 30   blanks first", "TVA B",
+        "TFI " + "\n".join(str(i) for i in range(1, 18)), "TFO", "TFI " + "abcdefghij" * 12, "TFO",
+        "TVA T", "TFI " + "\n".join(f"line {i:02} " + "x" * 40 for i in range(13)), "TFO",
+        "TFI abcd\nxyz", "TEXT 50 50 \u00e9\u00e9\u00e9\u00e9", "TFO", "TFI abcd\nxyz",
+        "ANI base/cutscene/ending/ending.ani", "TFO", "TFI abcd\nefgh", "FONT 0", "TFO",
+        "TFI in slides\nthen starcon", "FONT 3", "TFO", "FONT 3 base/fonts/slides.fon",
+        "TFI \u00fcn\u00efc\u00f6d\u00e9 \u2713", "TFO", "TBC 123456789abcdef0123", "TC zz", "TFC +0x10",
+        "TEXT 160 150 saturated", "TFI fading from 16", "TFO", "CALL synthetic/textinner.txt", "TFI after the call", "TFO",
+        "TFI", "WAIT 100"],
+    "synthetic/textinner.txt": [
+        "TFO", "TEXT 160 100 no font in here", "FONT 0 base/fonts/starcon.fon", "TVA M", "TFI inner words",
+        "WAIT 200"],
 }
+# The text's fonts, as FONT commands name them (their folders extracted for the recorder).
+PRESENTATION_FONTS = "base/fonts/"
 
 
 def presentation_flagships():
@@ -10509,6 +10585,14 @@ def first_time(calls, name, *args, after=0):
     raise RuntimeError(f"presentation: no {name} {args} after {after}")
 
 
+def text_ins(calls, after=0):
+    """The times TFI's transitions start at or after AFTER: a transition's
+    source set just after its words are drawn in the fade colour (TFO sets
+    it before)."""
+    return [c[0] for i, c in enumerate(calls)
+            if c[0] >= after and c[1] == "transitionsource" and i and calls[i - 1][1] == "text"]
+
+
 def presentation_scenarios(play):
     """Each scenario: its name, the show's file, the flagship's name and the
     keys ([time, key]). PLAY(show, ship, keys) runs one, so keys can be put
@@ -10521,7 +10605,11 @@ def presentation_scenarios(play):
     one in a fade's, which they don't end); and the synthetic show, without
     keys and with a select ending its WAIT 1500, a right cutting its last
     MOVIE short and a cancel ending its inner show, then the outer one; and
-    the synthetic rotations."""
+    the synthetic rotations. The text (item 8): a cancel during final.txt's
+    first TFI's transition (seen at the pass after it, ending the show); the
+    synthetic text show, without keys and with a select during its first
+    TFI's transition (skipping the WAIT after it) and a cancel during a
+    TFO's (ending the show at its WAIT after)."""
     ending = "ending"
     out = [(f"ending-{ship}", ending, ship, []) for ship in presentation_flagships()]
     calls = play(ending, "new-game", [])
@@ -10536,11 +10624,11 @@ def presentation_scenarios(play):
     # final.txt's first WAIT 2500 starts after its FTC 3000 and first TFI's transition; its second after TFO, the
     # DRAW, a WAIT 500 and the next TFI.
     fade = first_time(calls, "fade", "color", 2520, after=fin)
-    text1 = first_time(calls, "textin", after=fin)
+    text1 = text_ins(calls, fin)[0]
     wait1 = text1 + 440
-    text2 = first_time(calls, "textin", after=wait1 + 10)
+    text2 = text_ins(calls, wait1 + 10)[0]
     wait2 = text2 + 440
-    text3 = first_time(calls, "textin", after=wait2 + 10)
+    text3 = text_ins(calls, wait2 + 10)[0]
     wait3 = text3 + 440
     v2_sync = first_time(calls, "stamp", "ani", 1, after=v2)
     out.append(("ending-skips", ending, "every-module",
@@ -10558,6 +10646,15 @@ def presentation_scenarios(play):
     inner = first_time(play(synthetic, "gaps", skips), "begin", "synthetic/inner.txt")
     out.append(("synthetic-keys", synthetic, "gaps", skips + [[inner + 1000, "cancel"], [inner + 1500, "cancel"]]))
     out.append(("synthetic-rotations", "synthetic/rotations.txt", "gaps", []))
+    out.append(("ending-cancel-in-text", ending, "new-game", [[text1 + 100, "cancel"]]))
+    text = "synthetic/text.txt"
+    out.append(("synthetic-text", text, "gaps", []))
+    t = play(text, "gaps", [])
+    first_in = text_ins(t)[1]   # the first TFI with a font (the one before it has none, but lines all the same)
+    select = [[first_in + 200, "select"]]
+    t = play(text, "gaps", select)
+    outs = [c[0] for c in t if c[1] == "transitionsource" and c[0] not in text_ins(t)]
+    out.append(("synthetic-text-keys", text, "gaps", select + [[outs[1] + 100, "cancel"]]))
     return out
 
 
@@ -10572,7 +10669,7 @@ def check_presentation(scenarios):
     files = ["base/cutscene/ending/victory1.txt", "base/cutscene/ending/victory2.txt",
              "base/cutscene/ending/final.txt", "base/cutscene/ending/ending.txt"]
     for name in by:
-        if name.startswith("ending-") and name not in ("ending-three-cancels",):
+        if name.startswith("ending-") and name not in ("ending-three-cancels", "ending-cancel-in-text"):
             if ends(name) != [(f, "done") for f in files]:
                 raise RuntimeError(f"presentation {name}: shows ended {ends(name)}")
     if ends("ending-three-cancels") != [(f, "cancel") for f in files[:3]] + [(files[3], "done")]:
@@ -10607,6 +10704,89 @@ def check_presentation(scenarios):
     rotations = [c for c in turned if c[1] == "rotate"]
     if [c[2] for c in rotations] != [-30, -30, -30, 45, -90, -180] or len({c[7] for c in rotations}) != 6:
         raise RuntimeError(f"presentation: the synthetic rotations were {rotations}")
+    check_presentation_text(by)
+
+
+def check_presentation_text(by):
+    """What the recording must show of the text (endgame item 8)."""
+    def texts(calls):
+        return [c for c in calls if c[1] == "text"]
+
+    def transitions(calls):
+        return [c[2:6] for c in calls if c[1] == "transition"]
+
+    # Every transition: 55 steps of ONE_SECOND / 100, the last at 255 after 440 ticks, never going down.
+    for name, calls in by.items():
+        for i, c in enumerate(calls):
+            if c[1] != "transition":
+                continue
+            steps = []
+            for d in calls[i + 1:]:
+                if d[1] == "transitionstep":
+                    steps.append(d)
+                    if d[2] == 255:
+                        break
+                elif steps:
+                    raise RuntimeError(f"presentation {name}: a transition's steps broken by {d}")
+            amounts = [d[2] for d in steps]
+            if len(steps) != 55 or steps[-1][0] - c[0] != 440 or amounts != sorted(amounts) or amounts[0] != 4:
+                raise RuntimeError(f"presentation {name}: a transition at {c[0]} stepped {amounts}")
+    # final.txt's words: 42 fades in, slides.fon loaded once (Leading 20), each line traced (four traces in the
+    # back colour and the text in the fore colour, and five in the fade colour each way).
+    ending = by["ending-new-game"]
+    fin = first_time(ending, "begin", "base/cutscene/ending/final.txt")
+    if len(text_ins(ending, fin)) != 42 or len(text_ins(ending)) != 42:
+        raise RuntimeError(f"presentation: final.txt faded in {len(text_ins(ending, fin))} texts")
+    if [c[2:] for c in ending if c[1] == "font"] != [["base/fonts/slides.fon", 20]]:
+        raise RuntimeError("presentation: final.txt's font wasn't slides.fon, Leading 20")
+    white = [c[2] for c in texts(ending) if c[6:9] == [255, 255, 255]]
+    if white[:2] != ["When I awoke, there was an angel", "floating above me."] or \
+            sum(c[6:9] == [0, 0, 0] for c in texts(ending)) != 4 * len(white):
+        raise RuntimeError(f"presentation: final.txt's words were {white[:4]}")
+    # A cancel during a TFI's transition is seen by the pass after it, ending final.txt there.
+    cancelled = by["ending-cancel-in-text"]
+    first_in = text_ins(cancelled)[0]
+    if first_time(cancelled, "end", "base/cutscene/ending/final.txt", "cancel") != first_in + 440 \
+            or len(text_ins(cancelled)) != 1:
+        raise RuntimeError("presentation: the cancel in final.txt's first text didn't end it after the transition")
+    # The synthetic text show.
+    t = by["synthetic-text"]
+    loads = [c[2:] for c in t if c[1] == "font"]
+    if loads != [["base/fonts/missing.fon", -1], ["base/cutscene/ending/ending.txt", -1],
+                 ["base/fonts/slides.fon", 20], ["base/fonts/starcon.fon", 11], ["base/fonts/slides.fon", 20],
+                 ["base/fonts/starcon.fon", 11]]:
+        raise RuntimeError(f"presentation: the synthetic text show loaded {loads}")
+    rects = transitions(t)
+    # No font: a Leading of 0 (the bottom, an empty rectangle); T, M, the two blanks' bottom; 17 lines at the bottom
+    # (15 of them, above the clip).
+    if rects[0] != [0, 220, 320, 0] or rects[1] != [0, 20, 320, 60] or rects[3] != [0, 90, 320, 40] \
+            or rects[5] != [0, 140, 320, 80] or [0, -100, 320, 320] not in rects:
+        raise RuntimeError(f"presentation: the synthetic text show's rectangles were {rects}")
+    words = [c[2] for c in texts(t)]
+    if [str(i) for i in range(1, 16)] != [w for w in dict.fromkeys(words) if w.isdigit()]:
+        raise RuntimeError("presentation: the 17 lines weren't cut to 15")
+    for what, line in [("TEXT", "\u00a9\u00c3\u00a9"), ("ANI", "base/cutscene/ending/ending.ani"),
+                       ("ANI", "cutscene/ending/ending.ani"), ("TEXT", "\u00c3\u00a9" * 4)]:
+        if line not in words:
+            raise RuntimeError(f"presentation: TFO after {what} didn't draw {line!r} from the buffer")
+    if "line 10 " + "x" * 13 not in words or any(w.startswith("line 11") for w in words):
+        raise RuntimeError("presentation: the long TFI wasn't cut at the buffer's 511 bytes")
+    inner = [i for i, c in enumerate(t) if c[1:] == ["begin", "synthetic/textinner.txt"]][0]
+    at = t[inner - 1:]
+    if [c[1:] for c in at[:2]] != [["setfont", ""], ["begin", "synthetic/textinner.txt"]] \
+            or transitions(at)[0] != [0, 0, 0, 0]:
+        raise RuntimeError("presentation: the called show didn't start without a font and TFO without lines")
+    end = [i for i, c in enumerate(t) if c[1:] == ["end", "synthetic/textinner.txt", "done"]][0]
+    if [c[1:] for c in t[end + 1:end + 4]] != [["setfont", ""], ["setfont", "base/fonts/slides.fon"],
+                                                ["clip", 0, 20, 320, 200]]:
+        raise RuntimeError("presentation: the called show didn't give the caller's font back")
+    # The keys: a select during the first TFI with a font skips the WAIT after it; a cancel during a TFO's
+    # transition ends the show at its WAIT after.
+    k = by["synthetic-text-keys"]
+    if text_ins(k)[1] + 440 not in [c[0] for c in k if c[1] == "transitionsource" and c[0] not in text_ins(k)]:
+        raise RuntimeError("presentation: the select during the synthetic text didn't skip its WAIT")
+    if [(c[2], c[3]) for c in k if c[1] == "end"] != [("synthetic/text.txt", "cancel")]:
+        raise RuntimeError("presentation: the cancel during the synthetic TFO didn't end the show")
 
 
 def record_presentation(uqm, exe, strings_exe, package):
@@ -10621,7 +10801,7 @@ def record_presentation(uqm, exe, strings_exe, package):
         index = read_resource_index(strings_exe, index_file)
         ending = index["slides.ending"][1]
         pieces = [(res, index[res][1]) for res in ("graphics.flagshipskeleton", "graphics.outfitmodules")]
-        folders = {os.path.dirname(ending) + "/"} | {os.path.dirname(p) + "/" for _, p in pieces}
+        folders = {os.path.dirname(ending) + "/", PRESENTATION_FONTS} | {os.path.dirname(p) + "/" for _, p in pieces}
         for name in z.namelist():
             if any(name.startswith(d) for d in folders) and not name.endswith("/"):
                 z.extract(name, tmp)
@@ -10645,7 +10825,7 @@ def record_presentation(uqm, exe, strings_exe, package):
             maps[m] = entry[at:at + 768]
         os.makedirs(os.path.join(tmp, "synthetic"))
         for path, cmds in PRESENTATION_SYNTHETIC.items():
-            with open(os.path.join(tmp, path), "w") as f:
+            with open(os.path.join(tmp, path), "w", encoding="utf-8", newline="") as f:
                 f.write("".join(f"#(command {i})\n{c}\n" for i, c in enumerate(cmds)))
         ships = presentation_flagships()
 
@@ -10658,6 +10838,8 @@ def record_presentation(uqm, exe, strings_exe, package):
                               "calls": play(show, ship, keys)})
     check_presentation(scenarios)
     data = header(uqm, ["tools/extract/golden/presentation.c", "src/uqm/intro.c", "src/uqm/fmv.c",
+                        "src/libs/graphics/font.c", "src/libs/graphics/filegfx.c", "src/libs/graphics/gfxload.c",
+                        "src/libs/strings/unicode.c", "src/libs/graphics/sdl/sdl_common.c",
                         "src/libs/graphics/drawable.c", "src/libs/graphics/sdl/canvas.c",
                         "src/libs/graphics/sdl/rotozoom.c", "src/libs/graphics/cmap.c",
                         "src/libs/graphics/gfx_common.c", "src/libs/sound/sound.c", "src/uqm/gameinp.c"], [
@@ -10676,7 +10858,8 @@ def record_presentation(uqm, exe, strings_exe, package):
         "Each scenario: its name, the show (\"ending\": slides.ending, "
         "base/cutscene/ending/ending.txt; or a synthetic show written by the "
         "recorder, its commands in PRESENTATION_SYNTHETIC, each under a "
-        "#(command N) line), the flagship (flagships: its drive, jet and "
+        "#(command N) line, written as UTF-8 with its newlines and carriage "
+        "returns as they are), the flagship (flagships: its drive, jet and "
         "module slots, sis.h's numbers, EMPTY_SLOT + 0, 1, 2 the empty "
         "ones), the keys ([time, key]: cancel, select, special, right, each "
         "pressed once; the input loop is gameinp.c's DoInput, FlushInput as "
@@ -10707,10 +10890,34 @@ def record_presentation(uqm, exe, strings_exe, package):
         "[\"line\", x1, y1, x2, y2, r, g, b, "
         "cx, cy, cw, ch]; [\"savebg\"/\"restbg\", x, y, w, h] the extra "
         "screen; [\"batch\"], [\"unbatch\"]; [\"fade\", black/color/white, "
-        "ticks] FadeScreen; [\"textin\"], [\"textout\"] a TFI's and TFO's "
-        "transition starting (the text is the endgame plan's item 8's); "
-        "[\"key\", key] a key given to a pass, [\"flushed\", key] one "
-        "forgotten; [\"over\"] Victory returned.",
+        "ticks] FadeScreen; [\"key\", key] a key given to a pass, "
+        "[\"flushed\", key] one forgotten; [\"over\"] Victory returned.",
+        "The text (endgame item 8): [\"font\", file, leading] LoadFontFile, "
+        "the font's Leading (the tallest character's height plus two, as "
+        "gfxload.c's _GetFontData gives it; -1: no font, the file not a "
+        "folder; fonts.json has slides.fon loaded by UQM's own _GetFontData); "
+        "[\"setfont\", file] SetContextFont on the screen (\"\": none; each "
+        "show starts with none and gives the font back as it ends, after "
+        "destroying its own, font.c's DestroyFont setting none first if one "
+        "of them is the context's); [\"text\", string, x, y, align, r, g, b, "
+        "font, cx, cy, cw, ch] font_DrawText on the screen: the string up to "
+        "its NUL byte for byte (each byte the character of its number, so "
+        "bytes above 127 are \\u0080 to \\u00ff and a string that isn't "
+        "UTF-8 is recorded as it is), its baseline in the screen's pixels, "
+        "align 0 left, 1 center, 2 right, the context's foreground colour, "
+        "the font's file (\"\": none, so nothing is drawn), the clip; a traced "
+        "text (TE T) is font.c's font_DrawTracedText, five font_DrawTexts "
+        "(x - 1, x + 1, y - 1 and y + 1 in the back colour, then the text in "
+        "the fore colour); where its characters go is TextRect's and "
+        "_text_blt's (fonts.json); [\"transitionsource\", x, y, w, h] "
+        "SetTransitionSource's copy of the main screen to the transition "
+        "screen (gfx_common.c's ExpandRect: the rectangle grown by 2 within "
+        "the screen); [\"transition\", x, y, w, h] ScreenTransition starting "
+        "with its clip rectangle (TransitionAmount 0; FlushGraphics having "
+        "let the batch go); [\"transitionstep\", amount] each "
+        "TransitionAmount it sets, ONE_SECOND / 100 apart, up to 255 (the "
+        "swap draws the transition screen over the main one within the "
+        "rectangle at 255 minus it).",
     ])
     data["flagships"] = presentation_flagships()
     data["synthetic"] = PRESENTATION_SYNTHETIC

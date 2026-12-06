@@ -1,8 +1,8 @@
 /*
  * Attack on Crateris: record what UQM's presentation player does with a
  * slide show (intro.c's ShowSlidePresentation and DoPresentation, run from
- * fmv.c's Victory), for the C# port (docs/plans/endgame.md, item 7), as
- * golden/screens.c records the starbase's screens.
+ * fmv.c's Victory), for the C# port (docs/plans/endgame.md, items 7 and 8),
+ * as golden/screens.c records the starbase's screens.
  *
  * Copyright (C) 2026 Attack on Crateris contributors.
  *
@@ -28,7 +28,16 @@
  *     playing, so each slide show ends ONE_SECOND + 1 after its last
  *     command), and ScreenTransition's wait (the text's fades, gfx_common.c:
  *     a SleepThread of ONE_SECOND / 100 until ONE_SECOND * 31 / 60 has
- *     passed) as gfx_common.c's loop;
+ *     passed) as gfx_common.c's loop, each step's TransitionAmount recorded;
+ *   - the text: a FONT command's folder loaded for its Leading (the
+ *     characters' heights, as gfxload.c's _GetFontData gives it), the
+ *     context's font set and destroyed as font.c does, each font_DrawText
+ *     recorded with its string (byte for byte), baseline, alignment,
+ *     colour, font and clip, font_DrawTracedText font.c's own (its four
+ *     traces and the text, five font_DrawTexts), and SetTransitionSource
+ *     gfx_common.c's own (ExpandRect's rectangle copied to the transition
+ *     screen); where the characters go is the port's UqmFont, checked
+ *     against UQM's TextRect and _text_blt by tests/golden/fonts.json;
  *   - the input loop is gameinp.c's DoInput without its sounds: FlushInput
  *     as it starts and ends, and before each call of the input function the
  *     keys pressed by then (each pressed once, at its time) are that pass's
@@ -90,9 +99,24 @@
  *                                     extra screen
  *   [t, "batch"], [t, "unbatch"]      BatchGraphics, UnbatchGraphics
  *   [t, "fade", kind, ticks]          FadeScreen: "black", "color", "white"
- *   [t, "textin"], [t, "textout"]     a TFI's and a TFO's screen
- *                                     transition starts (their text and
- *                                     its drawing aren't recorded)
+ *   [t, "font", file, leading]        LoadFontFile: the font's Leading,
+ *                                     -1 for none (not a folder)
+ *   [t, "setfont", file]              SetContextFont on the screen ("":
+ *                                     none)
+ *   [t, "text", string, x, y, align, r, g, b, font, cx, cy, cw, ch]
+ *                                     font_DrawText on the screen: the
+ *                                     baseline, align (0 left, 1 center, 2
+ *                                     right), the foreground colour, the
+ *                                     font's file ("" none), the clip; the
+ *                                     string byte for byte (bytes above 127
+ *                                     as \u0080 to \u00ff)
+ *   [t, "transitionsource", x, y, w, h]
+ *                                     SetTransitionSource's copy of the
+ *                                     main screen to the transition screen
+ *   [t, "transition", x, y, w, h]     ScreenTransition starts (its clip
+ *                                     rectangle; TransitionAmount 0)
+ *   [t, "transitionstep", amount]     its TransitionAmount set, each
+ *                                     ONE_SECOND / 100 (255: done)
  *   [t, "key", key], [t, "flushed", key]
  *                                     a key given to a pass of the input
  *                                     loop, or forgotten by a flush
@@ -127,6 +151,8 @@ int rotateSurface (SDL_Surface *src, SDL_Surface *dst, double angle, int smooth)
 
 #include "sha256.h"
 #include <stdarg.h>
+#include <dirent.h>
+#include <sys/stat.h>
 
 extern SDL_Surface *TFB_png_to_sdl (SDL_RWops *src);
 
@@ -215,15 +241,31 @@ void StopMusic (void) {}
 BOOLEAN DestroyMusic (MUSIC_REF m) { (void) m; return TRUE; }
 void SetMenuSounds (MENU_SOUND_FLAGS s0, MENU_SOUND_FLAGS s1) { (void) s0; (void) s1; }
 
-/* gfx_common.c's ScreenTransition: synchronous, ONE_SECOND * 31 / 60 long. */
+/* gfx_common.c's ScreenTransition: synchronous, ONE_SECOND * 31 / 60 long.
+ * Recorded: its clip rectangle as it starts (TransitionAmount 0: the
+ * transition screen drawn over the main one within it, opaque, FlushGraphics
+ * having let any batch go, TFB_DrawScreen_WaitForSignal's TFB_BatchReset),
+ * and each step's TransitionAmount as it sets it (the transition screen
+ * drawn at 255 minus it; at 255 it's gone). */
 void
 ScreenTransition (int TransType, const RECT *pRect)
 {
 	const TimePeriod DURATION = ONE_SECOND * 31 / 60;
 	TimeCount startTime;
+	RECT r;
 	int amount = 0;
 	(void) TransType;
-	(void) pRect;
+	if (pRect)
+		r = *pRect;
+	else
+	{
+		r.corner.x = 0;
+		r.corner.y = 0;
+		r.extent.width = ScreenWidth;
+		r.extent.height = ScreenHeight;
+	}
+	call ("\"transition\", %d, %d, %d, %d", r.corner.x, r.corner.y, r.extent.width, r.extent.height);
+	FlushGraphics ();
 	startTime = GetTimeCounter ();
 	while (amount < 255)
 	{
@@ -231,26 +273,231 @@ ScreenTransition (int TransType, const RECT *pRect)
 		SleepThread (ONE_SECOND / 100);
 		newAmount = (GetTimeCounter () - startTime) * 255 / DURATION;
 		amount = newAmount > 255 ? 255 : newAmount;
+		call ("\"transitionstep\", %d", amount);
 	}
 }
 
-/* The text (endgame item 8's) isn't recorded: a TFI and a TFO are known by
- * their transition's source being set, a TFI's after it asks the font's
- * leading (nothing else in intro.c does). */
-static int text_in;
+/* gfx_common.c's SetTransitionSource and ExpandRect, as they are: the
+ * rectangle grown by 2 each way within the screen, copied from the main
+ * screen to the transition screen (TFB_DrawScreen_Copy, below). */
+static void
+ExpandRect (RECT *rect, int expansion)
+{
+	if (rect->corner.x - expansion >= 0)
+	{
+		rect->extent.width += expansion;
+		rect->corner.x -= expansion;
+	}
+	else
+	{
+		rect->extent.width += rect->corner.x;
+		rect->corner.x = 0;
+	}
+
+	if (rect->corner.y - expansion >= 0)
+	{
+		rect->extent.height += expansion;
+		rect->corner.y -= expansion;
+	}
+	else
+	{
+		rect->extent.height += rect->corner.y;
+		rect->corner.y = 0;
+	}
+
+	if (rect->corner.x + rect->extent.width + expansion <= ScreenWidth)
+		rect->extent.width += expansion;
+	else
+		rect->extent.width = ScreenWidth - rect->corner.x;
+
+	if (rect->corner.y + rect->extent.height + expansion <= ScreenHeight)
+		rect->extent.height += expansion;
+	else
+		rect->extent.height = ScreenHeight - rect->corner.y;
+}
+
 void
 SetTransitionSource (const RECT *pRect)
 {
-	(void) pRect;
-	call (text_in ? "\"textin\"" : "\"textout\"");
-	text_in = 0;
+	RECT ActualRect;
+
+	if (pRect)
+	{	/* expand the rect to accomodate scalers in OpenGL mode */
+		ActualRect = *pRect;
+		pRect = &ActualRect;
+		ExpandRect (&ActualRect, 2);
+	}
+	TFB_DrawScreen_Copy (pRect, TFB_SCREEN_MAIN, TFB_SCREEN_TRANSITION);
 }
-FONT LoadFontFile (const char *pStr) { (void) pStr; return (FONT) 1; }
-BOOLEAN DestroyFont (FONT f) { (void) f; return TRUE; }
-BOOLEAN GetContextFontLeading (SIZE *h) { *h = 0; text_in = 1; return TRUE; }
-void font_DrawText (TEXT *t) { (void) t; }
-void font_DrawTracedText (TEXT *t, Color f, Color b) { (void) t; (void) f; (void) b; }
 void FlushGraphics (void) {}
+
+/* ------------------------------------------------------------ the text */
+
+/* A string in the log: each byte as the character of its number (control
+ * characters, the quote, the backslash and every byte above 127 escaped as
+ * \u00XX or \" and \\), so a string that isn't UTF-8 is recorded byte for
+ * byte. */
+static const char *
+jstr (const char *s)
+{
+	static char b[4][4096];
+	static int n;
+	char *start = b[n++ % 4], *o = start, *e = start + 4096 - 8;
+	const unsigned char *p = (const unsigned char *) s;
+	*o++ = '"';
+	for (; *p && o < e; ++p)
+	{
+		if (*p == '"' || *p == '\\')
+		{
+			*o++ = '\\';
+			*o++ = (char) *p;
+		}
+		else if (*p < 0x20 || *p >= 0x7f)
+			o += sprintf (o, "\\u%04x", *p);
+		else
+			*o++ = (char) *p;
+	}
+	*o++ = '"';
+	*o = '\0';
+	return start;
+}
+
+/* A slide show's font: LoadFontFile's, its folder and its Leading. */
+typedef struct
+{
+	char file[256];
+	int leading;
+} SLIDE_FONT;
+
+static const char *font_file (FONT f) { return f ? ((SLIDE_FONT *) f)->file : ""; }
+
+/* filegfx.c's LoadFontFile and gfxload.c's _GetFontData, for its Leading:
+ * a folder (res_OpenResFile's directory; anything else gives no font, a
+ * file failing to mount as a zip and to list), each name in it with a '.'
+ * that sscanf (name, "%x.") reads as a character up to 0xFFFF, loaded with
+ * UQM's PNG loader (one that doesn't load, or is empty, skipped), the
+ * tallest character's height plus one, plus one. tests/golden/fonts.json
+ * has the same folder loaded by UQM's own _GetFontData. Recorded:
+ * [t, "font", file, leading], leading -1 for no font. */
+static SDL_Surface *load_png (const char *path);
+
+FONT
+LoadFontFile (const char *pStr)
+{
+	struct stat sb;
+	DIR *d;
+	struct dirent *e;
+	int leading = 0;
+	SLIDE_FONT *f;
+
+	if (stat (pStr, &sb) != 0 || !S_ISDIR (sb.st_mode) || !(d = opendir (pStr)))
+	{
+		call ("\"font\", %s, -1", jstr (pStr));
+		return 0;
+	}
+	while ((e = readdir (d)))
+	{
+		char path[4096];
+		unsigned index;
+		SDL_Surface *s;
+		if (!strstr (e->d_name, ".") || !strcmp (e->d_name, ".") || !strcmp (e->d_name, ".."))
+			continue;
+		if (sscanf (e->d_name, "%x.", &index) != 1 || index > 0xffff)
+			continue;
+		snprintf (path, sizeof path, "%s/%s", pStr, e->d_name);
+		if (!(s = load_png (path)))
+			continue;
+		if (s->w && s->h && s->h + 1 > leading)
+			leading = s->h + 1;
+		SDL_FreeSurface (s);
+	}
+	closedir (d);
+	f = calloc (1, sizeof *f);
+	strncpy (f->file, pStr, sizeof f->file - 1);
+	f->leading = leading + 1;
+	call ("\"font\", %s, %d", jstr (pStr), f->leading);
+	return (FONT) f;
+}
+
+/* font.c's, the screen context's font standing for _CurFontPtr (only the
+ * screen context is given one here). Recorded: [t, "setfont", file], ""
+ * for none. */
+static FONT screen_font;
+
+FONT
+SetContextFont (FONT Font)
+{
+	FONT LastFont = screen_font;
+	screen_font = Font;
+	call ("\"setfont\", %s", jstr (font_file (Font)));
+	return LastFont;
+}
+
+BOOLEAN
+DestroyFont (FONT FontRef)
+{
+	if (FontRef == NULL)
+		return (FALSE);
+
+	if (screen_font && screen_font == FontRef)
+		SetContextFont ((FONT)NULL);
+
+	free (FontRef);
+	return TRUE;
+}
+
+BOOLEAN
+GetContextFontLeading (SIZE *pheight)
+{
+	if (screen_font != 0)
+	{
+		*pheight = (SIZE) ((SLIDE_FONT *) screen_font)->leading;
+		return (TRUE);
+	}
+
+	*pheight = 0;
+	return (FALSE);
+}
+
+/* font_DrawText on the screen: [t, "text", string, x, y, align, r, g, b,
+ * font, cx, cy, cw, ch], the baseline in the screen's pixels (the clip
+ * rectangle's corner added), align 0 left, 1 center, 2 right, the colour
+ * the context's foreground, the font's folder ("" for none: TextRect then
+ * draws nothing), the clip rectangle; the string up to its NUL (CharCount
+ * is always ~0 here, font_DrawText cutting it to MAX_DELTAS). */
+static const char *clip4 (void);
+static int ox (void);
+static int oy (void);
+static Color context_fg (void);
+
+void
+font_DrawText (TEXT *t)
+{
+	Color fg = context_fg ();
+	call ("\"text\", %s, %d, %d, %d, %d, %d, %d, %s, %s", jstr (t->pStr), t->baseline.x + ox (),
+			t->baseline.y + oy (), (int) t->align, fg.r, fg.g, fg.b, jstr (font_file (screen_font)), clip4 ());
+}
+
+/* font.c's, as it is. */
+void
+font_DrawTracedText (TEXT *pText, Color text, Color trace)
+{
+	// Preserve current foreground color for full correctness
+	Color oldfg = SetContextForeGroundColor (trace);
+	pText->baseline.x--;
+	font_DrawText (pText);
+	pText->baseline.x += 2;
+	font_DrawText (pText);
+	pText->baseline.x--;
+	pText->baseline.y--;
+	font_DrawText (pText);
+	pText->baseline.y += 2;
+	font_DrawText (pText);
+	pText->baseline.y--;
+	SetContextForeGroundColor (text);
+	font_DrawText (pText);
+	SetContextForeGroundColor (oldfg);
+}
 
 /* ------------------------------------------------------------ input */
 
@@ -343,12 +590,17 @@ strupr (char *str)
 	return str;
 }
 
-/* unicode.c's utf8StringCopy for ASCII: the slide shows' file names. */
+/* unicode.c's utf8StringCopy, as it is: strncpy (the rest of the buffer
+ * zeroed), the last byte NUL. */
 unsigned char *
 utf8StringCopy (char *dst, size_t size, const char *src)
 {
-	strncpy (dst, src, size - 1);
+	if (size == 0)
+		return 0;
+
+	strncpy ((char *) dst, (const char *) src, size);
 	dst[size - 1] = '\0';
+
 	return (unsigned char *) dst;
 }
 
@@ -713,8 +965,8 @@ static CONTEXT cur = &screen_ctx;
 
 CONTEXT SetContext (CONTEXT c) { CONTEXT old = cur; if (c) cur = c; return old; }
 Color SetContextForeGroundColor (Color c) { Color old = cur->fg; cur->fg = c; return old; }
+static Color context_fg (void) { return cur->fg; }
 Color SetContextBackGroundColor (Color c) { Color old = cur->bg; cur->bg = c; return old; }
-FONT SetContextFont (FONT f) { (void) f; return 0; }
 FRAME SetContextFGFrame (FRAME f) { FRAME old = cur->fgframe; cur->fgframe = f; return old; }
 
 static RECT
@@ -882,9 +1134,8 @@ void UnbatchGraphics (void) { call ("\"unbatch\""); }
 void
 TFB_DrawScreen_Copy (const RECT *r, SCREEN src, SCREEN dest)
 {
-	(void) dest;
-	call ("\"%s\", %d, %d, %d, %d", src == TFB_SCREEN_MAIN ? "savebg" : "restbg", r->corner.x, r->corner.y,
-			r->extent.width, r->extent.height);
+	call ("\"%s\", %d, %d, %d, %d", dest == TFB_SCREEN_TRANSITION ? "transitionsource"
+			: src == TFB_SCREEN_MAIN ? "savebg" : "restbg", r->corner.x, r->corner.y, r->extent.width, r->extent.height);
 }
 
 /* ------------------------------------------------------------ the show */
