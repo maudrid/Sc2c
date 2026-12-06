@@ -375,10 +375,11 @@ static const char *font_file (FONT f) { return f ? ((SLIDE_FONT *) f)->file : ""
  * a folder (res_OpenResFile's directory). LoadDirEntryTable's listing: the
  * regular files whose names have a '.', not first, in name order (uio
  * sorts its listings); none gives no font (_GetFontData's err). Anything
- * but a folder gives no font here: UQM 0.8.0 tries a file as a zip and
- * then lists it as a folder it can't open (NULL to uio_getDirList once
- * the assert is compiled out), which the port takes as no font (endgame
- * item 8, reading (bj)). Each listed name that sscanf (name, "%x.") reads
+ * but a folder gives no font here: UQM 0.8.0 tries a file (not a zip) as
+ * a zip and then lists it as a folder it can't open (NULL to
+ * uio_getDirList once the assert is compiled out), which the port takes
+ * as no font (endgame item 8, reading (bj)); a zip would be mounted and
+ * give a font in UQM, none here or in the port (the content has no zip). Each listed name that sscanf (name, "%x.") reads
  * as a character up to 0xFFFF, loaded with UQM's PNG loader (one that
  * doesn't load, or is empty, skipped); then qsort by character, glibc's a
  * merge sort, so each character's images stay in name order, and the

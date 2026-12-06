@@ -227,7 +227,9 @@ public class PresentationTests
 
     // A PNG of 2 by 1 pixels: colour type 2 (RGB), 3 (palette: indices 0 and 1, colours (11, 12, 13) and
     // (21, 22, 23)) or 6 (RGBA).
-    private static Png TinyPng(int colorType)
+    private static Png TinyPng(int colorType) => Png.Decode(TinyPngBytes(colorType));
+
+    internal static byte[] TinyPngBytes(int colorType)
     {
         static uint Crc(byte[] data)
         {
@@ -262,7 +264,7 @@ public class PresentationTests
             zs.Write(row);
         Chunk("IDAT", z.ToArray());
         Chunk("IEND", Array.Empty<byte>());
-        return Png.Decode(png.ToArray());
+        return png.ToArray();
     }
 
     [Theory]
@@ -587,30 +589,34 @@ public class PresentationTests
                 return screen;
             }
             byte[] whole = Painted(0, 0, 320, 240).Shown.ToArray();
-            byte[] clipped = Painted(100, 20, 120, 200).Shown.ToArray();
             byte[] blank = new SlideScreen((_, _) => throw new InvalidOperationException()).Shown.ToArray();
-            // Inside the clip the words as drawn unclipped; outside it (left, right and above: the words' tops reach
-            // above 20) nothing.
-            int inside = 0, outside = 0;
-            for (int y = 0; y < 240; ++y)
-                for (int x = 0; x < 320; ++x)
-                {
-                    int i = (y * 320 + x) * 4;
-                    bool drawn = !whole.AsSpan(i, 4).SequenceEqual(blank.AsSpan(i, 4));
-                    if (x >= 100 && x < 220 && y >= 20 && y < 220)
+            // Inside the clip the words as drawn unclipped; outside it nothing: a clip cutting the words on the left,
+            // the right and the top (their tops reach above 20), and one cutting them along the bottom (the
+            // baseline is at 30).
+            foreach (var (cx, cy, cw, ch) in new[] { (100, 20, 120, 200), (0, 0, 320, 25) })
+            {
+                byte[] clipped = Painted(cx, cy, cw, ch).Shown.ToArray();
+                int inside = 0, outside = 0;
+                for (int y = 0; y < 240; ++y)
+                    for (int x = 0; x < 320; ++x)
                     {
-                        Assert.True(whole.AsSpan(i, 4).SequenceEqual(clipped.AsSpan(i, 4)), $"inside at {x},{y}");
-                        inside += drawn ? 1 : 0;
+                        int i = (y * 320 + x) * 4;
+                        bool drawn = !whole.AsSpan(i, 4).SequenceEqual(blank.AsSpan(i, 4));
+                        if (x >= cx && x < cx + cw && y >= cy && y < cy + ch)
+                        {
+                            Assert.True(whole.AsSpan(i, 4).SequenceEqual(clipped.AsSpan(i, 4)), $"inside at {x},{y}");
+                            inside += drawn ? 1 : 0;
+                        }
+                        else
+                        {
+                            Assert.True(blank.AsSpan(i, 4).SequenceEqual(clipped.AsSpan(i, 4)), $"outside at {x},{y}");
+                            outside += drawn ? 1 : 0;
+                        }
                     }
-                    else
-                    {
-                        Assert.True(blank.AsSpan(i, 4).SequenceEqual(clipped.AsSpan(i, 4)), $"outside at {x},{y}");
-                        outside += drawn ? 1 : 0;
-                    }
-                }
-            Assert.True(inside > 100, $"{inside} pixels drawn inside");
-            Assert.True(outside > 100, $"{outside} pixels clipped");
-            // Above the clip too: the unclipped words reach above row 20 between the clip's sides.
+                Assert.True(inside > 100, $"{inside} pixels drawn inside ({cx}, {cy}, {cw}, {ch})");
+                Assert.True(outside > 100, $"{outside} pixels clipped ({cx}, {cy}, {cw}, {ch})");
+            }
+            // The first clip cuts the words' tops too: the unclipped words reach above row 20 between its sides.
             Assert.Contains(Enumerable.Range(0, 20 * 320).Where(i => i % 320 >= 100 && i % 320 < 220),
                 i => !whole.AsSpan(i * 4, 4).SequenceEqual(blank.AsSpan(i * 4, 4)));
         });

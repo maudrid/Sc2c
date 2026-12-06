@@ -97,20 +97,25 @@ public sealed class UqmFont
     /// reads them. Null, no font, when the folder has no file whose name
     /// has a '.' and doesn't start with one (LoadDirEntryTable's "."
     /// listing empty: _GetFontData's err), the package having no such
-    /// folder or only folders in it. A path naming a file is no font here
-    /// too, where UQM 0.8.0 tries it as a zip and then lists it as a folder
-    /// it can't open (endgame item 8, reading (bj)). A folder with such
-    /// files and no characters among them is a font all the same, its
-    /// Leading 1.
+    /// folder or only folders in it. A path naming a file (not a zip) is no
+    /// font here too, where UQM 0.8.0 tries it as a zip and then lists it
+    /// as a folder it can't open (endgame item 8, reading (bj)); a zip
+    /// would be mounted and give a font in UQM, none here (the content
+    /// has no zip in it). A folder with such files and no characters among
+    /// them is a font all the same, its Leading 1.
     /// </summary>
-    public static UqmFont? LoadFolder(ContentPackage package, string folder)
+    public static UqmFont? LoadFolder(ContentPackage package, string folder) =>
+        LoadFolder(package.Files, folder, package.ReadFile);
+
+    /// <summary><see cref="LoadFolder(ContentPackage, string)"/> over a list of file paths and a way to read them.</summary>
+    public static UqmFont? LoadFolder(IEnumerable<string> paths, string folder, Func<string, byte[]> read)
     {
         string prefix = folder.TrimEnd('/') + "/";
-        var files = package.Files.Where(f => f.StartsWith(prefix, StringComparison.Ordinal)
+        var files = paths.Where(f => f.StartsWith(prefix, StringComparison.Ordinal)
             && f.IndexOf('/', prefix.Length) < 0).Select(f => (Path: f, Name: f[prefix.Length..])).ToList();
         if (prefix == "/" || !files.Any(f => Listed(f.Name)))
             return null;
-        return FromFiles(files.Select(f => (f.Name, (Func<byte[]>)(() => package.ReadFile(f.Path)))));
+        return FromFiles(files.Select(f => (f.Name, (Func<byte[]>)(() => read(f.Path)))));
     }
 
     // LoadDirEntryTable (contentDir, path, ".", match_MATCH_SUBSTRING): a name with a '.', not starting with one.
@@ -164,40 +169,12 @@ public sealed class UqmFont
         return new UqmFont(new Dictionary<int, FontGlyph>(chars), leading + 1, leadingWidth);
     }
 
-    // sscanf (name, "%x.", &index) == 1: optional spaces and sign, an optional 0x, then hex digits, whatever
-    // follows them (the '.' not matching only ends the scan).
-    private static uint? CharNumber(string name)
-    {
-        int i = 0;
-        while (i < name.Length && char.IsWhiteSpace(name[i]))
-            i++;
-        bool negative = false;
-        if (i < name.Length && name[i] is '+' or '-')
-            negative = name[i++] == '-';
-        if (i + 2 < name.Length && name[i] == '0' && name[i + 1] is 'x' or 'X' && HexValue(name[i + 2]) >= 0)
-            i += 2;
-        int start = i;
-        uint value = 0;
-        bool overflow = false;
-        for (int d; i < name.Length && (d = HexValue(name[i])) >= 0; i++)
-        {
-            overflow |= value > (uint.MaxValue >> 4);
-            value = (value << 4) | (uint)d;
-        }
-        if (i == start)
-            return null;
-        if (overflow)
-            value = uint.MaxValue;   // strtoul saturates
-        return negative ? unchecked(0u - value) : value;
-    }
-
-    private static int HexValue(char c) => c switch
-    {
-        >= '0' and <= '9' => c - '0',
-        >= 'a' and <= 'f' => c - 'a' + 10,
-        >= 'A' and <= 'F' => c - 'A' + 10,
-        _ => -1,
-    };
+    // sscanf (name, "%x.", &index) == 1: glibc's %x (SlideScan.Hex: the C locale's blanks, an optional sign and
+    // 0x, the hex digits a name starts with, whatever follows them, the '.' not matching only ending the scan;
+    // strtoul's unsigned long, 64 bits on the LP64 builds UQM and the recorders run, saturating past them and
+    // negated by a minus, then kept to the unsigned int's 32: 100000041.png is character 0x41. Windows' 32-bit
+    // long would saturate at 32 bits.)
+    private static uint? CharNumber(string name) => SlideScan.Hex(name, out uint value) ? value : null;
 
     // processFontChar, with the alpha as TFB_DrawCanvas_GetFontCharData makes it:
     // the alpha channel, or without one the intensity (2 R + 4 G + B) / 7.

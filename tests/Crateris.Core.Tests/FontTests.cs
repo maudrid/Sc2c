@@ -15,9 +15,11 @@ namespace Crateris.Core.Tests;
 
 /// <summary>
 /// Fonts and text layout against UQM's own _GetFontData, TextRect and
-/// _text_blt (tests/golden/fonts.json, as hashes): every font resource and
-/// the slide shows' slides.fon by folder (endgame item 8), and PNG
-/// decoding.
+/// _text_blt (tests/golden/fonts.json, as hashes): every font resource,
+/// the slide shows' slides.fon and base/fonts (six pictures giving one
+/// character) loaded by folder as a FONT command loads them (endgame item
+/// 8), and PNG decoding; and, without the content, which folders are a
+/// font and the character numbers sscanf's "%x." reads from file names.
 /// </summary>
 [Trait("Topic", "content")]
 public class FontTests
@@ -33,6 +35,50 @@ public class FontTests
         foreach (var p in t.Glyphs)
             sb.Append($",[{p.Glyph.Char},{p.X},{p.Y}]");
         return sb.Append(']').ToString();
+    }
+
+    // A folder's files: each name a 2 by 1 PNG unless it says otherwise.
+    private static UqmFont? Folder(params string[] names) =>
+        UqmFont.LoadFolder(names.Select(n => "f/" + n), "f", _ => PresentationTests.TinyPngBytes(2));
+
+    [Fact]
+    public void A_folder_is_a_font_only_with_a_file_named_with_a_dot_not_first()
+    {
+        // LoadDirEntryTable lists the regular files whose names have a '.', not first; none listed is no font.
+        Assert.Null(Folder("README", "41"));
+        Assert.Null(Folder(".41.png", ".x.png"));
+        Assert.Null(UqmFont.LoadFolder(new[] { "f/sub/41.png" }, "f", _ => PresentationTests.TinyPngBytes(2)));
+        Assert.Null(Folder());
+        // One listed file is a font: a character, or none (Leading 1) when it names none.
+        var font = Folder("README", ".x.png", "41.png");
+        Assert.NotNull(font);
+        Assert.Equal(new[] { 0x41 }, font!.Glyphs.Keys);
+        var empty = Folder("readme.txt");
+        Assert.NotNull(empty);
+        Assert.Empty(empty!.Glyphs);
+        Assert.Equal(1, empty.Leading);
+    }
+
+    [Theory]
+    [InlineData("41.png", 0x41)]
+    [InlineData("fontgradient-000.png", 0xf)]   // the hex digits a name starts with, whatever follows
+    [InlineData("0x41.png", 0x41)]
+    [InlineData(" 41.png", 0x41)]               // the C locale's blanks skipped
+    [InlineData("\t41.png", 0x41)]
+    [InlineData("\u00a041.png", -1)]            // not a C blank: no number
+    [InlineData("\u300041.png", -1)]
+    [InlineData("+41.png", 0x41)]
+    [InlineData("100000041.png", 0x41)]         // strtoul's 64 bits kept to 32
+    [InlineData("-100000041.png", -1)]          // negated in 64 bits: 0xFFFFFFBF, past 0xFFFF
+    [InlineData("-ffffffffffffffbf.png", 0x41)] // negated: 0x41
+    [InlineData("10000000000000041.png", -1)]   // past 64 bits: ULONG_MAX, kept to 32: past 0xFFFF
+    [InlineData("10000.png", -1)]               // past 0xFFFF
+    [InlineData("x41.png", -1)]
+    public void A_file_names_its_character_as_glibcs_sscanf_reads_hex(string name, int character)
+    {
+        var font = Folder(name);
+        Assert.NotNull(font);
+        Assert.Equal(character < 0 ? Array.Empty<int>() : new[] { character }, font!.Glyphs.Keys);
     }
 
     [ContentFact]
