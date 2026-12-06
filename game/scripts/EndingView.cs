@@ -26,8 +26,9 @@ namespace Crateris.Game;
 /// WAIT). A headless client runs it too (its log says each sequence's
 /// start and end) but draws nothing. The slides' words are item 8's. An
 /// ending that can't be played (a picture or ANI file that won't load, or
-/// no flagship to draw) is given up, logged, and the victory's words come
-/// at once (<see cref="Broken"/>).
+/// no flagship to draw) is given up, logged, and the victory's words come:
+/// at once if it's given up once the slides have started, after the
+/// victory's half-second fade if before (<see cref="Broken"/>).
 /// </summary>
 public partial class EndingView : Node2D
 {
