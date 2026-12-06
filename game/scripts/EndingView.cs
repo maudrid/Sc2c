@@ -24,7 +24,10 @@ namespace Crateris.Game;
 /// UQM's ticks, so its waits and fades take UQM's time; the menu keys
 /// reach it (Esc ends the sequence playing, Enter, Alt and Right skip a
 /// WAIT). A headless client runs it too (its log says each sequence's
-/// start and end) but draws nothing. The slides' words are item 8's.
+/// start and end) but draws nothing. The slides' words are item 8's. An
+/// ending that can't be played (a picture or ANI file that won't load, or
+/// no flagship to draw) is given up, logged, and the victory's words come
+/// at once (<see cref="Broken"/>).
 /// </summary>
 public partial class EndingView : Node2D
 {
@@ -54,38 +57,85 @@ public partial class EndingView : Node2D
     /// <summary>Whether the ending has started.</summary>
     public bool Started => _player != null;
 
-    /// <summary>Whether it has played to its end (Victory returned), or can't play (no content).</summary>
-    public bool Over => _player?.Done ?? _content == null;
+    /// <summary>Whether it has played to its end (Victory returned), or can't play (no content, or <see cref="Broken"/>).</summary>
+    public bool Over => Broken || (_player?.Done ?? _content == null);
+
+    /// <summary>
+    /// Whether the ending was given up: the slide show threw (a bad PNG or
+    /// ANI file in the content), or the victory came without the host's
+    /// flagship. It isn't tried again; the victory's words come instead.
+    /// </summary>
+    public bool Broken { get; private set; }
 
     /// <summary>The client's clock, in UQM's ticks (ONE_SECOND 840).</summary>
     private static long Clock => (long)(Time.GetTicksMsec() * (ulong)SlidePresentation.OneSecond / 1000);
 
     private long Now => Clock - _start;
 
-    /// <summary>Starts Victory with the flagship the victory was sent with.</summary>
-    public void Start(ModulesState flagship)
+    /// <summary>
+    /// Starts Victory with the flagship the victory was sent with; without
+    /// one (the victory's notice always carries it) the ending is given up.
+    /// </summary>
+    public void Start(ModulesState? flagship)
     {
-        if (_content == null || _sheets == null || _player != null)
+        if (_content == null || _sheets == null || _player != null || Broken)
             return;
-        var slides = new SlideContent(_content, _sheets, flagship);
-        _player = new SlidePresentation(slides, slides.EndingFile);
-        _screen = Drawing ? new SlideScreen(slides.AniFrame) : null;
-        _start = Clock;
-        Visible = Drawing;
+        if (flagship == null)
+        {
+            GiveUp("the victory came without the host's flagship");
+            return;
+        }
+        try
+        {
+            var slides = new SlideContent(_content, _sheets, flagship);
+            _player = new SlidePresentation(slides, slides.EndingFile);
+            _screen = Drawing ? new SlideScreen(slides.AniFrame) : null;
+            _start = Clock;
+            Visible = Drawing;
+        }
+        catch (Exception e)
+        {
+            GiveUp(e.Message);
+        }
+    }
+
+    // As RescueView and DevicesView do with what they can't draw: logged, and not tried again.
+    private void GiveUp(string why)
+    {
+        GD.PrintErr($"The ending couldn't be played: {why}");
+        Log?.Invoke($"Ending: given up ({why})");
+        Broken = true;
+        Visible = false;
     }
 
     /// <summary>A menu key, now.</summary>
-    public void Press(SlideKey key) => _player?.Press(key, Now);
+    public void Press(SlideKey key)
+    {
+        if (!Broken)
+            _player?.Press(key, Now);
+    }
 
-    /// <summary>Runs the ending up to now (each physics frame).</summary>
+    /// <summary>Runs the ending up to now (each physics frame); one that throws is given up.</summary>
     public void Follow()
     {
-        if (_player == null)
+        if (_player is not { } player || Broken)
             return;
-        _player.Advance(Now);
-        for (; _logged < _player.Calls.Count; ++_logged)
+        try
         {
-            var c = _player.Calls[_logged];
+            Follow(player);
+        }
+        catch (Exception e)
+        {
+            GiveUp(e.Message);
+        }
+    }
+
+    private void Follow(SlidePresentation player)
+    {
+        player.Advance(Now);
+        for (; _logged < player.Calls.Count; ++_logged)
+        {
+            var c = player.Calls[_logged];
             if (c.Name == "begin")
             {
                 _begun = true;
@@ -98,14 +148,14 @@ public partial class EndingView : Node2D
         }
         if (_screen == null)
             return;
-        _screen.Follow(_player.Calls);
-        Visible = !_player.Done;
+        _screen.Follow(player.Calls);
+        Visible = !player.Done;
         QueueRedraw();
     }
 
     public override void _Draw()
     {
-        if (_screen == null || _player == null)
+        if (_screen == null || _player == null || Broken)
             return;
         var size = GetViewportRect().Size;
         int amount = _screen.FadeAmount(Now);
@@ -137,11 +187,16 @@ public partial class EndingView : Node2D
             DrawRect(new Rect2(at, drawn), new Color(1, 1, 1, (amount - SlideScreen.Normal) / 255f));
     }
 
-    /// <summary>The report's account of the ending: each show's start and end as logged, null before it starts.</summary>
-    public object? Report() => _player == null ? null : new
+    /// <summary>
+    /// The report's account of the ending: whether it's over and whether it
+    /// was given up, its clock, each show's start and end as logged; null
+    /// before it starts (or is given up).
+    /// </summary>
+    public object? Report() => _player == null && !Broken ? null : new
     {
-        over = _player.Done,
-        ticks = _player.Now,
-        shows = _player.Calls.Where(c => c.Name is "begin" or "end").Select(c => $"{c.Time} {c.Name} {string.Join(' ', c.Args)}").ToList(),
+        over = Over,
+        broken = Broken,
+        ticks = _player?.Now ?? 0,
+        shows = (_player?.Calls ?? Enumerable.Empty<SlideCall>()).Where(c => c.Name is "begin" or "end").Select(c => $"{c.Time} {c.Name} {string.Join(' ', c.Args)}").ToList(),
     };
 }

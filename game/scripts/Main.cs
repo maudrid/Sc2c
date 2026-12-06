@@ -1341,7 +1341,6 @@ public partial class Main : Node2D
         | (Held(Key.Left) ? HeldKeys.Left : 0)
         | (Held(Key.Right) ? HeldKeys.Right : 0);
 
-    /// <summary>Shows the screen the session picks, with what it holds.</summary>
     /// <summary>The slide show's key for a key on the keyboard: UQM's menu keys as the port has them, and Alt.</summary>
     private static SlideKey? EndingKey(Key key) => key switch
     {
@@ -1352,6 +1351,7 @@ public partial class Main : Node2D
         _ => null,
     };
 
+    /// <summary>Shows the screen the session picks, with what it holds.</summary>
     private void ShowViews(PlayerSession player)
     {
         var screen = player.Screen;
@@ -1446,10 +1446,11 @@ public partial class Main : Node2D
         _gameOverView.BombFlash = player.Loss == GameLoss.UtwigBomb;
         _gameOverView.Won = player.Won;   // the victory's words (the endgame plan's item 6), after the ending's slides
         // The victory's ending (item 7): Victory's fade and the slides with the host's flagship, then the words at
-        // once (the ending has faded to black). The menu keys a script presses reach it too.
+        // once (the ending has faded to black). The menu keys a script presses reach it too. An ending that can't be
+        // played (the slide show throwing, or no flagship) is given up and the words come (EndingView.Broken).
         bool ending = screen == PlayerScreen.GameOver && player.Won;
-        if (ending && !_endingView.Started && player.VictoryFlagship is { } flagship)
-            _endingView.Start(flagship);
+        if (ending && !_endingView.Started)
+            _endingView.Start(player.VictoryFlagship);
         foreach (var key in player.TakeEndingKeys())
             if (key switch { MenuKey.Cancel => SlideKey.Cancel, MenuKey.Select => SlideKey.Select, MenuKey.Right => SlideKey.Right, _ => (SlideKey?)null } is SlideKey k)
                 _endingView.Press(k);
