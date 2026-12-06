@@ -528,7 +528,7 @@ public class PresentationTests
         var keyed = TestContent.With(p => Run(p, Scenario("synthetic-text-keys")));
         var plain = TestContent.With(p => Run(p, Scenario("synthetic-text")));
         long SecondTfo(SlidePresentation pl) => pl.Calls.Where(c => c.Name == "transition").Skip(2).First().Time;
-        Assert.Equal(SecondTfo(plain) - SecondTfo(keyed), 420);   // WAIT 500's 420 ticks
+        Assert.Equal(420, SecondTfo(plain) - SecondTfo(keyed));   // WAIT 500's 420 ticks
         Assert.Equal(new object[] { "synthetic/text.txt", "cancel" }, keyed.Calls.Single(c => c.Name == "end").Args);
         Assert.DoesNotContain(keyed.Calls, c => c.Name == "load" && (string)c.Args[0] == "synthetic/textinner.txt");
     }
@@ -570,6 +570,50 @@ public class PresentationTests
         Assert.Equal(read, SlideScan.Hex(s, out uint got));
         if (read)
             Assert.Equal(value, got);
+    }
+
+    [ContentFact]
+    public void A_text_is_drawn_only_within_its_clip()
+    {
+        TestContent.With(p =>
+        {
+            var font = UqmFont.LoadFolder(p, "base/fonts/slides.fon")!;
+            const string words = "When I awoke, there was an angel";
+            SlideScreen Painted(int cx, int cy, int cw, int ch)
+            {
+                var screen = new SlideScreen((_, _) => throw new InvalidOperationException());
+                screen.Paint(new SlideCall(0, "text", new object[] { words, 160, 30, 1, 255, 255, 255, "base/fonts/slides.fon",
+                    cx, cy, cw, ch }) { Font = font, Text = System.Text.Encoding.ASCII.GetBytes(words) });
+                return screen;
+            }
+            byte[] whole = Painted(0, 0, 320, 240).Shown.ToArray();
+            byte[] clipped = Painted(100, 20, 120, 200).Shown.ToArray();
+            byte[] blank = new SlideScreen((_, _) => throw new InvalidOperationException()).Shown.ToArray();
+            // Inside the clip the words as drawn unclipped; outside it (left, right and above: the words' tops reach
+            // above 20) nothing.
+            int inside = 0, outside = 0;
+            for (int y = 0; y < 240; ++y)
+                for (int x = 0; x < 320; ++x)
+                {
+                    int i = (y * 320 + x) * 4;
+                    bool drawn = !whole.AsSpan(i, 4).SequenceEqual(blank.AsSpan(i, 4));
+                    if (x >= 100 && x < 220 && y >= 20 && y < 220)
+                    {
+                        Assert.True(whole.AsSpan(i, 4).SequenceEqual(clipped.AsSpan(i, 4)), $"inside at {x},{y}");
+                        inside += drawn ? 1 : 0;
+                    }
+                    else
+                    {
+                        Assert.True(blank.AsSpan(i, 4).SequenceEqual(clipped.AsSpan(i, 4)), $"outside at {x},{y}");
+                        outside += drawn ? 1 : 0;
+                    }
+                }
+            Assert.True(inside > 100, $"{inside} pixels drawn inside");
+            Assert.True(outside > 100, $"{outside} pixels clipped");
+            // Above the clip too: the unclipped words reach above row 20 between the clip's sides.
+            Assert.Contains(Enumerable.Range(0, 20 * 320).Where(i => i % 320 >= 100 && i % 320 < 220),
+                i => !whole.AsSpan(i * 4, 4).SequenceEqual(blank.AsSpan(i * 4, 4)));
+        });
     }
 
     [Fact]

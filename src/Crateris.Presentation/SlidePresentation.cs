@@ -244,8 +244,18 @@ public sealed class SlidePresentation
 
     // ------------------------------------------------------------ intro.c
 
-    /// <summary>A font a FONT command loaded: its folder as the recording names it, and the font.</summary>
-    private sealed record SlideFont(string File, UqmFont Font);
+    /// <summary>
+    /// A font a FONT command loaded: its folder as the recording names it,
+    /// and the font. Each load is a font of its own, compared by reference
+    /// as UQM compares its FONT pointers (DestroyFont), though
+    /// <see cref="ISlideContent.Font"/> may give two loads of one folder
+    /// the same <see cref="UqmFont"/>.
+    /// </summary>
+    private sealed class SlideFont(string file, UqmFont font)
+    {
+        public string File { get; } = file;
+        public UqmFont Font { get; } = font;
+    }
 
     /// <summary>MAX_FONTS, MAX_TEXT_LINES and the size of the show's Buffer.</summary>
     private const int MaxFonts = 5, MaxTextLines = 15, BufferSize = 512;
@@ -302,7 +312,7 @@ public sealed class SlidePresentation
     /// <summary>DestroyFont: the context's font none first if it's this one.</summary>
     private void DestroyFont(SlideFont? font)
     {
-        if (font != null && _font == font)
+        if (font != null && ReferenceEquals(_font, font))
             SetFont(null);
     }
 

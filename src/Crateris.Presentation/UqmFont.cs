@@ -94,34 +94,48 @@ public sealed class UqmFont
     /// A font by its folder, as a slide show's FONT command loads it
     /// (filegfx.c's LoadFontFile: res_OpenResFile's directory, then
     /// _GetFontData): the files directly in it, as <see cref="FromFiles"/>
-    /// reads them; null if the package has no such folder (a file, or
-    /// nothing: no font). A folder with no characters is a font all the
-    /// same, its Leading 1.
+    /// reads them. Null, no font, when the folder has no file whose name
+    /// has a '.' and doesn't start with one (LoadDirEntryTable's "."
+    /// listing empty: _GetFontData's err), the package having no such
+    /// folder or only folders in it. A path naming a file is no font here
+    /// too, where UQM 0.8.0 tries it as a zip and then lists it as a folder
+    /// it can't open (endgame item 8, reading (bj)). A folder with such
+    /// files and no characters among them is a font all the same, its
+    /// Leading 1.
     /// </summary>
     public static UqmFont? LoadFolder(ContentPackage package, string folder)
     {
         string prefix = folder.TrimEnd('/') + "/";
-        var files = package.Files.Where(f => f.StartsWith(prefix, StringComparison.Ordinal)).ToList();
-        if (prefix == "/" || files.Count == 0)
+        var files = package.Files.Where(f => f.StartsWith(prefix, StringComparison.Ordinal)
+            && f.IndexOf('/', prefix.Length) < 0).Select(f => (Path: f, Name: f[prefix.Length..])).ToList();
+        if (prefix == "/" || !files.Any(f => Listed(f.Name)))
             return null;
-        return FromFiles(files.Where(f => f.IndexOf('/', prefix.Length) < 0)
-            .Select(f => (f[prefix.Length..], (Func<byte[]>)(() => package.ReadFile(f)))));
+        return FromFiles(files.Select(f => (f.Name, (Func<byte[]>)(() => package.ReadFile(f.Path)))));
     }
+
+    // LoadDirEntryTable (contentDir, path, ".", match_MATCH_SUBSTRING): a name with a '.', not starting with one.
+    private static bool Listed(string name) => name.Contains('.') && name[0] != '.';
 
     /// <summary>
     /// Builds a font from its files, as _GetFontData does: names with a '.'
-    /// in them, read as a character number in hex up to the '.' (above
-    /// 0xFFFF, or not a number, is skipped); images that don't load or are
+    /// in them (not first), read as a character number by
+    /// <c>sscanf (name, "%x.")</c>, which takes the hex digits a name starts
+    /// with whatever follows them (fontgradient-000.png is character 0xF;
+    /// above 0xFFFF, or no hex digit, is skipped); images that don't load or are
     /// empty are skipped. UQM's loader reads only PNG images, so the two
     /// XPM files in 0.8.0's credits font are skipped (PNG images of the same
     /// characters sit beside them). Where two images give one character
-    /// (none do in 0.8.0), UQM's sort leaves the order open; the first by
-    /// name is kept here.
+    /// (none do in 0.8.0's fonts; base/fonts' six fontgradient pictures do,
+    /// as a folder no shipped script loads), the first is kept and the rest
+    /// dropped, the Leading counting only the kept: UQM keeps the first in
+    /// its listing's name order after qsort by character, which glibc's
+    /// merge sort leaves in name order (tests/golden/fonts.json records
+    /// base/fonts with UQM's own _GetFontData).
     /// </summary>
     public static UqmFont FromFiles(IEnumerable<(string Name, Func<byte[]> Read)> files)
     {
         var chars = new SortedDictionary<int, FontGlyph>();
-        foreach (var (name, read) in files.Where(f => f.Name.Contains('.')).OrderBy(f => f.Name, StringComparer.Ordinal))
+        foreach (var (name, read) in files.Where(f => Listed(f.Name)).OrderBy(f => f.Name, StringComparer.Ordinal))
         {
             if (CharNumber(name) is not uint index || index > 0xffff || chars.ContainsKey((int)index))
                 continue;
@@ -150,7 +164,8 @@ public sealed class UqmFont
         return new UqmFont(new Dictionary<int, FontGlyph>(chars), leading + 1, leadingWidth);
     }
 
-    // sscanf (name, "%x.", &index): optional spaces and sign, an optional 0x, hex digits, then '.'.
+    // sscanf (name, "%x.", &index) == 1: optional spaces and sign, an optional 0x, then hex digits, whatever
+    // follows them (the '.' not matching only ends the scan).
     private static uint? CharNumber(string name)
     {
         int i = 0;
@@ -169,7 +184,7 @@ public sealed class UqmFont
             overflow |= value > (uint.MaxValue >> 4);
             value = (value << 4) | (uint)d;
         }
-        if (i == start || i >= name.Length || name[i] != '.')
+        if (i == start)
             return null;
         if (overflow)
             value = uint.MaxValue;   // strtoul saturates

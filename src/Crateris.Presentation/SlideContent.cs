@@ -70,7 +70,7 @@ public sealed class SlideContent : ISlideContent
         return img;
     }
 
-    /// <summary>A FONT command's font by its folder, each loaded once (null: no such folder).</summary>
+    /// <summary>A FONT command's font by its folder, each loaded once (null: no font, <see cref="UqmFont.LoadFolder"/>); two loads of one folder share it, the player telling them apart.</summary>
     public UqmFont? Font(string path)
     {
         if (!_fonts.TryGetValue(path, out var font))
