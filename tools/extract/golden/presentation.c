@@ -36,7 +36,9 @@
  *   - the drawing calls record what they draw on the screen in the screen's
  *     coordinates (the clip rectangle's corner added) with the context's
  *     clip rectangle; the frames of an ANI command's file are counted from
- *     the content, their pictures aren't needed; the flagship's skeleton and
+ *     the content, a frame's picture loaded (UQM's PNG loader, the colour
+ *     key process_image gives it) only when RotateFrame wants it; the
+ *     flagship's skeleton and
  *     modules (Present_GenerateSIS) are real pictures, loaded with UQM's own
  *     PNG loader, given their colour maps (TFB_Prim_Stamp: a palette image
  *     whose frame names a colour map is drawn with it) and blitted as SDL
@@ -80,7 +82,8 @@
  *   [t, "rotate", angle, w, h, hx, hy, sha]
  *                                     RotateFrame: the angle given, the
  *                                     picture's size, hot spot and pixels
- *                                     as "sisdone"'s
+ *                                     as "sisdone"'s (a palette picture's
+ *                                     through its palette)
  *   [t, "line", x1, y1, x2, y2, r, g, b, cx, cy, cw, ch]   DrawLine
  *   [t, "savebg", x, y, w, h], [t, "restbg", x, y, w, h]
  *                                     TFB_DrawScreen_Copy to and from the
@@ -559,7 +562,14 @@ hash_rgb (SDL_Surface *s, char out[65])
 	sha256_init (&h);
 	for (y = 0; y < s->h; ++y)
 		for (x = 0; x < s->w; ++x)
-			sha256_add (&h, (Uint8 *) s->pixels + y * s->pitch + x * 4, 3);
+			if (s->format->palette)
+			{
+				SDL_Color *c = &s->format->palette->colors[((Uint8 *) s->pixels)[y * s->pitch + x]];
+				Uint8 rgb[3] = { c->r, c->g, c->b };
+				sha256_add (&h, rgb, 3);
+			}
+			else
+				sha256_add (&h, (Uint8 *) s->pixels + y * s->pitch + x * 4, 3);
 	sha256_hex (&h, out);
 }
 
@@ -572,10 +582,55 @@ TFB_GetColorKey (SDL_Surface *s, Uint32 *key)
 	return 0;
 }
 
+/* An ANI command's frame's picture, loaded when RotateFrame first wants it:
+ * UQM's PNG loader, then process_image's colour key (a palette picture's
+ * transparent index from the .ani file, none for -1) and its hot spot and
+ * size. TFB_DrawImage_New keeps a palette picture as it is; the content's
+ * slide shows' frames are all palette pictures without colour maps, and a
+ * true colour one or one with a map (whose rotation would take the
+ * surface's palette as the frame's last drawing left it) stops the
+ * recorder. */
+static struct pix *
+ani_pix (FRAME f)
+{
+	static char files[4096][256];
+	static int t[4096], c[4096], hx[4096], hy[4096];
+	const char *path = NULL;
+	struct pix *p;
+	int n;
+	if (kind_of (f, &path) != D_ANI || (n = ani_lines (path, files, t, c, hx, hy, 4096)) <= f->Index)
+		return NULL;
+	p = calloc (1, sizeof *p);
+	p->s = load_png (files[f->Index]);
+	if (!p->s)
+	{
+		fprintf (stderr, "presentation: %s doesn't load\n", files[f->Index]);
+		exit (3);
+	}
+	if (!p->s->format->palette || c[f->Index] >= 0)
+	{
+		fprintf (stderr, "presentation: %s isn't a palette picture without a colour map\n", files[f->Index]);
+		exit (3);
+	}
+	if (t[f->Index] >= 0)
+		SDL_SetColorKey (p->s, SDL_SRCCOLORKEY, t[f->Index]);
+	else if (t[f->Index] == -1)
+		p->s->flags &= ~SDL_SRCCOLORKEY;   /* TFB_DrawCanvas_SetTransparentIndex (-1) */
+	p->cmap = -1;
+	f->image = (TFB_Image *) p;
+	f->HotSpot.x = hx[f->Index];
+	f->HotSpot.y = hy[f->Index];
+	f->Bounds.width = p->s->w;
+	f->Bounds.height = p->s->h;
+	return p;
+}
+
 /* drawable.c's RotateFrame, with tfb_draw.c's TFB_DrawImage_New_Rotated and
- * canvas.c's rotation target and TFB_DrawCanvas_Rotate (the source's colour
- * key given to the target, which is filled with it first), the rotation
- * itself rotozoom.c's. */
+ * canvas.c's rotation target (the source's format and its transparency:
+ * TFB_DrawCanvas_CopyTransparencyInfo) and TFB_DrawCanvas_Rotate (a true
+ * colour target with a colour key filled with it first; a palette one is
+ * cleared by rotozoom.c's transformSurfaceY to the key, or to index 0
+ * without one, its palette copied), the rotation itself rotozoom.c's. */
 DRAWABLE
 RotateFrame (FRAME Frame, int angle_deg)
 {
@@ -583,7 +638,9 @@ RotateFrame (FRAME Frame, int angle_deg)
 	struct pix *src = pix_of (Frame), *p;
 	int w, h;
 	if (!src)
-	{	/* an ANI command's frame: no picture here (no slide show rotates one) */
+		src = ani_pix (Frame);
+	if (!src)
+	{
 		fprintf (stderr, "presentation: RotateFrame of a frame with no picture\n");
 		exit (3);
 	}
@@ -594,16 +651,25 @@ RotateFrame (FRAME Frame, int angle_deg)
 
 	rotozoomSurfaceSize (src->s->w, src->s->h, angle_deg, 1, &w, &h);
 	p = calloc (1, sizeof *p);
-	p->s = new_surface (w, h);
 	p->cmap = -1;
 	p->angle = angle_deg;
-	if (TFB_GetColorKey (src->s, &key) == 0)
+	if (src->s->format->palette)
 	{
-		Uint32 *px = p->s->pixels;
-		int i;
-		SDL_SetColorKey (p->s, SDL_SRCCOLORKEY, key);
-		for (i = 0; i < w * h; ++i)   /* SDL_FillRect with SDL_MapRGBA (key's colour, alpha 0): no alpha mask */
-			px[i] = key & 0xffffff;
+		p->s = SDL_CreateRGBSurface (SDL_SWSURFACE, w, h, 8, 0, 0, 0, 0);
+		if (TFB_GetColorKey (src->s, &key) == 0)
+			SDL_SetColorKey (p->s, SDL_SRCCOLORKEY, key);
+	}
+	else
+	{
+		p->s = new_surface (w, h);
+		if (TFB_GetColorKey (src->s, &key) == 0)
+		{
+			Uint32 *px = p->s->pixels;
+			int i;
+			SDL_SetColorKey (p->s, SDL_SRCCOLORKEY, key);
+			for (i = 0; i < w * h; ++i)   /* SDL_FillRect with SDL_MapRGBA (key's colour, alpha 0): no alpha mask */
+				px[i] = key & 0xffffff;
+		}
 	}
 	rotateSurface (src->s, p->s, angle_deg, 0);
 	d = new_drawable (D_ROT, "rot", 1);

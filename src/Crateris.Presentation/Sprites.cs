@@ -71,7 +71,21 @@ public sealed class ColorMaps
 }
 
 /// <summary>A frame ready to draw: RGBA pixels (alpha 0 or 255, or the image's own) and the hot spot.</summary>
-public sealed record SpriteImage(int Width, int Height, int HotSpotX, int HotSpotY, byte[] Rgba);
+public sealed record SpriteImage(int Width, int Height, int HotSpotX, int HotSpotY, byte[] Rgba)
+{
+    /// <summary>
+    /// The pixel a rotation of this picture starts from where the picture
+    /// doesn't reach (<see cref="SlideRotation"/>; canvas.c's
+    /// TFB_DrawCanvas_New_RotationTarget and TFB_DrawCanvas_Rotate, rotozoom.c's
+    /// transformSurfaceY): the colour key's colour, transparent, for a
+    /// picture with one; a palette picture's colour 0, opaque, for one
+    /// without (transformSurfaceY clears to index 0, which then isn't
+    /// transparent); null for a true colour picture without a key, whose
+    /// target is left as SDL_CreateRGBSurface makes it (all zero; see
+    /// <see cref="SpriteSheet.Render"/> for one without an alpha channel).
+    /// </summary>
+    public (byte R, byte G, byte B, byte A)? Blank { get; init; }
+}
 
 /// <summary>
 /// The frames of a GFXRES resource, drawn as UQM draws them. Transparency
@@ -115,6 +129,23 @@ public sealed class SpriteSheet
                 ?? throw new ContentPackageException($"{frame.Path} is drawn with colour map {frame.ColorMapIndex}, which nothing has set");
         long key = ProcessImage.ColorKey(frame, png);
         var rgba = new byte[png.Width * png.Height * 4];
+        // What a rotation's target starts as (SpriteImage.Blank). A palette picture's own colour 0 or key is taken
+        // in its colour map if it has one (UQM's rotation takes the surface's palette as it stands: the map's once
+        // the frame has been drawn; no slide show rotates a frame with a map). A true colour picture without an
+        // alpha channel is in the screen's format, which has none either (TFB_DisplayFormatAlpha), so its zeroed
+        // target is opaque black.
+        (byte, byte, byte, byte)? blank;
+        if (palette)
+        {
+            // transformSurfaceY clears to the key's low byte (index 0 without one); a key past 255 matches no pixel.
+            int i = key >= 0 ? (int)(key & 0xff) : 0;
+            var (r, g, b) = map != null ? (map[i].R, map[i].G, map[i].B) : (png.Palette![i * 3], png.Palette[i * 3 + 1], png.Palette[i * 3 + 2]);
+            blank = (r, g, b, key is >= 0 and < 256 ? (byte)0 : (byte)255);
+        }
+        else if (key >= 0)
+            blank = ((byte)key, (byte)(key >> 8), (byte)(key >> 16), 0);
+        else
+            blank = png.HasAlpha ? null : (0, 0, 0, 255);
         for (int y = 0, o = 0; y < png.Height; ++y)
             for (int x = 0; x < png.Width; ++x, o += 4)
             {
@@ -129,7 +160,7 @@ public sealed class SpriteSheet
                 (rgba[o], rgba[o + 1], rgba[o + 2]) = (r, g, b);
                 rgba[o + 3] = png.HasAlpha ? a : pixel == key ? (byte)0 : (byte)255;
             }
-        return new SpriteImage(png.Width, png.Height, frame.HotSpotX, frame.HotSpotY, rgba);
+        return new SpriteImage(png.Width, png.Height, frame.HotSpotX, frame.HotSpotY, rgba) { Blank = blank };
     }
 }
 

@@ -10450,6 +10450,17 @@ PRESENTATION_SYNTHETIC = {
     "synthetic/inner.txt": [
         "DIMS 160 100", "ANI base/cutscene/ending/victory1.ani", "DRAW 1 20 30", "DRAW SIS 80 50 200 45",
         "WAIT 3000", "DRAW 0"],
+    # The rotations no shipped script makes (review round 1 of item 7): ANI frames by index at an angle (palette
+    # pictures, victory2's without a colour key, so their rotations' corners are index 0 and opaque, victory1's
+    # second keyed), and RotateFrame's cache, which intro.c keys on the angle and the kind of DRAW alone: the same
+    # frame again, another frame at the same angle (the first's rotation drawn), SIS at that angle and then an
+    # index again (each rotated anew), a new angle, a new ANI file at the last angle (the old file's rotation
+    # drawn), and the whole background turned round.
+    "synthetic/rotations.txt": [
+        "ANI base/cutscene/ending/victory2.ani", "DRAW 1 100 80 256 30", "DRAW 1 100 80 256 30",
+        "DRAW 2 100 80 256 30", "DRAW SIS 100 80 256 30", "DRAW 2 110 90 200 30", "DRAW 2 110 90 200 -45",
+        "ANI base/cutscene/ending/victory1.ani", "DRAW 1 60 60 256 -45", "DRAW 1 60 60 256 90", "DRAW 0 0 0 128 180",
+        "WAIT 100"],
 }
 
 
@@ -10508,7 +10519,8 @@ def presentation_scenarios(play):
     (select, special and right each ending a WAIT; one in a SYNC's wait and
     one in a fade's, which they don't end); and the synthetic show, without
     keys and with a select ending its WAIT 1500, a right cutting its last
-    MOVIE short and a cancel ending its inner show, then the outer one."""
+    MOVIE short and a cancel ending its inner show, then the outer one; and
+    the synthetic rotations."""
     ending = "ending"
     out = [(f"ending-{ship}", ending, ship, []) for ship in presentation_flagships()]
     calls = play(ending, "new-game", [])
@@ -10544,6 +10556,7 @@ def presentation_scenarios(play):
     skips = [[wait + 400, "select"], [wait + 400 + 100, "right"]]
     inner = first_time(play(synthetic, "gaps", skips), "begin", "synthetic/inner.txt")
     out.append(("synthetic-keys", synthetic, "gaps", skips + [[inner + 1000, "cancel"], [inner + 1500, "cancel"]]))
+    out.append(("synthetic-rotations", "synthetic/rotations.txt", "gaps", []))
     return out
 
 
@@ -10586,6 +10599,13 @@ def check_presentation(scenarios):
     if first_time(keyed, "end", "synthetic/inner.txt", "cancel") - first_time(keyed, "begin", "synthetic/inner.txt") \
             != 1000:
         raise RuntimeError("presentation: the cancel didn't end the synthetic inner show in its WAIT")
+    turned = by["synthetic-rotations"]
+    order = "".join("R" if c[1] == "rotate" else "s" for c in turned if c[1] in ("rotate", "stamp"))
+    if order != "RsssRsRsRssRsRs":
+        raise RuntimeError(f"presentation: the synthetic rotations rotated and stamped {order}")
+    rotations = [c for c in turned if c[1] == "rotate"]
+    if [c[2] for c in rotations] != [-30, -30, -30, 45, -90, -180] or len({c[7] for c in rotations}) != 6:
+        raise RuntimeError(f"presentation: the synthetic rotations were {rotations}")
 
 
 def record_presentation(uqm, exe, strings_exe, package):
@@ -10678,9 +10698,12 @@ def record_presentation(uqm, exe, strings_exe, package):
         "picture (drawable.c, canvas.c's TFB_DrawCanvas_Rotate, rotozoom.c's "
         "rotateSurface run on the real pictures: the skeleton and modules "
         "loaded with UQM's PNG loader, drawn with their colour maps from "
-        "colortable.main); sha the SHA-256 of the picture's RGB, row by row, "
-        "its transparent colour (8, 8, 8) included (the content is CC "
-        "BY-NC-SA 2.5, so not its pixels); [\"line\", x1, y1, x2, y2, r, g, b, "
+        "colortable.main; an ANI frame loaded the same way, its colour key "
+        "process_image's, a palette picture rotated as one); sha the SHA-256 "
+        "of the picture's RGB, row by row (a palette picture's through its "
+        "palette), its transparent colour included (the flagship's 8, 8, 8; "
+        "the content is CC BY-NC-SA 2.5, so not its pixels); "
+        "[\"line\", x1, y1, x2, y2, r, g, b, "
         "cx, cy, cw, ch]; [\"savebg\"/\"restbg\", x, y, w, h] the extra "
         "screen; [\"batch\"], [\"unbatch\"]; [\"fade\", black/color/white, "
         "ticks] FadeScreen; [\"textin\"], [\"textout\"] a TFI's and TFO's "

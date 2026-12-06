@@ -20,9 +20,10 @@ namespace Crateris.Core.Tests;
 /// (tests/golden/presentation.json): Victory with slides.ending run with
 /// each flagship, with keys (three cancels, one in each sequence; cancels
 /// the flushes forget; the skips, in waits and where they don't skip),
-/// and the synthetic show's every opcode edge; every call the same, at
-/// the same tick, the flagship's picture and each rotation of it the same
-/// pixels (their SHA-256s, as UQM's RotateFrame made them).
+/// and the synthetic show's every opcode edge, and the synthetic
+/// rotations (ANI frames at an angle, RotateFrame's cache); every call the
+/// same, at the same tick, the flagship's picture and each rotation the
+/// same pixels (their SHA-256s, as UQM's RotateFrame made them).
 /// </summary>
 [Trait("Topic", "drawing")]
 public class PresentationTests
@@ -148,6 +149,119 @@ public class PresentationTests
             }
         }
         Assert.True(rotations >= 48 * 5, $"{rotations} rotations");
+    }
+
+    [ContentFact]
+    public void An_ani_frame_rotates_and_the_rotation_is_kept_by_angle_and_kind_alone()
+    {
+        // The synthetic rotations (no shipped script rotates an ANI frame; the calls, rotations' pixels included, are
+        // checked against UQM's with the other scenarios): intro.c keeps RotateFrame's picture while the angle and
+        // the kind of DRAW (index or SIS) stay the same, whatever the frame.
+        var player = TestContent.With(p => Run(p, Scenario("synthetic-rotations")));
+        Assert.Equal("RsssRsRsRssRsRs", string.Concat(player.Calls.Where(c => c.Name is "rotate" or "stamp")
+            .Select(c => c.Name == "rotate" ? 'R' : 's')));
+        Assert.Equal(new[] { -30, -30, -30, 45, -90, -180 }, player.Calls.Where(c => c.Name == "rotate").Select(c => (int)c.Args[0]));
+        var stamps = player.Calls.Where(c => c.Name == "stamp").Select(c => c.Picture!).ToList();
+        // victory2's frame 1 at 30, again, then frame 2 at 30: frame 1's rotation each time.
+        Assert.Same(stamps[0], stamps[1]);
+        Assert.Same(stamps[0], stamps[2]);
+        // DRAW SIS at that angle is rotated anew, and so is frame 2 by index after it at the same angle.
+        Assert.NotSame(stamps[0], stamps[3]);
+        Assert.NotSame(stamps[3], stamps[4]);
+        Assert.NotSame(stamps[0], stamps[4]);
+        // A new ANI file at the last angle: the old file's rotation drawn.
+        Assert.Same(stamps[5], stamps[6]);
+        // victory2's frames have no colour key: where the picture doesn't reach, its rotations are index 0, opaque
+        // (transformSurfaceY's clearing), so is the background's turned round (one row it doesn't reach).
+        Assert.Equal(255, stamps[0].Rgba[3]);
+        Assert.Equal(255, stamps[4].Rgba[3]);
+        Assert.Equal((320, 202), (stamps[8].Width, stamps[8].Height));
+        Assert.All(Enumerable.Range(0, stamps[8].Width * stamps[8].Height), i => Assert.Equal(255, stamps[8].Rgba[i * 4 + 3]));
+        // victory1's second frame has one (its .ani's index 0): there they're transparent.
+        Assert.Equal(0, stamps[7].Blank!.Value.A);
+        Assert.Contains(Enumerable.Range(0, stamps[7].Width * stamps[7].Height), i => stamps[7].Rgba[i * 4 + 3] == 0);
+    }
+
+    [Fact]
+    public void A_rotation_starts_from_the_pictures_blank_and_copies_what_it_reaches()
+    {
+        // An 8 by 8 picture, opaque but for one transparent pixel in the middle with a colour of its own.
+        var rgba = Enumerable.Repeat((byte)200, 8 * 8 * 4).ToArray();
+        int mid = (4 * 8 + 4) * 4;
+        (rgba[mid], rgba[mid + 1], rgba[mid + 2], rgba[mid + 3]) = ((byte)10, (byte)20, (byte)30, (byte)0);
+        byte[] Corner(SpriteImage img) => img.Rgba[..4];
+        bool Has(SpriteImage img, byte[] px) => Enumerable.Range(0, img.Width * img.Height).Any(i => img.Rgba.AsSpan(i * 4, 4).SequenceEqual(px));
+        // A true colour picture with no colour key (an alpha channel's transparency): the target left zeroed, as
+        // canvas.c leaves it, and the transparent pixel copied with its own colour (review round 1 of item 7: the
+        // port had filled both with the first transparent pixel's colour).
+        var plain = SlideRotation.Rotate(new SpriteImage(8, 8, 4, 4, rgba), 45);
+        Assert.Equal(new byte[] { 0, 0, 0, 0 }, Corner(plain));
+        Assert.True(Has(plain, new byte[] { 10, 20, 30, 0 }));
+        Assert.Null(plain.Blank);
+        // A keyed one (the flagship's picture): the key's colour, transparent; a palette one without a key: index 0's
+        // colour, opaque.
+        var keyed = SlideRotation.Rotate(new SpriteImage(8, 8, 4, 4, rgba) { Blank = (8, 8, 8, 0) }, 45);
+        Assert.Equal(new byte[] { 8, 8, 8, 0 }, Corner(keyed));
+        Assert.True(Has(keyed, new byte[] { 10, 20, 30, 0 }));
+        var unkeyed = SlideRotation.Rotate(new SpriteImage(8, 8, 4, 4, rgba) { Blank = (1, 2, 3, 255) }, 45);
+        Assert.Equal(new byte[] { 1, 2, 3, 255 }, Corner(unkeyed));
+    }
+
+    // A PNG of 2 by 1 pixels: colour type 2 (RGB), 3 (palette: indices 0 and 1, colours (11, 12, 13) and
+    // (21, 22, 23)) or 6 (RGBA).
+    private static Png TinyPng(int colorType)
+    {
+        static uint Crc(byte[] data)
+        {
+            uint c = 0xffffffff;
+            foreach (byte b in data)
+            {
+                c ^= b;
+                for (int k = 0; k < 8; ++k)
+                    c = (c & 1) != 0 ? 0xedb88320 ^ (c >> 1) : c >> 1;
+            }
+            return ~c;
+        }
+        var png = new List<byte> { 137, 80, 78, 71, 13, 10, 26, 10 };
+        void Chunk(string type, byte[] body)
+        {
+            png.AddRange(BitConverter.GetBytes(System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(body.Length)));
+            var typed = Encoding.ASCII.GetBytes(type).Concat(body).ToArray();
+            png.AddRange(typed);
+            png.AddRange(BitConverter.GetBytes(System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(Crc(typed))));
+        }
+        Chunk("IHDR", new byte[] { 0, 0, 0, 2, 0, 0, 0, 1, 8, (byte)colorType, 0, 0, 0 });
+        byte[] row = colorType switch
+        {
+            2 => new byte[] { 0, 50, 60, 70, 80, 90, 100 },
+            3 => new byte[] { 0, 1, 0 },
+            _ => new byte[] { 0, 50, 60, 70, 0, 80, 90, 100, 255 },
+        };
+        if (colorType == 3)
+            Chunk("PLTE", new byte[] { 11, 12, 13, 21, 22, 23 });
+        using var z = new MemoryStream();
+        using (var zs = new System.IO.Compression.ZLibStream(z, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+            zs.Write(row);
+        Chunk("IDAT", z.ToArray());
+        Chunk("IEND", Array.Empty<byte>());
+        return Png.Decode(png.ToArray());
+    }
+
+    [Theory]
+    [InlineData(3, 1, 21, 22, 23, 0)]     // a palette picture keyed (its .ani's index 1): that colour, transparent
+    [InlineData(3, -1, 11, 12, 13, 255)]  // one without a key: index 0's colour, opaque
+    [InlineData(2, 0, 0, 0, 0, 0)]        // true colour, its .ani's 0: black keyed, transparent
+    [InlineData(2, -1, 0, 0, 0, 255)]     // true colour, no key, no alpha channel: the screen's format, opaque black
+    [InlineData(6, -1, -1, 0, 0, 0)]      // an alpha channel, no key: left zeroed (null)
+    public void A_frames_blank_is_its_colour_key_or_what_UQMs_rotation_target_starts_as(int colorType, int transparent,
+        int r, int g, int b, int a)
+    {
+        var sheet = SpriteSheet.Of(new[] { (new AnimationFrame("x.png", transparent, -1, 0, 0), TinyPng(colorType)) });
+        var blank = sheet.Render(0, new ColorMaps()).Blank;
+        if (r < 0)
+            Assert.Null(blank);
+        else
+            Assert.Equal(((byte)r, (byte)g, (byte)b, (byte)a), blank);
     }
 
     [ContentFact]

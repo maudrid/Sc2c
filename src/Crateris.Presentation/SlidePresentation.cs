@@ -705,17 +705,20 @@ public sealed record SisPicture(SpriteImage Image, IReadOnlyList<(string Resourc
         // SetFrameTransparentColor (SisBack): the background, and any piece's pixel in its colour, is transparent.
         for (int i = 0; i < rgba.Length; i += 4)
             rgba[i + 3] = rgba[i] == Back.R && rgba[i + 1] == Back.G && rgba[i + 2] == Back.B ? (byte)0 : (byte)255;
-        return new SisPicture(new SpriteImage(w, h, w / 2, h / 2, rgba), stamps);
+        return new SisPicture(new SpriteImage(w, h, w / 2, h / 2, rgba) { Blank = (Back.R, Back.G, Back.B, 0) }, stamps);
     }
 }
 
 /// <summary>
 /// drawable.c's RotateFrame for a slide's DRAW with an angle: the picture
 /// rotated by rotozoom.c's rotateSurface without smoothing (the target the
-/// size rotozoomSurfaceSizeTrig gives, filled with the transparent colour
-/// first: canvas.c's TFB_DrawCanvas_New_RotationTarget), and the hot spot
-/// turned with it (at the middle for a picture whose hot spot is within a
-/// pixel of its middle).
+/// size rotozoomSurfaceSizeTrig gives, starting as the picture's
+/// <see cref="SpriteImage.Blank"/>: canvas.c's TFB_DrawCanvas_New_RotationTarget
+/// and TFB_DrawCanvas_Rotate fill a keyed true colour target with the key,
+/// transformSurfaceY clears a palette one to its key or to index 0, and a
+/// true colour one without a key is left zeroed), every pixel the picture
+/// reaches copied as it is, and the hot spot turned with it (at the middle
+/// for a picture whose hot spot is within a pixel of its middle).
 /// </summary>
 public static class SlideRotation
 {
@@ -729,10 +732,9 @@ public static class SlideRotation
         int halfH = (int)Math.Max(Math.Ceiling(Math.Abs(sangle * hx) + Math.Abs(cangle * hy)), 1);
         int w = 2 * halfW, h = 2 * halfH;
         var rgba = new byte[w * h * 4];
-        // The target filled with the source's key colour, transparent: the first transparent pixel's colour.
-        (byte kr, byte kg, byte kb) = KeyColor(src);
-        for (int i = 0; i < rgba.Length; i += 4)
-            (rgba[i], rgba[i + 1], rgba[i + 2]) = (kr, kg, kb);
+        if (src.Blank is { } blank)
+            for (int i = 0; i < rgba.Length; i += 4)
+                (rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]) = blank;
         if (Math.Abs((double)angleDeg) <= 0.001)
         {
             // rotateSurface's angle 0: the picture as it is.
@@ -760,9 +762,6 @@ public static class SlideRotation
                 }
             }
         }
-        for (int i = 0; i < rgba.Length; i += 4)
-            if (rgba[i + 3] == 0)
-                (rgba[i], rgba[i + 1], rgba[i + 2]) = (kr, kg, kb);
 
         // RotateFrame's hot spot.
         double angle = angleDeg * Math.PI / 180;
@@ -774,15 +773,7 @@ public static class SlideRotation
             ddx = Math.Cos(organg + angle) * dd;
             ddy = -Math.Sin(organg + angle) * dd;
         }
-        return new SpriteImage(w, h, w / 2 + (int)ddx, h / 2 + (int)ddy, rgba);
-    }
-
-    private static (byte, byte, byte) KeyColor(SpriteImage img)
-    {
-        for (int i = 0; i < img.Rgba.Length; i += 4)
-            if (img.Rgba[i + 3] == 0)
-                return (img.Rgba[i], img.Rgba[i + 1], img.Rgba[i + 2]);
-        return (0, 0, 0);
+        return new SpriteImage(w, h, w / 2 + (int)ddx, h / 2 + (int)ddy, rgba) { Blank = src.Blank };
     }
 
     /// <summary>The SHA-256 of a picture's RGB, row by row (the recording's: its pixels are the content's).</summary>
