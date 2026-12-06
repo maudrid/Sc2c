@@ -8,10 +8,11 @@
 //
 // Follows The Ur-Quan Masters 0.8.0 (src/libs/graphics/cmap.c: the
 // screen's fade, FadeScreen and GetFadeAmount; src/libs/graphics/sdl/
-// sdl_common.c and the drawing queue: the extra screen, batching, the
-// fade drawn over the screen), Copyright Paul Reiche, Fred Ford and Toys
-// for Bob, Inc. 1992-2002, and the UQM contributors, under the GNU GPL 2
-// or later.
+// sdl_common.c and the drawing queue: the extra and transition screens,
+// batching, TFB_SwapBuffers drawing the transition screen and the fade
+// over the screen; src/libs/graphics/font.c: font_DrawText), Copyright
+// Paul Reiche, Fred Ford and Toys for Bob, Inc. 1992-2002, and the UQM
+// contributors, under the GNU GPL 2 or later.
 
 using Crateris.Core.Systems;
 
@@ -22,11 +23,18 @@ namespace Crateris.Presentation;
 /// (<see cref="SlidePresentation.Calls"/>) as UQM's drawing queue paints
 /// them: stamps (an ANI frame, the flagship's picture or its rotation, at
 /// its graphic scale, nearest or bilinear), the cleared screen, lines,
-/// the background saved to the extra screen and put back. Batched calls
-/// show together when the batch ends (<see cref="Shown"/>). The fade
-/// (FTB, FTC, FTW, Victory's) is cmap.c's: an amount from 0 (black)
-/// through 255 (as drawn) to 510 (white), moving evenly over the fade's
-/// ticks; a new fade starts from where the last one ends.
+/// text (each font_DrawText's characters in its colour, through the
+/// port's <see cref="UqmFont"/>; nothing without a font), the background
+/// saved to the extra screen and put back. Batched calls show together
+/// when the batch ends (<see cref="Shown"/>). The text's transitions
+/// (TFI, TFO) are gfx_common.c's: their source copied to a transition
+/// screen, and while one runs (from ScreenTransition's start, which lets
+/// any batch go, to its step at 255) that screen is drawn over the shown
+/// one within its rectangle at 255 minus the transition's amount
+/// (<see cref="Displayed"/>). The fade (FTB, FTC, FTW, Victory's) is
+/// cmap.c's: an amount from 0 (black) through 255 (as drawn) to 510
+/// (white), moving evenly over the fade's ticks; a new fade starts from
+/// where the last one ends; it's drawn over the rest.
 /// </summary>
 public sealed class SlideScreen
 {
@@ -34,6 +42,9 @@ public sealed class SlideScreen
 
     private readonly ScreenRaster _raster;
     private readonly byte[] _extra = new byte[ScreenRaster.Width * ScreenRaster.Height * 4];
+    private readonly byte[] _transition = new byte[ScreenRaster.Width * ScreenRaster.Height * 4];
+    private URect _transitionRect;
+    private int _transitionAmount = 255;
     private SpriteImage? _picture;
     private int _batch, _next;
     private int _fadeAmount = Normal, _fadeDelta;
@@ -51,6 +62,36 @@ public sealed class SlideScreen
 
     /// <summary>The screen as shown: the last picture outside a batch.</summary>
     public byte[] Shown { get; }
+
+    /// <summary>The transition's amount (TransitionAmount: 255 when none is running).</summary>
+    public int TransitionAmount => _transitionAmount;
+
+    /// <summary>
+    /// The screen as UQM's swap shows it, before the fade: <see cref="Shown"/>
+    /// with the transition screen drawn over it within the transition's
+    /// rectangle at 255 minus its amount, while one runs.
+    /// </summary>
+    public byte[] Displayed
+    {
+        get
+        {
+            if (_transitionAmount == 255)
+                return Shown;
+            var rgba = (byte[])Shown.Clone();
+            int alpha = 255 - _transitionAmount;
+            var r = _transitionRect;
+            int x0 = Math.Max(0, r.X), y0 = Math.Max(0, r.Y);
+            int x1 = Math.Min(ScreenRaster.Width, r.X + r.W), y1 = Math.Min(ScreenRaster.Height, r.Y + r.H);
+            for (int y = y0; y < y1; ++y)
+                for (int x = x0; x < x1; ++x)
+                {
+                    int o = (y * ScreenRaster.Width + x) * 4;
+                    for (int k = 0; k < 3; ++k)
+                        rgba[o + k] = (byte)((_transition[o + k] * alpha + rgba[o + k] * (255 - alpha) + 127) / 255);
+                }
+            return rgba;
+        }
+    }
 
     /// <summary>Whether <see cref="Shown"/> changed since this was last cleared.</summary>
     public bool Changed { get; set; } = true;
@@ -89,6 +130,25 @@ public sealed class SlideScreen
                 _raster.Paint(new UqmDraw(UqmDrawKind.Line, I(a[0]), I(a[1]), I(a[2]), I(a[3]),
                     new Rgb((byte)I(a[4]), (byte)I(a[5]), (byte)I(a[6])), Clip: new URect(I(a[7]), I(a[8]), I(a[9]), I(a[10]))));
                 break;
+            case "text":
+                if (c.Font != null)   // without a font TextRect draws nothing
+                    _raster.PaintText(c.Font, c.Text, I(a[1]), I(a[2]), (TextAlign)I(a[3]),
+                        new Rgb((byte)I(a[4]), (byte)I(a[5]), (byte)I(a[6])), new URect(I(a[8]), I(a[9]), I(a[10]), I(a[11])));
+                break;
+            case "transitionsource":
+                Copy(_raster.Rgba, _transition, I(a[0]), I(a[1]), I(a[2]), I(a[3]));
+                break;
+            case "transition":
+                // ScreenTransition: FlushGraphics lets the batch go (TFB_BatchReset), the transition screen over it all.
+                _batch = 0;
+                _transitionRect = new URect(I(a[0]), I(a[1]), I(a[2]), I(a[3]));
+                _transitionAmount = 0;
+                Changed = true;
+                break;
+            case "transitionstep":
+                _transitionAmount = I(a[0]);
+                Changed = true;
+                break;
             case "savebg":
                 Copy(_raster.Rgba, _extra, I(a[0]), I(a[1]), I(a[2]), I(a[3]));
                 break;
@@ -106,7 +166,7 @@ public sealed class SlideScreen
                 FadeScreen((string)a[0], I(a[1]), c.Time);
                 break;
         }
-        if (_batch == 0 && c.Name is "stamp" or "clear" or "line" or "restbg" or "unbatch")
+        if (_batch == 0 && c.Name is "stamp" or "clear" or "line" or "text" or "restbg" or "unbatch" or "transition")
         {
             Array.Copy(_raster.Rgba, Shown, Shown.Length);
             Changed = true;
@@ -154,10 +214,10 @@ public sealed class SlideScreen
         return _fadeAmount + (int)(_fadeDelta * elapsed / _fadeInterval);
     }
 
-    /// <summary>The screen as it looks at a time: <see cref="Shown"/> with the fade over it.</summary>
+    /// <summary>The screen as it looks at a time: <see cref="Displayed"/> with the fade over it.</summary>
     public byte[] Faded(long now)
     {
-        var rgba = (byte[])Shown.Clone();
+        var rgba = (byte[])Displayed.Clone();
         int amount = FadeAmount(now);
         if (amount == Normal)
             return rgba;

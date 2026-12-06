@@ -16,14 +16,18 @@ using Crateris.Presentation;
 namespace Crateris.Core.Tests;
 
 /// <summary>
-/// The slide show player (endgame item 7) against UQM's own
+/// The slide show player (endgame items 7 and 8) against UQM's own
 /// (tests/golden/presentation.json): Victory with slides.ending run with
 /// each flagship, with keys (three cancels, one in each sequence; cancels
-/// the flushes forget; the skips, in waits and where they don't skip),
-/// and the synthetic show's every opcode edge, and the synthetic
-/// rotations (ANI frames at an angle, RotateFrame's cache); every call the
-/// same, at the same tick, the flagship's picture and each rotation the
-/// same pixels (their SHA-256s, as UQM's RotateFrame made them).
+/// the flushes forget; the skips, in waits and where they don't skip; a
+/// cancel during final.txt's first words' fade), and the synthetic show's
+/// every opcode edge, the synthetic rotations (ANI frames at an angle,
+/// RotateFrame's cache) and the synthetic text show's (with and without a
+/// select and a cancel during its transitions); every call the same, at
+/// the same tick (each text's string, place, colour and font, each
+/// transition's rectangle and steps), the flagship's picture and each
+/// rotation the same pixels (their SHA-256s, as UQM's RotateFrame made
+/// them); the words drawn on the screen and their transitions' blend.
 /// </summary>
 [Trait("Topic", "drawing")]
 public class PresentationTests
@@ -65,6 +69,7 @@ public class PresentationTests
         public int AniFrames(string path) => _package.AniFrames(path);
         public SpriteImage AniFrame(string path, int index) => _package.AniFrame(path, index);
         public SisPicture Flagship() => _package.Flagship();
+        public UqmFont? Font(string path) => _package.Font(path);
     }
 
     private static SlideContent Package(ContentPackage p, string flagship) =>
@@ -378,5 +383,202 @@ public class PresentationTests
         Assert.Equal((6, 4, 2, 2), (img.Width, img.Height, img.HotSpotX, img.HotSpotY));
         // Inside an opaque white picture everything is opaque white.
         Assert.Equal(new byte[] { 255, 255, 255, 255 }, img.Rgba.AsSpan(((1 * 6) + 1) * 4, 4).ToArray());
+    }
+
+    // ------------------------------------------------------------ the text (endgame item 8)
+
+    private static readonly string[] FinalWords =
+    {
+        "When I awoke, there was an angel / floating above me.", "I knew I was dead.",
+        "But if one HAS to die, I thought / to myself...",
+    };
+
+    [ContentFact]
+    public void Finals_words_are_put_up_each_faded_in_and_out()
+    {
+        var sc = Scenario("ending-new-game");
+        var player = TestContent.With(p => Run(p, sc));
+        // final.txt's 42 TFIs, its words as the content has them, slides.fon loaded once.
+        Assert.Equal(42, player.Words.Count);
+        Assert.Equal(FinalWords, player.Words.Take(3).Select(w => w.Text));
+        var fonts = player.Calls.Where(c => c.Name == "font").ToList();
+        Assert.Equal(new object[] { "base/fonts/slides.fon", 20 }, Assert.Single(fonts).Args);
+        // Each fades in and out: 84 transitions of 440 ticks, ending at 255.
+        var transitions = player.Calls.Where(c => c.Name == "transition").ToList();
+        Assert.Equal(84, transitions.Count);
+        foreach (var t in transitions)
+        {
+            var steps = player.Calls.SkipWhile(c => c != t).Skip(1).TakeWhile(c => c.Name == "transitionstep").ToList();
+            Assert.Equal(55, steps.Count);
+            Assert.Equal(255, (int)steps[^1].Args[0]);
+            Assert.Equal(t.Time + 440, steps[^1].Time);
+        }
+        // The text is drawn in slides.fon, traced: the four traces in TBC's black and the words in TC's white.
+        var first = player.Calls.Where(c => c.Name == "text" && (string)c.Args[0] == "When I awoke, there was an angel").ToList();
+        Assert.All(first, c => Assert.NotNull(c.Font));
+        Assert.Equal(new[] { "12,28,120", "12,28,120", "12,28,120", "12,28,120", "12,28,120", "0,0,0", "0,0,0", "0,0,0", "0,0,0",
+            "255,255,255" }, first.Take(10).Select(c => $"{c.Args[4]},{c.Args[5]},{c.Args[6]}"));
+    }
+
+    // The ending run to final.txt's first words, its calls painted one by one: the screen after each call.
+    private static IEnumerable<(SlideCall Call, SlideScreen Screen)> PaintedToTheFirstWords(ContentPackage p)
+    {
+        var package = Package(p, "new-game");
+        var player = new SlidePresentation(package, package.EndingFile);
+        player.Finish();
+        var screen = new SlideScreen(package.AniFrame);
+        var fin = player.Calls.First(c => c.Name == "begin" && (string)c.Args[0] == "base/cutscene/ending/final.txt");
+        foreach (var c in player.Calls)
+        {
+            screen.Paint(c);
+            yield return (c, screen);
+            if (c.Time > fin.Time && c.Name == "unbatch" && player.Calls[player.Calls.IndexOf(c) - 1].Name == "transitionstep")
+                yield break;
+        }
+    }
+
+    [ContentFact]
+    public void Finals_first_words_are_on_the_screen_white_and_traced_in_black()
+    {
+        TestContent.With(p =>
+        {
+            byte[] shown = PaintedToTheFirstWords(p).Last().Screen.Shown.ToArray();
+            var font = UqmFont.LoadFolder(p, "base/fonts/slides.fon")!;
+            // TVA T: the first line's baseline is the font's Leading (20) into the clip (at 20), the second's 20 below.
+            var lines = new[] { font.Layout("When I awoke, there was an angel", 160, 40, TextAlign.Center),
+                font.Layout("floating above me.", 160, 60, TextAlign.Center) };
+            var covered = new HashSet<(int, int)>();
+            var solid = new List<(int, int)>();
+            foreach (var l in lines)
+                foreach (var g in l.Glyphs)
+                    for (int y = 0; y < g.Glyph.Height; ++y)
+                        for (int x = 0; x < g.Glyph.Width; ++x)
+                        {
+                            byte a = g.Glyph.Alpha[y * g.Glyph.Width + x];
+                            if (a > 0)
+                                covered.Add((g.Left + x, g.Top + y));
+                            if (a == 255)
+                                solid.Add((g.Left + x, g.Top + y));
+                        }
+            byte[] Px((int X, int Y) q) => shown.AsSpan((q.Y * 320 + q.X) * 4, 3).ToArray();
+            Assert.True(solid.Count > 200, $"{solid.Count} solid pixels");
+            // Every solid pixel of the words is white; every pixel beside one that no character touches is the trace's black.
+            Assert.All(solid, q => Assert.Equal(new byte[] { 255, 255, 255 }, Px(q)));
+            var traced = solid.SelectMany(q => new[] { (q.Item1 - 1, q.Item2), (q.Item1 + 1, q.Item2), (q.Item1, q.Item2 - 1),
+                (q.Item1, q.Item2 + 1) }).Where(q => !covered.Contains(q)).Distinct().ToList();
+            Assert.True(traced.Count > 100, $"{traced.Count} traced pixels");
+            Assert.All(traced, q => Assert.Equal(new byte[] { 0, 0, 0 }, Px(q)));
+        });
+    }
+
+    [ContentFact]
+    public void A_transition_blends_from_its_source_to_the_new_words_within_its_rectangle()
+    {
+        TestContent.With(p =>
+        {
+            var steps = PaintedToTheFirstWords(p).Select(s => (s.Call, Displayed: s.Screen.Displayed.ToArray(),
+                Shown: s.Screen.Shown.ToArray(), s.Screen.TransitionAmount)).ToList();
+            int start = steps.FindLastIndex(s => s.Call.Name == "transition");
+            var source = steps.Last(s => s.Call.Name == "transitionsource");
+            var transition = steps[start];
+            // The source is the slide with the words in the fade colour; the rectangle is TFI's, the first two lines'.
+            Assert.Equal(new object[] { 0, 20, 320, 60 }, transition.Call.Args);
+            Assert.Equal(new object[] { 0, 18, 320, 64 }, source.Call.Args);
+            // As it starts (amount 0) the screen shows the source within the rectangle, the new words already drawn
+            // under it (the batch let go); at 255 the new words alone.
+            Assert.Equal(0, transition.TransitionAmount);
+            Assert.NotEqual(transition.Shown, source.Shown);
+            Assert.Equal(source.Shown, transition.Displayed);
+            var end = steps[^2];
+            Assert.Equal(255, end.TransitionAmount);
+            Assert.Equal(end.Shown, end.Displayed);
+            // In between, each pixel is the source's over the new at 255 minus the amount; outside the rectangle the new.
+            var mid = steps.Skip(start).First(s => s.Call.Name == "transitionstep" && s.TransitionAmount >= 127);
+            int a = 255 - mid.TransitionAmount, changed = 0;
+            for (int i = 0; i < mid.Shown.Length; i += 4)
+            {
+                int y = i / 4 / 320;
+                for (int k = 0; k < 3; ++k)
+                {
+                    int want = y >= 20 && y < 80 ? (source.Shown[i + k] * a + mid.Shown[i + k] * (255 - a) + 127) / 255 : mid.Shown[i + k];
+                    Assert.Equal(want, mid.Displayed[i + k]);
+                }
+                if (source.Shown[i] != mid.Shown[i])
+                    ++changed;
+            }
+            Assert.True(changed > 300, $"{changed} pixels changed");
+        });
+    }
+
+    [ContentFact]
+    public void Escape_during_a_text_fade_ends_the_show_after_it()
+    {
+        // A cancel during final.txt's first TFI's transition (which reads no keys) reaches the pass after it: final.txt
+        // ends there, the ending goes on.
+        var player = TestContent.With(p => Run(p, Scenario("ending-cancel-in-text")));
+        var fin = player.Calls.First(c => c.Name == "begin" && (string)c.Args[0] == "base/cutscene/ending/final.txt").Time;
+        var transition = player.Calls.First(c => c.Name == "transition" && c.Time > fin);
+        var end = player.Calls.Single(c => c.Name == "end" && (string)c.Args[0] == "base/cutscene/ending/final.txt");
+        Assert.Equal(new object[] { "base/cutscene/ending/final.txt", "cancel" }, end.Args);
+        Assert.Equal(transition.Time + 440, end.Time);
+        Assert.Single(player.Words);
+        Assert.True(player.Done);
+        // In the synthetic text show: a select during a TFI's transition skips the WAIT after it, a cancel during a
+        // TFO's ends the show at the WAIT after that.
+        var keyed = TestContent.With(p => Run(p, Scenario("synthetic-text-keys")));
+        var plain = TestContent.With(p => Run(p, Scenario("synthetic-text")));
+        long SecondTfo(SlidePresentation pl) => pl.Calls.Where(c => c.Name == "transition").Skip(2).First().Time;
+        Assert.Equal(SecondTfo(plain) - SecondTfo(keyed), 420);   // WAIT 500's 420 ticks
+        Assert.Equal(new object[] { "synthetic/text.txt", "cancel" }, keyed.Calls.Single(c => c.Name == "end").Args);
+        Assert.DoesNotContain(keyed.Calls, c => c.Name == "load" && (string)c.Args[0] == "synthetic/textinner.txt");
+    }
+
+    [ContentFact]
+    public void A_tfo_draws_what_its_lines_read_in_the_buffer_now()
+    {
+        // intro.c keeps TFI's lines as places in the show's buffer, which TEXT, ANI and FONT write over before TFO.
+        var player = TestContent.With(p => Run(p, Scenario("synthetic-text")));
+        var drawn = player.Calls.Where(c => c.Name == "text").Select(c => (string)c.Args[0]).ToHashSet();
+        Assert.Contains("\u00a9\u00c3\u00a9", drawn);   // the middle of TEXT's é é é é
+        Assert.Contains("base/cutscene/ending/ending.ani", drawn);
+        Assert.Contains("cutscene/ending/ending.ani", drawn);
+        Assert.Contains("line 10 xxxxxxxxxxxxx", drawn);   // the buffer's 511 bytes
+        Assert.DoesNotContain(drawn, w => w.StartsWith("line 11"));
+        // The called show starts with no font and gives the caller's back as it ends.
+        int end = player.Calls.FindIndex(c => c.Name == "end" && (string)c.Args[0] == "synthetic/textinner.txt");
+        Assert.Equal(new[] { "setfont:", "setfont:base/fonts/slides.fon", "clip:0" },
+            player.Calls.Skip(end + 1).Take(3).Select(c => $"{c.Name}:{c.Args[0]}"));
+    }
+
+    [Theory]
+    [InlineData("FFFFFF", true, 0xffffffu)]
+    [InlineData("  0C1C78", true, 0x0c1c78u)]
+    [InlineData("0x000080", true, 0x80u)]
+    [InlineData("+0x10", true, 0x10u)]
+    [InlineData("-1", true, 0xffffffffu)]
+    [InlineData("-10", true, 0xfffffff0u)]
+    [InlineData("1FFFFFFFFF", true, 0xffffffffu)]          // past 32 bits: kept to 32
+    [InlineData("123456789abcdef0123", true, 0xffffffffu)]  // past 64 bits: strtoul's ULONG_MAX
+    [InlineData("-123456789abcdef0123", true, 0xffffffffu)]
+    [InlineData("0x", true, 0u)]
+    [InlineData("12zz", true, 0x12u)]
+    [InlineData("zz", false, 0u)]
+    [InlineData("-", false, 0u)]
+    [InlineData("", false, 0u)]
+    public void Colours_are_read_as_glibcs_sscanf_reads_hex(string s, bool read, uint value)
+    {
+        Assert.Equal(read, SlideScan.Hex(s, out uint got));
+        if (read)
+            Assert.Equal(value, got);
+    }
+
+    [Fact]
+    public void A_text_without_a_font_draws_nothing()
+    {
+        var screen = new SlideScreen((_, _) => throw new InvalidOperationException());
+        var before = screen.Shown.ToArray();
+        screen.Paint(new SlideCall(0, "text", new object[] { "words", 160, 100, 1, 255, 255, 255, "", 0, 20, 320, 200 })
+            { Text = "words"u8.ToArray() });
+        Assert.Equal(before, screen.Shown);
     }
 }

@@ -91,6 +91,24 @@ public sealed class UqmFont
     }
 
     /// <summary>
+    /// A font by its folder, as a slide show's FONT command loads it
+    /// (filegfx.c's LoadFontFile: res_OpenResFile's directory, then
+    /// _GetFontData): the files directly in it, as <see cref="FromFiles"/>
+    /// reads them; null if the package has no such folder (a file, or
+    /// nothing: no font). A folder with no characters is a font all the
+    /// same, its Leading 1.
+    /// </summary>
+    public static UqmFont? LoadFolder(ContentPackage package, string folder)
+    {
+        string prefix = folder.TrimEnd('/') + "/";
+        var files = package.Files.Where(f => f.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+        if (prefix == "/" || files.Count == 0)
+            return null;
+        return FromFiles(files.Where(f => f.IndexOf('/', prefix.Length) < 0)
+            .Select(f => (f[prefix.Length..], (Func<byte[]>)(() => package.ReadFile(f)))));
+    }
+
+    /// <summary>
     /// Builds a font from its files, as _GetFontData does: names with a '.'
     /// in them, read as a character number in hex up to the '.' (above
     /// 0xFFFF, or not a number, is skipped); images that don't load or are

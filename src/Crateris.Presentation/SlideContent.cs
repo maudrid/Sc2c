@@ -8,8 +8,8 @@
 //
 // Follows The Ur-Quan Masters 0.8.0 (src/libs/strings/sfileins.c:
 // LoadStringTableFile; src/libs/graphics/filegfx.c and gfxload.c:
-// LoadGraphicFile, _GetCelData; src/uqm/setup.c: colortable.main set at
-// start), Copyright Paul Reiche, Fred Ford and Toys for Bob, Inc.
+// LoadGraphicFile, _GetCelData, LoadFontFile; src/uqm/setup.c:
+// colortable.main set at start), Copyright Paul Reiche, Fred Ford and Toys for Bob, Inc.
 // 1992-2002, and the UQM contributors, under the GNU GPL 2 or later.
 
 using Crateris.Core.Content;
@@ -21,8 +21,8 @@ namespace Crateris.Presentation;
 /// The slide shows' content from the package: string tables and ANI
 /// files by path (a frame whose image doesn't load is dropped, as
 /// _GetCelData drops it), each ANI frame decoded when first drawn (the
-/// ending's second show has 239), and the flagship's picture from its
-/// slots, its pieces in colortable.main's colour maps.
+/// ending's second show has 239), fonts by folder, and the flagship's
+/// picture from its slots, its pieces in colortable.main's colour maps.
 /// </summary>
 public sealed class SlideContent : ISlideContent
 {
@@ -34,6 +34,7 @@ public sealed class SlideContent : ISlideContent
     private readonly ModulesState _flagship;
     private readonly Dictionary<string, IReadOnlyList<AnimationFrame>> _anis = new();
     private readonly Dictionary<(string, int), SpriteImage> _frames = new();
+    private readonly Dictionary<string, UqmFont?> _fonts = new();
 
     public SlideContent(ContentPackage package, AnimationSheets sheets, ModulesState flagship)
     {
@@ -67,6 +68,14 @@ public sealed class SlideContent : ISlideContent
             _frames[(path, index)] = img = sheet.Render(0, new ColorMaps());
         }
         return img;
+    }
+
+    /// <summary>A FONT command's font by its folder, each loaded once (null: no such folder).</summary>
+    public UqmFont? Font(string path)
+    {
+        if (!_fonts.TryGetValue(path, out var font))
+            _fonts[path] = font = UqmFont.LoadFolder(_package, path);
+        return font;
     }
 
     public SisPicture Flagship()

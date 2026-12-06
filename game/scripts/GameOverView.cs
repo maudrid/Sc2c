@@ -23,7 +23,7 @@ namespace Crateris.Game;
 /// (<c>Why</c>) and the key that ends it. The host's game then ends, its
 /// save as it was before (nothing is saved once the game is lost), and the
 /// guests are let go. The victory (the endgame plan's item 6,
-/// <see cref="Won"/>) shows here too, after the ending's slides (item 7,
+/// <see cref="Won"/>) shows here too, after the ending's slides (items 7 and 8,
 /// <see cref="EndingView"/>, which fades to black as UQM's Victory does):
 /// the words say the war is won and that nothing is saved after it, at
 /// once (<see cref="Instant"/>), until the credits and the out-takes come

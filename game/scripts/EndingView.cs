@@ -16,16 +16,17 @@ using Godot;
 namespace Crateris.Game;
 
 /// <summary>
-/// The victory's ending (the endgame plan's item 7): UQM's Victory, its
-/// fade to black and slides.ending's pictures (<see cref="SlidePresentation"/>,
-/// drawn by <see cref="SlideScreen"/>), with the host's flagship as the
-/// victory sent it, on every player's screen; then the victory's words
-/// (<see cref="GameOverView"/>). The player runs on the client's clock in
-/// UQM's ticks, so its waits and fades take UQM's time; the menu keys
-/// reach it (Esc ends the sequence playing, Enter, Alt and Right skip a
-/// WAIT). A headless client runs it too (its log says each sequence's
-/// start and end) but draws nothing. The slides' words are item 8's. An
-/// ending that can't be played (a picture or ANI file that won't load, or
+/// The victory's ending (the endgame plan's items 7 and 8): UQM's
+/// Victory, its fade to black and slides.ending's pictures and words
+/// (<see cref="SlidePresentation"/>, drawn by <see cref="SlideScreen"/>,
+/// the words fading in and out over their transitions), with the host's
+/// flagship as the victory sent it, on every player's screen; then the
+/// victory's words (<see cref="GameOverView"/>). The player runs on the
+/// client's clock in UQM's ticks, so its waits, fades and transitions take
+/// UQM's time; the menu keys reach it (Esc ends the sequence playing,
+/// Enter, Alt and Right skip a WAIT). A headless client runs it too (its
+/// log says each sequence's start and end and the words each puts up) but
+/// draws nothing. An ending that can't be played (a picture or ANI file that won't load, or
 /// no flagship to draw) is given up, logged, and the victory's words come:
 /// at once if it's given up once the slides have started, after the
 /// victory's half-second fade if before (<see cref="Broken"/>).
@@ -38,7 +39,7 @@ public partial class EndingView : Node2D
     private SlideScreen? _screen;
     private ImageTexture? _texture;
     private long _start;
-    private int _logged;
+    private int _logged, _words;
     private bool _begun;
 
     public EndingView() => TextureFilter = TextureFilterEnum.Nearest;
@@ -147,6 +148,8 @@ public partial class EndingView : Node2D
             else if (c.Name == "over")
                 Log?.Invoke("Ending: over");
         }
+        for (; _words < player.Words.Count; ++_words)
+            Log?.Invoke($"Ending: \"{player.Words[_words].Text}\"");
         if (_screen == null)
             return;
         _screen.Follow(player.Calls);
@@ -168,7 +171,7 @@ public partial class EndingView : Node2D
         }
         if (_screen.Changed || _texture == null)
         {
-            var image = Image.CreateFromData(ScreenRaster.Width, ScreenRaster.Height, false, Image.Format.Rgba8, _screen.Shown);
+            var image = Image.CreateFromData(ScreenRaster.Width, ScreenRaster.Height, false, Image.Format.Rgba8, _screen.Displayed);
             if (_texture == null)
                 _texture = ImageTexture.CreateFromImage(image);
             else
@@ -190,8 +193,9 @@ public partial class EndingView : Node2D
 
     /// <summary>
     /// The report's account of the ending: whether it's over and whether it
-    /// was given up, its clock, each show's start and end as logged; null
-    /// before it starts (or is given up).
+    /// was given up, its clock, each show's start and end as logged, and
+    /// the words put up (each TFI's lines and TEXT's, with their ticks);
+    /// null before it starts (or is given up).
     /// </summary>
     public object? Report() => _player == null && !Broken ? null : new
     {
@@ -199,5 +203,6 @@ public partial class EndingView : Node2D
         broken = Broken,
         ticks = _player?.Now ?? 0,
         shows = (_player?.Calls ?? Enumerable.Empty<SlideCall>()).Where(c => c.Name is "begin" or "end").Select(c => $"{c.Time} {c.Name} {string.Join(' ', c.Args)}").ToList(),
+        words = (_player?.Words ?? new()).Select(w => $"{w.Time} {w.Text}").ToList(),
     };
 }

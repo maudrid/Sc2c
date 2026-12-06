@@ -184,15 +184,37 @@ public sealed class ScreenRaster
         var layout = font.Layout(text, d.X, d.Y, d.Align);
         if (!layout.Drawn)
             return;
+        Glyphs(clip, font, layout, d.Color, d.Effect, d.EffectSheet);
+    }
+
+    /// <summary>
+    /// font_DrawText of UTF-8 bytes (up to a NUL) in a colour, within the
+    /// clip rectangle: the slide shows' text, which may be any bytes.
+    /// </summary>
+    public void PaintText(UqmFont font, ReadOnlySpan<byte> utf8, int x, int y, TextAlign align,
+        Crateris.Core.Systems.Rgb color, URect clip)
+    {
+        int cx0 = Math.Max(0, clip.X), cy0 = Math.Max(0, clip.Y);
+        int cx1 = Math.Min(Width, clip.X + clip.W), cy1 = Math.Min(Height, clip.Y + clip.H);
+        if (cx0 >= cx1 || cy0 >= cy1)
+            return;
+        var layout = font.Layout(utf8, x, y, align);
+        if (layout.Drawn)
+            Glyphs((cx0, cy0, cx1, cy1), font, layout, color, -1, "");
+    }
+
+    private void Glyphs(in (int X0, int Y0, int X1, int Y1) clip, UqmFont font, TextLayout layout,
+        Crateris.Core.Systems.Rgb color, int effect, string effectSheet)
+    {
         // The context's font backing (FixContextFontEffect): an image the font's widest character by its leading,
         // filled with the colour, or with the effect's frame drawn at minus its hot spot over black. Each
         // character's alpha takes the backing's from its corner (TFB_DrawCanvas_FontChar); a character bigger than
         // the backing isn't drawn.
         int bw = font.LeadingWidth, bh = font.Leading;
         var backing = new byte[bw * bh * 3];
-        if (d.Effect >= 0)
+        if (effect >= 0)
         {
-            var e = _frame(d.EffectSheet is "" ? StarbaseScreens.FontGradientSheet : d.EffectSheet, d.Effect);
+            var e = _frame(effectSheet is "" ? StarbaseScreens.FontGradientSheet : effectSheet, effect);
             for (int y = 0; y < e.Height; ++y)
                 for (int x = 0; x < e.Width; ++x)
                 {
@@ -205,7 +227,7 @@ public sealed class ScreenRaster
         }
         else
             for (int t = 0; t < backing.Length; t += 3)
-                (backing[t], backing[t + 1], backing[t + 2]) = (d.Color.R, d.Color.G, d.Color.B);
+                (backing[t], backing[t + 1], backing[t + 2]) = (color.R, color.G, color.B);
         foreach (var p in layout.Glyphs)
         {
             var g = p.Glyph;

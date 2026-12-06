@@ -15,7 +15,9 @@ namespace Crateris.Core.Tests;
 
 /// <summary>
 /// Fonts and text layout against UQM's own _GetFontData, TextRect and
-/// _text_blt (tests/golden/fonts.json, as hashes), and PNG decoding.
+/// _text_blt (tests/golden/fonts.json, as hashes): every font resource and
+/// the slide shows' slides.fon by folder (endgame item 8), and PNG
+/// decoding.
 /// </summary>
 [Trait("Topic", "content")]
 public class FontTests
@@ -44,7 +46,8 @@ public class FontTests
         {
             foreach (var f in golden.GetProperty("fonts").EnumerateObject())
             {
-                var font = UqmFont.Load(package, folders[f.Name]);
+                // A resource's font by its id; a slide show's (no resource) by its folder, as FONT loads it.
+                var font = folders.TryGetValue(f.Name, out var id) ? UqmFont.Load(package, id) : UqmFont.LoadFolder(package, f.Name)!;
                 Assert.True(f.Value.GetProperty("metrics").GetString() == Hash($"[{font.Leading},{font.LeadingWidth}]"),
                     $"{f.Name}: leading {font.Leading}, leading width {font.LeadingWidth}");
                 var want = f.Value.GetProperty("glyphs").EnumerateObject().ToDictionary(g => int.Parse(g.Name), g => g.Value.GetString());
@@ -61,24 +64,41 @@ public class FontTests
     public void TextIsLaidOutAsUqmLaysItOut()
     {
         var golden = Golden.Load("fonts");
-        var (fonts, game) = TestContent.With(package => (
-            new[] { "font.starcon", "font.tiny", "font.micro" }.ToDictionary(k => k, k => UqmFont.Load(package, k)),
-            GameStrings.Load(package)));
+        var (fonts, game, slides) = TestContent.With(package => (
+            new[] { "font.starcon", "font.tiny", "font.micro" }.ToDictionary(k => k, k => UqmFont.Load(package, k))
+                .Append(new("base/fonts/slides.fon", UqmFont.LoadFolder(package, "base/fonts/slides.fon")!))
+                .ToDictionary(),
+            GameStrings.Load(package), SlideTextLines(StringTable.Parse(package.ReadFile("base/cutscene/ending/final.txt")))));
         int n = 0;
         foreach (var c in golden.GetProperty("texts").EnumerateArray())
         {
             var font = fonts[c.GetProperty("font").GetString()!];
             var align = (TextAlign)c.GetProperty("align").GetInt32();
-            byte[] text = c.TryGetProperty("text", out var hex)
-                ? Convert.FromHexString(hex.GetString()!)
+            byte[] text = c.TryGetProperty("text", out var hex) ? Convert.FromHexString(hex.GetString()!)
+                : c.TryGetProperty("slide_text", out var line) ? slides[line[1].GetInt32()]
                 : game.Table.Raw(c.GetProperty("game_string").GetInt32())[..^1].ToArray();
             var layout = font.Layout(text, 0, 0, align);
-            string what = c.TryGetProperty("text", out _) ? $"\"{Encoding.UTF8.GetString(text)}\"" : $"game string {c.GetProperty("game_string")}";
+            string what = c.TryGetProperty("game_string", out var number) ? $"game string {number}" : $"\"{Encoding.UTF8.GetString(text)}\"";
             Assert.True(c.GetProperty("result").GetString() == Hash(LayoutJson(layout)),
                 $"{what} in {c.GetProperty("font")} aligned {align}: {LayoutJson(layout)}");
             n++;
         }
         Assert.True(n > 300, $"only {n} texts");
+        Assert.Equal(87, slides.Count);
+    }
+
+    // Each line of a slide show's TFI commands in order: the words after "TFI " split at their newlines.
+    private static List<byte[]> SlideTextLines(StringTable show)
+    {
+        var lines = new List<byte[]>();
+        for (int i = 0; i < show.Count; ++i)
+        {
+            var raw = show.Raw(i);
+            if (raw.Length > 4 && raw[..4].SequenceEqual("TFI "u8))
+                foreach (var l in Encoding.Latin1.GetString(raw[4..^1]).Split('\n'))
+                    lines.Add(Encoding.Latin1.GetBytes(l));
+        }
+        return lines;
     }
 
     // A result as images.c prints it: [0], or [1, bpp, alpha, width, height, key, palette, pixels].

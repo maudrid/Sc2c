@@ -8,14 +8,18 @@
 //
 // Ported from The Ur-Quan Masters 0.8.0 (src/uqm/intro.c: the slide
 // show's player, ShowSlidePresentation, DoPresentation and its opcodes,
-// Present_GenerateSIS; src/uqm/fmv.c: Victory; src/uqm/gameinp.c:
-// DoInput and FlushInput; src/libs/graphics/cmap.c: FadeScreen's time;
-// src/libs/graphics/gfx_common.c: ScreenTransition's; src/libs/sound/
-// sound.c: FadeMusic's), Copyright Paul Reiche, Fred Ford and Toys for
-// Bob, Inc. 1992-2002, and the UQM contributors, under the GNU GPL 2 or
-// later.
+// ParseTextLines, DrawTextEffect, Present_GenerateSIS; src/uqm/fmv.c:
+// Victory; src/uqm/gameinp.c: DoInput and FlushInput; src/libs/graphics/
+// cmap.c: FadeScreen's time; src/libs/graphics/gfx_common.c:
+// ScreenTransition, SetTransitionSource, ExpandRect; src/libs/graphics/
+// font.c: SetContextFont, DestroyFont, GetContextFontLeading,
+// font_DrawTracedText; src/libs/strings/unicode.c: utf8StringCopy;
+// src/libs/sound/sound.c: FadeMusic's time), Copyright Paul Reiche, Fred
+// Ford and Toys for Bob, Inc. 1992-2002, and the UQM contributors, under
+// the GNU GPL 2 or later.
 
 using System.Security.Cryptography;
+using System.Text;
 using Crateris.Core.Content;
 using Crateris.Core.Systems;
 
@@ -35,12 +39,17 @@ public enum SlideKey
 /// the shape of tests/golden/presentation.json's calls (its notes say what
 /// each is). A stamp also carries what to draw: the ANI file's path
 /// (<see cref="Sheet"/>) for a frame of it, or the picture (the flagship's
-/// or its rotation) for the others.
+/// or its rotation) for the others. A text carries its font
+/// (<see cref="Font"/>, null for none) and its bytes (<see cref="Text"/>,
+/// up to its NUL; its string argument is those bytes each as the
+/// character of its number, as the recording has it).
 /// </summary>
 public sealed record SlideCall(long Time, string Name, object[] Args)
 {
     public string Sheet { get; init; } = "";
     public SpriteImage? Picture { get; init; }
+    public UqmFont? Font { get; init; }
+    public byte[] Text { get; init; } = Array.Empty<byte>();
 }
 
 /// <summary>What the player reads from the content.</summary>
@@ -57,6 +66,9 @@ public interface ISlideContent
 
     /// <summary>The flagship's picture (Present_GenerateSIS's).</summary>
     SisPicture Flagship();
+
+    /// <summary>A font by its folder (LoadFontFile), or null if there's none.</summary>
+    UqmFont? Font(string path);
 }
 
 /// <summary>
@@ -65,15 +77,18 @@ public interface ISlideContent
 /// The code is intro.c's, step by step, on a clock of UQM's ticks that
 /// moves only where UQM's sleeps (each wait's polls ONE_SECOND / 84
 /// apart, a fade's end, the music's fade after each show, the text's
-/// transitions); <see cref="Advance"/> runs it up to a time, so the client
-/// keeps it level with real time and the tests run it through. Keys
-/// pressed (<see cref="Press"/>) reach the first of DoInput's passes at
-/// or after their time; FlushInput, as each show starts and ends, forgets
-/// those pressed by then. Every call is recorded (<see cref="Calls"/>) as
-/// golden/presentation.c records UQM's; <see cref="SlideScreen"/> paints
-/// them. The text's opcodes (FONT, TEXT, TFI's and TFO's words) are the
-/// endgame plan's item 8's: here TFI and TFO keep only their transitions'
-/// time, and the colour TC sets is kept for LINE.
+/// transitions' steps); <see cref="Advance"/> runs it up to a time, so the
+/// client keeps it level with real time and the tests run it through.
+/// Keys pressed (<see cref="Press"/>) reach the first of DoInput's passes
+/// at or after their time; FlushInput, as each show starts and ends,
+/// forgets those pressed by then. Every call is recorded
+/// (<see cref="Calls"/>) as golden/presentation.c records UQM's;
+/// <see cref="SlideScreen"/> paints them. The text (the endgame plan's
+/// item 8) is intro.c's too: each show's five fonts (none at first, the
+/// caller's given back as it ends), the colours, TVA and TE, TEXT, and
+/// TFI's lines in the show's 512-byte buffer, which TEXT, FONT, ANI,
+/// MUSIC and CALL write over too, so TFO draws whatever its lines then
+/// read, as UQM's does.
 /// </summary>
 public sealed class SlidePresentation
 {
@@ -95,6 +110,8 @@ public sealed class SlidePresentation
     private URect? _clip;   // the screen context's clip rectangle (null: none)
     private int _scale = ScaleIdentity, _scaleMode = ScaleNearest;
     private SisPicture? _flagship;
+    private SlideFont? _font;   // the screen context's font (null: none)
+    private Rgb _foreground;    // the screen context's foreground colour
 
     /// <param name="content">The slide shows, their pictures and the flagship's.</param>
     /// <param name="show">slides.ending's file (the resource index's value).</param>
@@ -113,6 +130,13 @@ public sealed class SlidePresentation
     public bool Done { get; private set; }
 
     public List<SlideCall> Calls { get; } = new();
+
+    /// <summary>
+    /// The words each TFI and TEXT puts up, as text (UTF-8, lines joined by
+    /// " / "), with their times: the port's account for the client's log,
+    /// not one of UQM's calls.
+    /// </summary>
+    public List<(long Time, string Text)> Words { get; } = new();
 
     /// <summary>A key pressed at a time (in ticks): kept for the first pass at or after it.</summary>
     public void Press(SlideKey key, long at)
@@ -220,6 +244,12 @@ public sealed class SlidePresentation
 
     // ------------------------------------------------------------ intro.c
 
+    /// <summary>A font a FONT command loaded: its folder as the recording names it, and the font.</summary>
+    private sealed record SlideFont(string File, UqmFont Font);
+
+    /// <summary>MAX_FONTS, MAX_TEXT_LINES and the size of the show's Buffer.</summary>
+    private const int MaxFonts = 5, MaxTextLines = 15, BufferSize = 512;
+
     private sealed class Show
     {
         public required string File;
@@ -231,9 +261,14 @@ public sealed class SlidePresentation
         public SisPicture? Sis;
         public (SpriteImage? Image, int Angle)? Rotated;
         public int LastDrawKind = -1, LastAngle, OperIndex;
-        public Rgb TextColor;
-        public URect ClipR;
+        public Rgb TextColor, TextBackColor, TextFadeColor;
+        public int TextVPos = 'B', TextEffect;
+        public URect ClipR, TFadeR;
         public int MovieFrame = -1, MovieEndFrame, InterframeDelay;
+        public readonly SlideFont?[] Fonts = new SlideFont?[MaxFonts];
+        public readonly byte[] Buffer = new byte[BufferSize];
+        public readonly (int At, int X, int Y)[] TextLines = new (int, int, int)[MaxTextLines];   // in Buffer
+        public int LinesCount;
     }
 
     private IEnumerable<int> ShowPresentationFile(string file)
@@ -243,12 +278,32 @@ public sealed class SlidePresentation
         if (table == null || table.Count == 0)
             yield break;   // ShowSlidePresentation: no string table, no show
         var oldRect = _clip ?? FullScreen;
+        var oldFont = SetFont(null);
         var p = new Show { File = file, Table = table, StartTime = Now, LastSyncTime = Now };
         foreach (var s in DoInput(p))
             yield return s;
         foreach (var s in SleepUntil(Now + OneSecond + 1))   // FadeMusic (0, ONE_SECOND)
             yield return s;
+        foreach (var f in p.Fonts)
+            DestroyFont(f);
+        SetFont(oldFont);
         SetClip(oldRect);
+    }
+
+    /// <summary>SetContextFont on the screen.</summary>
+    private SlideFont? SetFont(SlideFont? font)
+    {
+        var last = _font;
+        _font = font;
+        Call("setfont", font?.File ?? "");
+        return last;
+    }
+
+    /// <summary>DestroyFont: the context's font none first if it's this one.</summary>
+    private void DestroyFont(SlideFont? font)
+    {
+        if (font != null && _font == font)
+            SetFont(null);
     }
 
     /// <summary>SetContextClipRect on the screen: a rectangle the screen's size is none.</summary>
@@ -335,6 +390,9 @@ public sealed class SlidePresentation
                 ++at;
             string arg = line[at..];
             opcode = opcode.ToUpperInvariant();
+            // The argument byte for byte (everything before it is blanks and the opcode, ASCII), each byte a char.
+            byte[] argBytes = ArgBytes(p.Table, p.OperIndex - 1, at);
+            string bytes = Encoding.Latin1.GetString(argBytes);
             var n = new int[5];
             switch (opcode)
             {
@@ -346,11 +404,13 @@ public sealed class SlidePresentation
                     }
                     break;
                 case "ANI":
+                    CopyString(p.Buffer, argBytes);
                     p.Ani = arg;
                     p.AniFrames = _content.AniFrames(arg);
                     Call("ani", arg, p.AniFrames);
                     break;
                 case "MUSIC":
+                    CopyString(p.Buffer, argBytes);
                     Call("music", arg);   // the audio stage's
                     break;
                 case "WAIT":
@@ -384,17 +444,43 @@ public sealed class SlidePresentation
                         yield break;
                     }
                     break;
+                case "FONT":
+                    Font(p, bytes);
+                    break;
                 case "TC":
-                    if (SlideScan.Hex(arg, out uint clr))
-                        p.TextColor = new Rgb((byte)(clr >> 16), (byte)(clr >> 8), (byte)clr);
+                    ParseColor(bytes, ref p.TextColor);
+                    break;
+                case "TBC":
+                    ParseColor(bytes, ref p.TextBackColor);
+                    break;
+                case "TFC":
+                    ParseColor(bytes, ref p.TextFadeColor);
+                    break;
+                case "TVA":
+                    p.TextVPos = ToUpper(bytes);
+                    break;
+                case "TE":
+                    p.TextEffect = ToUpper(bytes);
+                    break;
+                case "TEXT":
+                    if (SlideScan.Ints(bytes, 2, n, out int end) == 2 && Scanset(bytes, end, p.Buffer))
+                    {
+                        var text = Line(p.Buffer, 0);
+                        Words.Add((Now, Encoding.UTF8.GetString(text)));
+                        DrawTextEffect(text, (short)n[0], (short)n[1], p.TextColor, p.TextBackColor, p.TextEffect);
+                    }
                     break;
                 case "TFI":
+                    foreach (var s in FadeTextIn(p, bytes))
+                        yield return s;
+                    break;
                 case "TFO":
-                    // The text's fade in or out (its words are item 8's): the transition's time, batched.
                     Unbatch(p);
-                    Call(opcode == "TFI" ? "textin" : "textout");
+                    SetTransitionSource(p.TFadeR);
                     Call("batch");
-                    foreach (var s in ScreenTransition())
+                    for (int i = 0; i < p.LinesCount; ++i)
+                        DrawTextLine(p, i, p.TextFadeColor, p.TextFadeColor);
+                    foreach (var s in ScreenTransition(p.TFadeR))
                         yield return s;
                     Call("unbatch");
                     break;
@@ -433,6 +519,7 @@ public sealed class SlidePresentation
                 }
                 case "CALL":
                     Unbatch(p);
+                    CopyString(p.Buffer, argBytes);
                     foreach (var s in ShowPresentationFile(arg))
                         yield return s;
                     break;
@@ -457,16 +544,236 @@ public sealed class SlidePresentation
                         yield break;
                     }
                     break;
-                // NOOP, the text's other opcodes (FONT, TBC, TFC, TVA, TE, TEXT: item 8's) and any other: nothing.
+                // NOOP and any other: nothing.
             }
         }
         p.Result = false;
     }
 
-    /// <summary>gfx_common.c's ScreenTransition: sleeps of ONE_SECOND / 100 until ONE_SECOND * 31 / 60 has gone.</summary>
-    private IEnumerable<int> ScreenTransition()
+    // ------------------------------------------------------------ the text
+
+    /// <summary>A string's bytes after the opcode (its NUL left off).</summary>
+    private static byte[] ArgBytes(StringTable table, int index, int at)
+    {
+        var raw = table.Raw(index);
+        return raw[Math.Min(at, raw.Length - 1)..^1].ToArray();
+    }
+
+    /// <summary>utf8StringCopy into the show's buffer: strncpy (the rest zeroed), the last byte NUL.</summary>
+    private static void CopyString(byte[] buffer, byte[] src)
+    {
+        int n = Math.Min(buffer.Length, src.Length);
+        Array.Copy(src, buffer, n);
+        Array.Clear(buffer, n, buffer.Length - n);
+        buffer[^1] = 0;
+    }
+
+    /// <summary>The bytes from a place in the buffer up to its NUL.</summary>
+    private static byte[] Line(byte[] buffer, int at)
+    {
+        int end = Array.IndexOf(buffer, (byte)0, at);
+        return buffer[at..(end < 0 ? buffer.Length : end)];
+    }
+
+    /// <summary>
+    /// sscanf's " %255[^\n]" after the numbers: blanks skipped, then up to
+    /// 255 bytes that aren't a newline written into the buffer with a NUL;
+    /// false (the buffer untouched) if there are none.
+    /// </summary>
+    private static bool Scanset(string bytes, int from, byte[] buffer)
+    {
+        int i = from;
+        while (i < bytes.Length && SlideScan.IsSpace(bytes[i]))
+            ++i;
+        int start = i;
+        while (i < bytes.Length && bytes[i] != '\n' && i - start < 255)
+            ++i;
+        if (i == start)
+            return false;
+        for (int k = start; k < i; ++k)
+            buffer[k - start] = (byte)bytes[k];
+        buffer[i - start] = 0;
+        return true;
+    }
+
+    /// <summary>ParseColorString: "%x", its low three bytes the colour; nothing if it isn't a number.</summary>
+    private static void ParseColor(string bytes, ref Rgb color)
+    {
+        if (SlideScan.Hex(bytes, out uint clr))
+            color = new Rgb((byte)(clr >> 16), (byte)(clr >> 8), (byte)clr);
+    }
+
+    /// <summary>toupper of the argument's first byte (0 if there's none), in the C locale.</summary>
+    private static int ToUpper(string bytes)
+    {
+        int c = bytes.Length > 0 ? bytes[0] : 0;
+        return c is >= 'a' and <= 'z' ? c - 32 : c;
+    }
+
+    /// <summary>
+    /// FONT: "%d %255[^\n]" (the buffer's first byte cleared first, so a
+    /// FONT with no file clears it too); a bad index or no number is
+    /// skipped; a file loads into the index (its old font destroyed);
+    /// either way the index's font (none if it has none) becomes the
+    /// context's.
+    /// </summary>
+    private void Font(Show p, string bytes)
+    {
+        var n = new int[1];
+        p.Buffer[0] = 0;
+        int count = SlideScan.Ints(bytes, 1, n, out int end);
+        if (count == 1 && Scanset(bytes, end, p.Buffer))
+            ++count;
+        int index = n[0];
+        if (count < 1 || index < 0 || index >= MaxFonts)
+            return;   // "Bad FONT command"
+        if (p.Buffer[0] != 0)
+        {
+            DestroyFont(p.Fonts[index]);
+            var file = Line(p.Buffer, 0);
+            string name = Encoding.Latin1.GetString(file);
+            var font = _content.Font(Encoding.UTF8.GetString(file));
+            Call("font", name, font?.Leading ?? -1);
+            p.Fonts[index] = font == null ? null : new SlideFont(name, font);
+        }
+        SetFont(p.Fonts[index]);
+    }
+
+    /// <summary>
+    /// ParseTextLines: the buffer's text up to its NUL split at its
+    /// newlines (each made a NUL), at most MAX_TEXT_LINES; a newline at the
+    /// end starts no line.
+    /// </summary>
+    private static int ParseTextLines(Show p)
+    {
+        int end = Array.IndexOf(p.Buffer, (byte)0);
+        int at = 0, i = 0;
+        for (; i < MaxTextLines && at < end; ++i)
+        {
+            int term = Array.IndexOf(p.Buffer, (byte)'\n', at, end - at);
+            if (term < 0)
+                term = end;
+            p.Buffer[term] = 0;
+            p.TextLines[i] = (at, 0, 0);
+            at = term + 1;
+        }
+        return i;
+    }
+
+    /// <summary>TFI: the words fade in from the fade colour over the transition.</summary>
+    private IEnumerable<int> FadeTextIn(Show p, string bytes)
+    {
+        CopyString(p.Buffer, Encoding.Latin1.GetBytes(bytes));
+        p.LinesCount = ParseTextLines(p);
+        Unbatch(p);
+        short leading = (short)(_font?.Font.Leading ?? 0);   // GetContextFontLeading: 0 without a font
+        short height = (short)p.ClipR.H;
+        short y = p.TextVPos switch
+        {
+            'T' => leading,
+            'M' => (short)((height - p.LinesCount * leading) / 2),
+            _ => (short)(height - p.LinesCount * leading),
+        };
+        p.TFadeR = p.ClipR;
+        p.TFadeR.Y = (short)(p.TFadeR.Y + y - leading);
+        p.TFadeR.H = (short)((p.LinesCount + 1) * leading);
+        var words = new List<string>();
+        for (int i = 0; i < p.LinesCount; ++i, y += leading)
+        {
+            p.TextLines[i] = (p.TextLines[i].At, ScreenWidth / 2, y);
+            words.Add(Encoding.UTF8.GetString(Line(p.Buffer, p.TextLines[i].At)));
+        }
+        Words.Add((Now, string.Join(" / ", words)));
+        for (int i = 0; i < p.LinesCount; ++i)
+            DrawTextLine(p, i, p.TextFadeColor, p.TextFadeColor);
+        SetTransitionSource(p.TFadeR);
+        Call("batch");
+        for (int i = 0; i < p.LinesCount; ++i)
+            DrawTextLine(p, i, p.TextColor, p.TextBackColor);
+        foreach (var s in ScreenTransition(p.TFadeR))
+            yield return s;
+        Call("unbatch");
+    }
+
+    /// <summary>A TFI line, as its place in the buffer now reads.</summary>
+    private void DrawTextLine(Show p, int i, Rgb fore, Rgb back)
+    {
+        var (at, x, y) = p.TextLines[i];
+        DrawTextEffect(Line(p.Buffer, at), x, y, fore, back, p.TextEffect);
+    }
+
+    /// <summary>DrawTextEffect: traced (font.c's font_DrawTracedText) for 'T', plain in the fore colour for anything else.</summary>
+    private void DrawTextEffect(byte[] text, int x, int y, Rgb fore, Rgb back, int effect)
+    {
+        if (effect == 'T')
+        {
+            var oldFg = _foreground;
+            _foreground = back;
+            DrawText(text, x - 1, y);
+            DrawText(text, x + 1, y);
+            DrawText(text, x, y - 1);
+            DrawText(text, x, y + 1);
+            _foreground = fore;
+            DrawText(text, x, y);
+            _foreground = oldFg;
+        }
+        else
+        {
+            _foreground = fore;
+            DrawText(text, x, y);
+        }
+    }
+
+    /// <summary>font_DrawText on the screen, centred on its baseline, in the context's font and foreground colour.</summary>
+    private void DrawText(byte[] text, int x, int y)
+    {
+        int ox = _clip?.X ?? 0, oy = _clip?.Y ?? 0;
+        Calls.Add(new SlideCall(Now, "text", new object[]
+            {
+                Encoding.Latin1.GetString(text), (short)x + ox, (short)y + oy, (int)TextAlign.Center, (int)_foreground.R,
+                (int)_foreground.G, (int)_foreground.B, _font?.File ?? "",
+            }.Concat(ClipArgs()).ToArray()) { Font = _font?.Font, Text = text });
+    }
+
+    /// <summary>gfx_common.c's SetTransitionSource: ExpandRect's rectangle copied from the screen to the transition screen.</summary>
+    private void SetTransitionSource(URect r)
+    {
+        const int expansion = 2;
+        if (r.X - expansion >= 0)
+        {
+            r.W += expansion;
+            r.X -= expansion;
+        }
+        else
+        {
+            r.W += r.X;
+            r.X = 0;
+        }
+        if (r.Y - expansion >= 0)
+        {
+            r.H += expansion;
+            r.Y -= expansion;
+        }
+        else
+        {
+            r.H += r.Y;
+            r.Y = 0;
+        }
+        r.W = r.X + r.W + expansion <= ScreenWidth ? r.W + expansion : ScreenWidth - r.X;
+        r.H = r.Y + r.H + expansion <= ScreenHeight ? r.H + expansion : ScreenHeight - r.Y;
+        Call("transitionsource", (int)(short)r.X, (int)(short)r.Y, (int)(short)r.W, (int)(short)r.H);
+    }
+
+    /// <summary>
+    /// gfx_common.c's ScreenTransition within a rectangle: the transition
+    /// screen over the screen (the batch let go), then each sleep of
+    /// ONE_SECOND / 100 a new TransitionAmount, until 255 once
+    /// ONE_SECOND * 31 / 60 has gone.
+    /// </summary>
+    private IEnumerable<int> ScreenTransition(URect r)
     {
         const long duration = OneSecond * 31 / 60;
+        Call("transition", r.X, r.Y, r.W, r.H);
         long start = Now;
         int amount = 0;
         while (amount < 255)
@@ -474,6 +781,7 @@ public sealed class SlidePresentation
             foreach (var s in Sleep(OneSecond / 100))
                 yield return s;
             amount = (int)Math.Min(255, (Now - start) * 255 / duration);
+            Call("transitionstep", amount);
         }
     }
 
@@ -576,7 +884,10 @@ public sealed class SlidePresentation
 /// <summary>The parts of sscanf the slide shows' opcodes use, as glibc's does them.</summary>
 public static class SlideScan
 {
-    private static bool Space(char c) => c is ' ' or '\t' or '\n' or '\v' or '\f' or '\r';
+    /// <summary>isspace in the C locale.</summary>
+    public static bool IsSpace(char c) => c is ' ' or '\t' or '\n' or '\v' or '\f' or '\r';
+
+    private static bool Space(char c) => IsSpace(c);
 
     /// <summary>"%Ns": a word of at most <paramref name="max"/> characters after any blanks; false at the end.</summary>
     public static bool Word(string s, int from, int max, out string word, out int end)
@@ -597,9 +908,13 @@ public static class SlideScan
     /// <paramref name="into"/>; how many were read, or -1 (EOF) if the
     /// string ends before the first.
     /// </summary>
-    public static int Ints(string s, int count, int[] into, int from = 0)
+    public static int Ints(string s, int count, int[] into, int from = 0) => Ints(s, count, into, out _, from);
+
+    /// <summary>As <see cref="Ints(string, int, int[], int)"/>, with where the last number read ends.</summary>
+    public static int Ints(string s, int count, int[] into, out int end, int from = 0)
     {
         int i = from;
+        end = from;
         for (int k = 0; k < count; ++k)
         {
             while (i < s.Length && Space(s[i]))
@@ -620,24 +935,40 @@ public static class SlideScan
                 ++j;
             }
             into[k] = unchecked((int)(negative ? -v : v));
-            i = j;
+            i = end = j;
         }
         return count;
     }
 
-    /// <summary>"%x".</summary>
+    /// <summary>
+    /// "%x" as glibc reads it: blanks, an optional sign, an optional 0x,
+    /// hex digits (strtoul's: a value past 64 bits is ULONG_MAX, a minus
+    /// negates any other), kept to 32 bits; false if there are no digits.
+    /// </summary>
     public static bool Hex(string s, out uint value)
     {
         value = 0;
         int i = 0;
         while (i < s.Length && Space(s[i]))
             ++i;
+        bool negative = false;
+        if (i < s.Length && s[i] is '+' or '-')
+            negative = s[i++] == '-';
         if (i + 1 < s.Length && s[i] == '0' && s[i + 1] is 'x' or 'X' && i + 2 < s.Length && Uri.IsHexDigit(s[i + 2]))
             i += 2;
         int start = i;
-        while (i < s.Length && Uri.IsHexDigit(s[i]))
-            value = value * 16 + (uint)Convert.ToInt32(s[i++].ToString(), 16);
-        return i > start;
+        ulong v = 0;
+        bool overflow = false;
+        for (; i < s.Length && Uri.IsHexDigit(s[i]); ++i)
+        {
+            overflow |= v > ulong.MaxValue >> 4;
+            v = (v << 4) | (uint)Convert.ToInt32(s[i].ToString(), 16);
+        }
+        if (i == start)
+            return false;
+        v = overflow ? ulong.MaxValue : negative ? unchecked(0UL - v) : v;
+        value = unchecked((uint)v);
+        return true;
     }
 }
 
