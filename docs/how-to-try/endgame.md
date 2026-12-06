@@ -1,6 +1,6 @@
 # How to try it: the endgame
 
-The endgame makes the Sa-Matra's system real, fights the last battle and ends the game in victory (`docs/plans/endgame.md`). It's being built item by item; this page grows with it. Built so far: item 1, the Sa-Matra's guards, item 2, the Sa-Matra's touch, item 3, the Sa-Matra as a ship, item 4, the Sa-Matra drawn, item 5, the last battle in the world, item 6, the victory, and item 7, the ending's pictures.
+The endgame makes the Sa-Matra's system real, fights the last battle and ends the game in victory (`docs/plans/endgame.md`). It's being built item by item; this page grows with it. Built so far: item 1, the Sa-Matra's guards, item 2, the Sa-Matra's touch, item 3, the Sa-Matra as a ship, item 4, the Sa-Matra drawn, item 5, the last battle in the world, item 6, the victory, item 7, the ending's pictures, and item 8, the slides' text.
 
 What you can try, each in its item's section below:
 
@@ -10,8 +10,9 @@ What you can try, each in its item's section below:
 - **The Sa-Matra as a ship** (item 3). `--start-battle lastbat` fights the last battle headless: the Sa-Matra at the arena's centre with its eight generators, turret and gate, comets and sentinels at the players' ships, no planet or asteroids; destroy the generators and the gate turns black, ending the battle for the bomb's carrier (`--start-bomb-ship`) *[since item 6, won, the game's end for everyone: the victory, below]*. The world doesn't lead to it yet (item 5) *[since item 5 it does, below]*.
 - **The Sa-Matra drawn** (item 4). Windowed, `--start-battle lastbat` shows the last battle as UQM draws it: the Sa-Matra's hull, its turret's furnace, its gate (a blue force field, black once the generators are gone), the red generators and their deaths, the yellow comets, the green sentinels and their deaths, and the blasts of their hits; the status panel's top half is the Sa-Matra's captain's window alone; and no player's camera ever zooms fully in.
 - **The last battle in the world** (item 5). Destroy the six remnants with the host's bomb ship and the finale follows: the Yehat rebels' cavalry (if the civil war has them), a story pause for everyone, their ships joining the host's fleet; the host's encounter screen with the Sa-Matra, no ships, Hail and Attack alike; the Talking Pet's pep talk, another story pause; then the last battle at the Sa-Matra's place, which anyone may join by its marker. Through the bomb ship's death the game is over; through the gate everyone is told the battle is won, and the game goes on (the victory is item 6) *[since item 6 the gate is the victory, below]*. A save made in the finale loads back into it. The Kohr-Ah's genocide waits meanwhile.
-- **The victory** (item 6). The bomb ship through the gate ends the game for everyone, won: the world stops wherever each player is, every screen fades to black and says the war is won (the ending's slides, credits and out-takes come with items 7, 8 and 10) *[since item 7 the slides' pictures come first, below]*, nothing is saved after it, and a guest coming later is refused. `--start-ending` brings it at once, or a few seconds on so a guest can join first.
-- **The ending's pictures** (item 7). After the victory every screen plays UQM's ending slides as UQM's own player plays them: the host's flagship, drawn from its slots, flying out of the Sa-Matra, the captain at the window as it explodes, then the last slides (their words are item 8's). Esc ends the sequence playing, the next going on; Enter, Alt or Right skips a wait. Then the victory's words.
+- **The victory** (item 6). The bomb ship through the gate ends the game for everyone, won: the world stops wherever each player is, every screen fades to black and says the war is won (the ending's slides, credits and out-takes come with items 7, 8 and 10) *[since item 7 the slides' pictures come first, since item 8 with their words, below]*, nothing is saved after it, and a guest coming later is refused. `--start-ending` brings it at once, or a few seconds on so a guest can join first.
+- **The ending's pictures** (item 7). After the victory every screen plays UQM's ending slides as UQM's own player plays them: the host's flagship, drawn from its slots, flying out of the Sa-Matra, the captain at the window as it explodes, then the last slides with their words (item 8). Esc ends the sequence playing, the next going on; Enter, Alt or Right skips a wait. Then the victory's words.
+- **The slides' text** (item 8). The ending's last slides carry their words as UQM's player draws them: the angel, the escape pod, the Ur-Quan's fate, a line or two at a time in the slides' font, white traced in black, each fading in over its picture and out again to the slide's colour. Esc ends the sequence as before, a fade under way finishing first.
 
 Each item says what to try, the headless runs that show it (each run as the item was built, its output as it came), what's different from UQM and what's left.
 
@@ -36,6 +37,8 @@ Item 4's tests: `BattleDrawTests` (topic `drawing`: `draw-last`, UQM's own last 
 Item 5's tests: `LastBattleTests` (topic `world`: the whole finale, the cavalry's lines on everyone's screen, no lock, eight ships given, the screen's view, Attack into the pep talk, each pause's closing lines on a round of its own, the battle with the host's armada (the flagship last), the host's pick, a guest told and joining by the marker, the gate reached, the notices, no salvage or tally; Hail as Attack with no cavalry; a guest holding the Yehat's lock as the six die; the world running while the host's screen is up, and the screen again for a host back; question 7's saves: before the cavalry's ships into their talk, after them into the screen, no ships given twice; one in the last battle, the host at the screen, a guest outside, a fleet ship lost gone; one with no cavalry due; finale saves refused without the bomb ship at the Sa-Matra, condition by condition; a cavalry with room for one giving one Terminator and no Fury; the battle waiting for the host's ship back in flight in the Sa-Matra's system; a guest's Pet talk frozen under the pep talk keeping its "compel that ship"), `KohrAhTests` (topic `story`: a genocide step held a week on at the screen, after a load and in the battle; one due in the cavalry's or the pep talk's pause waiting for its end, then held; none held in a guest's endless-fleet fight or the six's fight, held once they're destroyed; the win ending the hold), `SaMatraTests` (topic `world`: the six's destruction starting the finale, with or without the cavalry), `EncounterScreenTests` (topic `drawing`: the last battle's screen against UQM's, from its meeting), `MeetingWireTests` (topic `world`: its screen over the wire unchanged) and `BattleWireTests` (topic `combat`: its end told with no tally).
 
 Item 7's tests: `PresentationTests` (topic `drawing`: every scenario of `tests/golden/presentation.json` call for call at its tick: the ending with five flagships, three Escs (one in each sequence), Escs the flushes forget, the skips where they skip and where they don't, and the synthetic show's every opcode edge; three Escs through the ending, each ending only its sequence; the flagship's picture and each of its rotations the pixels UQM's `RotateFrame` made; the player run a frame at a time making the same calls; the screen painted, the flagship on it, and its fades; sscanf's numbers; bilinear scaling's size and hot spot) and `VictoryTests` (the menu keys, a script's too, going to the ending). The recording is made with `--only presentation` (needs the content; a few seconds: `tests/golden/presentation.json`, new; `docs/uqm-data.md`).
+
+Item 8's tests: `PresentationTests` (topic `drawing`: the text's scenarios of `tests/golden/presentation.json` call for call with the others (an Esc in `final`'s first fade, and the synthetic text show reaching every text opcode's edge, without keys and with them); `final`'s 42 lines put up, each faded in and out over 440 ticks in 55 steps; the first words' pixels white and traced in black in `slides.fon`; a transition blending from its source to the new words within its rectangle only; an Esc in a text fade ending the show after it; a `TFO` drawing what its lines' places in the buffer read now; glibc's hex for the colours (14); a text with no font drawing nothing) and `FontTests` (topic `drawing`: `slides.fon` loaded from its folder as UQM loads it, and `final`'s 87 lines laid out as UQM's `TextRect` and `_text_blt` lay them out, from `tests/golden/fonts.json`). Both recordings are remade with `--only presentation` and `--only fonts` (needs the content; `docs/uqm-data.md`).
 
 Item 6's tests: `VictoryTests` (topic `net`: the gate won with three guests, one in the last battle, one in a battle of its own and one in orbit: the victory in that frame, everyone sent it with the host's flagship's slots and each client showing it, the world stopped (no frame, no ship moving, the other battle frozen), told once, nothing saved, a late guest and a guest who left refused with the victory's words; the carrier dying at the gate the game over, not the victory; `--start-ending` at its frame with a guest in a battle, a story pause on and the host's pause on, at once, refused, and dropped once the game is lost or won at the gate first; the notice's slots on the wire, only the victory's, bad ones refused; the victory taking over the client's screen; every other battle taking no frame in the victory's), `LastBattleTests` (the gate's win the victory), `KohrAhTests` (the win ending the hold with the world), `SaMatraBattleTests` (the gate's win with the carrier alive the victory, dying the game over) and `MeetingWireTests` (protocol 45; `--start-ending` bringing no victory while the flagship waits at its surrender's closing lines). `tools/test_network.py` checks it with real processes (below).
 
@@ -476,11 +479,11 @@ Not tried by hand: winning through the gate (a headless script can't fly the las
 
 ### What's different from UQM
 
-Row 97 (the victory with several players: everyone's game over, won; nothing saved; late guests refused; each client's own screen) and row 50 (the victory ends the game as a loss does). UQM goes on to its slides, credits and out-takes and then its main menu; here the victory's words stand in for the first three until items 7, 8 and 10, and the port has no main menu, so leaving the screen ends the program.
+Row 97 (the victory with several players: everyone's game over, won; nothing saved; late guests refused; each client's own screen) and row 50 (the victory ends the game as a loss does). UQM goes on to its slides, credits and out-takes and then its main menu; here the victory's words stand in for the first three until items 7, 8 and 10 *[since items 7 and 8 the slides come first, their pictures and words; the credits and the out-takes are item 10's]*, and the port has no main menu, so leaving the screen ends the program.
 
 ### Known limits of item 6
 
-- **The ending's screens** are items 7 (the slides' pictures), 8 (their text) and 10 (the credits and the out-takes): until then the victory's words on the game over's screen.
+- **The ending's screens** are items 7 (the slides' pictures), 8 (their text) and 10 (the credits and the out-takes): until then the victory's words on the game over's screen. *[Since items 7 and 8 the slides play, pictures and words; the credits and the out-takes are still to come.]*
 - **The out-takes' Utwig song field** (`UTWIG_HAVE_ULTRON`, for the audio stage) isn't sent with the victory.
 - **No sounds or music**: the ending's are the audio stage's.
 
@@ -489,7 +492,7 @@ Row 97 (the victory with several players: everyone's game over, won; nothing sav
 After the victory (item 6) every player's screen plays UQM's ending as UQM's own slide show player (`intro.c`) plays it, with the host's flagship as the victory sent it. What happens:
 
 1. **Victory's fade.** The screen fades to black over half a second (`fmv.c`'s `Victory`).
-2. **The slides.** `slides.ending` (`base/cutscene/ending/ending.txt`) runs its three sequences one after another, each followed by a second's pause (the music's fade, music or not): `victory1` (about 11 s: the flagship flying out of the Sa-Matra, drawn from the host's flagship's slots on the skeleton, as `Present_GenerateSIS` draws it: every drive, jet and module piece in its slot, turned to 49 angles and scaled as it flies, a small craft beside it scaled smoothly), `victory2` (about 14 s: the captain at the window, the countdown, the Sa-Matra's explosion, 239 frames) and `final` (about 3½ minutes: the last slides, fading through black and white). `final`'s words (the angel, the Ur-Quan's fate) are item 8's: until then its pictures stand without them, for as long as UQM shows the words.
+2. **The slides.** `slides.ending` (`base/cutscene/ending/ending.txt`) runs its three sequences one after another, each followed by a second's pause (the music's fade, music or not): `victory1` (about 11 s: the flagship flying out of the Sa-Matra, drawn from the host's flagship's slots on the skeleton, as `Present_GenerateSIS` draws it: every drive, jet and module piece in its slot, turned to 49 angles and scaled as it flies, a small craft beside it scaled smoothly), `victory2` (about 14 s: the captain at the window, the countdown, the Sa-Matra's explosion, 239 frames) and `final` (about 3½ minutes: the last slides, fading through black and white). `final`'s words (the angel, the Ur-Quan's fate) are drawn with its pictures (item 8, below).
 3. **Keys** (UQM's menu keys as the port has them): Esc or Backspace ends the sequence playing, and the next one starts (Escape three times ends the ending); Enter, Space, Alt or Right skips the wait playing (a `WAIT`, not a `SYNC`, a `DSYNC` or a fade's wait). A key held down counts once. A key pressed as a sequence starts or ends, or in the pause between two, is forgotten, as UQM's `FlushInput` forgets it.
 4. **The words.** When the ending is over, the victory's words (item 6) come at once on the black screen; Enter or Esc there leaves, as before.
 5. **An ending that can't play.** If the slides can't be played (a picture or ANI file in the content that won't load, or a victory without the host's flagship), the ending is given up: the log says "Ending: given up (why)" and the victory's words come (at once if the slides had started, after the victory's half-second fade if not).
@@ -520,7 +523,50 @@ Row 97 (the victory with several players): each client plays its own ending, on 
 
 ### Known limits of item 7
 
-- **No words**: `final`'s text, and the text's fades in and out, are item 8's; the pictures wait as long as UQM's words take (`TFI` and `TFO` keep their transitions' time).
 - **No music**: `MUSIC` is noted (each sequence's file is logged in the player's calls) and left for the audio stage.
 - **Scaling** is checked by eye: nearest (the flagship) and bilinear (the small craft) are canvas.c's sizes and hot spots and its sampling, but the pixels laid on the screen use the port's blending; exact scaling waits for the visual-fidelity pass with the battle's smooth zoom. The rotation's pixels are UQM's exactly (checked against `RotateFrame`'s).
 - **The credits and the out-takes** (item 10) and the intro (item 9) aren't built.
+
+## Item 8: the slides' text
+
+The ending's slides now carry their words (`final.txt`'s, the only shipped script with text), drawn as UQM's own slide show player (`intro.c`) draws them. What happens in `final`:
+
+1. **The font.** `FONT 0 base/fonts/slides.fon` loads the slides' font (the content's folder of character pictures, loaded as UQM's `_GetFontData` loads it); a show starts with no font and gives back the one it was called with when it ends.
+2. **The colours and the place.** `TC`, `TBC` and `TFC` set the words' colour (white), their trace's (black) and the colour they fade from and to (the slide's own: dark blue, grey, orange); `TVA` puts them at the top, middle or bottom of the clip, `TE` traced or plain.
+3. **The words.** Each `TFI` puts up a line or two (split at their line breaks, at most 15), centred, the font's line spacing apart: drawn first in the fade colour, then over 440 ticks (55 steps) blended into white traced in black, only within the words' rectangle. Each `TFO` fades the same lines back to the fade colour the same way. Between them the pictures wait (`WAIT`, `SYNC`) as before, so `final` still takes about 3½ minutes.
+4. **Keys.** As in item 7: Esc ends the sequence, a fade under way finishing first (UQM's `ScreenTransition` takes no keys); Enter, Space, Alt or Right skips a wait.
+
+A headless client logs each line put up (`TFI`'s and `TEXT`'s words, the lines joined by " / "), and its report's `ending` gains `words` (each with its tick).
+
+Tried headless (`--host --no-upnp --port 47611 --id host --name Host --save FILE`, a scratch file): `--start-bomb-ship --start-ending 0 --script "none:48,cancel:120,cancel:240,none:600" --quit-after 1000` (two Escs: `victory1` and `victory2` cut short, `final` playing). The log after the victory's lines:
+
+```
+Ending: base/cutscene/ending/ending.txt begins
+Ending: base/cutscene/ending/victory1.txt begins
+Ending: base/cutscene/ending/victory1.txt ends (cancelled)
+Ending: base/cutscene/ending/victory2.txt begins
+Ending: base/cutscene/ending/victory2.txt ends (cancelled)
+Ending: base/cutscene/ending/final.txt begins
+Ending: "When I awoke, there was an angel / floating above me."
+Ending: "I knew I was dead."
+Ending: "But if one HAS to die, I thought / to myself..."
+Ending: "...this was definitely the RIGHT / way to be dead."
+Ending: "That was about the time I heard / Talana's voice..."
+Ending: "...telling me to stop babbling / and listen for a moment."
+Ending: "She told me that the escape pod / had almost been torn in half."
+Ending: "I had been unconscious for over / three weeks..."
+```
+
+The report's `ending` at frame 1000: not over, its clock at 34693, `final` begun at 6443, eight words, the first at 9143 and the rest 2,980 to 3,400 ticks apart (12543, 15523, 18923, 22323, 25723, 29123, 32523).
+
+Tried windowed (under `xvfb-run -a -s "-screen 0 1280x960x24"`, the window 1024 by 768 here, so the 320 by 240 screen three times over with a black edge; `--screenshot FILE.png` as each quits), the host with the same two Escs, quitting at frames 266, 300 and 352: at 266 (tick 8993) the angel's slide alone; at 300 (tick 10173) "When I awoke, there was an angel / floating above me." in white traced in black above the angel; at 352 (tick 11989) the same words half way through their `TFO`, fading to dark blue.
+
+### What's different from UQM
+
+Nothing new in the rules: the words, their places, colours and timing are UQM's, call for call. The transition's blend (the new words over the old screen, 255 minus the step's amount) is the port's arithmetic; UQM leaves it to its graphics backend. Each step is shown from its tick at the client's next frame (24 a second), so some of the 55 steps fall between two frames.
+
+### Known limits of item 8
+
+- **The look** is checked by eye: the words are drawn on the 320 by 240 screen in UQM's font and colours, and that screen scaled up whole (nearest); the visual-fidelity pass may change how it's scaled.
+- **No music**: `MUSIC` is still the audio stage's.
+- **The intro** (item 9), whose slides have words too, and **the credits and the out-takes** (item 10) aren't built.
