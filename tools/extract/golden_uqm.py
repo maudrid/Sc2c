@@ -1445,9 +1445,13 @@ FONT_TEXTS = [
     b"x" * 99, b"y" * 100, b"z" * 101, b"w" * 150,
 ]
 # The slide shows' fonts, which they load by folder (intro.c's FONT, not a
-# resource), and the show whose words are laid out in it, centred as TFI
-# lays them out (endgame item 8).
-SLIDE_FONTS = ["base/fonts/slides.fon"]
+# resource), and the show whose words are laid out in the first, centred as
+# TFI lays them out (endgame item 8). base/fonts is a folder of folders with
+# six fontgradient pictures among its files, which sscanf's "%x." reads as
+# character 0xF each: no shipped script loads it, the synthetic text show
+# does (duplicates dropped as _GetFontData drops them).
+SLIDE_FONTS = ["base/fonts/slides.fon", "base/fonts"]
+SLIDE_TEXT_FONT = SLIDE_FONTS[0]
 SLIDE_TEXT_SHOW = "base/cutscene/ending/final.txt"
 
 
@@ -1512,7 +1516,8 @@ def record_fonts(uqm, fonts_exe, strings_exe, package):
         slide_lines = slide_text_lines(z.read(SLIDE_TEXT_SHOW))
         for path in set(fonts.values()) | set(SLIDE_FONTS):
             for n in z.namelist():
-                if n.startswith(path + "/") and not n.endswith("/"):
+                if (n.startswith(path + "/") and not n.endswith("/")
+                        and (path not in SLIDE_FONTS[1:] or "/" not in n[len(path) + 1:])):
                     local = os.path.join(tmp, n)
                     os.makedirs(os.path.dirname(local), exist_ok=True)
                     with open(local, "wb") as f:
@@ -1535,7 +1540,7 @@ def record_fonts(uqm, fonts_exe, strings_exe, package):
                                   "game_string": n})
                     lines.append(f"text {fonts[key]} {align} "
                                  f"{game[n].hex() or '-'}")
-        for folder in SLIDE_FONTS:
+        for folder in [SLIDE_TEXT_FONT]:
             for n, text in enumerate(slide_lines):
                 cases.append({"font": folder, "align": 1,
                               "slide_text": [SLIDE_TEXT_SHOW, n]})
@@ -1572,7 +1577,10 @@ def record_fonts(uqm, fonts_exe, strings_exe, package):
         "tools/extract/golden/fonts.c). Fonts are content (CC BY-NC-SA "
         "2.5), so everything here is a SHA-256 of compact JSON.",
         "Also the slide shows' fonts (SLIDE_FONTS), which intro.c's FONT "
-        "loads by folder, not as a resource.",
+        "loads by folder, not as a resource: slides.fon, and base/fonts, "
+        "whose six fontgradient pictures sscanf's \"%x.\" reads as "
+        "character 0xF, one kept (the first by name after glibc's merge "
+        "sort, the Leading its alone) and the rest dropped.",
         "fonts: by folder. metrics: [Leading, LeadingWidth]. glyphs: by "
         "character number, [char, width, height, hot_x, hot_y, disp_width, "
         "disp_height, alpha as lowercase hex].",
@@ -10514,7 +10522,11 @@ PRESENTATION_SYNTHETIC = {
     # holds (511 bytes), no words; TFO after TEXT, ANI and FONT wrote over TFI's buffer (its lines read what's
     # there: the middle of a character, the ANI's file, an empty first line), and in another font; a font
     # reloaded while it's the context's; characters the font hasn't got; a CALL of a show with its own fonts (none
-    # at first) and TFO without TFI (no lines, an empty rectangle), the caller's font back after it.
+    # at first) and TFO without TFI (no lines, an empty rectangle), the caller's font back after it. Then (review
+    # round 1): one folder loaded into two indices, the first replaced while the second is the context's (UQM's
+    # DestroyFont compares FONT pointers: the context's font stays); a folder with no file in it (base/cutscene:
+    # LoadDirEntryTable's empty listing, no font) and base/fonts (its six fontgradient pictures character 0xF by
+    # sscanf's "%x.", the first kept); TEXT's and FONT's 255 bytes (%255[^\n]) read back by TFO past them.
     "synthetic/text.txt": [
         "DIMS 320 200", "ANI base/cutscene/ending/ending.ani", "DRAW 0", "TFI no font yet",
         "TEXT 160 100 no font either", "FONT 5 base/fonts/starcon.fon", "FONT -1 base/fonts/starcon.fon", "FONT",
@@ -10532,7 +10544,12 @@ PRESENTATION_SYNTHETIC = {
         "TFI in slides\nthen starcon", "FONT 3", "TFO", "FONT 3 base/fonts/slides.fon",
         "TFI \u00fcn\u00efc\u00f6d\u00e9 \u2713", "TFO", "TBC 123456789abcdef0123", "TC zz", "TFC +0x10",
         "TEXT 160 150 saturated", "TFI fading from 16", "TFO", "CALL synthetic/textinner.txt", "TFI after the call", "TFO",
-        "TFI", "WAIT 100"],
+        "TFI", "FONT 0 base/fonts/slides.fon", "FONT 1 base/fonts/slides.fon", "FONT 0 base/fonts/starcon.fon",
+        "TFI a font replaced", "TFO", "FONT 2 base/cutscene", "TVA T", "TFI no font in a folder of folders", "TFO",
+        "FONT 2 base/fonts", "TFI the gradient font", "TFO", "FONT 3", "TVA B",
+        "TFI " + "x" * 200 + "\n" + "y" * 100 + "\ntail", "TEXT 160 100 " + "b" * 400, "TFO",
+        "TFI " + "x" * 200 + "\n" + "y" * 100 + "\ntail", "FONT 4 " + "c" * 300, "TFO", "FONT 3",
+        "WAIT 100"],
     "synthetic/textinner.txt": [
         "TFO", "TEXT 160 100 no font in here", "FONT 0 base/fonts/starcon.fon", "TVA M", "TFI inner words",
         "WAIT 200"],
@@ -10754,8 +10771,15 @@ def check_presentation_text(by):
     loads = [c[2:] for c in t if c[1] == "font"]
     if loads != [["base/fonts/missing.fon", -1], ["base/cutscene/ending/ending.txt", -1],
                  ["base/fonts/slides.fon", 20], ["base/fonts/starcon.fon", 11], ["base/fonts/slides.fon", 20],
-                 ["base/fonts/starcon.fon", 11]]:
+                 ["base/fonts/starcon.fon", 11], ["base/fonts/slides.fon", 20], ["base/fonts/slides.fon", 20],
+                 ["base/fonts/starcon.fon", 11], ["base/cutscene", -1], ["base/fonts", 12], ["c" * 255, -1]]:
         raise RuntimeError(f"presentation: the synthetic text show loaded {loads}")
+    # One folder in two indices: replacing the first leaves the second, the context's, as it is.
+    last = max(i for i, c in enumerate(t) if c[1:] == ["font", "base/fonts/starcon.fon", 11])
+    if t[last - 1][1:] != ["setfont", "base/fonts/slides.fon"]:
+        raise RuntimeError(f"presentation: replacing a font not the context's changed the context's: {t[last - 1]}")
+    if any(c[9] != "" for c in texts(t) if c[2] == "no font in a folder of folders"):
+        raise RuntimeError("presentation: a folder with no file in it gave a font")
     rects = transitions(t)
     # No font: a Leading of 0 (the bottom, an empty rectangle); T, M, the two blanks' bottom; 17 lines at the bottom
     # (15 of them, above the clip).
@@ -10771,6 +10795,9 @@ def check_presentation_text(by):
             raise RuntimeError(f"presentation: TFO after {what} didn't draw {line!r} from the buffer")
     if "line 10 " + "x" * 13 not in words or any(w.startswith("line 11") for w in words):
         raise RuntimeError("presentation: the long TFI wasn't cut at the buffer's 511 bytes")
+    for ch in "bc":
+        if ch * 255 not in words or ch * 54 not in words or ch * 256 in words or ch * 55 in words:
+            raise RuntimeError(f"presentation: {'TEXT' if ch == 'b' else 'FONT'} wasn't cut at 255 bytes")
     inner = [i for i, c in enumerate(t) if c[1:] == ["begin", "synthetic/textinner.txt"]][0]
     at = t[inner - 1:]
     if [c[1:] for c in at[:2]] != [["setfont", ""], ["begin", "synthetic/textinner.txt"]] \
@@ -10894,8 +10921,10 @@ def record_presentation(uqm, exe, strings_exe, package):
         "[\"flushed\", key] one forgotten; [\"over\"] Victory returned.",
         "The text (endgame item 8): [\"font\", file, leading] LoadFontFile, "
         "the font's Leading (the tallest character's height plus two, as "
-        "gfxload.c's _GetFontData gives it; -1: no font, the file not a "
-        "folder; fonts.json has slides.fon loaded by UQM's own _GetFontData); "
+        "gfxload.c's _GetFontData gives it, a character's duplicate images "
+        "dropped; -1: no font, the file not a folder or a folder with no "
+        "regular file named with a '.'; fonts.json has slides.fon and "
+        "base/fonts loaded by UQM's own _GetFontData); "
         "[\"setfont\", file] SetContextFont on the screen (\"\": none; each "
         "show starts with none and gives the font back as it ends, after "
         "destroying its own, font.c's DestroyFont setting none first if one "

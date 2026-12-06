@@ -37,6 +37,8 @@
 #include "libs/graphics/gfxload.c"
 #include "libs/graphics/font.c"
 #include <dirent.h>
+#include <stdio.h>
+#include <sys/stat.h>
 #include <stdlib.h>
 
 const char *_cur_resfile_name;
@@ -66,8 +68,9 @@ void *HMalloc (size_t size) { return malloc (size); }
 void *HCalloc (size_t size) { return calloc (1, size); }
 void HFree (void *p) { free (p); }
 
-/* The directory listing: a sorted list of the names in a folder that
- * contain the pattern, standing in for LoadDirEntryTable's string table. */
+/* The directory listing: a sorted list of the regular files' names in a
+ * folder that contain the pattern and don't start with '.', standing in
+ * for LoadDirEntryTable's string table (direct.c; none is no table, 0). */
 typedef struct
 {
 	int count;
@@ -94,12 +97,22 @@ LoadDirEntryTable (uio_DirHandle *dirHandle, const char *path,
 		return NULL;
 	while ((e = readdir (d)))
 	{
+		char file[4096];
+		struct stat sb;
 		if (!strstr (e->d_name, pattern) || e->d_name[0] == '.')
+			continue;
+		snprintf (file, sizeof file, "%s/%s", path, e->d_name);
+		if (stat (file, &sb) != 0 || !S_ISREG (sb.st_mode))
 			continue;
 		l->names = realloc (l->names, (l->count + 1) * sizeof *l->names);
 		l->names[l->count++] = strdup (e->d_name);
 	}
 	closedir (d);
+	if (l->count == 0)
+	{
+		free (l);
+		return NULL;
+	}
 	qsort (l->names, l->count, sizeof *l->names, compare_names);
 	return (DIRENTRY_REF) l;
 }

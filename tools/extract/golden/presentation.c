@@ -372,14 +372,42 @@ typedef struct
 static const char *font_file (FONT f) { return f ? ((SLIDE_FONT *) f)->file : ""; }
 
 /* filegfx.c's LoadFontFile and gfxload.c's _GetFontData, for its Leading:
- * a folder (res_OpenResFile's directory; anything else gives no font, a
- * file failing to mount as a zip and to list), each name in it with a '.'
- * that sscanf (name, "%x.") reads as a character up to 0xFFFF, loaded with
- * UQM's PNG loader (one that doesn't load, or is empty, skipped), the
- * tallest character's height plus one, plus one. tests/golden/fonts.json
- * has the same folder loaded by UQM's own _GetFontData. Recorded:
- * [t, "font", file, leading], leading -1 for no font. */
+ * a folder (res_OpenResFile's directory). LoadDirEntryTable's listing: the
+ * regular files whose names have a '.', not first, in name order (uio
+ * sorts its listings); none gives no font (_GetFontData's err). Anything
+ * but a folder gives no font here: UQM 0.8.0 tries a file as a zip and
+ * then lists it as a folder it can't open (NULL to uio_getDirList once
+ * the assert is compiled out), which the port takes as no font (endgame
+ * item 8, reading (bj)). Each listed name that sscanf (name, "%x.") reads
+ * as a character up to 0xFFFF, loaded with UQM's PNG loader (one that
+ * doesn't load, or is empty, skipped); then qsort by character, glibc's a
+ * merge sort, so each character's images stay in name order, and the
+ * first kept, the rest dropped ("Duplicate image for character"); the
+ * tallest kept character's height plus one, plus one.
+ * tests/golden/fonts.json has the same folders loaded by UQM's own
+ * _GetFontData. Recorded: [t, "font", file, leading], leading -1 for no
+ * font. */
 static SDL_Surface *load_png (const char *path);
+
+typedef struct
+{
+	unsigned index;
+	char name[256];
+	int height;
+} FONT_CHAR;
+
+static int
+compare_names (const void *a, const void *b)
+{
+	return strcmp (*(char *const *) a, *(char *const *) b);
+}
+
+static int
+compare_chars (const void *a, const void *b)
+{
+	const FONT_CHAR *x = a, *y = b;
+	return x->index < y->index ? -1 : x->index > y->index;
+}
 
 FONT
 LoadFontFile (const char *pStr)
@@ -387,7 +415,9 @@ LoadFontFile (const char *pStr)
 	struct stat sb;
 	DIR *d;
 	struct dirent *e;
-	int leading = 0;
+	char **names = 0;
+	FONT_CHAR *chars = 0;
+	int count = 0, numChars = 0, i, leading = 0;
 	SLIDE_FONT *f;
 
 	if (stat (pStr, &sb) != 0 || !S_ISDIR (sb.st_mode) || !(d = opendir (pStr)))
@@ -398,20 +428,55 @@ LoadFontFile (const char *pStr)
 	while ((e = readdir (d)))
 	{
 		char path[4096];
-		unsigned index;
-		SDL_Surface *s;
-		if (!strstr (e->d_name, ".") || !strcmp (e->d_name, ".") || !strcmp (e->d_name, ".."))
-			continue;
-		if (sscanf (e->d_name, "%x.", &index) != 1 || index > 0xffff)
+		if (!strstr (e->d_name, ".") || e->d_name[0] == '.')
 			continue;
 		snprintf (path, sizeof path, "%s/%s", pStr, e->d_name);
-		if (!(s = load_png (path)))
+		if (stat (path, &sb) != 0 || !S_ISREG (sb.st_mode))
 			continue;
-		if (s->w && s->h && s->h + 1 > leading)
-			leading = s->h + 1;
-		SDL_FreeSurface (s);
+		names = realloc (names, (count + 1) * sizeof *names);
+		names[count++] = strdup (e->d_name);
 	}
 	closedir (d);
+	if (count == 0)
+	{
+		call ("\"font\", %s, -1", jstr (pStr));
+		return 0;
+	}
+	qsort (names, count, sizeof *names, compare_names);
+	for (i = 0; i < count; i++)
+	{
+		char path[4096];
+		unsigned index;
+		SDL_Surface *s;
+		if (sscanf (names[i], "%x.", &index) == 1 && index <= 0xffff)
+		{
+			snprintf (path, sizeof path, "%s/%s", pStr, names[i]);
+			if ((s = load_png (path)))
+			{
+				if (s->w && s->h)
+				{
+					chars = realloc (chars, (numChars + 1) * sizeof *chars);
+					chars[numChars].index = index;
+					strncpy (chars[numChars].name, names[i], sizeof chars[numChars].name - 1);
+					chars[numChars].name[sizeof chars[numChars].name - 1] = 0;
+					chars[numChars].height = s->h;
+					numChars++;
+				}
+				SDL_FreeSurface (s);
+			}
+		}
+		free (names[i]);
+	}
+	free (names);
+	qsort (chars, numChars, sizeof *chars, compare_chars);
+	for (i = 0; i < numChars; i++)
+	{
+		if (i > 0 && chars[i].index == chars[i - 1].index)
+			continue;   /* a duplicate image for the character: dropped */
+		if (chars[i].height + 1 > leading)
+			leading = chars[i].height + 1;
+	}
+	free (chars);
 	f = calloc (1, sizeof *f);
 	strncpy (f->file, pStr, sizeof f->file - 1);
 	f->leading = leading + 1;
