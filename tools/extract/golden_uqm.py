@@ -10417,6 +10417,283 @@ def record_encounter(uqm, exe, strings_exe, package):
     return data
 
 
+# ------------------------------------------------------------ the presentation player
+
+PRESENTATION_PROGRAM = os.path.join(HERE, "golden", "presentation.c")
+# intro.c's string tables (UQM's loader) and frames (pixmap.c's index
+# arithmetic), fmv.c's Victory, and UQM's PNG loader for the flagship's
+# pieces; rotozoom.c is included by the program itself.
+PRESENTATION_LINK = STRINGS_LINK + ["libs/strings/sfileins.c", "libs/graphics/pixmap.c", "uqm/fmv.c",
+                                    "libs/graphics/sdl/png2sdl.c"]
+# EMPTY_SLOT + 0, 1, 2 (sis.h): an empty drive, jet and module slot.
+EMPTY_DRIVE, EMPTY_JET, EMPTY_MODULE = 20, 21, 22
+PRESENTATION_SYNTHETIC = {
+    # Every opcode's edges that the content's slide shows don't reach: the
+    # opcode in lower case, a line with blanks before its opcode (intro.c
+    # skips the opcode's length from the line's start, not from the word),
+    # DRAW's forms (by index past the frames and below 0, two to five
+    # numbers, SIS in lower case, an angle again, scale 0, bad ones), the
+    # batching twice, a wait with no number, a fade with none, MOVIE (and
+    # bad ones), LINE (and a bad one), NOOP and an unknown opcode, a CALL
+    # of a missing file and of a show of its own (its own frames, clip and
+    # flagship picture, cancelled), an ANI of a missing file, the text's
+    # transitions.
+    "synthetic/main.txt": [
+        "dims 300 180", "  DIMS 320 200", "DIMS 320 200", "ANI base/cutscene/ending/victory2.ani", "DRAW 3",
+        "DRAW 300 10 20", "DRAW -1 5 5 128", "DRAW 2 50 60 200 0", "DRAW 2 50", "DRAW SIS 100 100",
+        "DRAW sis 100 100 128 45", "DRAW SIS 100 100 128 45", "DRAW SIS 120 90 0 90", "DRAW SIS", "DRAW",
+        "DRAW FOO 1 2", "NOOP whatever", "BOGUS 1 2 3", "LINE 10 20 30 40", "LINE 10 20", "SAVEBG", "BATCH",
+        "BATCH", "DRAW 4", "RESTBG", "UNBATCH", "UNBATCH", "WAIT notanumber", "FTW", "FTW 300", "FTC 100",
+        "SYNC 2000", "WAIT 1500", "MOVIE 20 5 9", "MOVIE 0 5 9", "MOVIE 10 9 5", "MOVIE 10 1 3", "RESYNC",
+        "DSYNC 100", "CALL synthetic/missing.txt", "CALL synthetic/inner.txt", "DRAW 5",
+        "ANI synthetic/missing.ani", "DRAW 1", "TFI some words", "TFO", "CLS", "WAIT 100000"],
+    "synthetic/inner.txt": [
+        "DIMS 160 100", "ANI base/cutscene/ending/victory1.ani", "DRAW 1 20 30", "DRAW SIS 80 50 200 45",
+        "WAIT 3000", "DRAW 0"],
+}
+
+
+def presentation_flagships():
+    """The flagships the ending is recorded with ([drives, jets, modules],
+    sis.h's numbers): a new game's (InitGameStructures' slots), the bomb
+    ship (the Chmmr's drives, jets and bomb, chmmrc.c, with modules left in
+    the other six slots), every kind of module (and every drive and jet
+    slot full), the bomb's parts and the rest with gaps between, and none."""
+    def ship(drives, jets, modules):
+        return [list(drives), list(jets), list(modules)]
+    new_drives = [EMPTY_DRIVE] * 11
+    new_drives[5] = new_drives[6] = 1
+    new_jets = [EMPTY_JET] * 8
+    new_jets[0] = new_jets[6] = 2
+    new_modules = [EMPTY_MODULE] * 16
+    new_modules[1], new_modules[2], new_modules[8], new_modules[15] = 5, 3, 4, 9
+    bomb = [14 + b for b in (4, 5, 3, 1, 0, 1, 3, 4, 5, 2)]
+    E = EMPTY_MODULE
+    return {
+        "new-game": ship(new_drives, new_jets, new_modules),
+        "bomb-ship": ship([1] * 11, [2] * 8, bomb + [5, 3, 7, 13, 12, 11]),
+        "every-module": ship([1] * 11, [2] * 8, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 3, 4, 5, 6, 7]),
+        "gaps": ship([1, EMPTY_DRIVE] * 5 + [1], [EMPTY_JET, 2] * 4, [E, 14, 15, 16, 17, 18, 19, E, 8, E, 9, 10, E, 11, 12, 13]),
+        "empty": ship([EMPTY_DRIVE] * 11, [EMPTY_JET] * 8, [E] * 16),
+    }
+
+
+def run_presentation(exe, tmp, show, ship, keys, pieces, maps):
+    lines = [show, " ".join(str(v) for part in ship for v in part),
+             " ".join(f"{t}:{k}" for t, k in keys) or "-"]
+    lines += [f"{res} {path}" for res, path in pieces]
+    lines += [f"MAP {i} {m.hex()}" for i, m in sorted(maps.items())]
+    out = subprocess.run([exe], input="\n".join(lines) + "\n\n", capture_output=True, text=True, cwd=tmp)
+    if out.returncode:
+        raise RuntimeError(f"presentation {show} ({out.returncode}): {out.stdout[-300:]}{out.stderr}")
+    return json.loads(out.stdout)
+
+
+def first_time(calls, name, *args, after=0):
+    """The time of the first call NAME (with ARGS first) at or after AFTER."""
+    for c in calls:
+        if c[0] >= after and c[1] == name and list(c[2:2 + len(args)]) == list(args):
+            return c[0]
+    raise RuntimeError(f"presentation: no {name} {args} after {after}")
+
+
+def presentation_scenarios(play):
+    """Each scenario: its name, the show's file, the flagship's name and the
+    keys ([time, key]). PLAY(show, ship, keys) runs one, so keys can be put
+    by when things happen in a run without them: the ending with each
+    flagship and no key; three cancels, one in each of its three sequences
+    (each ending only its own: CALL goes on after it); cancels the
+    flushes forget (in Victory's fade before any show, in the music's fade
+    between two shows, and at the very time a show starts); the skips
+    (select, special and right each ending a WAIT; one in a SYNC's wait and
+    one in a fade's, which they don't end); and the synthetic show, without
+    keys and with a select ending its WAIT 1500, a right cutting its last
+    MOVIE short and a cancel ending its inner show, then the outer one."""
+    ending = "ending"
+    out = [(f"ending-{ship}", ending, ship, []) for ship in presentation_flagships()]
+    calls = play(ending, "new-game", [])
+    v1 = first_time(calls, "begin", "base/cutscene/ending/victory1.txt")
+    v2 = first_time(calls, "begin", "base/cutscene/ending/victory2.txt")
+    fin = first_time(calls, "begin", "base/cutscene/ending/final.txt")
+    v1_end = first_time(calls, "end", "base/cutscene/ending/victory1.txt")
+    out.append(("ending-three-cancels", ending, "bomb-ship",
+                [[v1 + 1500, "cancel"], [v2 + 2000, "cancel"], [fin + 6000, "cancel"]]))
+    out.append(("ending-cancels-forgotten", ending, "new-game",
+                [[100, "cancel"], [v1_end + 300, "cancel"], [fin, "cancel"], [fin + 3000, "select"]]))
+    # final.txt's first WAIT 2500 starts after its FTC 3000 and first TFI's transition; its second after TFO, the
+    # DRAW, a WAIT 500 and the next TFI.
+    fade = first_time(calls, "fade", "color", 2520, after=fin)
+    text1 = first_time(calls, "textin", after=fin)
+    wait1 = text1 + 440
+    text2 = first_time(calls, "textin", after=wait1 + 10)
+    wait2 = text2 + 440
+    text3 = first_time(calls, "textin", after=wait2 + 10)
+    wait3 = text3 + 440
+    v2_sync = first_time(calls, "stamp", "ani", 1, after=v2)
+    out.append(("ending-skips", ending, "every-module",
+                [[v1 + 100, "select"], [v2_sync + 20, "right"], [fade + 100, "special"], [wait1 + 300, "select"],
+                 [wait2 + 50, "special"], [wait3 + 900, "right"]]))
+    synthetic = "synthetic/main.txt"
+    out.append(("synthetic", synthetic, "gaps", []))
+    s = play(synthetic, "gaps", [])
+    # The first MOVIE's first frame comes as the WAIT 1500 (1260 ticks) runs out; the select ends that wait 400
+    # ticks in (its polls 10 apart from its start, so on one), the right comes two frames into the movie
+    # that then starts; the cancels go by when the inner show starts with those two keys.
+    movie = first_time(s, "stamp", "ani", 5, after=first_time(s, "fade", "color", 84))
+    wait = movie - 1260
+    skips = [[wait + 400, "select"], [wait + 400 + 100, "right"]]
+    inner = first_time(play(synthetic, "gaps", skips), "begin", "synthetic/inner.txt")
+    out.append(("synthetic-keys", synthetic, "gaps", skips + [[inner + 1000, "cancel"], [inner + 1500, "cancel"]]))
+    return out
+
+
+def check_presentation(scenarios):
+    """What the recording must show, so a change in UQM's arithmetic or in
+    the keys' times can't pass unnoticed."""
+    by = {s["name"]: s["calls"] for s in scenarios}
+
+    def ends(name):
+        return [(c[2], c[3]) for c in by[name] if c[1] == "end"]
+
+    files = ["base/cutscene/ending/victory1.txt", "base/cutscene/ending/victory2.txt",
+             "base/cutscene/ending/final.txt", "base/cutscene/ending/ending.txt"]
+    for name in by:
+        if name.startswith("ending-") and name not in ("ending-three-cancels",):
+            if ends(name) != [(f, "done") for f in files]:
+                raise RuntimeError(f"presentation {name}: shows ended {ends(name)}")
+    if ends("ending-three-cancels") != [(f, "cancel") for f in files[:3]] + [(files[3], "done")]:
+        raise RuntimeError(f"presentation: three cancels ended {ends('ending-three-cancels')}")
+    if sum(c[1] == "flushed" for c in by["ending-cancels-forgotten"]) != 3:
+        raise RuntimeError("presentation: the forgotten cancels weren't all flushed")
+    sis = {c[4] for s in scenarios if s["name"].startswith("ending-") for c in s["calls"] if c[1] == "sisdone"}
+    if len(sis) != len(presentation_flagships()):
+        raise RuntimeError("presentation: the flagships' pictures aren't all different")
+    angles = {c[2] for c in by["ending-new-game"] if c[1] == "rotate"}
+    if len(angles) < 40:
+        raise RuntimeError(f"presentation: only {len(angles)} angles rotated")
+    keyless = by["ending-every-module"]
+    skipped = by["ending-skips"]
+    if not skipped[-1][0] < keyless[-1][0]:
+        raise RuntimeError("presentation: the skips didn't shorten the ending")
+    if ends("synthetic-keys") != [("synthetic/inner.txt", "cancel"), ("synthetic/main.txt", "cancel")]:
+        raise RuntimeError(f"presentation: the synthetic show's keys ended {ends('synthetic-keys')}")
+    keyed, plain = by["synthetic-keys"], by["synthetic"]
+    if first_time(keyed, "stamp", "ani", 5) != first_time(plain, "stamp", "ani", 5) - (1260 - 400):
+        raise RuntimeError("presentation: the select didn't end the synthetic show's WAIT 1500")
+    movie = [c[3] for c in keyed if c[1] == "stamp" and c[2] == "ani" and c[0] < first_time(keyed, "load", "synthetic/missing.txt")]
+    if 9 in movie or 5 not in movie:
+        raise RuntimeError(f"presentation: the right didn't cut the synthetic show's movie short: {movie}")
+    if first_time(keyed, "end", "synthetic/inner.txt", "cancel") - first_time(keyed, "begin", "synthetic/inner.txt") \
+            != 1000:
+        raise RuntimeError("presentation: the cancel didn't end the synthetic inner show in its WAIT")
+
+
+def record_presentation(uqm, exe, strings_exe, package):
+    """What UQM's presentation player does with the ending's slides
+    (golden/presentation.c): every call with its time, for each scenario of
+    presentation_scenarios."""
+    import zipfile
+    with zipfile.ZipFile(package) as z, tempfile.TemporaryDirectory() as tmp:
+        index_file = os.path.join(tmp, "uqm.rmp")
+        with open(index_file, "wb") as f:
+            f.write(z.read("uqm.rmp"))
+        index = read_resource_index(strings_exe, index_file)
+        ending = index["slides.ending"][1]
+        pieces = [(res, index[res][1]) for res in ("graphics.flagshipskeleton", "graphics.outfitmodules")]
+        folders = {os.path.dirname(ending) + "/"} | {os.path.dirname(p) + "/" for _, p in pieces}
+        for name in z.namelist():
+            if any(name.startswith(d) for d in folders) and not name.endswith("/"):
+                z.extract(name, tmp)
+        # Their colour maps: colortable.main's first entry (maps FIRST to LAST), as UQM sets it at start.
+        main_ct = os.path.join(tmp, "main.ct")
+        with open(main_ct, "wb") as f:
+            f.write(z.read(index["colortable.main"][1]))
+        entry = bytes.fromhex(json.loads(subprocess.run([strings_exe, "bintab", main_ct], capture_output=True,
+                                                          text=True, check=True).stdout)[0][0][1])
+        wanted = set()
+        for _, path in pieces:
+            for line in z.read(path).decode("latin-1").splitlines():
+                f = line.split()
+                if len(f) == 5 and int(f[2]) >= 0:
+                    wanted.add(int(f[2]))
+        maps = {}
+        for m in wanted:
+            if not entry[0] <= m <= entry[1]:
+                raise RuntimeError(f"presentation: colour map {m} isn't colortable.main's")
+            at = 2 + (m - entry[0]) * 768
+            maps[m] = entry[at:at + 768]
+        os.makedirs(os.path.join(tmp, "synthetic"))
+        for path, cmds in PRESENTATION_SYNTHETIC.items():
+            with open(os.path.join(tmp, path), "w") as f:
+                f.write("".join(f"#(command {i})\n{c}\n" for i, c in enumerate(cmds)))
+        ships = presentation_flagships()
+
+        def play(show, ship, keys):
+            return run_presentation(exe, tmp, ending if show == "ending" else show, ships[ship], keys, pieces, maps)
+
+        scenarios = []
+        for name, show, ship, keys in presentation_scenarios(play):
+            scenarios.append({"name": name, "show": show, "flagship": ship, "keys": keys,
+                              "calls": play(show, ship, keys)})
+    check_presentation(scenarios)
+    data = header(uqm, ["tools/extract/golden/presentation.c", "src/uqm/intro.c", "src/uqm/fmv.c",
+                        "src/libs/graphics/drawable.c", "src/libs/graphics/sdl/canvas.c",
+                        "src/libs/graphics/sdl/rotozoom.c", "src/libs/graphics/cmap.c",
+                        "src/libs/graphics/gfx_common.c", "src/libs/sound/sound.c", "src/uqm/gameinp.c"], [
+        "What UQM 0.8.0's own presentation player does with a slide show, "
+        "recorded by running fmv.c's Victory (its fade to black, "
+        "ShowPresentation of slides.ending, its last fade) with intro.c's "
+        "ShowSlidePresentation and DoPresentation as they are, every call "
+        "they make recorded with its time (tools/extract/golden/presentation.c), "
+        f"on the official content package (SHA-256 {CONTENT_SHA256}).",
+        "The clock is the program's own, in UQM's ticks (ONE_SECOND 840), "
+        "from 0 as Victory starts; it moves only in SleepThread and "
+        "SleepThreadUntil (TaskSwitch takes no time), so each time is UQM's "
+        "arithmetic: a wait's polls every ONE_SECOND / 84, FadeScreen's and "
+        "FadeMusic's ends (ONE_SECOND + 1 after each show, its music's fade, "
+        "music or not), ScreenTransition's wait for the text's fades.",
+        "Each scenario: its name, the show (\"ending\": slides.ending, "
+        "base/cutscene/ending/ending.txt; or a synthetic show written by the "
+        "recorder, its commands in PRESENTATION_SYNTHETIC, each under a "
+        "#(command N) line), the flagship (flagships: its drive, jet and "
+        "module slots, sis.h's numbers, EMPTY_SLOT + 0, 1, 2 the empty "
+        "ones), the keys ([time, key]: cancel, select, special, right, each "
+        "pressed once; the input loop is gameinp.c's DoInput, FlushInput as "
+        "it starts and ends forgetting the keys pressed by then, each pass "
+        "given the keys pressed since the last), and the calls.",
+        "calls: [time, name, ...]: [\"load\", file, strings] a slide show's "
+        "string table loaded (-1: missing); [\"begin\", file] and [\"end\", "
+        "file, how] a show's input loop (how: done, run out; cancel, the "
+        "cancel key); [\"clip\", x, y, w, h] the screen's clip rectangle set "
+        "(DIMS, and each show's end restoring it); [\"clear\", x, y, w, h, r, "
+        "g, b] ClearDrawable; [\"ani\", file, frames]; [\"music\", file]; "
+        "[\"stamp\", kind, frame, x, y, scale, mode, cx, cy, cw, ch] a stamp on "
+        "the screen (kind ani: frame its index in the ANI file; sis: the "
+        "flagship's picture; rot: the rotated picture, frame the angle "
+        "RotateFrame was given; scale GetGraphicScale, 256 its own size; mode "
+        "1 nearest, 2 bilinear; the clip rectangle; x and y in the screen's "
+        "pixels); [\"sis\", resource, frame, x, y] Present_GenerateSIS's "
+        "stamps onto the flagship's picture; [\"sisdone\", w, h, sha] the "
+        "picture made; [\"rotate\", angle, w, h, hx, hy, sha] RotateFrame's "
+        "picture (drawable.c, canvas.c's TFB_DrawCanvas_Rotate, rotozoom.c's "
+        "rotateSurface run on the real pictures: the skeleton and modules "
+        "loaded with UQM's PNG loader, drawn with their colour maps from "
+        "colortable.main); sha the SHA-256 of the picture's RGB, row by row, "
+        "its transparent colour (8, 8, 8) included (the content is CC "
+        "BY-NC-SA 2.5, so not its pixels); [\"line\", x1, y1, x2, y2, r, g, b, "
+        "cx, cy, cw, ch]; [\"savebg\"/\"restbg\", x, y, w, h] the extra "
+        "screen; [\"batch\"], [\"unbatch\"]; [\"fade\", black/color/white, "
+        "ticks] FadeScreen; [\"textin\"], [\"textout\"] a TFI's and TFO's "
+        "transition starting (the text is the endgame plan's item 8's); "
+        "[\"key\", key] a key given to a pass, [\"flushed\", key] one "
+        "forgotten; [\"over\"] Victory returned.",
+    ])
+    data["flagships"] = presentation_flagships()
+    data["synthetic"] = PRESENTATION_SYNTHETIC
+    data["scenarios"] = scenarios
+    return data
+
+
 # ------------------------------------------------------------ the lander report
 
 REPORT_PROGRAM = os.path.join(HERE, "golden", "report.c")
@@ -10986,6 +11263,11 @@ def main():
             build(uqm, ENCOUNTER_PROGRAM, ENCOUNTER_LINK, encounter, extra=[SCREENS_STUBS],
                   libs=["-lm", "-Wl,--wrap=AnyButtonPress", "-Wl,--wrap=GetClusterName"],
                   includes=[os.path.join(HERE, "golden")])
+        presentation = os.path.join(build_dir, "presentation")
+        if args.content:
+            build(uqm, PRESENTATION_PROGRAM, PRESENTATION_LINK, presentation, extra=[UIO_FILES, SDL_STANDIN],
+                  libs=["-lm", "-lpng", "-Wl,--wrap=LoadStringTableFile"],
+                  includes=[SDL_INCLUDE, os.path.join(HERE, "golden")])
         report = os.path.join(build_dir, "report")
         if args.content:
             build(uqm, REPORT_PROGRAM, REPORT_LINK, report)
@@ -11058,6 +11340,7 @@ def main():
                      ("commtext", lambda: record_commtext(uqm, commtext, strings, args.content)),
                      ("screens", lambda: record_screens(uqm, screens, outfit, strings, args.content)),
                      ("encounter-screens", lambda: record_encounter(uqm, encounter, strings, args.content)),
+                     ("presentation", lambda: record_presentation(uqm, presentation, strings, args.content)),
                      ("report", lambda: record_report(uqm, report, strings, args.content)),
                      ("selling", lambda: record_selling(uqm, sell, strings, args.content)),
                      ("contact", lambda: record_contact(uqm, systems, strings, images, args.content)),
