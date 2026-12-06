@@ -23,10 +23,11 @@ namespace Crateris.Game;
 /// (<c>Why</c>) and the key that ends it. The host's game then ends, its
 /// save as it was before (nothing is saved once the game is lost), and the
 /// guests are let go. The victory (the endgame plan's item 6,
-/// <see cref="Won"/>) shows here too until the ending's screens are built
-/// (items 7, 8 and 10: the slides, the credits and the out-takes): UQM's
-/// Victory fades to black over half a second (fmv.c), then the words say
-/// the war is won and that nothing is saved after it.
+/// <see cref="Won"/>) shows here too, after the ending's slides (item 7,
+/// <see cref="EndingView"/>, which fades to black as UQM's Victory does):
+/// the words say the war is won and that nothing is saved after it, at
+/// once (<see cref="Instant"/>), until the credits and the out-takes come
+/// (items 8 and 10).
 /// </summary>
 public partial class GameOverView : Node2D
 {
@@ -59,6 +60,9 @@ public partial class GameOverView : Node2D
     /// <summary>Whether the game over is the victory (PlayerSession.Won): its title, words and half-second fade.</summary>
     public bool Won { get; set; }
 
+    /// <summary>Whether the words come at once, the screen already black (after the victory's ending, item 7).</summary>
+    public bool Instant { get; set; }
+
     // The fade to black's length: the victory's half second, or the game over's second.
     private double Fade => Won ? VictoryFadeSeconds : FadeSeconds;
 
@@ -78,7 +82,7 @@ public partial class GameOverView : Node2D
             return;
         }
         bool wasReady = Shown;
-        _shown = _shown < 0 ? 0 : _shown + seconds;
+        _shown = _shown < 0 ? (Instant ? Fade : 0) : _shown + seconds;
         if (!Shown || !wasReady)
             QueueRedraw();
     }

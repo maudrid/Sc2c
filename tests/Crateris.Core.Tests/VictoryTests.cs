@@ -23,8 +23,8 @@ namespace Crateris.Core.Tests;
 /// for everyone, won: the world stops wherever each player is, every player
 /// is sent the victory with the host's flagship's slots (protocol 45),
 /// nothing is saved after it, and late guests are refused. Each client
-/// shows the victory's words on the game over's screen until the ending's
-/// screens come (items 7, 8 and 10).
+/// plays the ending's slides (item 7), the menu keys going to them, then
+/// shows the victory's words on the game over's screen.
 /// </summary>
 [Trait("Topic", "net")]
 public class VictoryTests
@@ -81,6 +81,13 @@ public class VictoryTests
         Assert.Equal(GameLoss.None, client.Loss);
         Assert.Equal(PlayerScreen.GameOver, client.Screen);
         Assert.Equal(flagship, client.VictoryFlagship);
+        // The menu keys (a script's too) go to the ending's slides (item 7), each once, a held key's repeats not.
+        Assert.Empty(client.TakeEndingKeys());
+        client.PressMenu(MenuKey.Cancel);
+        client.PressMenu(MenuKey.Select, repeat: true);
+        client.PressMenu(MenuKey.Right);
+        Assert.Equal(new[] { MenuKey.Cancel, MenuKey.Right }, client.TakeEndingKeys());
+        Assert.Empty(client.TakeEndingKeys());
     }
 
     // ---- the gate

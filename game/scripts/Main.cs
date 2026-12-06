@@ -80,6 +80,7 @@ public partial class Main : Node2D
     private BattleScreenView _battleView = null!;
     private RescueView _rescueView = null!;
     private GameOverView _gameOverView = null!;
+    private EndingView _endingView = null!;
     private Label _hud = null!;
     private Label _paused = null!;
     // The whole screen's fade to black and back (a time skip's, a talk's fade-in: stage 3c item 2).
@@ -256,6 +257,11 @@ public partial class Main : Node2D
         AddChild(gameOverLayer);
         _gameOverView = new GameOverView { Visible = false };
         gameOverLayer.AddChild(_gameOverView);
+        // The victory's ending (the endgame plan's item 7), over the game over's words until it has played.
+        var endingLayer = new CanvasLayer { Layer = 55 };
+        AddChild(endingLayer);
+        _endingView = new EndingView { Visible = false, Drawing = !Headless, Log = Log };
+        endingLayer.AddChild(_endingView);
         // While the Manifest's cargo display or Devices list covers the status area (its panel hidden), the
         // notice (a gift, another player's report) is shown below the box, as the giving screen shows it: eight
         // lines fit above the orbit menu, which hold every page of the content's lander reports.
@@ -372,6 +378,7 @@ public partial class Main : Node2D
         try
         {
             var sheets = new AnimationSheets(content);   // decoded once, for the shapes and the sprites
+            _endingView.UseContent(content, sheets);   // the ending runs headless too (drawing nothing)
             _names = Names.Load(content);
             _shapes = ContactShapes.Load(sheets);
             // The battle's shapes, for every ship a battle can have and every planet, headless too.
@@ -1210,9 +1217,16 @@ public partial class Main : Node2D
             return;
         }
         // The game over's words up: Enter or Esc ends the game (the host's save untouched, the guests let go).
+        // Before them, the victory's ending takes UQM's menu keys: Esc (or Backspace) ends the sequence playing;
+        // Enter, Space, Alt and Right skip a WAIT. A held key's repeats don't count.
         if (_player.Screen == PlayerScreen.GameOver)
         {
-            if (_gameOverView.Shown && !k.Echo && k.Keycode is Key.Enter or Key.KpEnter or Key.Escape)
+            if (_player.Won && !_endingView.Over)
+            {
+                if (!k.Echo && EndingKey(k.Keycode) is SlideKey slideKey)
+                    _endingView.Press(slideKey);
+            }
+            else if (_gameOverView.Shown && !k.Echo && k.Keycode is Key.Enter or Key.KpEnter or Key.Escape)
                 Finish(0);
             GetViewport().SetInputAsHandled();
             return;
@@ -1328,6 +1342,16 @@ public partial class Main : Node2D
         | (Held(Key.Right) ? HeldKeys.Right : 0);
 
     /// <summary>Shows the screen the session picks, with what it holds.</summary>
+    /// <summary>The slide show's key for a key on the keyboard: UQM's menu keys as the port has them, and Alt.</summary>
+    private static SlideKey? EndingKey(Key key) => key switch
+    {
+        Key.Escape or Key.Backspace => SlideKey.Cancel,
+        Key.Enter or Key.KpEnter or Key.Space => SlideKey.Select,
+        Key.Alt => SlideKey.Special,
+        Key.Right or Key.Kp6 => SlideKey.Right,
+        _ => null,
+    };
+
     private void ShowViews(PlayerSession player)
     {
         var screen = player.Screen;
@@ -1420,8 +1444,18 @@ public partial class Main : Node2D
             _ => GameOverView.Lost,
         };
         _gameOverView.BombFlash = player.Loss == GameLoss.UtwigBomb;
-        _gameOverView.Won = player.Won;   // the victory's words (the endgame plan's item 6) until the ending's screens come
-        _gameOverView.Follow(screen == PlayerScreen.GameOver, 1.0 / Engine.PhysicsTicksPerSecond);
+        _gameOverView.Won = player.Won;   // the victory's words (the endgame plan's item 6), after the ending's slides
+        // The victory's ending (item 7): Victory's fade and the slides with the host's flagship, then the words at
+        // once (the ending has faded to black). The menu keys a script presses reach it too.
+        bool ending = screen == PlayerScreen.GameOver && player.Won;
+        if (ending && !_endingView.Started && player.VictoryFlagship is { } flagship)
+            _endingView.Start(flagship);
+        foreach (var key in player.TakeEndingKeys())
+            if (key switch { MenuKey.Cancel => SlideKey.Cancel, MenuKey.Select => SlideKey.Select, MenuKey.Right => SlideKey.Right, _ => (SlideKey?)null } is SlideKey k)
+                _endingView.Press(k);
+        _endingView.Follow();
+        _gameOverView.Instant = ending && _endingView.Started;
+        _gameOverView.Follow(screen == PlayerScreen.GameOver && (!ending || _endingView.Over), 1.0 / Engine.PhysicsTicksPerSecond);
         // The captain's log while the player's ship is on its journey to the Ur-Quan (stage 3c item 10).
         _logView.Visible = screen == PlayerScreen.HypnosisLog && !Headless;
         if (_logView.Visible)
@@ -1584,6 +1618,8 @@ public partial class Main : Node2D
                 victory_flagship = _player?.VictoryFlagship is { } vf
                     ? new { drives = vf.Drives!.Select(b => (int)b).ToList(), jets = vf.Jets!.Select(b => (int)b).ToList(), modules = vf.Modules!.Select(b => (int)b).ToList() }
                     : null,
+                // The victory's ending (item 7): whether it has played through, its clock, each sequence's start and end.
+                ending = _endingView.Report(),
                 // The host's fleet, on the host (stage 4b item 6; the wire sends it in the host's ship since item 9).
                 fleet = _host?.World.Fleet.Ships.Select(f => new { race = f.Race, crew = f.Crew, captain = f.Captain, slot = f.Slot }).ToList(),
             };

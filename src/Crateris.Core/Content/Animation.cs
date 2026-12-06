@@ -30,15 +30,21 @@ public static class Animation
         var entry = package.Resource(resourceId);
         if (entry.Type != "GFXRES")
             throw new ContentPackageException($"{resourceId} is {entry.Type}, not graphics");
-        string folder = entry.Value.Contains('/') ? entry.Value[..(entry.Value.LastIndexOf('/') + 1)] : "";
+        return LoadFile(package, entry.Value);
+    }
+
+    /// <summary>An animation file by its path in the package (LoadGraphicFile: a slide show's ANI).</summary>
+    public static IReadOnlyList<AnimationFrame> LoadFile(ContentPackage package, string path)
+    {
+        string folder = path.Contains('/') ? path[..(path.LastIndexOf('/') + 1)] : "";
         var frames = new List<AnimationFrame>();
-        foreach (var line in System.Text.Encoding.UTF8.GetString(package.ReadFile(entry.Value)).Split('\n'))
+        foreach (var line in System.Text.Encoding.UTF8.GetString(package.ReadFile(path)).Split('\n'))
         {
             var f = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             if (f.Length == 0)
                 continue;
             if (f.Length < 5 || !f[1..5].All(v => int.TryParse(v, out _)))
-                throw new ContentPackageException($"{entry.Value} has a line UQM wouldn't read fully: \"{line.Trim()}\"");
+                throw new ContentPackageException($"{path} has a line UQM wouldn't read fully: \"{line.Trim()}\"");
             frames.Add(new AnimationFrame(folder + f[0], int.Parse(f[1]), int.Parse(f[2]), int.Parse(f[3]), int.Parse(f[4])));
         }
         return frames;

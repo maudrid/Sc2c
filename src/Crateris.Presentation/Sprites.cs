@@ -95,6 +95,10 @@ public sealed class SpriteSheet
         return new SpriteSheet(frames);
     }
 
+    /// <summary>A sheet of frames already decoded (a slide show's ANI, by its path).</summary>
+    public static SpriteSheet Of(IReadOnlyList<(AnimationFrame Frame, Png Image)> frames) =>
+        frames.Count > 0 ? new SpriteSheet(frames) : throw new ContentPackageException("a sheet has no images");
+
     public int Count => _frames.Count;
 
     /// <summary>SetAbsFrameIndex: the index wraps at the number of frames.</summary>

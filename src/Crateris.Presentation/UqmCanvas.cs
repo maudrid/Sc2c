@@ -55,11 +55,12 @@ public enum UqmDrawKind
 /// report). <see cref="Clip"/> is the context's clip rectangle, in the
 /// screen's pixels: UQM draws only inside it. <see cref="Scale"/> is a
 /// stamp's graphic scale (SetGraphicScale: 256 its own size; 0 unset, the
-/// same), as a battle's smooth zoom draws.
+/// same), as a battle's smooth zoom draws; <see cref="Bilinear"/> scales
+/// it as TFB_SCALE_BILINEAR does (a slide's DRAW by index), not nearest.
 /// </summary>
 public readonly record struct UqmDraw(UqmDrawKind Kind, int X, int Y, int Width = 0, int Height = 0, Rgb Color = default,
     string Sheet = "", int Frame = 0, string Font = "", TextAlign Align = TextAlign.Left, int Count = -1, string Text = "",
-    int Effect = -1, URect Clip = default, string EffectSheet = "", int Scale = 0);
+    int Effect = -1, URect Clip = default, string EffectSheet = "", int Scale = 0, bool Bilinear = false);
 
 /// <summary>UQM's RECT.</summary>
 public struct URect : IEquatable<URect>

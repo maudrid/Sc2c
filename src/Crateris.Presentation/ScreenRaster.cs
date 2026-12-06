@@ -102,6 +102,16 @@ public sealed class ScreenRaster
             {
                 var img = _frame(d.Sheet, d.Frame);
                 bool filled = d.Kind == UqmDrawKind.FilledStamp;
+                if (d.Bilinear && d.Scale > 0 && d.Scale != GraphicScaleIdentity && !filled)
+                {
+                    var b = RescaleBilinear(img, d.Scale);
+                    for (int y = 0, o = 0; y < b.Height; ++y)
+                        for (int x = 0; x < b.Width; ++x, o += 4)
+                            if (b.Rgba[o + 3] != 0)
+                                Blend(clip, d.X - b.HotSpotX + x, d.Y - b.HotSpotY + y, b.Rgba[o], b.Rgba[o + 1], b.Rgba[o + 2],
+                                    b.Rgba[o + 3]);
+                    break;
+                }
                 // TFB_DrawCanvas_Rescale_Nearest's picture of a scaled stamp: its size and hot spot scaled down,
                 // each pixel taken from the source's, stepping from a quarter-and-a-bit in to spread the jumps.
                 int w = img.Width, h = img.Height, hx = img.HotSpotX, hy = img.HotSpotY;
@@ -223,6 +233,98 @@ public sealed class ScreenRaster
                 int o = (py * Width + px) * 4;
                 (Rgba[o], Rgba[o + 1], Rgba[o + 2]) = (c.R, c.G, c.B);
             }
+    }
+
+    // canvas.c's btable: (j * i + 0x80) >> 8.
+    private static readonly byte[,] BTable = MakeBTable();
+
+    private static byte[,] MakeBTable()
+    {
+        var t = new byte[256, 256];
+        for (int i = 0; i < 256; ++i)
+            for (int j = 0; j < 256; ++j)
+                t[j, i] = (byte)((j * i + 0x80) >> 8);
+        return t;
+    }
+
+    /// <summary>
+    /// TFB_DrawCanvas_Rescale_Bilinear's picture of a stamp at a graphic
+    /// scale (onto a target with alpha, as TFB_DrawImage_FixScaling makes
+    /// it): GetScaledExtent's size and hot spot (the hot spot moved onto a
+    /// whole pixel, the size padded for the edges' fractions), each pixel
+    /// weighed from the four source pixels around where it falls, the
+    /// transparent ones (colour key or alpha 0) left out of the colour.
+    /// </summary>
+    public static SpriteImage RescaleBilinear(SpriteImage src, int scale)
+    {
+        int w = src.Width * scale, h = src.Height * scale, x = src.HotSpotX * scale, y = src.HotSpotY * scale;
+        if ((x & (GraphicScaleIdentity - 1)) != 0)
+        {
+            int frac = GraphicScaleIdentity - (x & (GraphicScaleIdentity - 1));
+            x += frac;
+            w += frac;
+        }
+        if ((y & (GraphicScaleIdentity - 1)) != 0)
+        {
+            int frac = GraphicScaleIdentity - (y & (GraphicScaleIdentity - 1));
+            y += frac;
+            h += frac;
+        }
+        w = (w + GraphicScaleIdentity - 1) / GraphicScaleIdentity;
+        h = (h + GraphicScaleIdentity - 1) / GraphicScaleIdentity;
+        int hsx = x / GraphicScaleIdentity, hsy = y / GraphicScaleIdentity;
+        if (w == 0 && src.Width > 0)
+            w = 1;
+        if (h == 0 && src.Height > 0)
+            h = 1;
+        int fsx = (GraphicScaleIdentity << 16) / scale, fsy = fsx;
+        int ssx = (src.HotSpotX << 16) - fsx * hsx, ssy = (src.HotSpotY << 16) - fsy * hsy;
+        var rgba = new byte[w * h * 4];
+        Span<byte> p = stackalloc byte[16];
+        Span<int> weight = stackalloc int[4];
+
+        void Read(int px, int py, Span<byte> into)
+        {
+            if (px < 0 || py < 0 || px >= src.Width || py >= src.Height)
+            {
+                into.Clear();
+                return;
+            }
+            int o = (py * src.Width + px) * 4;
+            if (src.Rgba[o + 3] == 0)
+                into.Clear();
+            else
+                src.Rgba.AsSpan(o, 4).CopyTo(into);
+        }
+
+        for (int dy = 0, sy = ssy; dy < h; ++dy, sy += fsy)
+        {
+            int py = sy >> 16, v = (sy >> 8) & 0xff;
+            for (int dx = 0, sx = ssx; dx < w; ++dx, sx += fsx)
+            {
+                int px = sx >> 16, u = (sx >> 8) & 0xff;
+                weight[0] = BTable[255 - u, 255 - v];
+                weight[1] = BTable[u, 255 - v];
+                weight[2] = BTable[255 - u, v];
+                weight[3] = BTable[u, v];
+                Read(px, py, p[..4]);
+                Read(px + 1, py, p.Slice(4, 4));
+                Read(px, py + 1, p.Slice(8, 4));
+                Read(px + 1, py + 1, p.Slice(12, 4));
+                byte a = (byte)(BTable[p[3], weight[0]] + BTable[p[7], weight[1]] + BTable[p[11], weight[2]] + BTable[p[15], weight[3]]);
+                int t = (dy * w + dx) * 4;
+                if (a == 0)
+                    continue;   // the target's transparent: nothing
+                for (int i = 0; i < 4; ++i)
+                    if (p[i * 4 + 3] == 0)
+                        weight[i] = 0;
+                int sum = weight[0] + weight[1] + weight[2] + weight[3];
+                for (int c = 0; c < 3; ++c)
+                    rgba[t + c] = (byte)((p[c] * weight[0] + p[4 + c] * weight[1] + p[8 + c] * weight[2] + p[12 + c] * weight[3]) / sum);
+                rgba[t + 3] = a > 0xf8 ? (byte)0xff : a;
+            }
+        }
+        return new SpriteImage(w, h, hsx, hsy, rgba);
     }
 
     /// <summary>GSCALE_IDENTITY: a graphic scale drawing a stamp at its own size.</summary>

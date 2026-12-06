@@ -1227,6 +1227,20 @@ public sealed class PlayerSession
     /// </summary>
     public ModulesState? VictoryFlagship { get; private set; }
 
+    private readonly Queue<MenuKey> _endingKeys = new();
+
+    /// <summary>
+    /// The menu keys pressed (a script's too) while the victory's ending
+    /// plays (the endgame plan's item 7): the client gives them to the slide
+    /// show. Each is taken once.
+    /// </summary>
+    public IReadOnlyList<MenuKey> TakeEndingKeys()
+    {
+        var keys = _endingKeys.ToList();
+        _endingKeys.Clear();
+        return keys;
+    }
+
     /// <summary>How the game over the host told of came: the flagship lost in a battle, its surrender (<see cref="BattleNotice.Surrender"/>), or the Kohr-Ah's victory (<see cref="BattleNotice.KilledAll"/>); <see cref="GameLoss.None"/> before.</summary>
     public GameLoss Loss { get; private set; }
 
@@ -1376,6 +1390,13 @@ public sealed class PlayerSession
     /// </summary>
     public void PressMenu(MenuKey key, bool repeat = false)
     {
+        if (Screen == PlayerScreen.GameOver)
+        {
+            // The victory's ending takes the menu keys (a held key's repeats don't count); a game lost takes none.
+            if (Won && !repeat)
+                _endingKeys.Enqueue(key);
+            return;
+        }
         if (JourneyShown is not null && Rescue is null && Trade is null && !TalkShown)
             return;   // on the hypnosis's journey: the log takes no keys, nor does the ship (a story talk over it does)
         if (Rescue is { } rescue)

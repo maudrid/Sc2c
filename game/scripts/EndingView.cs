@@ -1,0 +1,147 @@
+// Attack on Crateris
+// Copyright (C) 2026 Attack on Crateris contributors.
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+
+using System;
+using System.Linq;
+using Crateris.Core.Content;
+using Crateris.Core.World;
+using Crateris.Presentation;
+using Godot;
+
+namespace Crateris.Game;
+
+/// <summary>
+/// The victory's ending (the endgame plan's item 7): UQM's Victory, its
+/// fade to black and slides.ending's pictures (<see cref="SlidePresentation"/>,
+/// drawn by <see cref="SlideScreen"/>), with the host's flagship as the
+/// victory sent it, on every player's screen; then the victory's words
+/// (<see cref="GameOverView"/>). The player runs on the client's clock in
+/// UQM's ticks, so its waits and fades take UQM's time; the menu keys
+/// reach it (Esc ends the sequence playing, Enter, Alt and Right skip a
+/// WAIT). A headless client runs it too (its log says each sequence's
+/// start and end) but draws nothing. The slides' words are item 8's.
+/// </summary>
+public partial class EndingView : Node2D
+{
+    private ContentPackage? _content;
+    private AnimationSheets? _sheets;
+    private SlidePresentation? _player;
+    private SlideScreen? _screen;
+    private ImageTexture? _texture;
+    private long _start;
+    private int _logged;
+    private bool _begun;
+
+    public EndingView() => TextureFilter = TextureFilterEnum.Nearest;
+
+    /// <summary>Whether to draw (not on a headless client).</summary>
+    public bool Drawing { get; set; } = true;
+
+    /// <summary>Each show's start and end, and the ending's, for the client's log.</summary>
+    public Action<string>? Log { get; set; }
+
+    public void UseContent(ContentPackage content, AnimationSheets sheets)
+    {
+        _content = content;
+        _sheets = sheets;
+    }
+
+    /// <summary>Whether the ending has started.</summary>
+    public bool Started => _player != null;
+
+    /// <summary>Whether it has played to its end (Victory returned), or can't play (no content).</summary>
+    public bool Over => _player?.Done ?? _content == null;
+
+    /// <summary>The client's clock, in UQM's ticks (ONE_SECOND 840).</summary>
+    private static long Clock => (long)(Time.GetTicksMsec() * (ulong)SlidePresentation.OneSecond / 1000);
+
+    private long Now => Clock - _start;
+
+    /// <summary>Starts Victory with the flagship the victory was sent with.</summary>
+    public void Start(ModulesState flagship)
+    {
+        if (_content == null || _sheets == null || _player != null)
+            return;
+        var slides = new SlideContent(_content, _sheets, flagship);
+        _player = new SlidePresentation(slides, slides.EndingFile);
+        _screen = Drawing ? new SlideScreen(slides.AniFrame) : null;
+        _start = Clock;
+        Visible = Drawing;
+    }
+
+    /// <summary>A menu key, now.</summary>
+    public void Press(SlideKey key) => _player?.Press(key, Now);
+
+    /// <summary>Runs the ending up to now (each physics frame).</summary>
+    public void Follow()
+    {
+        if (_player == null)
+            return;
+        _player.Advance(Now);
+        for (; _logged < _player.Calls.Count; ++_logged)
+        {
+            var c = _player.Calls[_logged];
+            if (c.Name == "begin")
+            {
+                _begun = true;
+                Log?.Invoke($"Ending: {c.Args[0]} begins");
+            }
+            else if (c.Name == "end")
+                Log?.Invoke($"Ending: {c.Args[0]} ends{((string)c.Args[1] == "cancel" ? " (cancelled)" : "")}");
+            else if (c.Name == "over")
+                Log?.Invoke("Ending: over");
+        }
+        if (_screen == null)
+            return;
+        _screen.Follow(_player.Calls);
+        Visible = !_player.Done;
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        if (_screen == null || _player == null)
+            return;
+        var size = GetViewportRect().Size;
+        int amount = _screen.FadeAmount(Now);
+        if (!_begun)
+        {
+            // Victory's fade to black over the game, before the first slide.
+            DrawRect(new Rect2(Vector2.Zero, size), new Color(0, 0, 0, 1 - amount / 255f));
+            return;
+        }
+        if (_screen.Changed || _texture == null)
+        {
+            var image = Image.CreateFromData(ScreenRaster.Width, ScreenRaster.Height, false, Image.Format.Rgba8, _screen.Shown);
+            if (_texture == null)
+                _texture = ImageTexture.CreateFromImage(image);
+            else
+                _texture.Update(image);
+            _screen.Changed = false;
+        }
+        // The 320 by 240 screen as large as the window lets it be, whole pixels, in the middle, black around.
+        float px = Mathf.Max(1, Mathf.Floor(Mathf.Min(size.X / ScreenRaster.Width, size.Y / ScreenRaster.Height)));
+        var drawn = new Vector2(ScreenRaster.Width, ScreenRaster.Height) * px;
+        var at = ((size - drawn) / 2).Floor();
+        DrawRect(new Rect2(Vector2.Zero, size), Colors.Black);
+        DrawTextureRect(_texture, new Rect2(at, drawn), false);
+        // The fade: black over it below 255, white above.
+        if (amount < SlideScreen.Normal)
+            DrawRect(new Rect2(at, drawn), new Color(0, 0, 0, (SlideScreen.Normal - amount) / 255f));
+        else if (amount > SlideScreen.Normal)
+            DrawRect(new Rect2(at, drawn), new Color(1, 1, 1, (amount - SlideScreen.Normal) / 255f));
+    }
+
+    /// <summary>The report's account of the ending: each show's start and end as logged, null before it starts.</summary>
+    public object? Report() => _player == null ? null : new
+    {
+        over = _player.Done,
+        ticks = _player.Now,
+        shows = _player.Calls.Where(c => c.Name is "begin" or "end").Select(c => $"{c.Time} {c.Name} {string.Join(' ', c.Args)}").ToList(),
+    };
+}
