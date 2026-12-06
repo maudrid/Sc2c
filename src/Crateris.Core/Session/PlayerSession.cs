@@ -1392,7 +1392,8 @@ public sealed class PlayerSession
     {
         if (Screen == PlayerScreen.GameOver)
         {
-            // The victory's ending takes the menu keys (a held key's repeats don't count); a game lost takes none.
+            // The victory's ending takes the menu keys (a held key's repeats don't count); a game lost takes none, nor
+            // does anything under the game over screen (a menu, a talk, the rescue or giving screen: none is drawn).
             if (Won && !repeat)
                 _endingKeys.Enqueue(key);
             return;

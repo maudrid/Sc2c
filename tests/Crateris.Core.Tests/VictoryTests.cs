@@ -348,4 +348,28 @@ public class VictoryTests
         Assert.False(lost.Won);
         Assert.Null(lost.VictoryFlagship);
     }
+
+    [Fact]
+    public void ALostGameOverTakesNoMenuKeys()
+    {
+        // A game lost has no ending to give the menu keys to (a script's: the client takes the keyboard's itself, for
+        // the words), and they go nowhere else either: not to what was under the game over screen (the flight
+        // menu they'd open, a talk's replies, the rescue or giving screen), which nothing draws any more and whose
+        // gifts and revivals the host would refuse. Before item 7 they went on to those.
+        var world = StoryPickupsTests.NewGame();
+        var flying = Client("guest");
+        flying.Observe(world.Snapshot());
+        flying.PressMenu(MenuKey.Cancel);
+        Assert.NotNull(flying.FlightMenu);   // in flight, Esc opens the hyperspace menu
+        var lost = Client("guest");
+        lost.Observe(world.Snapshot());
+        lost.ShowBattleNotice(new BattleNotice(BattleNoticeKind.GameOver));
+        foreach (var key in new[] { MenuKey.Cancel, MenuKey.Select, MenuKey.Right, MenuKey.Down })
+            lost.PressMenu(key);
+        Assert.Null(lost.FlightMenu);
+        Assert.Empty(lost.TakeEndingKeys());
+        Assert.Empty(lost.TakeGifts());
+        Assert.Null(lost.TakeRevive());
+        Assert.Equal(PlayerScreen.GameOver, lost.Screen);
+    }
 }
