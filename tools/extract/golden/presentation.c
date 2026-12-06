@@ -630,7 +630,13 @@ ani_pix (FRAME f)
  * TFB_DrawCanvas_CopyTransparencyInfo) and TFB_DrawCanvas_Rotate (a true
  * colour target with a colour key filled with it first; a palette one is
  * cleared by rotozoom.c's transformSurfaceY to the key, or to index 0
- * without one, its palette copied), the rotation itself rotozoom.c's. */
+ * without one, its palette copied), the rotation itself rotozoom.c's.
+ * A palette target gets no colour key, as in UQM 0.8.0:
+ * TFB_DrawCanvas_GetTransparentIndex tests TFB_GetColorKey's result the
+ * wrong way round (it returns 0 on success), so CopyTransparencyInfo turns
+ * a keyed source's target's key off; for a source without a key it gives
+ * the target an uninitialised key, undefined behaviour, taken here as none.
+ * The hash is of the RGB alone, so the key doesn't change it. */
 DRAWABLE
 RotateFrame (FRAME Frame, int angle_deg)
 {
@@ -656,8 +662,7 @@ RotateFrame (FRAME Frame, int angle_deg)
 	if (src->s->format->palette)
 	{
 		p->s = SDL_CreateRGBSurface (SDL_SWSURFACE, w, h, 8, 0, 0, 0, 0);
-		if (TFB_GetColorKey (src->s, &key) == 0)
-			SDL_SetColorKey (p->s, SDL_SRCCOLORKEY, key);
+		p->s->flags &= ~SDL_SRCCOLORKEY;   /* TFB_DrawCanvas_SetTransparentIndex (-1) */
 	}
 	else
 	{

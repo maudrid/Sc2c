@@ -10452,7 +10452,8 @@ PRESENTATION_SYNTHETIC = {
         "WAIT 3000", "DRAW 0"],
     # The rotations no shipped script makes (review round 1 of item 7): ANI frames by index at an angle (palette
     # pictures, victory2's without a colour key, so their rotations' corners are index 0 and opaque, victory1's
-    # second keyed), and RotateFrame's cache, which intro.c keys on the angle and the kind of DRAW alone: the same
+    # second keyed, its rotation opaque too: UQM 0.8.0 turns a palette rotation target's key off, review round 2 of
+    # item 7), and RotateFrame's cache, which intro.c keys on the angle and the kind of DRAW alone: the same
     # frame again, another frame at the same angle (the first's rotation drawn), SIS at that angle and then an
     # index again (each rotated anew), a new angle, a new ANI file at the last angle (the old file's rotation
     # drawn), and the whole background turned round.

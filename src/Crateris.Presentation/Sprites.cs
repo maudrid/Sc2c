@@ -77,12 +77,19 @@ public sealed record SpriteImage(int Width, int Height, int HotSpotX, int HotSpo
     /// The pixel a rotation of this picture starts from where the picture
     /// doesn't reach (<see cref="SlideRotation"/>; canvas.c's
     /// TFB_DrawCanvas_New_RotationTarget and TFB_DrawCanvas_Rotate, rotozoom.c's
-    /// transformSurfaceY): the colour key's colour, transparent, for a
-    /// picture with one; a palette picture's colour 0, opaque, for one
-    /// without (transformSurfaceY clears to index 0, which then isn't
-    /// transparent); null for a true colour picture without a key, whose
-    /// target is left as SDL_CreateRGBSurface makes it (all zero; see
-    /// <see cref="SpriteSheet.Render"/> for one without an alpha channel).
+    /// transformSurfaceY): the colour key's colour, transparent, for a true
+    /// colour picture with one; for a palette picture, the colour of its key's
+    /// index (index 0 without a key), opaque, since transformSurfaceY clears
+    /// the target to that index and the target has no key (UQM 0.8.0's
+    /// TFB_DrawCanvas_GetTransparentIndex tests TFB_GetColorKey's result the
+    /// wrong way round, so TFB_DrawCanvas_CopyTransparencyInfo turns a keyed
+    /// palette picture's target's key off, and gives an unkeyed one's an
+    /// uninitialised key, undefined behaviour the port reads as none); null
+    /// for a true colour picture without a key, whose target is left as
+    /// SDL_CreateRGBSurface makes it (all zero; see
+    /// <see cref="SpriteSheet.Render"/> for one without an alpha channel). An
+    /// opaque blank means the target has no transparency at all, so the
+    /// rotation draws even the picture's own key pixels opaque.
     /// </summary>
     public (byte R, byte G, byte B, byte A)? Blank { get; init; }
 }
@@ -137,10 +144,12 @@ public sealed class SpriteSheet
         (byte, byte, byte, byte)? blank;
         if (palette)
         {
-            // transformSurfaceY clears to the key's low byte (index 0 without one); a key past 255 matches no pixel.
+            // transformSurfaceY clears to the key's low byte (index 0 without one), and the target has no key
+            // (canvas.c's TFB_DrawCanvas_GetTransparentIndex's inverted test; without a key, an uninitialised one,
+            // read as none): opaque. Drawn unrotated, the picture keeps its key (below).
             int i = key >= 0 ? (int)(key & 0xff) : 0;
             var (r, g, b) = map != null ? (map[i].R, map[i].G, map[i].B) : (png.Palette![i * 3], png.Palette[i * 3 + 1], png.Palette[i * 3 + 2]);
-            blank = (r, g, b, key is >= 0 and < 256 ? (byte)0 : (byte)255);
+            blank = (r, g, b, 255);
         }
         else if (key >= 0)
             blank = ((byte)key, (byte)(key >> 8), (byte)(key >> 16), 0);

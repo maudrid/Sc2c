@@ -715,10 +715,15 @@ public sealed record SisPicture(SpriteImage Image, IReadOnlyList<(string Resourc
 /// size rotozoomSurfaceSizeTrig gives, starting as the picture's
 /// <see cref="SpriteImage.Blank"/>: canvas.c's TFB_DrawCanvas_New_RotationTarget
 /// and TFB_DrawCanvas_Rotate fill a keyed true colour target with the key,
-/// transformSurfaceY clears a palette one to its key or to index 0, and a
-/// true colour one without a key is left zeroed), every pixel the picture
-/// reaches copied as it is, and the hot spot turned with it (at the middle
-/// for a picture whose hot spot is within a pixel of its middle).
+/// transformSurfaceY clears a palette one to its key's index or to index 0,
+/// and a true colour one without a key is left zeroed), every pixel the
+/// picture reaches copied as it is, and the hot spot turned with it (at the
+/// middle for a picture whose hot spot is within a pixel of its middle). A
+/// palette picture's target has no colour key in UQM 0.8.0 (canvas.c's
+/// TFB_DrawCanvas_GetTransparentIndex tests TFB_GetColorKey's result the
+/// wrong way round), so its rotation has no transparency: its blank is
+/// opaque, and so is every pixel copied, the picture's own key pixels drawn
+/// in their colour. Drawn unrotated, the picture keeps its key.
 /// </summary>
 public static class SlideRotation
 {
@@ -735,11 +740,17 @@ public static class SlideRotation
         if (src.Blank is { } blank)
             for (int i = 0; i < rgba.Length; i += 4)
                 (rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]) = blank;
+        // An opaque blank: a target with no transparency (a palette picture's, or a true colour one's with neither
+        // key nor alpha channel, whose pixels are all opaque already).
+        bool opaque = src.Blank is { A: 255 };
         if (Math.Abs((double)angleDeg) <= 0.001)
         {
             // rotateSurface's angle 0: the picture as it is.
             for (int y = 0; y < Math.Min(src.Height, h); ++y)
                 Array.Copy(src.Rgba, y * src.Width * 4, rgba, y * w * 4, 4 * Math.Min(src.Width, w));
+            if (opaque)
+                for (int i = 3; i < rgba.Length; i += 4)
+                    rgba[i] = 255;
         }
         else
         {
@@ -756,7 +767,11 @@ public static class SlideRotation
                 {
                     int px = (short)(sdx >> 16), py = (short)(sdy >> 16);
                     if (px >= 0 && py >= 0 && px < src.Width && py < src.Height)
+                    {
                         Array.Copy(src.Rgba, (py * src.Width + px) * 4, rgba, o, 4);
+                        if (opaque)
+                            rgba[o + 3] = 255;
+                    }
                     sdx = unchecked(sdx + icos);
                     sdy = unchecked(sdy + isin);
                 }

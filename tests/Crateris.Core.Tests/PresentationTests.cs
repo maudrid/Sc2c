@@ -172,14 +172,22 @@ public class PresentationTests
         // A new ANI file at the last angle: the old file's rotation drawn.
         Assert.Same(stamps[5], stamps[6]);
         // victory2's frames have no colour key: where the picture doesn't reach, its rotations are index 0, opaque
-        // (transformSurfaceY's clearing), so is the background's turned round (one row it doesn't reach).
+        // (transformSurfaceY's clearing; the target's key is uninitialised in UQM, undefined behaviour the port reads
+        // as none), so is the background's turned round (one row it doesn't reach).
         Assert.Equal(255, stamps[0].Rgba[3]);
         Assert.Equal(255, stamps[4].Rgba[3]);
         Assert.Equal((320, 202), (stamps[8].Width, stamps[8].Height));
         Assert.All(Enumerable.Range(0, stamps[8].Width * stamps[8].Height), i => Assert.Equal(255, stamps[8].Rgba[i * 4 + 3]));
-        // victory1's second frame has one (its .ani's index 0): there they're transparent.
-        Assert.Equal(0, stamps[7].Blank!.Value.A);
-        Assert.Contains(Enumerable.Range(0, stamps[7].Width * stamps[7].Height), i => stamps[7].Rgba[i * 4 + 3] == 0);
+        // victory1's second frame has one (its .ani's index 0), and drawn unrotated it's transparent there; but
+        // UQM 0.8.0 turns a palette picture's rotation target's key off (canvas.c's TFB_DrawCanvas_GetTransparentIndex
+        // tests TFB_GetColorKey's result the wrong way round), so its rotation is opaque throughout: the corners
+        // and its own key pixels its key's colour, index 0's (review round 2 of item 7: the port had kept them transparent).
+        var frame = TestContent.With(p => Package(p, "gaps").AniFrame("base/cutscene/ending/victory1.ani", 1));
+        Assert.Contains(Enumerable.Range(0, frame.Width * frame.Height), i => frame.Rgba[i * 4 + 3] == 0);
+        var (kr, kg, kb, _) = frame.Blank!.Value;
+        Assert.Equal((kr, kg, kb, (byte)255), stamps[7].Blank);
+        Assert.Equal(new[] { kr, kg, kb, (byte)255 }, stamps[7].Rgba[..4]);
+        Assert.All(Enumerable.Range(0, stamps[7].Width * stamps[7].Height), i => Assert.Equal(255, stamps[7].Rgba[i * 4 + 3]));
     }
 
     [Fact]
@@ -198,13 +206,18 @@ public class PresentationTests
         Assert.Equal(new byte[] { 0, 0, 0, 0 }, Corner(plain));
         Assert.True(Has(plain, new byte[] { 10, 20, 30, 0 }));
         Assert.Null(plain.Blank);
-        // A keyed one (the flagship's picture): the key's colour, transparent; a palette one without a key: index 0's
-        // colour, opaque.
+        // A keyed true colour one (the flagship's picture): the key's colour, transparent, and the transparent pixel
+        // kept so.
         var keyed = SlideRotation.Rotate(new SpriteImage(8, 8, 4, 4, rgba) { Blank = (8, 8, 8, 0) }, 45);
         Assert.Equal(new byte[] { 8, 8, 8, 0 }, Corner(keyed));
         Assert.True(Has(keyed, new byte[] { 10, 20, 30, 0 }));
-        var unkeyed = SlideRotation.Rotate(new SpriteImage(8, 8, 4, 4, rgba) { Blank = (1, 2, 3, 255) }, 45);
-        Assert.Equal(new byte[] { 1, 2, 3, 255 }, Corner(unkeyed));
+        // A palette one, keyed or not (its blank opaque): the key's index's colour (index 0's without one), opaque,
+        // and the picture's own key pixel drawn opaque in its colour, the target having no key (review round 2 of
+        // item 7: UQM 0.8.0's TFB_DrawCanvas_GetTransparentIndex's inverted test).
+        var palette = SlideRotation.Rotate(new SpriteImage(8, 8, 4, 4, rgba) { Blank = (1, 2, 3, 255) }, 45);
+        Assert.Equal(new byte[] { 1, 2, 3, 255 }, Corner(palette));
+        Assert.True(Has(palette, new byte[] { 10, 20, 30, 255 }));
+        Assert.All(Enumerable.Range(0, palette.Width * palette.Height), i => Assert.Equal(255, palette.Rgba[i * 4 + 3]));
     }
 
     // A PNG of 2 by 1 pixels: colour type 2 (RGB), 3 (palette: indices 0 and 1, colours (11, 12, 13) and
@@ -248,12 +261,14 @@ public class PresentationTests
     }
 
     [Theory]
-    [InlineData(3, 1, 21, 22, 23, 0)]     // a palette picture keyed (its .ani's index 1): that colour, transparent
-    [InlineData(3, -1, 11, 12, 13, 255)]  // one without a key: index 0's colour, opaque
+    [InlineData(3, 1, 21, 22, 23, 255)]   // a palette picture keyed (its .ani's index 1): that colour, opaque (UQM
+                                          // 0.8.0 turns its rotation target's key off)
+    [InlineData(3, -1, 11, 12, 13, 255)]  // one without a key: index 0's colour, opaque (UQM's key there is
+                                          // uninitialised, undefined behaviour, read as none)
     [InlineData(2, 0, 0, 0, 0, 0)]        // true colour, its .ani's 0: black keyed, transparent
     [InlineData(2, -1, 0, 0, 0, 255)]     // true colour, no key, no alpha channel: the screen's format, opaque black
     [InlineData(6, -1, -1, 0, 0, 0)]      // an alpha channel, no key: left zeroed (null)
-    public void A_frames_blank_is_its_colour_key_or_what_UQMs_rotation_target_starts_as(int colorType, int transparent,
+    public void A_frames_blank_is_what_UQMs_rotation_target_starts_as(int colorType, int transparent,
         int r, int g, int b, int a)
     {
         var sheet = SpriteSheet.Of(new[] { (new AnimationFrame("x.png", transparent, -1, 0, 0), TinyPng(colorType)) });
