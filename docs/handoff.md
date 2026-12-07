@@ -90,7 +90,7 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Decisions waiting on the owner
 
-- **Endgame item 8's readings** (its Progress row): (bf) the transition's blend is the port's arithmetic (UQM leaves it to its SDL/OpenGL backend); (bg) a transition's steps show at the client's 24 frames a second, about one in four of its 55; (bh) a headless client logs and reports each line put up; (bi) the words drawn pixel for pixel on the 320×240 screen and scaled with it, as (ba); (bj) a plain file named in `FONT` gives no font, where UQM 0.8.0 apparently crashes (a zip would give a font in UQM; the content has neither).
+- **Endgame item 8's readings** (its Progress row): (bf) the transition's blend is the port's arithmetic (UQM leaves it to its SDL/OpenGL backend); (bg) a transition's steps show at the client's 24 frames a second, about one in four of its 55; (bh) a headless client logs and reports each line put up; (bi) the words drawn pixel for pixel on the 320×240 screen and scaled with it, as (ba); (bj) a plain file named in `FONT` gives no font, where UQM 0.8.0 apparently crashes (a zip would give a font in UQM; no shipped script names either, and the content has no zip).
 - **`tools/test_network.py`'s "host's flagship is where the save left it"** failed again (*Open items*): act on it now, or keep watching?
 - **Endgame item 9's go-ahead.**
 
