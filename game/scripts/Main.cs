@@ -81,6 +81,8 @@ public partial class Main : Node2D
     private RescueView _rescueView = null!;
     private GameOverView _gameOverView = null!;
     private EndingView _endingView = null!;
+    private EndingView _introView = null!;   // the intro (the endgame plan's item 9)
+    private bool _introJoinAsked;   // a guest has said its intro is over and waits for the welcome of its join
     private Label _hud = null!;
     private Label _paused = null!;
     // The whole screen's fade to black and back (a time skip's, a talk's fade-in: stage 3c item 2).
@@ -262,6 +264,12 @@ public partial class Main : Node2D
         AddChild(endingLayer);
         _endingView = new EndingView { Visible = false, Drawing = !Headless, Log = Log };
         endingLayer.AddChild(_endingView);
+        // The intro (the endgame plan's item 9): at a new game on the host's screen, and on a guest's first join on
+        // theirs, over every screen but the game's end, which takes over from it.
+        var introLayer = new CanvasLayer { Layer = 54 };
+        AddChild(introLayer);
+        _introView = new EndingView { Visible = false, Drawing = !Headless, Log = Log, Label = "Intro" };
+        introLayer.AddChild(_introView);
         // While the Manifest's cargo display or Devices list covers the status area (its panel hidden), the
         // notice (a gift, another player's report) is shown below the box, as the giving screen shows it: eight
         // lines fit above the orbit menu, which hold every page of the content's lander reports.
@@ -379,6 +387,7 @@ public partial class Main : Node2D
         {
             var sheets = new AnimationSheets(content);   // decoded once, for the shapes and the sprites
             _endingView.UseContent(content, sheets);   // the ending runs headless too (drawing nothing)
+            _introView.UseContent(content, sheets);   // the intro too
             _names = Names.Load(content);
             _shapes = ContactShapes.Load(sheets);
             // The battle's shapes, for every ship a battle can have and every planet, headless too.
@@ -549,6 +558,13 @@ public partial class Main : Node2D
                 OpenPortWithUpnp(_options.Port);
         }
         _player!.Observe(_host.World.Snapshot());
+        // A new game's intro on the host's screen, the game waiting for it (the endgame plan's item 9); not a loaded
+        // game's, a testing start's or with --skip-intro.
+        if (_host.StartsWithIntro(_options.StartsNewGame, _options.SkipIntro) && _host.BeginHostIntro())
+        {
+            _player.PlayIntro();
+            _introView.StartIntro();
+        }
     }
 
     /// <summary>--start-at, --start-orbit and the other --start options (testing): a notice says if they can't be done.</summary>
@@ -642,12 +658,12 @@ public partial class Main : Node2D
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void Hello(string playerId, string name, int version)
+    private void Hello(string playerId, string name, int version, bool intro)
     {
         if (_host == null)
             return;
         long peer = Multiplayer.GetRemoteSenderId();
-        var welcome = _host.Hello(peer, playerId, name, version);
+        var welcome = _host.Hello(peer, playerId, name, version, intro);
         RpcId(peer, MethodName.Welcomed, Protocol.Encode(welcome));
         // A refused newcomer is let go; a player already on this connection stays.
         if (!Protocol.Accepted(welcome.Result) && !_host.InGame(peer))
@@ -659,6 +675,15 @@ public partial class Main : Node2D
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void UndockShown() => _host?.GuestUndockShown(Multiplayer.GetRemoteSenderId());
+
+    // A guest's intro has ended (the endgame plan's item 9): its ship joins, and the welcome of that join goes back.
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void IntroShown()
+    {
+        long peer = Multiplayer.GetRemoteSenderId();
+        if (_host?.GuestIntroShown(peer) is { } welcome)
+            RpcId(peer, MethodName.Welcomed, Protocol.Encode(welcome));
+    }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void RequestLanding(int x, int y)
@@ -862,8 +887,9 @@ public partial class Main : Node2D
             return;
         }
         Multiplayer.MultiplayerPeer = peer;
+        // The hello says whether this client plays the intro at a first join (the endgame plan's item 9).
         Multiplayer.ConnectedToServer += () =>
-            RpcId(1, MethodName.Hello, _playerId, _name, Protocol.Version);
+            RpcId(1, MethodName.Hello, _playerId, _name, Protocol.Version, !_options.SkipIntro);
         Multiplayer.ConnectionFailed += () => Fail($"Could not reach {_options.Address}:{_options.Port}.");
         Multiplayer.ServerDisconnected += () =>
         {
@@ -879,7 +905,7 @@ public partial class Main : Node2D
     private void Welcomed(byte[] data)
     {
         var welcome = Protocol.Decode<Protocol.Welcome>(data);
-        switch (Protocol.OnWelcome(welcome, alreadyIn: _connected))
+        switch (Protocol.OnWelcome(welcome, alreadyIn: _connected, watchingIntro: _introJoinAsked))
         {
             case Protocol.WelcomeAction.Ignore:
                 Log($"Welcome again: {welcome.Message}");
@@ -891,8 +917,15 @@ public partial class Main : Node2D
         _welcome = welcome;
         _inputDelay = _welcome.InputDelayFrames;
         _connected = true;
+        _introJoinAsked = false;
         _status = $"Playing in the game at {_options.Address}:{_options.Port}.";
         _player?.Notify(_welcome.Message);
+        // A first join's intro (the endgame plan's item 9): on this screen alone, the ship joining when it ends.
+        if (welcome.Result == JoinResult.Intro && _player != null)
+        {
+            _player.PlayIntro();
+            _introView.StartIntro();
+        }
     }
 
     private int _badSnapshots;
@@ -950,7 +983,7 @@ public partial class Main : Node2D
         {
             // A guest's script starts once it is in the game, so a slow join
             // doesn't use up its first steps (the network test depends on it).
-            bool inGame = _host != null || (_connected && _player.Snapshot != null);
+            bool inGame = _host != null || (_connected && (_player.Snapshot != null || _player.IntroPlaying));
             // No ship keys while the about screen is up (its Esc mustn't take off).
             // Nor while the lander report has them (UQM waits for its keys).
             var keys = _about.Visible || ReportHasKeys || SellingHasKeys ? ShipInput.None
@@ -1070,6 +1103,7 @@ public partial class Main : Node2D
                 if (_player.UndockTick())
                     RpcId(1, MethodName.UndockShown);
             }
+            FollowIntro(_player);
             ShowViews(_player);
         }
         UpdateHud();
@@ -1079,6 +1113,40 @@ public partial class Main : Node2D
         bool quitAfterJoin = _firstJoinFrame >= 0 && _frames >= _firstJoinFrame + _options.QuitAfterJoinFrames;
         if (!_failing && ((_options.QuitAfterFrames > 0 && _frames >= _options.QuitAfterFrames) || quitAfterJoin))
             Finish(0);
+    }
+
+    /// <summary>
+    /// The intro, each frame (the endgame plan's item 9): the menu keys (a
+    /// script's too) to it, run to the clock; once over (Esc, run out, or
+    /// given up), the host's game starts, or a guest asks for its ship. The
+    /// game's end taking over the screen stops it, and asks for nothing.
+    /// </summary>
+    private void FollowIntro(PlayerSession player)
+    {
+        if (!player.IntroPlaying)
+            return;
+        if (player.GameOver)
+        {
+            _introView.Stop();
+            player.IntroOver();
+            return;
+        }
+        foreach (var key in player.TakeEndingKeys())
+            if (key switch { MenuKey.Cancel => SlideKey.Cancel, MenuKey.Select => SlideKey.Select, MenuKey.Right => SlideKey.Right, _ => (SlideKey?)null } is SlideKey k)
+                _introView.Press(k);
+        _introView.Follow();
+        if (!_introView.Over)
+            return;
+        _introView.Stop();
+        if (!player.IntroOver())
+            return;
+        if (_host != null)
+            _host.HostIntroShown();
+        else if (_connected)
+        {
+            _introJoinAsked = true;
+            RpcId(1, MethodName.IntroShown);
+        }
     }
 
     public override void _Process(double delta)
@@ -1219,6 +1287,14 @@ public partial class Main : Node2D
         // The game over's words up: Enter or Esc ends the game (the host's save untouched, the guests let go).
         // Before them, the victory's ending takes UQM's menu keys: Esc (or Backspace) ends the sequence playing;
         // Enter, Space, Alt and Right skip a WAIT. A held key's repeats don't count.
+        // The intro (item 9) takes the same keys as the ending: Esc ends it, Enter, Space, Alt and Right skip a WAIT.
+        if (_player.Screen == PlayerScreen.Intro)
+        {
+            if (!k.Echo && EndingKey(k.Keycode) is SlideKey introKey)
+                _introView.Press(introKey);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (_player.Screen == PlayerScreen.GameOver)
         {
             if (_player.Won && !_endingView.Over)
@@ -1515,7 +1591,7 @@ public partial class Main : Node2D
         if (_player != null)
             _player.Status = _status;
         _hud.Text = _player == null ? _status : string.Join("\n", _player.StatusLines());
-        _paused.Visible = _player?.HostPaused == true && _firstRun == null && _contentError == null;
+        _paused.Visible = _player?.HostPaused == true && _firstRun == null && _contentError == null && _player.Screen != PlayerScreen.Intro;
         _paused.Text = _player?.HostPaused == true && _host == null ? "PAUSED by the host" : "PAUSED";
         // Those screens stand alone; the cargo display covers the status area, as UQM's does (the
         // Manifest's, and the minerals' count-down's), and the giving screen, laid out after it, and the
@@ -1621,6 +1697,7 @@ public partial class Main : Node2D
                     : null,
                 // The victory's ending (item 7): whether it has played through, its clock, each sequence's start and end.
                 ending = _endingView.Report(),
+                intro = _introView.Report(),
                 // The host's fleet, on the host (stage 4b item 6; the wire sends it in the host's ship since item 9).
                 fleet = _host?.World.Fleet.Ships.Select(f => new { race = f.Race, crew = f.Crew, captain = f.Captain, slot = f.Slot }).ToList(),
             };

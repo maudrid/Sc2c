@@ -540,6 +540,25 @@ public class SessionTests
         Assert.Empty(host.World.WatchingIntro);
     }
 
+    [Fact]
+    public void TheIntroTakesTheMenuKeysAndTheShipNone()
+    {
+        // While the intro plays, the menu keys (a script's too) go to its slides, once each, and the ship takes no
+        // keys; once over, they're the game's again.
+        var player = Player("host", InputScript.Parse("cancel:1,thrust:5"));
+        player.PlayIntro();
+        Assert.Equal(ShipInput.None, player.NextInput(ShipInput.None));   // the script's cancel
+        Assert.Equal(new[] { MenuKey.Cancel }, player.TakeEndingKeys());
+        Assert.Empty(player.TakeEndingKeys());
+        Assert.Equal(ShipInput.None, player.NextInput(ShipInput.Thrust));
+        player.PressMenu(MenuKey.Select);
+        player.PressMenu(MenuKey.Select, repeat: true);
+        Assert.Equal(new[] { MenuKey.Select }, player.TakeEndingKeys());
+        Assert.True(player.IntroOver());
+        player.PressMenu(MenuKey.Select);
+        Assert.Empty(player.TakeEndingKeys());
+    }
+
     [ContentFact]
     public void ANewGameStartsWithTheIntroOnTheHostsScreenTheGameWaitingForIt()
     {

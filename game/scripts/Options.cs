@@ -32,7 +32,11 @@ namespace Crateris.Game;
 /// pause is the host's pause key),
 /// --first-run-use FILE (the first-run screen acts as if the player chose
 /// that file), --quit-after FRAMES, --quit-after-join FRAMES (host), --report FILE (write what happened as JSON),
-/// --save FILE, --no-upnp, --seconds-per-day N, --start-orbit STAR:PLANET[:MOON] (at a world whose orbit starts a
+/// --save FILE, --no-upnp, --skip-intro (the endgame plan's item 9: a new game, not a loaded one nor a testing start
+/// such as --start-at, starts with UQM's intro on the host's screen, the game waiting under the host's pause until it
+/// ends, and a player's first join in a game plays it on their screen alone before their ship joins, a rejoin not;
+/// Esc ends it; with --skip-intro a host starts without it, and a guest's first join is at once, as before the intro),
+/// --seconds-per-day N, --start-orbit STAR:PLANET[:MOON] (at a world whose orbit starts a
 /// race's talk, the Ilwrath homeworld 220:0, the talk starts instead, the ship by the world),
 /// --start-visit [STEP] (host: a new game starts in the commander's talk at Earth's starbase: his first, or with base-report
 /// the one where the Lunar base is reported, the errands done, whose replies bring the Ilwrath and its fight),
@@ -140,6 +144,9 @@ public sealed class Options
     /// <summary>--quit-after-join FRAMES: a host quits this many frames after the first guest joins (testing).</summary>
     public long QuitAfterJoinFrames { get; private set; }
     public bool UseUpnp { get; private set; } = true;
+
+    /// <summary>--skip-intro: no intro, at a new game's start (host) or at a first join (guest) (testing; the endgame plan's item 9).</summary>
+    public bool SkipIntro { get; private set; }
     public double? SecondsPerDay { get; private set; }
     /// <summary>--script: scripted input instead of keys (<see cref="InputScript"/>).</summary>
     public InputScript? Script { get; private set; }
@@ -273,6 +280,7 @@ public sealed class Options
                 case "--first-run-tick": o.FirstRunTick = Next().Split(','); break;
                 case "--quit-after-join": o.QuitAfterJoinFrames = long.Parse(Next()); break;
                 case "--no-upnp": o.UseUpnp = false; break;
+                case "--skip-intro": o.SkipIntro = true; break;
                 case "--guests-in-orbit": o.GuestsInOrbit = true; break;
                 case "--guests-in-battle": o.GuestsInBattle = true; break;
                 case "--seconds-per-day":

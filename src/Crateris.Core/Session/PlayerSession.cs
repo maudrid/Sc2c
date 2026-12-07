@@ -556,8 +556,8 @@ public sealed class PlayerSession
                     || Rescue is not null || _waitForRelease
                 ? ShipInput.None : keys;   // on the surface, the lander's keys
         }
-        if (Entering || JourneyShown is not null)
-            return ShipInput.None;   // (on the hypnosis's journey the ship takes no keys)
+        if (Entering || JourneyShown is not null || IntroPlaying)
+            return ShipInput.None;   // (on the hypnosis's journey the ship takes no keys, nor during the intro)
         // A Navigate chosen just before a story pause, or the host's, leaves orbit after it.
         if (StoryPaused || HostPaused)
             return ShipInput.None;
@@ -1234,7 +1234,7 @@ public sealed class PlayerSession
     public void PlayIntro()
     {
         IntroPlaying = true;
-        Log("Intro: begins");
+        Log("The intro begins");
     }
 
     /// <summary>
@@ -1247,7 +1247,7 @@ public sealed class PlayerSession
         if (!IntroPlaying)
             return false;
         IntroPlaying = false;
-        Log("Intro: over");
+        Log("The intro is over");
         return !GameOver;
     }
 
@@ -1269,8 +1269,8 @@ public sealed class PlayerSession
 
     /// <summary>
     /// The menu keys pressed (a script's too) while the victory's ending
-    /// plays (the endgame plan's item 7): the client gives them to the slide
-    /// show. Each is taken once.
+    /// plays (the endgame plan's item 7), or the intro (item 9): the client
+    /// gives them to the slide show playing. Each is taken once.
     /// </summary>
     public IReadOnlyList<MenuKey> TakeEndingKeys()
     {
@@ -1428,6 +1428,13 @@ public sealed class PlayerSession
     /// </summary>
     public void PressMenu(MenuKey key, bool repeat = false)
     {
+        if (Screen == PlayerScreen.Intro)
+        {
+            // The intro's slides take the menu keys, as the ending's do (the endgame plan's item 9).
+            if (!repeat)
+                _endingKeys.Enqueue(key);
+            return;
+        }
         if (Screen == PlayerScreen.GameOver)
         {
             // The victory's ending takes the menu keys (a held key's repeats don't count); a game lost takes none, nor

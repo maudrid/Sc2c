@@ -30,6 +30,10 @@ namespace Crateris.Game;
 /// no flagship to draw) is given up, logged, and the victory's words come:
 /// at once if it's given up once the slides have started, after the
 /// victory's half-second fade if before (<see cref="Broken"/>).
+/// The intro (the endgame plan's item 9) is a second one of these
+/// (<see cref="StartIntro"/>, <see cref="Label"/> "Intro"): fmv.c's
+/// Introduction, slides.intro and its fade after, with no flagship; one
+/// that can't be played is given up as the ending is, and counts as over.
 /// </summary>
 public partial class EndingView : Node2D
 {
@@ -50,6 +54,9 @@ public partial class EndingView : Node2D
     /// <summary>Each show's start and end, and the ending's, for the client's log.</summary>
     public Action<string>? Log { get; set; }
 
+    /// <summary>What the log and the errors call it: "Ending", or "Intro" for the intro (the endgame plan's item 9).</summary>
+    public string Label { get; init; } = "Ending";
+
     public void UseContent(ContentPackage content, AnimationSheets sheets)
     {
         _content = content;
@@ -59,7 +66,7 @@ public partial class EndingView : Node2D
     /// <summary>Whether the ending has started.</summary>
     public bool Started => _player != null;
 
-    /// <summary>Whether it has played to its end (Victory returned), or can't play (no content, or <see cref="Broken"/>).</summary>
+    /// <summary>Whether it has played to its end (Victory, or Introduction, returned), or can't play (no content, or <see cref="Broken"/>).</summary>
     public bool Over => Broken || (_player?.Done ?? _content == null);
 
     /// <summary>
@@ -101,11 +108,42 @@ public partial class EndingView : Node2D
         }
     }
 
+    /// <summary>
+    /// Starts the intro (the endgame plan's item 9): Introduction with
+    /// slides.intro, drawing no flagship. One that can't start is given up
+    /// (<see cref="Over"/>), as the ending is.
+    /// </summary>
+    public void StartIntro()
+    {
+        if (_content == null || _sheets == null || _player != null || Broken)
+            return;
+        try
+        {
+            var slides = new SlideContent(_content, _sheets, null);
+            _player = SlidePresentation.Introduction(slides, slides.IntroFile);
+            _screen = Drawing ? new SlideScreen(slides.AniFrame) : null;
+            _start = Clock;
+            _begun = true;   // no fade before its first show
+            Visible = Drawing;
+        }
+        catch (Exception e)
+        {
+            GiveUp(e.Message);
+        }
+    }
+
+    /// <summary>Stops it where it is, unseen (the game's end taking over the intro's screen).</summary>
+    public void Stop()
+    {
+        Visible = false;
+        _screen = null;
+    }
+
     // As RescueView and DevicesView do with what they can't draw: logged, and not tried again.
     private void GiveUp(string why)
     {
-        GD.PrintErr($"The ending couldn't be played: {why}");
-        Log?.Invoke($"Ending: given up ({why})");
+        GD.PrintErr($"The {Label.ToLowerInvariant()} couldn't be played: {why}");
+        Log?.Invoke($"{Label}: given up ({why})");
         Broken = true;
         Visible = false;
     }
@@ -141,15 +179,15 @@ public partial class EndingView : Node2D
             if (c.Name == "begin")
             {
                 _begun = true;
-                Log?.Invoke($"Ending: {c.Args[0]} begins");
+                Log?.Invoke($"{Label}: {c.Args[0]} begins");
             }
             else if (c.Name == "end")
-                Log?.Invoke($"Ending: {c.Args[0]} ends{((string)c.Args[1] == "cancel" ? " (cancelled)" : "")}");
+                Log?.Invoke($"{Label}: {c.Args[0]} ends{((string)c.Args[1] == "cancel" ? " (cancelled)" : "")}");
             else if (c.Name == "over")
-                Log?.Invoke("Ending: over");
+                Log?.Invoke($"{Label}: over");
         }
         for (; _words < player.Words.Count; ++_words)
-            Log?.Invoke($"Ending: \"{player.Words[_words].Text}\"");
+            Log?.Invoke($"{Label}: \"{player.Words[_words].Text}\"");
         if (_screen == null)
             return;
         _screen.Follow(player.Calls);

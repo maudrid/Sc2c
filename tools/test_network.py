@@ -55,6 +55,12 @@ The victory (the endgame plan's item 6): a host with the bomb ship and
 --start-ending 96; guest V joins before it and is sent the victory with
 the host's flagship's slots, and stays on its screen once the host has
 gone; guest W, coming after it, is refused; nothing is saved.
+
+The intro (the endgame plan's item 9): every other run is given
+--skip-intro. A new game's host plays it, the game waiting until its
+scripted Esc; guest X's first join plays it on X's screen, X's Esc ending
+it, then X undocks; X back plays none (a rejoin); guest Y leaves
+mid-intro, and its next join plays it again, no ship of Y's saved.
 """
 
 import json
@@ -98,9 +104,14 @@ def find_content():
 CONTENT = None
 
 
-def start(out, name, *args, content=True, env=None):
+def start(out, name, *args, content=True, env=None, intro=False):
+    """A headless game. Without INTRO it's given --skip-intro (the endgame
+    plan's item 9), so a new game and a first join start at once, as the
+    checks before the intro expect."""
     log = open(os.path.join(out, name + ".log"), "w")
     extra = ["--content", CONTENT] if content else []
+    if not intro:
+        extra.append("--skip-intro")
     return subprocess.Popen([GODOT, "--headless", "--path", GAME, "--", *args, *extra,
                              "--report", os.path.join(out, name + ".json")],
                             stdout=log, stderr=subprocess.STDOUT, env=env)
@@ -581,6 +592,54 @@ def main():
     check(any("The game is over: the Sa-Matra is destroyed and the war is won." in l for l in wl)
           and "W (guest-w): GameOver" in hl12, "W, coming after the victory, was refused, saying why")
     check(not os.path.exists(save12), "nothing was saved after the victory")
+
+    # The endgame plan's item 9: the intro. A new game's host plays it (its
+    # script's Esc at 2 s ends it), the game waiting meanwhile under the
+    # host's pause, then thrusts; guest X joins at 1 s for the first time:
+    # its intro, ended by its Esc 2 s in, then its ship joins and undocks; X
+    # comes back and plays none; guest Y joins and quits 2 s into its intro,
+    # no ship made, then joins again and plays it again.
+    save13 = os.path.join(out, "save13.json")
+    host13 = start(out, "host13", "--host", "--no-upnp", "--port", PORT,
+                   "--name", "Host", "--id", "host", "--save", save13,
+                   "--script", "none:48,cancel:1,thrust:600", "--quit-after", "600", intro=True)
+    time.sleep(1)
+    gx = start(out, "x", "--join", f"127.0.0.1:{PORT}", "--name", "X", "--id", "guest-x",
+               "--script", "none:48,cancel:1,none:400", "--quit-after", "144", intro=True)
+    gy = start(out, "y", "--join", f"127.0.0.1:{PORT}", "--name", "Y", "--id", "guest-y",
+               "--script", "none:400", "--quit-after", "48", intro=True)
+    for proc in (gx, gy):
+        proc.wait(timeout=60)
+    time.sleep(1)
+    gx2 = start(out, "x2", "--join", f"127.0.0.1:{PORT}", "--name", "X", "--id", "guest-x",
+                "--script", "none:400", "--quit-after", "72", intro=True)
+    gy2 = start(out, "y2", "--join", f"127.0.0.1:{PORT}", "--name", "Y", "--id", "guest-y",
+                "--script", "none:48,cancel:1,none:400", "--quit-after", "120", intro=True)
+    for proc in (gx2, gy2, host13):
+        proc.wait(timeout=90)
+    h13, rx, rx2, ry, ry2 = (report(out, n) for n in ("host13", "x", "x2", "y", "y2"))
+    hl13 = [line.split("] ", 1)[1] for line in h13["log"]]
+    xl, x2l, yl, y2l = ([line.split("] ", 1)[1] for line in r["log"]] for r in (rx, rx2, ry, ry2))
+    hi = h13.get("intro") or {}
+    check(host13.returncode == 0 and "New game: the intro plays on the host's screen, the game waiting for it" in hl13
+          and "The host's intro is over: the game starts" in hl13
+          and hi.get("over") and any(s.endswith("cancel") for s in hi.get("shows", [])),
+          "a new game's host played the intro, ended by its Esc, and the game started")
+    check(ship(h13["snapshot"], "host")["UniverseY"] > 1450 + 20, "the host flew once its intro was over")
+    check(rx["welcome"] == "Joined" and "Intro: base/cutscene/intro/intro.txt ends (cancelled)" in xl
+          and "Undocking" in xl and xl.index("The intro is over") < xl.index("Undocking"),
+          "X's first join played the intro on X's screen, ended by X's Esc, then X undocked")
+    check("X (guest-x): Intro" in hl13 and "X (guest-x): the intro is over, Joined" in hl13,
+          "the host made X's ship only as X's intro ended")
+    check(rx2["welcome"] == "Rejoined" and "The intro begins" not in x2l, "X back played no intro")
+    check("The intro begins" in yl and "guest-y left during the intro, before their ship joined" in hl13,
+          "Y left mid-intro, its ship never made")
+    check("The intro begins" in y2l and "Y (guest-y): Intro" in hl13 and hl13.count("Y (guest-y): Intro") == 2,
+          "Y's next join was a first join again, the intro again")
+    with open(save13) as f:
+        saved13 = json.load(f)
+    check({p["id"] for p in saved13["players"]} == {"host", "guest-x", "guest-y"},
+          "the save holds X and Y once their intros were over")
 
     print(f"\nlogs and reports in {out}")
     if failures:
