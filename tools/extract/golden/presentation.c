@@ -1,7 +1,8 @@
 /*
  * Attack on Crateris: record what UQM's presentation player does with a
  * slide show (intro.c's ShowSlidePresentation and DoPresentation, run from
- * fmv.c's Victory), for the C# port (docs/plans/endgame.md, items 7 and 8),
+ * fmv.c's Victory, or from its Introduction for the intro), for the C# port
+ * (docs/plans/endgame.md, items 7, 8 and 9),
  * as golden/screens.c records the starbase's screens.
  *
  * Copyright (C) 2026 Attack on Crateris contributors.
@@ -18,7 +19,7 @@
  * golden/sdl.c) and, included below, libs/graphics/sdl/rotozoom.c (the
  * rotation RotateFrame does). Everything else intro.c calls is this
  * program's, and records itself with the program's clock, in UQM's ticks
- * (ONE_SECOND 840), starting at 0 as Victory starts:
+ * (ONE_SECOND 840), starting at 0 as Victory (or Introduction) starts:
  *
  *   - the clock moves only in SleepThread and SleepThreadUntil (TaskSwitch,
  *     the input loop's yield, takes no time), so the times are UQM's own
@@ -57,7 +58,9 @@
  *     SHA-256 hashes (the content is CC BY-NC-SA 2.5, so not its pixels).
  *
  * Input (stdin), one item per line:
- *   the slide show's file (the resource slides.ending's, or another);
+ *   the slide show's file (the resource slides.ending's, or another), run
+ *     by Victory; or "intro FILE" (slides.intro's), run by Introduction
+ *     (fmv.c: ShowPresentation, then its half-second fade to black);
  *   the frame's slots: the 11 drive slots, the 8 jet slots and the 16
  *     module slots (GLOBAL_SIS (DriveSlots), JetSlots, ModuleSlots);
  *   the keys: "TIME:KEY ..." (KEY cancel, select, special or right: each
@@ -120,7 +123,7 @@
  *   [t, "key", key], [t, "flushed", key]
  *                                     a key given to a pass of the input
  *                                     loop, or forgotten by a flush
- *   [t, "over"]                       Victory returns
+ *   [t, "over"]                       Victory (or Introduction) returns
  */
 
 #include "uqm/intro.c"
@@ -637,7 +640,7 @@ static char show_file[256];
 const char *
 res_GetResourceType (RESOURCE res)
 {
-	return strcmp (res, "slides.ending") == 0 ? "STRTAB" : NULL;
+	return strcmp (res, "slides.ending") == 0 || strcmp (res, "slides.intro") == 0 ? "STRTAB" : NULL;
 }
 
 STRING_TABLE
@@ -1237,9 +1240,13 @@ main (void)
 {
 	static char line[65536];
 	char *tok;
-	int i, n;
+	int i, n, intro;
 
 	read_line (show_file, sizeof show_file);
+	/* "intro FILE": the intro, run by Introduction (endgame item 9). */
+	intro = strncmp (show_file, "intro ", 6) == 0;
+	if (intro)
+		memmove (show_file, show_file + 6, strlen (show_file + 6) + 1);
 	read_line (line, sizeof line);
 	{
 		int v[NUM_DRIVE_SLOTS + NUM_JET_SLOTS + NUM_MODULE_SLOTS], k = 0;
@@ -1299,7 +1306,10 @@ main (void)
 
 	printf ("[\n");
 	now = 0;
-	Victory ();
+	if (intro)
+		Introduction ();
+	else
+		Victory ();
 	call ("\"over\"");
 	printf ("\n]\n");
 	return 0;

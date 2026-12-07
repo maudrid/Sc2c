@@ -10672,6 +10672,25 @@ def presentation_scenarios(play):
     t = play(text, "gaps", select)
     outs = [c[0] for c in t if c[1] == "transitionsource" and c[0] not in text_ins(t)]
     out.append(("synthetic-text-keys", text, "gaps", select + [[outs[1] + 100, "cancel"]]))
+    # The intro (endgame item 9): slides.intro run by Introduction (its show, then the half-second fade to black),
+    # with no key; one cancel ending it in a WAIT (it CALLs nothing, so one Esc ends the whole intro); a cancel
+    # during a TFI's transition (seen at the pass after it); a cancel pressed as it starts, which the first flush
+    # forgets (Introduction has no fade before the show); and the skips: a select in the title's fade in (FTC 1500),
+    # which doesn't end it, and one in the WAIT 2000 after it (before the RESYNC, so all after comes earlier); a right
+    # in a WAIT the next SYNC makes up for; a special in the last WAIT 6000, after the last SYNC.
+    intro = "intro"
+    out.append(("intro", intro, "new-game", []))
+    i = play(intro, "new-game", [])
+    i_begin = first_time(i, "begin")
+    i_texts = text_ins(i)
+    out.append(("intro-cancel", intro, "new-game", [[i_texts[3] + 600, "cancel"]]))
+    out.append(("intro-cancel-in-text", intro, "new-game", [[i_texts[5] + 100, "cancel"]]))
+    out.append(("intro-cancel-forgotten", intro, "new-game", [[i_begin, "cancel"], [i_begin + 100, "select"]]))
+    i_fade = first_time(i, "fade", "color", after=i_begin + 1)
+    title_wait = i_fade + 1260 + 1   # FTC 1500 (1260 ticks): its WAIT starts as the fade ends
+    out.append(("intro-skips", intro, "new-game",
+                [[i_fade + 50, "select"], [title_wait + 300, "select"], [i_texts[6] + 440 + 300, "right"],
+                 [i_texts[-1] + 440 + 1000, "special"]]))
     return out
 
 
@@ -10722,6 +10741,38 @@ def check_presentation(scenarios):
     if [c[2] for c in rotations] != [-30, -30, -30, 45, -90, -180] or len({c[7] for c in rotations}) != 6:
         raise RuntimeError(f"presentation: the synthetic rotations were {rotations}")
     check_presentation_text(by)
+    check_presentation_intro(by)
+
+
+def check_presentation_intro(by):
+    """What the recording must show of the intro (endgame item 9): one show
+    and no other, run out with no key or ended by the one cancel, then
+    Introduction's half-second fade to black and nothing before the show."""
+    intro_file = next(c[2] for c in by["intro"] if c[1] == "begin")
+
+    def ends(name):
+        return [(c[2], c[3]) for c in by[name] if c[1] == "end"]
+    for name in ("intro", "intro-cancel-forgotten", "intro-skips"):
+        if ends(name) != [(intro_file, "done")]:
+            raise RuntimeError(f"presentation {name}: shows ended {ends(name)}")
+    for name in ("intro-cancel", "intro-cancel-in-text"):
+        if ends(name) != [(intro_file, "cancel")]:
+            raise RuntimeError(f"presentation {name}: shows ended {ends(name)}")
+    for name in ("intro", "intro-cancel"):
+        calls = by[name]
+        if calls[0][1] != "load" or any(c[1] == "fade" and c[0] < first_time(calls, "begin") for c in calls):
+            raise RuntimeError(f"presentation {name}: something came before the intro's show")
+        end = first_time(calls, "end")
+        tail = [c[1:] for c in calls if c[0] > end or c[1] in ("fade", "over") and c[0] >= end]
+        if ["fade", "black", 420] not in tail or tail[-1] != ["over"]:
+            raise RuntimeError(f"presentation {name}: Introduction's last fade wasn't there: {tail[-4:]}")
+    if [c for c in by["intro-cancel-forgotten"] if c[1] == "flushed"][:1] != [[0, "flushed", "cancel"]]:
+        raise RuntimeError("presentation: the cancel as the intro starts wasn't forgotten")
+    full, skipped = first_time(by["intro"], "end"), first_time(by["intro-skips"], "end")
+    if not skipped < full:
+        raise RuntimeError("presentation: the skips didn't shorten the intro")
+    if first_time(by["intro-cancel"], "end") >= full or first_time(by["intro-cancel-in-text"], "end") >= full:
+        raise RuntimeError("presentation: a cancel didn't end the intro early")
 
 
 def check_presentation_text(by):
@@ -10827,8 +10878,10 @@ def record_presentation(uqm, exe, strings_exe, package):
             f.write(z.read("uqm.rmp"))
         index = read_resource_index(strings_exe, index_file)
         ending = index["slides.ending"][1]
+        intro = index["slides.intro"][1]
         pieces = [(res, index[res][1]) for res in ("graphics.flagshipskeleton", "graphics.outfitmodules")]
-        folders = {os.path.dirname(ending) + "/", PRESENTATION_FONTS} | {os.path.dirname(p) + "/" for _, p in pieces}
+        folders = ({os.path.dirname(ending) + "/", os.path.dirname(intro) + "/", PRESENTATION_FONTS}
+                   | {os.path.dirname(p) + "/" for _, p in pieces})
         for name in z.namelist():
             if any(name.startswith(d) for d in folders) and not name.endswith("/"):
                 z.extract(name, tmp)
@@ -10857,7 +10910,8 @@ def record_presentation(uqm, exe, strings_exe, package):
         ships = presentation_flagships()
 
         def play(show, ship, keys):
-            return run_presentation(exe, tmp, ending if show == "ending" else show, ships[ship], keys, pieces, maps)
+            file = ending if show == "ending" else f"intro {intro}" if show == "intro" else show
+            return run_presentation(exe, tmp, file, ships[ship], keys, pieces, maps)
 
         scenarios = []
         for name, show, ship, keys in presentation_scenarios(play):
@@ -10872,18 +10926,22 @@ def record_presentation(uqm, exe, strings_exe, package):
                         "src/libs/graphics/gfx_common.c", "src/libs/sound/sound.c", "src/uqm/gameinp.c"], [
         "What UQM 0.8.0's own presentation player does with a slide show, "
         "recorded by running fmv.c's Victory (its fade to black, "
-        "ShowPresentation of slides.ending, its last fade) with intro.c's "
+        "ShowPresentation of slides.ending, its last fade), or for the intro "
+        "(the scenarios named intro, endgame item 9) fmv.c's Introduction "
+        "(ShowPresentation of slides.intro, then its half-second fade to "
+        "black), with intro.c's "
         "ShowSlidePresentation and DoPresentation as they are, every call "
         "they make recorded with its time (tools/extract/golden/presentation.c), "
         f"on the official content package (SHA-256 {CONTENT_SHA256}).",
         "The clock is the program's own, in UQM's ticks (ONE_SECOND 840), "
-        "from 0 as Victory starts; it moves only in SleepThread and "
+        "from 0 as Victory (or Introduction) starts; it moves only in SleepThread and "
         "SleepThreadUntil (TaskSwitch takes no time), so each time is UQM's "
         "arithmetic: a wait's polls every ONE_SECOND / 84, FadeScreen's and "
         "FadeMusic's ends (ONE_SECOND + 1 after each show, its music's fade, "
         "music or not), ScreenTransition's wait for the text's fades.",
         "Each scenario: its name, the show (\"ending\": slides.ending, "
-        "base/cutscene/ending/ending.txt; or a synthetic show written by the "
+        "base/cutscene/ending/ending.txt; \"intro\": slides.intro, "
+        "base/cutscene/intro/intro.txt, run by Introduction; or a synthetic show written by the "
         "recorder, its commands in PRESENTATION_SYNTHETIC, each under a "
         "#(command N) line, written as UTF-8 with its newlines and carriage "
         "returns as they are), the flagship (flagships: its drive, jet and "
@@ -10918,7 +10976,7 @@ def record_presentation(uqm, exe, strings_exe, package):
         "cx, cy, cw, ch]; [\"savebg\"/\"restbg\", x, y, w, h] the extra "
         "screen; [\"batch\"], [\"unbatch\"]; [\"fade\", black/color/white, "
         "ticks] FadeScreen; [\"key\", key] a key given to a pass, "
-        "[\"flushed\", key] one forgotten; [\"over\"] Victory returned.",
+        "[\"flushed\", key] one forgotten; [\"over\"] Victory (or Introduction) returned.",
         "The text (endgame item 8): [\"font\", file, leading] LoadFontFile, "
         "the font's Leading (the tallest character's height plus two, as "
         "gfxload.c's _GetFontData gives it, a character's duplicate images "
