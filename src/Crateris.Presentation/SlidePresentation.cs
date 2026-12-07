@@ -73,7 +73,9 @@ public interface ISlideContent
 
 /// <summary>
 /// UQM's slide show player, as Victory runs it for the ending: its fade
-/// to black, slides.ending (which CALLs the others) and its last fade.
+/// to black, slides.ending (which CALLs the others) and its last fade; or
+/// as Introduction runs it for the intro (<see cref="Introduction"/>, the
+/// endgame plan's item 9): slides.intro, then its half-second fade.
 /// The code is intro.c's, step by step, on a clock of UQM's ticks that
 /// moves only where UQM's sleeps (each wait's polls ONE_SECOND / 84
 /// apart, a fade's end, the music's fade after each show, the text's
@@ -117,16 +119,30 @@ public sealed class SlidePresentation
     /// <param name="show">slides.ending's file (the resource index's value).</param>
     /// <param name="start">The clock's start, in ticks (above 0: UQM's 0 time-out is none).</param>
     public SlidePresentation(ISlideContent content, string show, long start = 0)
+        : this(content, show, start, intro: false)
+    {
+    }
+
+    private SlidePresentation(ISlideContent content, string show, long start, bool intro)
     {
         _content = content;
         Now = start;
-        _run = Victory(show).GetEnumerator();
+        _run = (intro ? IntroductionRun(show) : Victory(show)).GetEnumerator();
     }
+
+    /// <summary>
+    /// The intro (the endgame plan's item 9), as fmv.c's Introduction runs
+    /// it at a new game: <paramref name="show"/> (slides.intro's file), then
+    /// a fade to black over half a second; no fade before it. It CALLs
+    /// nothing, so one Esc ends it.
+    /// </summary>
+    public static SlidePresentation Introduction(ISlideContent content, string show, long start = 0) =>
+        new(content, show, start, intro: true);
 
     /// <summary>The clock, in UQM's ticks.</summary>
     public long Now { get; private set; }
 
-    /// <summary>Whether Victory has returned.</summary>
+    /// <summary>Whether Victory (or Introduction) has returned.</summary>
     public bool Done { get; private set; }
 
     public List<SlideCall> Calls { get; } = new();
@@ -174,6 +190,16 @@ public sealed class SlidePresentation
         foreach (var s in ShowPresentationFile(show))
             yield return s;
         FadeScreen("black", 0);
+        Call("over");
+    }
+
+    /// <summary>fmv.c's Introduction: ShowPresentation (INTROPRES_STRTAB), then SleepThreadUntil (FadeScreen (FadeAllToBlack, ONE_SECOND / 2)).</summary>
+    private IEnumerable<int> IntroductionRun(string show)
+    {
+        foreach (var s in ShowPresentationFile(show))
+            yield return s;
+        foreach (var s in SleepUntil(FadeScreen("black", OneSecond / 2)))
+            yield return s;
         Call("over");
     }
 

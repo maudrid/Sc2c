@@ -16,8 +16,10 @@ using Crateris.Presentation;
 namespace Crateris.Core.Tests;
 
 /// <summary>
-/// The slide show player (endgame items 7 and 8) against UQM's own
-/// (tests/golden/presentation.json): Victory with slides.ending run with
+/// The slide show player (endgame items 7, 8 and 9) against UQM's own
+/// (tests/golden/presentation.json): Introduction with slides.intro (no
+/// key, one Esc, an Esc in its words' fade, one the first flush forgets,
+/// the skips); Victory with slides.ending run with
 /// each flagship, with keys (three cancels, one in each sequence; cancels
 /// the flushes forget; the skips, in waits and where they don't skip; a
 /// cancel during final.txt's first words' fade), and the synthetic show's
@@ -72,16 +74,21 @@ public class PresentationTests
         public UqmFont? Font(string path) => _package.Font(path);
     }
 
-    private static SlideContent Package(ContentPackage p, string flagship) =>
-        new(p, new AnimationSheets(p), Flagship(flagship));
+    private static SlideContent Package(ContentPackage p, string? flagship) =>
+        new(p, new AnimationSheets(p), flagship is null ? null : Flagship(flagship));
 
     private static string ShowFile(ContentPackage p, string show) =>
-        show == "ending" ? p.Resource(SlideContent.EndingResource).Value : show;
+        show == "ending" ? p.Resource(SlideContent.EndingResource).Value
+        : show == "intro" ? p.Resource(SlideContent.IntroResource).Value : show;
+
+    /// <summary>The player for a show: "intro" run by Introduction (endgame item 9), any other by Victory.</summary>
+    private static SlidePresentation Player(ContentPackage p, ISlideContent content, string show) =>
+        show == "intro" ? SlidePresentation.Introduction(content, ShowFile(p, show)) : new SlidePresentation(content, ShowFile(p, show));
 
     private static SlidePresentation Run(ContentPackage p, JsonElement sc, Action<SlidePresentation>? keys = null)
     {
         var content = new Content(Package(p, sc.GetProperty("flagship").GetString()!));
-        var player = new SlidePresentation(content, ShowFile(p, sc.GetProperty("show").GetString()!));
+        var player = Player(p, content, sc.GetProperty("show").GetString()!);
         foreach (var k in sc.GetProperty("keys").EnumerateArray())
             player.Press(Enum.Parse<SlideKey>(k[1].GetString()!, ignoreCase: true), k[0].GetInt64());
         keys?.Invoke(player);
@@ -129,6 +136,59 @@ public class PresentationTests
         var cancels = player.Calls.Where(c => c.Name == "end" && (string)c.Args[1] == "cancel").Select(c => c.Time).ToList();
         Assert.Equal(cancels[0] + SlidePresentation.OneSecond + 1, begins[2]);
         Assert.Equal(cancels[1] + SlidePresentation.OneSecond + 1, begins[3]);
+    }
+
+    [ContentFact]
+    public void One_escape_ends_the_intro_and_its_fade_follows()
+    {
+        // The intro (endgame item 9) CALLs nothing: one Escape ends it, then Introduction's half-second fade to black
+        // after the music's second, and it's over. With no key it runs out; nothing comes before its show.
+        var cancelled = TestContent.With(p => Run(p, Scenario("intro-cancel")));
+        var full = TestContent.With(p => Run(p, Scenario("intro")));
+        Assert.Equal(new[] { "base/cutscene/intro/intro.txt:cancel" },
+            cancelled.Calls.Where(c => c.Name == "end").Select(c => $"{c.Args[0]}:{c.Args[1]}"));
+        Assert.Equal(new[] { "base/cutscene/intro/intro.txt:done" },
+            full.Calls.Where(c => c.Name == "end").Select(c => $"{c.Args[0]}:{c.Args[1]}"));
+        foreach (var player in new[] { cancelled, full })
+        {
+            Assert.True(player.Done);
+            Assert.Equal("load", player.Calls[0].Name);
+            Assert.Equal(0, player.Calls.Single(c => c.Name == "begin").Time);
+            long end = player.Calls.Single(c => c.Name == "end").Time;
+            var last = player.Calls.Last(c => c.Name == "fade");
+            Assert.Equal(new object[] { "black", SlidePresentation.OneSecond / 2 }, last.Args);
+            Assert.Equal(end + SlidePresentation.OneSecond + 1, last.Time);
+            Assert.Equal(("over", last.Time + SlidePresentation.OneSecond / 2 + 1), (player.Calls[^1].Name, player.Calls[^1].Time));
+        }
+        Assert.True(cancelled.Now < full.Now / 4);
+        // Its words, in slides.fon and starcon.fon as it loads them.
+        Assert.StartsWith("Fight for Earth and the Alliance", full.Words.Last().Text);
+        Assert.Contains(full.Words, w => w.Text.StartsWith("And if the war with the Ur-Quan"));
+        Assert.Contains(full.Words, w => w.Text.StartsWith("Based on the source code"));
+    }
+
+    [ContentFact]
+    public void The_intro_runs_with_no_flagship_and_a_frame_at_a_time()
+    {
+        // The intro draws no flagship (SlideContent without one: every slot empty), and the client's frame by frame
+        // advance with the skips pressed as they come makes UQM's calls.
+        var sc = Scenario("intro-skips");
+        TestContent.With(p =>
+        {
+            var player = SlidePresentation.Introduction(Package(p, null), ShowFile(p, "intro"));
+            var keys = sc.GetProperty("keys").EnumerateArray().Select(k => (At: k[0].GetInt64(), Key: k[1].GetString()!)).ToList();
+            for (long now = 0; !player.Done; now += 14)
+            {
+                foreach (var k in keys.Where(k => k.At > now - 14 && k.At <= now))
+                    player.Press(Enum.Parse<SlideKey>(k.Key, ignoreCase: true), k.At);
+                player.Advance(now);
+            }
+            Same(sc, player.Calls);
+            Assert.DoesNotContain(player.Calls, c => c.Name is "sis" or "sisdone");
+            // Should a script draw it: the flagship with every slot empty, as the recording's empty one.
+            var empty = Scenario("ending-empty").GetProperty("calls").EnumerateArray().First(c => c[1].GetString() == "sisdone");
+            Assert.Equal(empty[4].GetString(), SlideRotation.RgbSha(Package(p, null).Flagship().Image));
+        });
     }
 
     [ContentFact]

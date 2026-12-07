@@ -29,14 +29,19 @@ public sealed class SlideContent : ISlideContent
     /// <summary>The ending's slide show resource.</summary>
     public const string EndingResource = "slides.ending";
 
+    /// <summary>The intro's slide show resource (the endgame plan's item 9).</summary>
+    public const string IntroResource = "slides.intro";
+
     private readonly ContentPackage _package;
     private readonly AnimationSheets _sheets;
-    private readonly ModulesState _flagship;
+    private readonly ModulesState? _flagship;
     private readonly Dictionary<string, IReadOnlyList<AnimationFrame>> _anis = new();
     private readonly Dictionary<(string, int), SpriteImage> _frames = new();
     private readonly Dictionary<string, UqmFont?> _fonts = new();
 
-    public SlideContent(ContentPackage package, AnimationSheets sheets, ModulesState flagship)
+    /// <param name="flagship">The flagship DRAW SIS draws: the host's as the victory sent it; null for the intro, which
+    /// draws none (every slot empty, should a script draw it).</param>
+    public SlideContent(ContentPackage package, AnimationSheets sheets, ModulesState? flagship)
     {
         _package = package;
         _sheets = sheets;
@@ -45,6 +50,9 @@ public sealed class SlideContent : ISlideContent
 
     /// <summary>slides.ending's file.</summary>
     public string EndingFile => _package.Resource(EndingResource).Value;
+
+    /// <summary>slides.intro's file.</summary>
+    public string IntroFile => _package.Resource(IntroResource).Value;
 
     public StringTable? Show(string path) => _package.HasFile(path) ? StringTable.Parse(_package.ReadFile(path)) : null;
 
@@ -83,9 +91,9 @@ public sealed class SlideContent : ISlideContent
         var maps = new ColorMaps();
         maps.Set(BinaryTable.Load(_package, "colortable.main")[0]);
         return SisPicture.Compose(SpriteSheet.Load(_sheets, SisPicture.SkeletonSheet),
-            SpriteSheet.Load(_sheets, SisPicture.ModulesSheet), maps, Slots(_flagship.Drives, ShipModules.DriveSlotCount,
-                ShipModules.EmptyDrive), Slots(_flagship.Jets, ShipModules.JetSlotCount, ShipModules.EmptyJet),
-            Slots(_flagship.Modules, ShipModules.ModuleSlotCount, ShipModules.EmptyModule));
+            SpriteSheet.Load(_sheets, SisPicture.ModulesSheet), maps, Slots(_flagship?.Drives, ShipModules.DriveSlotCount,
+                ShipModules.EmptyDrive), Slots(_flagship?.Jets, ShipModules.JetSlotCount, ShipModules.EmptyJet),
+            Slots(_flagship?.Modules, ShipModules.ModuleSlotCount, ShipModules.EmptyModule));
     }
 
     private static byte[] Slots(byte[]? slots, int count, byte empty)
