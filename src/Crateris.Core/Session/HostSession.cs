@@ -666,6 +666,35 @@ public sealed class HostSession
     private readonly HashSet<string> _toJoinBattle = new();
 
     /// <summary>
+    /// A hello packet as it comes from the network (<see cref="Protocol.EncodeHandshake{T}"/>,
+    /// protocol 47): its version read first, one of another version refused saying so without
+    /// reading the rest (whose shape may differ), otherwise <see cref="Hello(long, string, string, int, bool)"/>.
+    /// Null for a packet that isn't a hello (too short, or malformed): nothing goes back.
+    /// </summary>
+    public Protocol.Welcome? Hello(long peer, byte[] packet)
+    {
+        if (Protocol.HandshakeVersion(packet) is not { } version)
+            return null;
+        if (version != Protocol.Version)
+        {
+            Logged?.Invoke($"Peer {peer}: refused, protocol {version}");
+            return new Protocol.Welcome(JoinResult.Full, "", World.Settings.InputDelayFrames, Protocol.VersionMismatch(Protocol.Version, version));
+        }
+        Protocol.Hello hello;
+        try
+        {
+            hello = Protocol.DecodeHandshake<Protocol.Hello>(packet);
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidDataException)
+        {
+            return null;
+        }
+        if (hello.PlayerId is null || hello.Name is null)
+            return null;
+        return Hello(peer, hello.PlayerId, hello.Name, version, hello.Intro);
+    }
+
+    /// <summary>
     /// A guest says hello: refused if its version differs or its connection
     /// already has a player, otherwise joined (or refused, if the game is full). The welcome goes back to it; an
     /// accepted guest's input and undocking are taken from its peer from now on. A first join whose client
@@ -686,7 +715,7 @@ public sealed class HostSession
         else if (version != Protocol.Version)
         {
             result = JoinResult.Full;
-            message = $"Version mismatch: host {Protocol.Version}, you {version}.";
+            message = Protocol.VersionMismatch(Protocol.Version, version);
         }
         else
         {

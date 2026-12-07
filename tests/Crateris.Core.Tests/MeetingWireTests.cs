@@ -686,8 +686,8 @@ public class MeetingWireTests
         // as is, DrawCaptainsWindow's 12 for none (0 no longer "none": the stale recordings, the owner's decision of
         // 2026-12-05), 45 the victory's notice with the host's flagship's slots (the endgame plan's item 6), 46 the
         // intro: the hello says whether the client plays it, JoinResult.Intro, IntroShown and the second welcome
-        // (the endgame plan's item 9).
-        Assert.Equal(46, Protocol.Version);
+        // (the endgame plan's item 9), 47 the handshake as raw packets led by the version (item 9, review round 1).
+        Assert.Equal(47, Protocol.Version);
         var game = NewGame(guests: 0);
         var refused = game.Host.Hello(9, "old", "Old", 45);
         Assert.False(Protocol.Accepted(refused.Result));

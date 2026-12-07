@@ -6,6 +6,7 @@
 // the Free Software Foundation; either version 2 of the License, or
 // (at your option) any later version.
 
+using System.Buffers.Binary;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Crateris.Core.World;
@@ -13,13 +14,14 @@ using Crateris.Core.World;
 namespace Crateris.Core.Net;
 
 /// <summary>
-/// Messages between host and clients. They travel as Godot RPCs; the
-/// payloads that carry structure are bytes made here, so they can be
-/// tested without Godot: the welcome as JSON, snapshots in a binary format
+/// Messages between host and clients. They travel as Godot RPCs, but for
+/// the handshake (<see cref="EncodeHandshake{T}"/>); the payloads that
+/// carry structure are bytes made here, so they can be tested without
+/// Godot: the hello and the welcome as JSON, snapshots in a binary format
 /// (<see cref="SnapshotCodec"/>).
 ///
-/// Flow: a client connects and sends Hello (stable player id, name,
-/// protocol version). The host answers Welcome (or a refusal), then sends
+/// Flow: a client connects and sends Hello (protocol version, stable
+/// player id, name). The host answers Welcome (or a refusal), then sends
 /// each guest in the game a Snapshot every frame: a delta from the newest
 /// one the guest is known to have, or in full (<see cref="SnapshotSender"/>).
 /// Clients send Input every frame for "latest snapshot frame + input
@@ -235,7 +237,15 @@ public static class Protocol
     /// and once the intro has ended there (IntroShown, a new message) its
     /// ship joins and a second welcome (Joined) comes; the game's end
     /// meanwhile is told it (the victory's or the game over's notice).
-    public const int Version = 46;
+    /// 47: the handshake (the hello and every welcome) is raw packets, not
+    /// RPCs, each starting with its sender's version (<see cref="EncodeHandshake{T}"/>),
+    /// so a client of another version is told of the mismatch: Godot numbers
+    /// a node's RPCs by their sorted names and calls one only with its exact
+    /// argument count, so with RPCs a hello whose arguments changed (46's
+    /// intro flag) never reached the host's version check, and a welcome
+    /// sent after an RPC was added (46's IntroShown) reached another method
+    /// or none. Clients before 47 still get no answer from a 47 host.
+    public const int Version = 47;
     public const int DefaultPort = 24642;
 
     /// <summary>
@@ -255,6 +265,63 @@ public static class Protocol
     };
 
     public sealed record Welcome(JoinResult Result, string PlayerId, int InputDelayFrames, string Message);
+
+    /// <summary>
+    /// A client's hello: its stable player id, its name, and whether it plays
+    /// the intro at a first join (the endgame plan's item 9). Its version
+    /// comes before it in the packet (<see cref="EncodeHandshake{T}"/>).
+    /// </summary>
+    public sealed record Hello(string PlayerId, string Name, bool Intro);
+
+    /// <summary>
+    /// A handshake message (<see cref="Hello"/> or <see cref="Welcome"/>) as
+    /// a raw packet (SceneMultiplayer.SendBytes, not an RPC): this side's
+    /// version as four little-endian bytes, then the message as JSON. The
+    /// version leads, and is read before anything else, so it can be checked
+    /// whatever else in the protocol, the message's shape included, has
+    /// changed (protocol 47). Keep it so.
+    /// </summary>
+    public static byte[] EncodeHandshake<T>(T message)
+    {
+        byte[] body = Encode(message);
+        var packet = new byte[4 + body.Length];
+        BinaryPrimitives.WriteInt32LittleEndian(packet, Version);
+        body.CopyTo(packet, 4);
+        return packet;
+    }
+
+    /// <summary>A handshake packet's version, or null for one too short to have one.</summary>
+    public static int? HandshakeVersion(ReadOnlySpan<byte> packet) =>
+        packet.Length >= 4 ? BinaryPrimitives.ReadInt32LittleEndian(packet) : null;
+
+    /// <summary>A handshake packet's message, read only once its version is this side's.</summary>
+    public static T DecodeHandshake<T>(byte[] packet) =>
+        HandshakeVersion(packet) == Version
+            ? Decode<T>(packet[4..])
+            : throw new InvalidDataException("Not a handshake of this version.");
+
+    /// <summary>The words of a version mismatch, as the host and the client each say it.</summary>
+    public static string VersionMismatch(int host, int client) => $"Version mismatch: host {host}, you {client}.";
+
+    /// <summary>
+    /// A welcome packet as the client reads it: one from a host of another
+    /// version is a refusal saying so, its message not read (its shape may
+    /// differ); a malformed one throws <see cref="InvalidDataException"/>.
+    /// </summary>
+    public static Welcome ReadWelcome(byte[] packet)
+    {
+        int version = HandshakeVersion(packet) ?? throw new InvalidDataException("A welcome too short to have a version.");
+        if (version != Version)
+            return new Welcome(JoinResult.Full, "", 0, VersionMismatch(version, Version));
+        try
+        {
+            return DecodeHandshake<Welcome>(packet);
+        }
+        catch (JsonException e)
+        {
+            throw new InvalidDataException($"A bad welcome: {e.Message}", e);
+        }
+    }
 
     public static byte[] Encode<T>(T message) => JsonSerializer.SerializeToUtf8Bytes(message, Options);
 
@@ -294,7 +361,7 @@ public static class Protocol
     };
 
     /// <summary>A first join's welcome while its player watches the intro (the endgame plan's item 9).</summary>
-    public const string IntroWelcome = "Joined. The intro plays first; your escort undocks from the flagship when it ends.";
+    public const string IntroWelcome = "Joined. The intro plays first; your escort joins when it ends.";
 
     /// <summary>A join refused after the victory (late guests, the endgame plan's item 6), in words.</summary>
     public const string VictoryRefusal = "The game is over: the Sa-Matra is destroyed and the war is won.";

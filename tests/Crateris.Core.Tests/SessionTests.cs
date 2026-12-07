@@ -106,6 +106,48 @@ public class SessionTests
         Assert.Contains(logs, l => l == "guest left");
     }
 
+    // The handshake as raw packets led by the version (protocol 47, the endgame plan's item 9, review round 1): a hello
+    // of another version is refused saying so, its body not read, whatever its shape; the client reads a welcome of
+    // another version as that refusal without reading its body either.
+    [ContentFact]
+    public void TheHandshakeChecksTheVersionBeforeReadingTheRest()
+    {
+        var host = NewHost();
+        byte[] hello = Protocol.EncodeHandshake(new Protocol.Hello("guest", "Guest", false));
+        Assert.Equal(Protocol.Version, Protocol.HandshakeVersion(hello));
+        Assert.Equal(Protocol.Version, System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(hello));   // four little-endian bytes, first
+        // Another version's hello, its body anything at all (here not JSON): refused, the mismatch said.
+        byte[] other = new byte[] { 0, 0, 0, 0, 0xff, 0xfe };
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(other, Protocol.Version + 1);
+        var refused = host.Hello(7, other)!;
+        Assert.Equal(JoinResult.Full, refused.Result);
+        Assert.Equal($"Version mismatch: host {Protocol.Version}, you {Protocol.Version + 1}.", refused.Message);
+        Assert.Equal(0, host.Guests);
+        Assert.False(host.InGame(7));
+        // A packet too short for a version, or this version's but malformed, is no hello: nothing goes back.
+        Assert.Null(host.Hello(8, new byte[] { 1, 2 }));
+        byte[] bad = hello[..6];
+        Assert.Null(host.Hello(8, bad));
+        Assert.Equal(0, host.Guests);
+        // This version's hello joins, its intro flag read (none here: the escort undocks).
+        var welcome = host.Hello(5, hello)!;
+        Assert.Equal((JoinResult.Joined, "guest"), (welcome.Result, welcome.PlayerId));
+        Assert.True(host.InGame(5));
+        var intro = host.Hello(6, Protocol.EncodeHandshake(new Protocol.Hello("x", "X", true)))!;
+        Assert.Equal(JoinResult.Intro, intro.Result);
+
+        // The welcome back: this version's read whole; another version's a refusal saying so, its body not read.
+        var read = Protocol.ReadWelcome(Protocol.EncodeHandshake(welcome));
+        Assert.Equal(welcome, read);
+        byte[] newer = new byte[] { 0, 0, 0, 0, (byte)'?' };
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(newer, Protocol.Version + 3);
+        var mismatch = Protocol.ReadWelcome(newer);
+        Assert.Equal(Protocol.WelcomeAction.Leave, Protocol.OnWelcome(mismatch, alreadyIn: false));
+        Assert.Equal($"Version mismatch: host {Protocol.Version + 3}, you {Protocol.Version}.", mismatch.Message);
+        Assert.Throws<InvalidDataException>(() => Protocol.ReadWelcome(new byte[] { 1 }));
+        Assert.Throws<InvalidDataException>(() => Protocol.ReadWelcome(hello[..6]));
+    }
+
     [ContentFact]
     public void StartingInHyperspaceNeedsTheHostToBeInHyperspace()
     {

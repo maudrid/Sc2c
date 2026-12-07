@@ -553,6 +553,7 @@ public partial class Main : Node2D
         {
             Multiplayer.MultiplayerPeer = peer;
             Multiplayer.PeerDisconnected += peerId => _host.GuestLeft(peerId);
+            ((SceneMultiplayer)Multiplayer).PeerPacket += OnPeerPacket;
             SetStatus($"Hosting on port {_options.Port}.");
             if (_options.UseUpnp)
                 OpenPortWithUpnp(_options.Port);
@@ -657,14 +658,25 @@ public partial class Main : Node2D
         Log(text);
     }
 
-    [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void Hello(string playerId, string name, int version, bool intro)
+    // The handshake travels as raw packets, not RPCs (protocol 47): Godot numbers RPCs by their sorted names and calls one
+    // only with its exact argument count, so a client of another version would never reach the version check, nor its
+    // answer the client. The hello comes to the host, every welcome to a guest (from the host alone).
+    private void OnPeerPacket(long from, byte[] packet)
     {
-        if (_host == null)
+        if (_host != null)
+            HostHello(from, packet);
+        else if (from == 1)
+            Welcomed(packet);
+    }
+
+    private void SendWelcome(long peer, Protocol.Welcome welcome) =>
+        ((SceneMultiplayer)Multiplayer).SendBytes(Protocol.EncodeHandshake(welcome), (int)peer, MultiplayerPeer.TransferModeEnum.Reliable);
+
+    private void HostHello(long peer, byte[] packet)
+    {
+        if (_host!.Hello(peer, packet) is not { } welcome)
             return;
-        long peer = Multiplayer.GetRemoteSenderId();
-        var welcome = _host.Hello(peer, playerId, name, version, intro);
-        RpcId(peer, MethodName.Welcomed, Protocol.Encode(welcome));
+        SendWelcome(peer, welcome);
         // A refused newcomer is let go; a player already on this connection stays.
         if (!Protocol.Accepted(welcome.Result) && !_host.InGame(peer))
             GetTree().CreateTimer(0.5).Timeout += () => Multiplayer.MultiplayerPeer?.DisconnectPeer((int)peer);
@@ -682,7 +694,7 @@ public partial class Main : Node2D
     {
         long peer = Multiplayer.GetRemoteSenderId();
         if (_host?.GuestIntroShown(peer) is { } welcome)
-            RpcId(peer, MethodName.Welcomed, Protocol.Encode(welcome));
+            SendWelcome(peer, welcome);
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -887,9 +899,12 @@ public partial class Main : Node2D
             return;
         }
         Multiplayer.MultiplayerPeer = peer;
-        // The hello says whether this client plays the intro at a first join (the endgame plan's item 9).
+        ((SceneMultiplayer)Multiplayer).PeerPacket += OnPeerPacket;
+        // The hello, a raw packet led by this client's version (protocol 47), says whether this client plays the intro
+        // at a first join (the endgame plan's item 9).
         Multiplayer.ConnectedToServer += () =>
-            RpcId(1, MethodName.Hello, _playerId, _name, Protocol.Version, !_options.SkipIntro);
+            ((SceneMultiplayer)Multiplayer).SendBytes(Protocol.EncodeHandshake(new Protocol.Hello(_playerId, _name, !_options.SkipIntro)),
+                1, MultiplayerPeer.TransferModeEnum.Reliable);
         Multiplayer.ConnectionFailed += () => Fail($"Could not reach {_options.Address}:{_options.Port}.");
         Multiplayer.ServerDisconnected += () =>
         {
@@ -901,10 +916,19 @@ public partial class Main : Node2D
         SetStatus($"Connecting to {_options.Address}:{_options.Port}...");
     }
 
-    [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void Welcomed(byte[] data)
+    // A welcome from the host (a raw packet, protocol 47): one from a host of another version is a refusal saying so.
+    private void Welcomed(byte[] packet)
     {
-        var welcome = Protocol.Decode<Protocol.Welcome>(data);
+        Protocol.Welcome welcome;
+        try
+        {
+            welcome = Protocol.ReadWelcome(packet);
+        }
+        catch (InvalidDataException e)
+        {
+            GD.PushWarning($"Dropped a bad welcome: {e.Message}");
+            return;
+        }
         switch (Protocol.OnWelcome(welcome, alreadyIn: _connected, watchingIntro: _introJoinAsked))
         {
             case Protocol.WelcomeAction.Ignore:

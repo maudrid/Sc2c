@@ -324,7 +324,7 @@ public class VictoryTests
         badDrive.Drives![0] = ShipModules.CrewPod;
         Assert.Throws<InvalidDataException>(() => BattleNotice.Decode(BattleNotice.Victory(badDrive).Encode()));
         Assert.Throws<InvalidDataException>(() => BattleNotice.Decode(victory.Encode().Append((byte)0).ToArray()));
-        Assert.Equal(46, Protocol.Version);   // 45 the victory's notice; 46 the intro (item 9)
+        Assert.Equal(47, Protocol.Version);   // 45 the victory's notice; 46 the intro (item 9); 47 the raw handshake
         Assert.Equal(Protocol.VictoryRefusal, Protocol.Describe(JoinResult.GameOver, won: true));
         Assert.Equal("The game is over: the flagship was lost.", Protocol.Describe(JoinResult.GameOver));
     }
