@@ -1,6 +1,6 @@
 # How to try it: the endgame
 
-The endgame makes the Sa-Matra's system real, fights the last battle and ends the game in victory (`docs/plans/endgame.md`). It's being built item by item; this page grows with it. Built so far: item 1, the Sa-Matra's guards, item 2, the Sa-Matra's touch, item 3, the Sa-Matra as a ship, item 4, the Sa-Matra drawn, item 5, the last battle in the world, item 6, the victory, item 7, the ending's pictures, and item 8, the slides' text.
+The endgame makes the Sa-Matra's system real, fights the last battle and ends the game in victory (`docs/plans/endgame.md`). It's being built item by item; this page grows with it. Built so far: item 1, the Sa-Matra's guards, item 2, the Sa-Matra's touch, item 3, the Sa-Matra as a ship, item 4, the Sa-Matra drawn, item 5, the last battle in the world, item 6, the victory, item 7, the ending's pictures, item 8, the slides' text, and item 9, the intro.
 
 What you can try, each in its item's section below:
 
@@ -13,6 +13,7 @@ What you can try, each in its item's section below:
 - **The victory** (item 6). The bomb ship through the gate ends the game for everyone, won: the world stops wherever each player is, every screen fades to black and says the war is won (the ending's slides, credits and out-takes come with items 7, 8 and 10) *[since item 7 the slides' pictures come first, since item 8 with their words, below]*, nothing is saved after it, and a guest coming later is refused. `--start-ending` brings it at once, or a few seconds on so a guest can join first.
 - **The ending's pictures** (item 7). After the victory every screen plays UQM's ending slides as UQM's own player plays them: the host's flagship, drawn from its slots, flying out of the Sa-Matra, the captain at the window as it explodes, then the last slides with their words (item 8). Esc ends the sequence playing, the next going on; Enter, Alt or Right skips a wait. Then the victory's words.
 - **The slides' text** (item 8). The ending's last slides carry their words as UQM's player draws them: the angel, the escape pod, the Ur-Quan's fate, a line or two at a time in the slides' font, white traced in black, each fading in over its picture and out again to the slide's colour. Esc ends the sequence as before, a fade under way finishing first.
+- **The intro** (item 9). A new game starts with UQM's intro on the host's screen, the game waiting for it; one Esc ends it. A player's first join in the game plays the intro on their screen alone, and their ship joins where the host is when it ends (a rejoin plays none). `--skip-intro` leaves it out, for testing.
 
 Each item says what to try, the headless runs that show it (each run as the item was built, its output as it came), what's different from UQM and what's left.
 
@@ -39,6 +40,8 @@ Item 5's tests: `LastBattleTests` (topic `world`: the whole finale, the cavalry'
 Item 7's tests: `PresentationTests` (topic `drawing`: every scenario of `tests/golden/presentation.json` call for call at its tick: the ending with five flagships, three Escs (one in each sequence), Escs the flushes forget, the skips where they skip and where they don't, and the synthetic show's every opcode edge; three Escs through the ending, each ending only its sequence; the flagship's picture and each of its rotations the pixels UQM's `RotateFrame` made; the player run a frame at a time making the same calls; the screen painted, the flagship on it, and its fades; sscanf's numbers; bilinear scaling's size and hot spot) and `VictoryTests` (the menu keys, a script's too, going to the ending). The recording is made with `--only presentation` (needs the content; a few seconds: `tests/golden/presentation.json`, new; `docs/uqm-data.md`).
 
 Item 8's tests: `PresentationTests` (topic `drawing`: the text's scenarios of `tests/golden/presentation.json` call for call with the others (an Esc in `final`'s first fade, and the synthetic text show reaching every text opcode's edge, without keys and with them); `final`'s 42 lines put up, each faded in and out over 440 ticks in 55 steps; the first words' pixels white and traced in black in `slides.fon`; a transition blending from its source to the new words within its rectangle only; an Esc in a text fade ending the show after it; a `TFO` drawing what its lines' places in the buffer read now; glibc's hex for the colours (14); a text with no font drawing nothing; a text drawn only within its clip) and `FontTests` (topic `content`: `slides.fon` and `base/fonts` loaded from their folders as UQM loads them, and `final`'s 87 lines laid out as UQM's `TextRect` and `_text_blt` lay them out, from `tests/golden/fonts.json`; without the content, which folders are a font and the characters file names give, as glibc's `sscanf` reads them). Both recordings are remade with `--only presentation` and `--only fonts` (needs the content; `docs/uqm-data.md`).
+
+Item 9's tests: `PresentationTests` (topic `drawing`: the intro's five scenarios of `tests/golden/presentation.json` call for call with the others: the whole intro, an Esc in a wait, an Esc in a text fade, an Esc the first flush forgets, and skips where they shorten the intro and where its `SYNC`s make them up; one Esc ending the intro, its half-second fade to black after, the words it put up before; the intro run a frame at a time making the same calls, with no flagship and no flagship drawn), `SessionTests` (topic `world`: a new game starting with the intro on the host's screen, the game held under the host's pause and the pause key refused until it ends, and none for a loaded game, a testing start or `--skip-intro`; a first join watching the intro, its ship made at the host's place when it ends, the host having moved; a rejoin playing none; a disconnect mid-intro making no ship, the next join a first join with the intro again; a player watching the intro holding their place among the four; a join during a story pause playing the intro, then watching the pause; a first join with the host hypnotised playing the intro, then the host's log; the victory during an intro taking over the screen and making no ship; the intro taking the menu keys and the ship none). `tools/test_network.py` gained a new game's host playing its intro and a first join, a rejoin and a disconnect mid-intro over the wire. The recording: `--only presentation` (needs the content; about 30 seconds: the intro's five scenarios added, the earlier ones unchanged; `docs/uqm-data.md`).
 
 Item 6's tests: `VictoryTests` (topic `net`: the gate won with three guests, one in the last battle, one in a battle of its own and one in orbit: the victory in that frame, everyone sent it with the host's flagship's slots and each client showing it, the world stopped (no frame, no ship moving, the other battle frozen), told once, nothing saved, a late guest and a guest who left refused with the victory's words; the carrier dying at the gate the game over, not the victory; `--start-ending` at its frame with a guest in a battle, a story pause on and the host's pause on, at once, refused, and dropped once the game is lost or won at the gate first; the notice's slots on the wire, only the victory's, bad ones refused; the victory taking over the client's screen; every other battle taking no frame in the victory's), `LastBattleTests` (the gate's win the victory), `KohrAhTests` (the win ending the hold with the world), `SaMatraBattleTests` (the gate's win with the carrier alive the victory, dying the game over) and `MeetingWireTests` (protocol 45; `--start-ending` bringing no victory while the flagship waits at its surrender's closing lines). `tools/test_network.py` checks it with real processes (below).
 
@@ -525,7 +528,7 @@ Row 97 (the victory with several players): each client plays its own ending, on 
 
 - **No music**: `MUSIC` is noted (each sequence's file is logged in the player's calls) and left for the audio stage.
 - **Scaling** is checked by eye: nearest (the flagship) and bilinear (the small craft) are canvas.c's sizes and hot spots and its sampling, but the pixels laid on the screen use the port's blending; exact scaling waits for the visual-fidelity pass with the battle's smooth zoom. The rotation's pixels are UQM's exactly (checked against `RotateFrame`'s).
-- **The credits and the out-takes** (item 10) and the intro (item 9) aren't built.
+- **The credits and the out-takes** (item 10) and the intro (item 9) aren't built. *[since item 9 the intro is, below]*
 
 ## Item 8: the slides' text
 
@@ -569,4 +572,71 @@ Nothing new in the rules: the words, their places, colours and timing are UQM's,
 
 - **The look** is checked by eye: the words are drawn on the 320 by 240 screen in UQM's font and colours, and that screen scaled up whole (nearest); the visual-fidelity pass may change how it's scaled.
 - **No music**: `MUSIC` is still the audio stage's.
-- **The intro** (item 9), whose slides have words too, and **the credits and the out-takes** (item 10) aren't built.
+- **The intro** (item 9), whose slides have words too, and **the credits and the out-takes** (item 10) aren't built. *[since item 9 the intro is, below]*
+
+## Item 9: the intro
+
+A new game now starts as UQM's does (`restart.c`'s `StartGame`, `fmv.c`'s `Introduction`): `slides.intro` (`base/cutscene/intro/intro.txt`) on the host's screen, then a half-second fade to black. What happens:
+
+1. **The host's new game.** The intro plays on the host's screen from its first slide (the Interstellar Frungy League presents, The Ur-Quan Masters with its credits, then the story: "There were many great battles...", about 3½ minutes in all). The game waits for it, held by the host's pause (a guest already there sees "PAUSED by the host"; the host's pause key does nothing until it ends). A loaded game, a testing start (`--start-at`, `--start-orbit` and the other `--start-*`) and `--skip-intro` start without it.
+2. **Keys.** As in the ending (item 7): Esc or Backspace ends it (there's one sequence, so one Esc ends the whole intro, its fade to black following); Enter, Space, Alt or Right skips a wait. When it ends the game starts.
+3. **A first join.** The first time a player joins this game, the intro plays on their screen alone, on their own clock and keys; the game goes on for everyone else. When it ends their ship joins as a first-joining guest's does, by where the host is then: undocking from the flagship in hyperspace or a system, in orbit with `--guests-in-orbit`, into the host's battle with `--guests-in-battle`, watching the host's talk or story pause if one is on, or aboard the host's ship with the host's log if the host is hypnotised (row 94).
+4. **A rejoin** (a player whose ship is in the game, or in the save) plays no intro.
+5. **Leaving mid-intro.** A player who leaves during their intro has no ship made; their next join is a first join again and plays the intro again. While watching, they hold their place among the four players.
+6. **The game's end during an intro.** The victory (or a loss) beginning during someone's intro takes over their screen with the ending (or the game-over words); no ship is made.
+
+A headless client plays the intro too, drawing nothing: its log says when it begins and ends and the words it puts up ("Intro: ..."), and its report gains `intro` (as the ending's: over, given up, its clock, the show's start and end, the words).
+
+Tried headless (`--host --no-upnp --port 47611 --id host --name Host --save FILE`, a scratch file that doesn't exist yet, so a new game): `--script "none:72,cancel:1,thrust:100" --quit-after 240`. The log:
+
+```
+New game
+Hosting on port 47611.
+Saw host Hyperspace at frame 0
+New game: the intro plays on the host's screen, the game waiting for it
+The intro begins
+Intro: base/cutscene/intro/intro.txt begins
+Intro: base/cutscene/intro/intro.txt ends (cancelled)
+Intro: over
+The intro is over
+The host's intro is over: the game starts
+```
+
+The report's `intro`: over, not given up, the show begun at 0 and cancelled at 2270, its clock at 3532 (the fade after it, then the game). Without the script, quitting at frame 800, the intro still playing at tick 27700 and its words so far:
+
+```
+Intro: "Based on the source code of STAR CONTROL II / (All trademarks belong to their respective owners)"
+Intro: "Originally Created by / Fred Ford and Paul Reiche III / in 1992"
+Intro: "Set free into the Open Source community / in 2002"
+Intro: "There were many great battles..."
+Intro: "Earth and her partners in the / Alliance of Free Stars..."
+```
+
+at ticks 9510, 12640, 16000, 22790 and 26190. A guest G (`--script "none:48,cancel:1"`) joining a `--skip-intro` host: G's log
+
+```
+Joined. The intro plays first; your escort undocks from the flagship when it ends.
+The intro begins
+Intro: base/cutscene/intro/intro.txt begins
+Intro: base/cutscene/intro/intro.txt ends (cancelled)
+Intro: over
+The intro is over
+Joined. Your escort is undocking from the flagship.
+Undocking
+Undocked. You're flying your escort.
+```
+
+and the host's `G (guest-g): Intro`, then `G (guest-g): the intro is over, Joined`. A guest K quitting during its intro: the host's `guest-k left during the intro, before their ship joined`, and nothing of K's in the save.
+
+Tried windowed (under `xvfb-run -a -s "-screen 0 1280x960x24"`, the window 1024 by 768, `--screenshot FILE.png` as each quits), a new game's host quitting at frames 60, 290 and 680: at 60 (tick 1940) "Interstellar Frungy League presents"; at 290 (tick 9970) The Ur-Quan Masters with "Based on the source code of STAR CONTROL II" under it; at 680 (tick 23500) the galaxy with "There were many great battles..." above it. With the script's Esc at frame 73, quitting at 160: the game, the host's flagship in hyperspace. A windowed guest joining a headless `--skip-intro` host, quitting at frame 200: The Ur-Quan Masters fading in on its screen.
+
+### What's different from UQM
+
+Row 98 (the intro with several players): the host's intro holds the game under the host's pause; each player's first join plays it on their screen alone, before their ship joins; a rejoin doesn't. Rows 2, 14 and 94 say the intro comes first. The keys are as in the ending (row 97).
+
+### Known limits of item 9
+
+- **No music**: the intro's `MUSIC` is still the audio stage's.
+- **The look** is checked by eye, as the ending's.
+- **The intro can't be watched again**: UQM's main menu has no way to replay it either (the main menu is the port's own).
+- **The credits and the out-takes** (item 10) aren't built.
