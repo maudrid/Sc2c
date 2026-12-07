@@ -57,6 +57,7 @@ public partial class Main : Node2D
 
     // A guest is connected from an accepted welcome until the connection fails or the host leaves.
     private bool _connected;
+    private string? _failure;        // the first failure, kept on the screen (Fail)
     private bool _failing;           // quitting after a failure, in a moment
     private bool _finished;
     private long _firstJoinFrame = -1;
@@ -543,6 +544,7 @@ public partial class Main : Node2D
             _player.PickScreen = _host.World.PickScreenFor(_host.HostId);   // the host's pick screen in a battle (item 8)
         }
         ApplyStartOptions(_host);
+        _host.Version = _handshakeVersion;
         _inputDelay = _host.World.Settings.InputDelayFrames;
 
         var peer = new ENetMultiplayerPeer();
@@ -669,8 +671,11 @@ public partial class Main : Node2D
             Welcomed(packet);
     }
 
+    // The version this build's handshake says it is: its own, but for --hello-version (testing the mismatch).
+    private int _handshakeVersion => _options.HelloVersion ?? Protocol.Version;
+
     private void SendWelcome(long peer, Protocol.Welcome welcome) =>
-        ((SceneMultiplayer)Multiplayer).SendBytes(Protocol.EncodeHandshake(welcome), (int)peer, MultiplayerPeer.TransferModeEnum.Reliable);
+        ((SceneMultiplayer)Multiplayer).SendBytes(Protocol.EncodeHandshake(welcome, _handshakeVersion), (int)peer, MultiplayerPeer.TransferModeEnum.Reliable);
 
     private void HostHello(long peer, byte[] packet)
     {
@@ -903,7 +908,7 @@ public partial class Main : Node2D
         // The hello, a raw packet led by this client's version (protocol 47), says whether this client plays the intro
         // at a first join (the endgame plan's item 9).
         Multiplayer.ConnectedToServer += () =>
-            ((SceneMultiplayer)Multiplayer).SendBytes(Protocol.EncodeHandshake(new Protocol.Hello(_playerId, _name, !_options.SkipIntro)),
+            ((SceneMultiplayer)Multiplayer).SendBytes(Protocol.EncodeHandshake(new Protocol.Hello(_playerId, _name, !_options.SkipIntro), _handshakeVersion),
                 1, MultiplayerPeer.TransferModeEnum.Reliable);
         Multiplayer.ConnectionFailed += () => Fail($"Could not reach {_options.Address}:{_options.Port}.");
         Multiplayer.ServerDisconnected += () =>
@@ -922,7 +927,7 @@ public partial class Main : Node2D
         Protocol.Welcome welcome;
         try
         {
-            welcome = Protocol.ReadWelcome(packet);
+            welcome = Protocol.ReadWelcome(packet, _handshakeVersion);
         }
         catch (InvalidDataException e)
         {
@@ -986,6 +991,14 @@ public partial class Main : Node2D
     private void Fail(string message)
     {
         _connected = false;   // nothing more is sent, and the undocking scene stops
+        // The first failure stays on the screen: a refusal's reason (a version mismatch, a full game) isn't replaced by
+        // "The host closed the game." when the host lets the refused client go a moment later; later ones are logged.
+        if (_failure != null)
+        {
+            Log(message);
+            return;
+        }
+        _failure = message;
         SetStatus(message);
         // A second's grace before quitting, so a report shows what the
         // game did after the failure (the network test checks it).

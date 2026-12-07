@@ -106,7 +106,9 @@ namespace Crateris.Game;
 /// orbit where the host is), --guests-in-battle (host: guests joining for the first time join the battle by the host,
 /// as if they'd flown into its marker), --start-at X:Y (in hyperspace, universe units), --start-quasispace X:Y (host: in
 /// QuasiSpace at those coordinates, at rest, on the portal home only if put on it while it's open; stage 3c item 9), --screenshot FILE.png
-/// (save the last frame on quit; needs a display, not --headless), --show-about (start with the about screen open),
+/// (save the last frame on quit; needs a display, not --headless), --show-about (start with the about screen open; a new game's intro, on top, closes it
+/// at once, so use it with --skip-intro or a testing start),
+/// --hello-version N (testing only: the handshake says this build is protocol N, to try a version mismatch),
 /// --first-run-tick FILE[,FILE] (the first-run screen ticks these add-ons, by file name, before --first-run-use),
 /// --start-site X:Y (the landing site starts at this scan map pixel, not the middle: a script can't move it),
 /// --show-report RESOURCE[:ENTRY] (shows that lander report, its first entry or the one given, as if the player's lander had found it: on the screen when the game starts in orbit, with --start-orbit; else a notice).
@@ -147,6 +149,12 @@ public sealed class Options
 
     /// <summary>--skip-intro: no intro, at a new game's start (host) or at a first join (guest) (testing; the endgame plan's item 9).</summary>
     public bool SkipIntro { get; private set; }
+
+    /// <summary>
+    /// --hello-version N (testing only): the protocol version this build's handshake says it is (a guest's hello, a
+    /// host's welcomes and what it checks hellos against), not its own, to try a version mismatch; never for play.
+    /// </summary>
+    public int? HelloVersion { get; private set; }
     public double? SecondsPerDay { get; private set; }
     /// <summary>--script: scripted input instead of keys (<see cref="InputScript"/>).</summary>
     public InputScript? Script { get; private set; }
@@ -281,6 +289,7 @@ public sealed class Options
                 case "--quit-after-join": o.QuitAfterJoinFrames = long.Parse(Next()); break;
                 case "--no-upnp": o.UseUpnp = false; break;
                 case "--skip-intro": o.SkipIntro = true; break;
+                case "--hello-version": o.HelloVersion = int.Parse(Next()); break;
                 case "--guests-in-orbit": o.GuestsInOrbit = true; break;
                 case "--guests-in-battle": o.GuestsInBattle = true; break;
                 case "--seconds-per-day":

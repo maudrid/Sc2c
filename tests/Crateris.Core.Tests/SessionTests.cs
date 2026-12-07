@@ -148,6 +148,45 @@ public class SessionTests
         Assert.Throws<InvalidDataException>(() => Protocol.ReadWelcome(hello[..6]));
     }
 
+    // A connection that already has a player, joined or watching its intro, is answered AlreadyPresent whatever its
+    // hello's version, as before the handshake's packets (the endgame plan's item 9, review round 2): the version check
+    // is for newcomers.
+    [ContentFact]
+    public void AConnectionAlreadyInIsAnsweredSoWhateverItsHellosVersion()
+    {
+        var host = NewHost();
+        var logs = new List<string>();
+        host.Logged += logs.Add;
+        Assert.Equal(JoinResult.Joined, host.Hello(5, Protocol.EncodeHandshake(new Protocol.Hello("guest", "Guest", false)))!.Result);
+        Assert.Equal(JoinResult.Intro, host.Hello(6, Protocol.EncodeHandshake(new Protocol.Hello("x", "X", true)))!.Result);
+        foreach (var (peer, id) in new[] { (5L, "guest"), (6L, "x") })
+        {
+            var other = Protocol.EncodeHandshake(new Protocol.Hello("other", "Other", false), Protocol.Version + 1);
+            var again = host.Hello(peer, other)!;
+            Assert.Equal((JoinResult.AlreadyPresent, id), (again.Result, again.PlayerId));
+            Assert.DoesNotContain("Version mismatch", again.Message);
+            Assert.Equal(Protocol.WelcomeAction.Ignore, Protocol.OnWelcome(again, alreadyIn: true));   // the guest stays (in, or watching its intro)
+            // This version's second hello too, its body read for the log.
+            Assert.Equal(JoinResult.AlreadyPresent, host.Hello(peer, Protocol.EncodeHandshake(new Protocol.Hello("other", "Other", false)))!.Result);
+            Assert.True(host.InGame(peer));
+        }
+        Assert.Contains("Other (other): AlreadyPresent, peer 5 is already guest", logs);
+        Assert.Null(host.World.Find("other"));
+        Assert.Equal(2, host.Guests);
+
+        // A host claiming another version (--hello-version, testing) checks hellos against it and says it in the
+        // mismatch; the client claiming one reads a welcome against it.
+        var claiming = NewHost();
+        claiming.Version = Protocol.Version + 1;
+        var refused = claiming.Hello(7, Protocol.EncodeHandshake(new Protocol.Hello("g", "G", false)))!;
+        Assert.Equal($"Version mismatch: host {Protocol.Version + 1}, you {Protocol.Version}.", refused.Message);
+        Assert.Equal(JoinResult.Joined, claiming.Hello(8, Protocol.EncodeHandshake(new Protocol.Hello("g", "G", false), Protocol.Version + 1))!.Result);
+        var read = Protocol.ReadWelcome(Protocol.EncodeHandshake(refused, Protocol.Version + 1), Protocol.Version + 1);
+        Assert.Equal(refused, read);
+        Assert.Equal($"Version mismatch: host {Protocol.Version}, you {Protocol.Version + 1}.",
+            Protocol.ReadWelcome(Protocol.EncodeHandshake(refused), Protocol.Version + 1).Message);
+    }
+
     [ContentFact]
     public void StartingInHyperspaceNeedsTheHostToBeInHyperspace()
     {

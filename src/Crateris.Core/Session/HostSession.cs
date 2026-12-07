@@ -675,24 +675,43 @@ public sealed class HostSession
     {
         if (Protocol.HandshakeVersion(packet) is not { } version)
             return null;
-        if (version != Protocol.Version)
+        // A connection that already has a player (joined, or watching its intro) is answered so whatever the
+        // hello's version, as before protocol 47: its body read only if it's this version's, for the log.
+        if (InGame(peer))
         {
-            Logged?.Invoke($"Peer {peer}: refused, protocol {version}");
-            return new Protocol.Welcome(JoinResult.Full, "", World.Settings.InputDelayFrames, Protocol.VersionMismatch(Protocol.Version, version));
+            var again = version == Version ? TryReadHello(packet) : null;
+            return Hello(peer, again?.PlayerId ?? "?", again?.Name ?? "?", version);
         }
-        Protocol.Hello hello;
+        if (version != Version)
+        {
+            string mismatch = Protocol.VersionMismatch(Version, version);
+            Logged?.Invoke($"Peer {peer}: refused, protocol {version} ({mismatch})");
+            return new Protocol.Welcome(JoinResult.Full, "", World.Settings.InputDelayFrames, mismatch);
+        }
+        if (TryReadHello(packet) is not { PlayerId: not null, Name: not null } hello)
+            return null;
+        return Hello(peer, hello.PlayerId, hello.Name, version, hello.Intro);
+    }
+
+    // This version's hello's body, or null for a malformed one.
+    private Protocol.Hello? TryReadHello(byte[] packet)
+    {
         try
         {
-            hello = Protocol.DecodeHandshake<Protocol.Hello>(packet);
+            return Protocol.DecodeHandshake<Protocol.Hello>(packet, Version);
         }
         catch (Exception e) when (e is System.Text.Json.JsonException or InvalidDataException)
         {
             return null;
         }
-        if (hello.PlayerId is null || hello.Name is null)
-            return null;
-        return Hello(peer, hello.PlayerId, hello.Name, version, hello.Intro);
     }
+
+    /// <summary>
+    /// The protocol version this host checks hellos against and sends in its
+    /// welcomes: <see cref="Protocol.Version"/>, but for testing
+    /// (--hello-version, a build claiming another version, to try the mismatch).
+    /// </summary>
+    public int Version { get; set; } = Protocol.Version;
 
     /// <summary>
     /// A guest says hello: refused if its version differs or its connection
@@ -712,10 +731,10 @@ public sealed class HostSession
             result = JoinResult.AlreadyPresent;
             message = $"This connection is already in the game as {already}.";
         }
-        else if (version != Protocol.Version)
+        else if (version != Version)
         {
             result = JoinResult.Full;
-            message = Protocol.VersionMismatch(Protocol.Version, version);
+            message = Protocol.VersionMismatch(Version, version);
         }
         else
         {

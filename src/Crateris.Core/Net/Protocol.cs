@@ -279,13 +279,15 @@ public static class Protocol
     /// version as four little-endian bytes, then the message as JSON. The
     /// version leads, and is read before anything else, so it can be checked
     /// whatever else in the protocol, the message's shape included, has
-    /// changed (protocol 47). Keep it so.
+    /// changed (protocol 47). Keep it so. <paramref name="version"/> is
+    /// <see cref="Version"/> but for testing (--hello-version, a build
+    /// claiming another version, to try the mismatch).
     /// </summary>
-    public static byte[] EncodeHandshake<T>(T message)
+    public static byte[] EncodeHandshake<T>(T message, int version = Version)
     {
         byte[] body = Encode(message);
         var packet = new byte[4 + body.Length];
-        BinaryPrimitives.WriteInt32LittleEndian(packet, Version);
+        BinaryPrimitives.WriteInt32LittleEndian(packet, version);
         body.CopyTo(packet, 4);
         return packet;
     }
@@ -294,9 +296,9 @@ public static class Protocol
     public static int? HandshakeVersion(ReadOnlySpan<byte> packet) =>
         packet.Length >= 4 ? BinaryPrimitives.ReadInt32LittleEndian(packet) : null;
 
-    /// <summary>A handshake packet's message, read only once its version is this side's.</summary>
-    public static T DecodeHandshake<T>(byte[] packet) =>
-        HandshakeVersion(packet) == Version
+    /// <summary>A handshake packet's message, read only once its version is this side's (<paramref name="version"/>, as <see cref="EncodeHandshake{T}"/>'s).</summary>
+    public static T DecodeHandshake<T>(byte[] packet, int version = Version) =>
+        HandshakeVersion(packet) == version
             ? Decode<T>(packet[4..])
             : throw new InvalidDataException("Not a handshake of this version.");
 
@@ -307,15 +309,16 @@ public static class Protocol
     /// A welcome packet as the client reads it: one from a host of another
     /// version is a refusal saying so, its message not read (its shape may
     /// differ); a malformed one throws <see cref="InvalidDataException"/>.
+    /// <paramref name="mine"/>: this side's version, as <see cref="EncodeHandshake{T}"/>'s.
     /// </summary>
-    public static Welcome ReadWelcome(byte[] packet)
+    public static Welcome ReadWelcome(byte[] packet, int mine = Version)
     {
         int version = HandshakeVersion(packet) ?? throw new InvalidDataException("A welcome too short to have a version.");
-        if (version != Version)
-            return new Welcome(JoinResult.Full, "", 0, VersionMismatch(version, Version));
+        if (version != mine)
+            return new Welcome(JoinResult.Full, "", 0, VersionMismatch(version, mine));
         try
         {
-            return DecodeHandshake<Welcome>(packet);
+            return DecodeHandshake<Welcome>(packet, mine);
         }
         catch (JsonException e)
         {

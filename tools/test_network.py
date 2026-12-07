@@ -61,6 +61,10 @@ The intro (the endgame plan's item 9): every other run is given
 scripted Esc; guest X's first join plays it on X's screen, X's Esc ending
 it, then X undocks; X back plays none (a rejoin); guest Y leaves
 mid-intro, and its next join plays it again, no ship of Y's saved.
+
+The handshake's version: guest Z, claiming protocol 1 (--hello-version),
+is refused with the mismatch's words on both sides, and Z's screen keeps
+them once the host lets it go.
 """
 
 import json
@@ -640,6 +644,30 @@ def main():
         saved13 = json.load(f)
     check({p["id"] for p in saved13["players"]} == {"host", "guest-x", "guest-y"},
           "the save holds X and Y once their intros were over")
+
+    # The handshake's version (protocol 47, the endgame plan's item 9, review
+    # round 2): guest Z says it is protocol 1 (--hello-version, testing
+    # only); the host refuses it saying the mismatch, and Z, reading the
+    # host's welcome as another version's, says the same and keeps saying it
+    # once the host lets it go, not "The host closed the game.".
+    save14 = os.path.join(out, "save14.json")
+    host14 = start(out, "host14", "--host", "--no-upnp", "--port", PORT,
+                   "--name", "Host", "--id", "host", "--save", save14, "--quit-after", "120")
+    time.sleep(1)
+    gz = start(out, "z", "--join", f"127.0.0.1:{PORT}", "--name", "Z", "--id", "guest-z",
+               "--hello-version", "1", "--quit-after", "240")
+    for proc in (gz, host14):
+        proc.wait(timeout=60)
+    h14, rz = report(out, "host14"), report(out, "z")
+    hl14 = [line.split("] ", 1)[1] for line in h14["log"]]
+    zl = [line.split("] ", 1)[1] for line in rz["log"]]
+    said = [l for l in hl14 if "refused, protocol 1 (Version mismatch: host " in l and l.endswith(", you 1.)")]
+    check(len(said) == 1 and not any("Z (guest-z)" in l for l in hl14),
+          "the host refused a guest of another protocol version, saying the mismatch")
+    zsaid = rz["status"]
+    check(gz.returncode == 1 and zsaid.startswith("Version mismatch: host ") and zsaid.endswith(", you 1.")
+          and zsaid in zl and rz.get("welcome") is None,
+          "the guest of another version said the mismatch and kept saying it once let go")
 
     print(f"\nlogs and reports in {out}")
     if failures:
