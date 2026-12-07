@@ -38,7 +38,7 @@ What should happen: `dotnet test` reports 108 passed. The network test prints `o
 
 ### Solo: Sol, Earth and the Moon
 
-Start a new game as host (`godot --path game`, or Play in the editor). Delete `host-save.json` in Godot's user folder first if you want a new game rather than your saved one (`~/.local/share/godot/app_userdata/Attack on Crateris/` on Linux).
+Start a new game as host (`godot --path game`, or Play in the editor). Delete `host-save.json` in Godot's user folder first if you want a new game rather than your saved one (`~/.local/share/godot/app_userdata/Attack on Crateris/` on Linux). *[since endgame item 9 a new game opens with the intro on your screen, the game waiting until it ends (Esc ends it); add `--skip-intro` to start as written (`godot --path game -- --skip-intro`)]*
 
 1. You start in hyperspace on Sol. Thrust away for a second, turn round and fly back onto Sol. You arrive at the bottom middle of Sol's outer view, facing up: the sun in the middle, the nine planets on their orbits (coloured by temperature, blue for cold to orange for hot), as in UQM. The top-left of the system screen says "Star 82" and the zoom.
 2. Fly in towards the sun. The view zooms in as you get closer (zoom 2x, 4x, 8x) and out as you leave, as UQM's does.

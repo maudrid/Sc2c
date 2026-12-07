@@ -97,7 +97,7 @@ Tried headless, each host with `--host --no-upnp --id host --name Host --save FI
   ```
 
   With the script's `takeoff:180,none:400` and `--quit-after 541` (a save two frames after the retreat): the host's flight at rest at (3218, 2924), zoom 2048, 2,987 units from the middle of the ring (the sixteen guards' mean place; the guards are 1525 to 1670 from it as they circle, so the ring's middle is a little off the planet's place, and the ship is 3000 out from the planet); every guard's task 7 and counter 0 (none re-forming), each with its 14 ships.
-- The Pet with the bomb ship elsewhere, two players: the host `--port 24700 --start-at 6200:5925 --start-extinct urquan,blackurq --start-state CHMMR_BOMB_STATE=3,SLYLANDRO_MULTIPLIER=0 --start-devices TALKING_PET_DEVICE,ROSY_SPHERE_DEVICE --script "none:300,give:1,none:5,up:1,none:3,up:1,none:3,menuright:1,none:3,select:1,none:5,give:1,none:1200" --quit-after 1300` (the host's ship, the bomb ship, stays in hyperspace by the star and gives the guest the Pet; the Ur-Quan and the Kohr-Ah made extinct only so no hyperspace group meets the guest on the way in, the guards are made all the same), and four seconds later a guest `--join 127.0.0.1 --port 24700 --name Guest --id guest-1 --script "none:420,thrust:40,none:120,cancel:1,none:5,down:1,none:5,select:1,none:5,down:1,none:5,select:1,none:5,select:1,none:400" --quit-after 1100` (into the star, then the system menu's Manifest, Devices, the Pet). The host's log:
+- The Pet with the bomb ship elsewhere, two players: the host `--port 24700 --start-at 6200:5925 --start-extinct urquan,blackurq --start-state CHMMR_BOMB_STATE=3,SLYLANDRO_MULTIPLIER=0 --start-devices TALKING_PET_DEVICE,ROSY_SPHERE_DEVICE --script "none:300,give:1,none:5,up:1,none:3,up:1,none:3,menuright:1,none:3,select:1,none:5,give:1,none:1200" --quit-after 1300` (the host's ship, the bomb ship, stays in hyperspace by the star and gives the guest the Pet; the Ur-Quan and the Kohr-Ah made extinct only so no hyperspace group meets the guest on the way in, the guards are made all the same), and four seconds later a guest `--join 127.0.0.1 --port 24700 --name Guest --id guest-1 --script "none:420,thrust:40,none:120,cancel:1,none:5,down:1,none:5,select:1,none:5,down:1,none:5,select:1,none:5,select:1,none:400" --quit-after 1100` (into the star, then the system menu's Manifest, Devices, the Pet) *[since item 9 the guest's first join plays the intro first, and its script, running meanwhile, would end it with its `cancel:1` and press the rest into the wrong screens: add `--skip-intro` to the guest to run it as written]*. The host's log:
 
   ```
   Guest (guest-1): Joined
@@ -406,7 +406,7 @@ Tried headless, each host with `--host --no-upnp --port 24760 --id host --name H
   ```
 
   Its save again `"finale": "last_battle"`, the same eight ships.
-- With a guest: the cavalry save loaded as the first run (port 24762), and four seconds later a guest `--join 127.0.0.1 --port 24762 --name Guest --id guest-1 --quit-after 1800`. The guest joined during the pep talk, was shown it, and was told of the battle; the host's log:
+- With a guest: the cavalry save loaded as the first run (port 24762), and four seconds later a guest `--join 127.0.0.1 --port 24762 --name Guest --id guest-1 --quit-after 1800` *[since item 9 the guest's first join plays the intro first (`Guest (guest-1): Intro` in the host's log), its escort joining only when it ends, whatever game the host loaded: add `--skip-intro` to the guest to run it as written]*. The guest joined during the pep talk, was shown it, and was told of the battle; the host's log:
 
   ```
   ...
@@ -455,7 +455,7 @@ The bomb ship through the Sa-Matra's gate, alive, is UQM's `WON_LAST_BATTLE`: th
 
 Tried headless, each run with `--host --no-upnp --port 24770 --id host --name Host --save FILE` (a scratch file):
 
-- With a guest, and a late one: the host `--start-bomb-ship --start-ending 120 --script "thrust:400" --quit-after 300`; a guest 1.5 s later, `--join 127.0.0.1 --port 24770 --id guest-v --name V --script "right:400" --quit-after 400`; another 8 s after that, `--join 127.0.0.1 --port 24770 --id guest-w --name W --quit-after 100`. The host's log:
+- With a guest, and a late one: the host `--start-bomb-ship --start-ending 120 --script "thrust:400" --quit-after 300`; a guest 1.5 s later, `--join 127.0.0.1 --port 24770 --id guest-v --name V --script "right:400" --quit-after 400`; another 8 s after that, `--join 127.0.0.1 --port 24770 --id guest-w --name W --quit-after 100` *[since item 9 V's first join plays the intro first (`V (guest-v): Intro`, no ship made), and the victory coming during it takes over V's screen (item 9's point 6), so V never undocks: add `--skip-intro` to V to run it as written (`tools/test_network.py` does). So run again in item 9's review round 2, the host's log was the one below but for the ending's lines after the victory's notice, item 7's ("Ending: base/cutscene/ending/ending.txt begins", "Ending: base/cutscene/ending/victory1.txt begins"); W's log ends "The host closed the game." after its refusal, logged only, the refusal staying on its screen]*. The host's log:
 
   ```
   New game
@@ -474,7 +474,7 @@ Tried headless, each run with `--host --no-upnp --port 24770 --id host --name Ho
 
   The first guest's ends "Undocked. You're flying your escort.", "The Sa-Matra is destroyed: the war is won.", "Battle notice: Victory The Sa-Matra is destroyed: the war is won.", with no "The host closed the game." after the host quit (it was let go, its screen kept); its report's `victory_flagship` is the host's slots, the bomb's modules (14 to 19) in the first ten module slots. The late guest's: "The game is over: the Sa-Matra is destroyed and the war is won." The save file was never written.
 
-Tried windowed (under `xvfb-run`, port 24771, `--screenshot FILE.png` as each quits): the host `--start-bomb-ship --start-ending 150 --quit-after 260`, a guest joining 3 s later with `--quit-after 400`. Both screenshots: a black screen, "VICTORY" in gold, then the three lines above; the guest's taken some seconds after the host had gone.
+Tried windowed (under `xvfb-run`, port 24771, `--screenshot FILE.png` as each quits): the host `--start-bomb-ship --start-ending 150 --quit-after 260`, a guest joining 3 s later with `--quit-after 400` *[since item 9 the guest's first join plays the intro until the victory takes its screen over, its ship never made: add `--skip-intro` to the guest to run it as written]*. Both screenshots: a black screen, "VICTORY" in gold, then the three lines above; the guest's taken some seconds after the host had gone.
 
 `tools/test_network.py` checks the first run's case with real processes: the host's victory, the guest sent it with the bomb ship's slots and kept on its screen after the host has gone, the late guest refused, no save written.
 
