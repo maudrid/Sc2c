@@ -684,10 +684,12 @@ public class MeetingWireTests
         // (DeviceOutcome.ChmmrFreed) and the later uses' outcome gone (item 11), 43 a gift refused to or from the
         // bomb ship held by the starbase (item 11, review round 2), 44 a ship's captain's window's special frame sent
         // as is, DrawCaptainsWindow's 12 for none (0 no longer "none": the stale recordings, the owner's decision of
-        // 2026-12-05), 45 the victory's notice with the host's flagship's slots (the endgame plan's item 6).
-        Assert.Equal(45, Protocol.Version);
+        // 2026-12-05), 45 the victory's notice with the host's flagship's slots (the endgame plan's item 6), 46 the
+        // intro: the hello says whether the client plays it, JoinResult.Intro, IntroShown and the second welcome
+        // (the endgame plan's item 9).
+        Assert.Equal(46, Protocol.Version);
         var game = NewGame(guests: 0);
-        var refused = game.Host.Hello(9, "old", "Old", 44);
+        var refused = game.Host.Hello(9, "old", "Old", 45);
         Assert.False(Protocol.Accepted(refused.Result));
         Assert.Contains("Version mismatch", refused.Message);
     }

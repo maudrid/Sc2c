@@ -30,6 +30,12 @@ public enum JoinResult
     Full,
     /// <summary>The game is over: the flagship was lost (stage 4 decision 12) or surrendered (GameWorld.Surrendered), or the Kohr-Ah have destroyed every race (stage 3c item 4, GameWorld.Loss), or the game is won (the endgame plan's item 6, GameWorld.Won), and the world has stopped.</summary>
     GameOver,
+    /// <summary>
+    /// First time in this game, the joiner watching the intro first (the
+    /// endgame plan's item 9): no ship yet; it joins as
+    /// <see cref="Joined"/> when the intro ends (<see cref="GameWorld.IntroShown"/>).
+    /// </summary>
+    Intro,
 }
 
 /// <summary>
@@ -399,14 +405,61 @@ public sealed partial class GameWorld
 
     public Player? Find(string id) => _players.FirstOrDefault(p => p.Id == id);
 
+    // The players watching the intro before their first join (the endgame plan's item 9), by id, with their names:
+    // no ship yet, nor in the save; each holds a place in the game (Full counts them).
+    private readonly Dictionary<string, string> _watchingIntro = new();
+
+    /// <summary>The players watching the intro before their first join (the endgame plan's item 9), not yet in <see cref="Players"/>.</summary>
+    public IReadOnlyCollection<string> WatchingIntro => _watchingIntro.Keys;
+
+    /// <summary>
+    /// A join whose player watches the intro if it's their first (the
+    /// endgame plan's item 9, question 5): a player with no ship in this
+    /// game yet is shown it on their screen alone (<see cref="JoinResult.Intro"/>),
+    /// holding a place in the game meanwhile, and their ship is made when it
+    /// ends (<see cref="IntroShown"/>), at the host's place as it is then;
+    /// a rejoin is <see cref="Join"/>'s, with no intro. Refused as a join
+    /// is: already here (or watching), the game over, the game full.
+    /// </summary>
+    public JoinResult JoinAfterIntro(string id, string name)
+    {
+        if (Find(id) is not null || _watchingIntro.ContainsKey(id))
+            return Join(id, name);
+        if (GameOver)
+            return JoinResult.GameOver;
+        if (Seated(id) >= Settings.MaxPlayers)
+            return JoinResult.Full;
+        _watchingIntro[id] = name;
+        return JoinResult.Intro;
+    }
+
+    /// <summary>
+    /// The intro has ended on a first joiner's screen (Esc, or run out):
+    /// their ship joins now as a first join's (<see cref="Join"/>: at the
+    /// host's place as it is now, aboard the flagship if the host is on the
+    /// Talking Pet's journey, watching a story pause if one is on). Not
+    /// watching it: <see cref="JoinResult.AlreadyPresent"/> (nothing
+    /// done). The game over meanwhile: <see cref="JoinResult.GameOver"/>, no ship.
+    /// </summary>
+    public JoinResult IntroShown(string id)
+    {
+        if (!_watchingIntro.Remove(id, out var name))
+            return JoinResult.AlreadyPresent;
+        return Join(id, name);
+    }
+
+    // The players present and those watching the intro (each holding a place), but the one joining.
+    private int Seated(string joining) =>
+        _players.Count(p => p.Present) + _watchingIntro.Keys.Count(w => w != joining);
+
     public JoinResult Join(string id, string name)
     {
         var existing = Find(id);
-        if (existing is { Present: true })
+        if (existing is { Present: true } || existing is null && _watchingIntro.ContainsKey(id))
             return JoinResult.AlreadyPresent;
         if (GameOver)
             return JoinResult.GameOver;   // decision 12: the world has stopped
-        if (_players.Count(p => p.Present) >= Settings.MaxPlayers)
+        if (Seated(id) >= Settings.MaxPlayers)
             return JoinResult.Full;
 
         if (existing != null)
@@ -478,6 +531,8 @@ public sealed partial class GameWorld
     /// </summary>
     public void Leave(string id)
     {
+        // Gone mid-intro (the endgame plan's item 9): no ship was made, so their next join is a first join again.
+        _watchingIntro.Remove(id);
         var player = Find(id);
         if (player == null)
             return;

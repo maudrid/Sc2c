@@ -6,6 +6,7 @@
 // the Free Software Foundation; either version 2 of the License, or
 // (at your option) any later version.
 
+using Crateris.Core.Comm;
 using Crateris.Core.Content;
 using Crateris.Core.Data;
 using Crateris.Core.Hyperspace;
@@ -19,7 +20,10 @@ namespace Crateris.Core.Tests;
 /// <summary>
 /// The session logic the Godot node used to hold: scripted input, the host's
 /// side (guests, input, start options) and the local player's (keys, orbit
-/// menus, the screen, the status), run here without Godot.
+/// menus, the screen, the status), run here without Godot; and the intro
+/// (the endgame plan's item 9): a new game's on the host's screen, a first
+/// join's on the joiner's (with a rejoin, a disconnect mid-intro, a join
+/// during a story pause, one with the host hypnotised, the victory during it).
 /// </summary>
 [Trait("Topic", "world")]
 public class SessionTests
@@ -358,5 +362,223 @@ public class SessionTests
         while (host.World.Host.Ship.Entry != null)
             host.Step(ShipInput.None);
         Assert.Null(guest.Entry);               // both arrive together
+    }
+
+    // ------------------------------------------------------------ the intro (the endgame plan's item 9)
+
+    [ContentFact]
+    public void AFirstJoinWatchesTheIntroThenItsShipJoinsAtTheHostsPlaceAsItIsThen()
+    {
+        var host = NewHost();
+        var log = new List<string>();
+        host.Logged += log.Add;
+        var welcome = host.Hello(3, "guest", "Guest", Protocol.Version, intro: true);
+        Assert.Equal((JoinResult.Intro, Protocol.IntroWelcome, "guest"), (welcome.Result, welcome.Message, welcome.PlayerId));
+        Assert.Equal(Protocol.WelcomeAction.Join, Protocol.OnWelcome(welcome, alreadyIn: false));
+        // No ship yet: not in the world nor the save, sent no snapshot; it holds its place and its connection.
+        Assert.Null(host.World.Find("guest"));
+        Assert.Equal(new[] { "guest" }, host.World.WatchingIntro);
+        Assert.True(host.InGame(3) && host.WatchingIntro(3));
+        Assert.Empty(host.GuestPeers);
+        Assert.Equal(1, host.Guests);
+        Assert.DoesNotContain("guest", host.SaveJson()!);
+        // The client shows the intro alone, its end said once.
+        var player = Player("guest");
+        player.PlayIntro();
+        Assert.Equal(PlayerScreen.Intro, player.Screen);
+        // The host flies on meanwhile: the ship joins where the host is as the intro ends.
+        for (int i = 0; i < 48; ++i)
+            host.Step(ShipInput.Thrust);
+        var at = host.World.Host.Ship.Flight;
+        Assert.True(player.IntroOver());
+        Assert.False(player.IntroOver());
+        var joined = host.GuestIntroShown(3)!;
+        Assert.Equal((JoinResult.Joined, Protocol.Describe(JoinResult.Joined), "guest"), (joined.Result, joined.Message, joined.PlayerId));
+        Assert.Equal(Protocol.WelcomeAction.Join, Protocol.OnWelcome(joined, alreadyIn: true, watchingIntro: true));
+        Assert.Equal(Protocol.WelcomeAction.Ignore, Protocol.OnWelcome(joined, alreadyIn: true));
+        var ship = host.World.Find("guest")!;
+        Assert.Equal((at.LogX, at.LogY, at.Facing), (ship.Ship.Flight.LogX, ship.Ship.Flight.LogY, ship.Ship.Flight.Facing));
+        Assert.True(ship.Present && ship.UndockPending);
+        Assert.Empty(host.World.WatchingIntro);
+        Assert.Equal(new long[] { 3 }, host.GuestPeers);
+        Assert.False(host.WatchingIntro(3));
+        Assert.Null(host.GuestIntroShown(3));   // said once
+        Assert.Contains("Guest (guest): Intro", log);
+        Assert.Contains("Guest (guest): the intro is over, Joined", log);
+        // Then its undocking scene, as any first join's.
+        player.Observe(host.Step(ShipInput.None));
+        Assert.True(player.UndockTick() || player.Undocking);
+    }
+
+    [ContentFact]
+    public void ARejoinWatchesNoIntro()
+    {
+        var host = NewHost();
+        host.Hello(3, "guest", "Guest", Protocol.Version, intro: true);
+        host.GuestIntroShown(3);
+        host.GuestLeft(3);
+        var back = host.Hello(4, "guest", "Guest", Protocol.Version, intro: true);
+        Assert.Equal(JoinResult.Rejoined, back.Result);
+        Assert.Empty(host.World.WatchingIntro);
+        Assert.Equal(new long[] { 4 }, host.GuestPeers);
+        // Nor is one shown to a client that skips it (--skip-intro): its first join is at once.
+        Assert.Equal(JoinResult.Joined, host.Hello(5, "other", "Other", Protocol.Version).Result);
+    }
+
+    [ContentFact]
+    public void ADisconnectMidIntroMakesNoShipAndTheNextJoinPlaysTheIntroAgain()
+    {
+        var host = NewHost();
+        var log = new List<string>();
+        host.Logged += log.Add;
+        host.Hello(3, "guest", "Guest", Protocol.Version, intro: true);
+        host.Step(ShipInput.None);
+        host.GuestLeft(3);
+        Assert.Null(host.World.Find("guest"));
+        Assert.Empty(host.World.WatchingIntro);
+        Assert.Equal(0, host.Guests);
+        Assert.False(host.InGame(3));
+        Assert.Contains("guest left during the intro, before their ship joined", log);
+        Assert.Null(host.GuestIntroShown(3));   // an end said after the disconnect makes nothing
+        Assert.Null(host.World.Find("guest"));
+        Assert.DoesNotContain("guest", host.SaveJson()!);
+        // Back: a first join again, the intro again.
+        Assert.Equal(JoinResult.Intro, host.Hello(4, "guest", "Guest", Protocol.Version, intro: true).Result);
+        Assert.Equal(JoinResult.Joined, host.GuestIntroShown(4)!.Result);
+    }
+
+    [ContentFact]
+    public void APlayerWatchingTheIntroHoldsTheirPlaceInTheGame()
+    {
+        var host = NewHost();
+        host.Hello(1, "a", "A", Protocol.Version);
+        host.Hello(2, "b", "B", Protocol.Version);
+        Assert.Equal(JoinResult.Intro, host.Hello(3, "c", "C", Protocol.Version, intro: true).Result);
+        // Four with the host: no room for a fifth, whether it watches the intro or not.
+        Assert.Equal(JoinResult.Full, host.Hello(4, "d", "D", Protocol.Version, intro: true).Result);
+        Assert.Equal(JoinResult.Full, host.Hello(5, "d", "D", Protocol.Version).Result);
+        Assert.Equal(JoinResult.Full, host.World.Join("d", "D"));
+        // The same player again on another connection is already here.
+        Assert.Equal(JoinResult.AlreadyPresent, host.Hello(6, "c", "C", Protocol.Version, intro: true).Result);
+        Assert.Equal(JoinResult.AlreadyPresent, host.World.Join("c", "C"));
+        Assert.Equal(JoinResult.Joined, host.GuestIntroShown(3)!.Result);
+    }
+
+    [ContentFact]
+    public void AJoinDuringAStoryPausePlaysTheIntroThenWatchesThePause()
+    {
+        var host = NewHost();
+        var world = host.World;
+        world.TalkLibrary = UrquanMeetingTests.Library.Value;
+        var pause = world.StartStoryPause(world.Host, "a test's pause", 0, "comandr", new() { ["STARBASE_VISITED"] = 0 })!;
+        Assert.NotNull(pause);
+        host.Step(ShipInput.None);
+        Assert.Equal(JoinResult.Intro, host.Hello(3, "guest", "Guest", Protocol.Version, intro: true).Result);
+        host.Step(ShipInput.None);
+        Assert.Empty(host.TalkUpdates());   // nothing sent while it watches the intro
+        Assert.Equal(JoinResult.Joined, host.GuestIntroShown(3)!.Result);
+        Assert.Same(pause, world.StoryShown);
+        // Then it watches the pause's talk as any joiner does (row 2), the host replying.
+        var player = Player("guest");
+        player.Observe(host.Step(ShipInput.None));
+        var (peer, data) = Assert.Single(host.TalkUpdates());
+        Assert.Equal(3, peer);
+        player.ShowTalk(TalkView.Decode(data));
+        Assert.Equal(PlayerScreen.Comm, player.Screen);
+        Assert.True(player.StoryPaused && !player.Replying);
+    }
+
+    [ContentFact]
+    public void AFirstJoinWithTheHostHypnotisedPlaysTheIntroThenTheHostsLog()
+    {
+        var host = NewHost();
+        host.World.MeetingTalks = MeetingTests.SilentTalks(host.World);
+        host.StartAt(5000, 5000);
+        var ship = host.World.Host.Ship;
+        ship.Hypnotized = true;
+        var c = host.World.Clock;
+        ship.Journey = new HypnosisJourney(316, 0, (new GameDate(c.Year, c.Month, c.Day), c.FramesIntoDay));
+        host.Step(ShipInput.None);
+        Assert.Equal(JoinResult.Intro, host.Hello(3, "guest", "Guest", Protocol.Version, intro: true).Result);
+        Assert.Empty(host.JourneyUpdates());   // no log while the intro plays
+        var welcome = host.GuestIntroShown(3)!;
+        Assert.Equal((JoinResult.Joined, Protocol.DescribeAboard(JoinResult.Joined)), (welcome.Result, welcome.Message));
+        Assert.True(host.World.Find("guest")!.Ship.Aboard);   // aboard the flagship, as row 94's first join
+        host.Step(ShipInput.None);
+        var (peer, entries) = Assert.Single(host.JourneyUpdates());
+        Assert.Equal(3, peer);
+        var player = Player("guest");
+        player.ShowJourney(entries);
+        Assert.Equal(PlayerScreen.HypnosisLog, player.Screen);
+    }
+
+    [ContentFact]
+    public void TheVictoryDuringAnIntroTakesOverTheScreenAndMakesNoShip()
+    {
+        var host = NewHost();
+        host.Hello(1, "a", "A", Protocol.Version);
+        Assert.Equal(JoinResult.Intro, host.Hello(3, "guest", "Guest", Protocol.Version, intro: true).Result);
+        var player = Player("guest");
+        player.PlayIntro();
+        host.StartEnding();
+        host.Step(ShipInput.None);
+        Assert.True(host.World.Won);
+        var (_, guests) = host.TakeBattleNotices();
+        var told = guests.Where(g => g.Peer == 3).Select(g => g.Notice).ToList();
+        var victory = Assert.Single(told);
+        Assert.Equal(BattleNoticeKind.Victory, victory.Kind);
+        Assert.Equal(host.World.VictoryFlagship, victory.Flagship);
+        player.ShowBattleNotice(victory);
+        Assert.Equal(PlayerScreen.GameOver, player.Screen);
+        Assert.True(player.Won);
+        Assert.False(player.IntroOver());   // the ending has the screen: no ship asked for
+        Assert.Null(host.GuestIntroShown(3));
+        Assert.Null(host.World.Find("guest"));
+        Assert.True(host.InGame(3));
+        // Its connection closing then takes it out quietly.
+        host.GuestLeft(3);
+        Assert.Empty(host.World.WatchingIntro);
+    }
+
+    [ContentFact]
+    public void ANewGameStartsWithTheIntroOnTheHostsScreenTheGameWaitingForIt()
+    {
+        var host = NewHost();
+        // A new game's, not a loaded one's, nor at a testing start or with --skip-intro.
+        Assert.True(host.StartsWithIntro(testingStart: false, skip: false));
+        Assert.False(host.StartsWithIntro(testingStart: true, skip: false));
+        Assert.False(host.StartsWithIntro(testingStart: false, skip: true));
+        var loaded = HostSession.Load(host.SaveJson()!, "Host", Systems, TestContent.Shapes);
+        Assert.False(loaded.NewGame);
+        Assert.False(loaded.StartsWithIntro(testingStart: false, skip: false));
+        var log = new List<string>();
+        host.Logged += log.Add;
+        Assert.True(host.BeginHostIntro());
+        Assert.False(host.BeginHostIntro());
+        Assert.True(host.HostIntro && host.World.HostPaused);
+        Assert.False(host.TogglePause());   // the pause key can't lift it meanwhile
+        var me = Player("host");
+        me.PlayIntro();
+        var start = host.World.Host.Ship.Flight;
+        var (x, y, clock) = (start.LogX, start.LogY, host.World.Clock.ToString());
+        for (int i = 0; i < 48; ++i)
+            me.Observe(host.Step(ShipInput.Thrust));
+        Assert.Equal(PlayerScreen.Intro, me.Screen);
+        Assert.True(me.HostPaused);
+        Assert.Equal((x, y, clock), (host.World.Host.Ship.Flight.LogX, host.World.Host.Ship.Flight.LogY, host.World.Clock.ToString()));
+        // A guest joining meanwhile watches its own intro, then waits with the rest.
+        Assert.Equal(JoinResult.Intro, host.Hello(3, "guest", "Guest", Protocol.Version, intro: true).Result);
+        Assert.Equal(JoinResult.Joined, host.GuestIntroShown(3)!.Result);
+        Assert.True(host.World.HostPaused);
+        // Its end starts the game.
+        Assert.True(me.IntroOver());
+        host.HostIntroShown();
+        Assert.False(host.HostIntro || host.World.HostPaused);
+        for (int i = 0; i < 48; ++i)
+            host.Step(ShipInput.Thrust);
+        Assert.NotEqual((x, y), (host.World.Host.Ship.Flight.LogX, host.World.Host.Ship.Flight.LogY));
+        Assert.Equal(new[] { "New game: the intro plays on the host's screen, the game waiting for it",
+            "The host's intro is over: the game starts" }, log.Where(l => l.Contains("intro")).Except(log.Where(l => l.StartsWith("Guest"))));
+        Assert.True(host.TogglePause());
     }
 }

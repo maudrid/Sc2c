@@ -28,6 +28,9 @@ namespace Crateris.Core.Session;
 public sealed class HostSession
 {
     private readonly Dictionary<long, string> _peers = new();
+    // The guests watching the intro before their first join (the endgame plan's item 9), by peer: no ship yet, so
+    // sent no snapshot or view, only the notices of the game's end (GameWorld.WatchingIntro).
+    private readonly Dictionary<long, string> _watching = new();
     private readonly SnapshotSender _snapshots = new();
 
     private HostSession(GameWorld world) => World = world;
@@ -40,21 +43,70 @@ public sealed class HostSession
     /// <summary>The host's player id (a loaded game's is the save's).</summary>
     public string HostId => World.Host.Id;
 
-    /// <summary>Guests in the game, by peer.</summary>
-    public int Guests => _peers.Count;
+    /// <summary>Guests in the game, by peer, those watching the intro before their first join among them.</summary>
+    public int Guests => _peers.Count + _watching.Count;
 
     /// <summary>The peers of the guests in the game, who are sent snapshots.</summary>
     public IEnumerable<long> GuestPeers => _peers.Keys;
 
-    /// <summary>Whether a peer has a player in the game (a refused hello from it mustn't close its connection).</summary>
-    public bool InGame(long peer) => _peers.ContainsKey(peer);
+    /// <summary>Whether a peer has a player in the game, or is watching the intro before its first join (a refused hello from it mustn't close its connection).</summary>
+    public bool InGame(long peer) => _peers.ContainsKey(peer) || _watching.ContainsKey(peer);
+
+    /// <summary>Whether a peer is watching the intro before its first join (the endgame plan's item 9).</summary>
+    public bool WatchingIntro(long peer) => _watching.ContainsKey(peer);
+
+    /// <summary>
+    /// Whether the host's player is watching the intro at the new game's
+    /// start (the endgame plan's item 9): the game waits for it, under the
+    /// host's pause (<see cref="BeginHostIntro"/>).
+    /// </summary>
+    public bool HostIntro { get; private set; }
+
+    /// <summary>
+    /// A new game's intro on the host's screen (the endgame plan's item 9,
+    /// question 5): the game waits until it ends, as UQM's starts after
+    /// Introduction, under the host's pause (every guest is shown it; one
+    /// joining meanwhile watches their own intro, then waits with the rest);
+    /// the pause key can't lift it meanwhile. False if the game is over.
+    /// </summary>
+    public bool BeginHostIntro()
+    {
+        if (HostIntro || !World.SetHostPause(true))
+            return false;
+        HostIntro = true;
+        Logged?.Invoke("New game: the intro plays on the host's screen, the game waiting for it");
+        return true;
+    }
+
+    /// <summary>The host's intro has ended (Esc, or run out): the game starts, the pause lifted.</summary>
+    public void HostIntroShown()
+    {
+        if (!HostIntro)
+            return;
+        HostIntro = false;
+        World.SetHostPause(false);
+        Logged?.Invoke("The host's intro is over: the game starts");
+    }
 
     public event Action<string>? Logged;
 
     /// <summary>A new game: the host in the flagship, in hyperspace at the start.</summary>
     public static HostSession New(GameSettings settings, NewGameData data, string hostId, string hostName,
         SystemCatalog systems, ContactShapes shapes) =>
-        new(GameWorld.NewGame(settings, data, hostId, hostName, systems, shapes));
+        new(GameWorld.NewGame(settings, data, hostId, hostName, systems, shapes)) { NewGame = true };
+
+    /// <summary>Whether this is a new game (<see cref="New"/>), not a loaded one.</summary>
+    public bool NewGame { get; private init; }
+
+    /// <summary>
+    /// Whether the host's screen starts with the intro (the endgame plan's
+    /// item 9, question 5): at a new game, as UQM's Introduction runs only
+    /// when a new game starts (restart.c), not a loaded one; nor at a
+    /// testing start (<paramref name="testingStart"/>: --start-at and the
+    /// like, which put the game somewhere else at once), nor with
+    /// <paramref name="skip"/> (--skip-intro).
+    /// </summary>
+    public bool StartsWithIntro(bool testingStart, bool skip) => NewGame && !testingStart && !skip;
 
     /// <summary>A saved game; the host (the save's) joins it under <paramref name="hostName"/>.</summary>
     public static HostSession Load(string json, string hostName, SystemCatalog systems, ContactShapes shapes)
@@ -616,13 +668,15 @@ public sealed class HostSession
     /// <summary>
     /// A guest says hello: refused if its version differs or its connection
     /// already has a player, otherwise joined (or refused, if the game is full). The welcome goes back to it; an
-    /// accepted guest's input and undocking are taken from its peer from now on.
+    /// accepted guest's input and undocking are taken from its peer from now on. A first join whose client
+    /// plays the intro (<paramref name="intro"/>, the endgame plan's item 9) is <see cref="JoinResult.Intro"/>:
+    /// no ship until the intro ends (<see cref="GuestIntroShown"/>).
     /// </summary>
-    public Protocol.Welcome Hello(long peer, string playerId, string name, int version)
+    public Protocol.Welcome Hello(long peer, string playerId, string name, int version, bool intro = false)
     {
         JoinResult result;
         string message;
-        if (_peers.TryGetValue(peer, out var already))
+        if (_peers.TryGetValue(peer, out var already) || _watching.TryGetValue(peer, out already))
         {
             // One player a connection: a second hello changes nothing, and
             // the player already on it stays until the connection closes.
@@ -636,7 +690,7 @@ public sealed class HostSession
         }
         else
         {
-            result = World.Join(playerId, name);
+            result = intro ? World.JoinAfterIntro(playerId, name) : World.Join(playerId, name);
             message = Protocol.Accepted(result) && World.Find(playerId)?.Ship.Aboard == true
                 ? Protocol.DescribeAboard(result)   // aboard the hypnotised host's flagship (stage 3c item 10)
                 : Protocol.Describe(result, World.Loss, World.Won);
@@ -646,16 +700,46 @@ public sealed class HostSession
         Logged?.Invoke(already is null
             ? $"{name} ({playerId}): {result}"
             : $"{name} ({playerId}): {result}, peer {peer} is already {already}");
+        if (result == JoinResult.Intro)
+            _watching[peer] = playerId;
+        else if (Protocol.Accepted(result))
+            Admit(peer, playerId, result);
+        return new Protocol.Welcome(result, answered, World.Settings.InputDelayFrames, message);
+    }
+
+    // A guest's ship in the game: its input and views taken from its peer from now on.
+    private void Admit(long peer, string playerId, JoinResult result)
+    {
         if (result == JoinResult.Joined && GuestsStartInOrbit && World.Host.Ship.OrbitedWorld is { } w)
             World.PutInOrbit(playerId, w.Star, w.Planet, w.Moon);
         if (result == JoinResult.Joined && GuestsJoinBattle && World.LetIntoBattle(playerId))
             _toJoinBattle.Add(playerId);
-        if (Protocol.Accepted(result))
-        {
-            _peers[peer] = playerId;
-            _snapshots.Forget(peer);   // a new guest starts from a full snapshot
-        }
-        return new Protocol.Welcome(result, answered, World.Settings.InputDelayFrames, message);
+        _peers[peer] = playerId;
+        _snapshots.Forget(peer);   // a new guest starts from a full snapshot
+    }
+
+    /// <summary>
+    /// A guest watching the intro before its first join says it has ended
+    /// (the endgame plan's item 9): its ship joins now, at the host's place
+    /// as it is now (or aboard the hypnotised host's flagship, or watching
+    /// a story pause), and the welcome of that join goes back to it, as a
+    /// hello's. Null, nothing to send: the peer isn't watching, or the game
+    /// ended meanwhile (it was told, and its screen shows the end: no ship
+    /// is made, and it stays till its connection closes).
+    /// </summary>
+    public Protocol.Welcome? GuestIntroShown(long peer)
+    {
+        if (!_watching.TryGetValue(peer, out var id) || World.GameOver)
+            return null;
+        _watching.Remove(peer);
+        var result = World.IntroShown(id);
+        var name = World.Find(id)?.Name ?? id;
+        Logged?.Invoke($"{name} ({id}): the intro is over, {result}");
+        if (!Protocol.Accepted(result))
+            return null;
+        Admit(peer, id, result);
+        string message = World.Find(id)?.Ship.Aboard == true ? Protocol.DescribeAboard(result) : Protocol.Describe(result);
+        return new Protocol.Welcome(result, id, World.Settings.InputDelayFrames, message);
     }
 
     /// <summary>
@@ -940,7 +1024,7 @@ public sealed class HostSession
     /// </summary>
     public bool TogglePause()
     {
-        if (!World.SetHostPause(!World.HostPaused))
+        if (HostIntro || !World.SetHostPause(!World.HostPaused))   // not while the game waits for the host's intro
             return false;
         Logged?.Invoke(World.HostPaused ? "The host paused the game" : "The host lifted the pause");
         return true;
@@ -1080,6 +1164,12 @@ public sealed class HostSession
     public void GuestLeft(long peer)
     {
         _snapshots.Forget(peer);
+        if (_watching.Remove(peer, out var watcher))
+        {
+            // Gone mid-intro (the endgame plan's item 9): no ship was made; their next join is a first one again.
+            World.Leave(watcher);
+            Logged?.Invoke($"{watcher} left during the intro, before their ship joined");
+        }
         if (_peers.Remove(peer, out var id))
         {
             _talkSent.Remove(id);
@@ -1387,6 +1477,8 @@ public sealed class HostSession
                 + "and nothing is saved after it");
             foreach (var p in World.Players)
                 Tell(p.Id, BattleNotice.Victory(World.VictoryFlagship!));
+            foreach (var id in World.WatchingIntro)   // the victory takes over their intro (the endgame plan's item 9)
+                _notices.Add((id, BattleNotice.Victory(World.VictoryFlagship!)));
         }
         if (World.GameOver && !_gameOverLogged)
         {
@@ -1400,6 +1492,8 @@ public sealed class HostSession
             });
             foreach (var p in World.Players)
                 Tell(p.Id, new BattleNotice(BattleNoticeKind.GameOver, Text: BattleNotice.GameOverText(World.Loss)));
+            foreach (var id in World.WatchingIntro)   // the game over takes over their intro too (the endgame plan's item 9)
+                _notices.Add((id, new BattleNotice(BattleNoticeKind.GameOver, Text: BattleNotice.GameOverText(World.Loss))));
         }
     }
 
@@ -1415,7 +1509,7 @@ public sealed class HostSession
         {
             if (id == HostId)
                 host.Add(notice);
-            foreach (var (peer, pid) in _peers)
+            foreach (var (peer, pid) in _peers.Concat(_watching))
                 if (pid == id)
                     guests.Add((peer, notice));
         }

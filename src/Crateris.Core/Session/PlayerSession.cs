@@ -66,6 +66,14 @@ public enum PlayerScreen
     /// come one each game day. The game over and a story talk are shown over it.
     /// </summary>
     HypnosisLog,
+
+    /// <summary>
+    /// The intro's slides (the endgame plan's item 9): at a new game on the
+    /// host's screen, the game waiting for it, and on a guest's first join on
+    /// theirs, before their ship joins (<see cref="PlayerSession.IntroPlaying"/>).
+    /// Only the game's end is shown over it.
+    /// </summary>
+    Intro,
 }
 
 /// <summary>
@@ -1214,6 +1222,36 @@ public sealed class PlayerSession
     public bool GameOver { get; private set; }
 
     /// <summary>
+    /// Whether this player is watching the intro (the endgame plan's item 9):
+    /// the host at a new game, the game waiting for it; a guest at its first
+    /// join, before its ship joins (welcomed as <see cref="JoinResult.Intro"/>).
+    /// Its end (<see cref="IntroOver"/>) is said once: the host's game starts,
+    /// a guest's ship joins. The game's end takes over the screen from it.
+    /// </summary>
+    public bool IntroPlaying { get; private set; }
+
+    /// <summary>The intro starts on this player's screen.</summary>
+    public void PlayIntro()
+    {
+        IntroPlaying = true;
+        Log("Intro: begins");
+    }
+
+    /// <summary>
+    /// The intro has ended on this screen (Esc, or run out): true once, the
+    /// first time, unless the game is over (the end has taken over the
+    /// screen; a guest's ship isn't asked for then).
+    /// </summary>
+    public bool IntroOver()
+    {
+        if (!IntroPlaying)
+            return false;
+        IntroPlaying = false;
+        Log("Intro: over");
+        return !GameOver;
+    }
+
+    /// <summary>
     /// Whether the game over the host told of is the victory (the endgame
     /// plan's item 6, <see cref="BattleNoticeKind.Victory"/>): won, not lost
     /// (<see cref="Loss"/> stays <see cref="GameLoss.None"/>).
@@ -1762,6 +1800,8 @@ public sealed class PlayerSession
         {
             if (GameOver)
                 return PlayerScreen.GameOver;
+            if (IntroPlaying)
+                return PlayerScreen.Intro;
             if (TalkShown)
                 return PlayerScreen.Comm;
             // The captain's log once the fade is done (or the ship already gone from the snapshot), and after its

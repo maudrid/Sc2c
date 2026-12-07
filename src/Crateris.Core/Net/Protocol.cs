@@ -229,7 +229,13 @@ public static class Protocol
     /// own (BattleNoticeKind.Victory), the game over won for everyone,
     /// carrying the host's flagship's slots (BattleNotice.Flagship) for the
     /// ending's slides; a join refused after it says so (JoinResult.GameOver's words).
-    public const int Version = 45;
+    /// 46: the intro (the endgame plan's item 9): a guest's hello says
+    /// whether its client plays the intro; a first join whose client does
+    /// is welcomed as JoinResult.Intro (new, numbered last), no ship made,
+    /// and once the intro has ended there (IntroShown, a new message) its
+    /// ship joins and a second welcome (Joined) comes; the game's end
+    /// meanwhile is told it (the victory's or the game over's notice).
+    public const int Version = 46;
     public const int DefaultPort = 24642;
 
     /// <summary>
@@ -273,6 +279,7 @@ public static class Protocol
     {
         JoinResult.GameOver when won => VictoryRefusal,
         JoinResult.Joined => "Joined. Your escort is undocking from the flagship.",
+        JoinResult.Intro => IntroWelcome,
         JoinResult.Rejoined => "Welcome back. Your ship is where you left it.",
         JoinResult.AlreadyPresent => "That player is already connected.",
         JoinResult.Full => "The game is full (4 players).",
@@ -286,11 +293,14 @@ public static class Protocol
         _ => result.ToString(),
     };
 
+    /// <summary>A first join's welcome while its player watches the intro (the endgame plan's item 9).</summary>
+    public const string IntroWelcome = "Joined. The intro plays first; your escort undocks from the flagship when it ends.";
+
     /// <summary>A join refused after the victory (late guests, the endgame plan's item 6), in words.</summary>
     public const string VictoryRefusal = "The game is over: the Sa-Matra is destroyed and the war is won.";
 
     /// <summary>A refused join closes the connection.</summary>
-    public static bool Accepted(JoinResult result) => result is JoinResult.Joined or JoinResult.Rejoined;
+    public static bool Accepted(JoinResult result) => result is JoinResult.Joined or JoinResult.Rejoined or JoinResult.Intro;
 
     /// <summary>What a guest does with a welcome.</summary>
     public enum WelcomeAction { Join, Leave, Ignore }
@@ -299,8 +309,11 @@ public static class Protocol
     /// What a guest does with a welcome: an accepted first welcome joins it,
     /// a refused one ends it; once in the game, a later welcome (the answer
     /// to a repeated hello) changes nothing, and the host keeps the player on
-    /// the connection.
+    /// the connection. While it watches the intro before its first join
+    /// (<paramref name="watchingIntro"/>, the endgame plan's item 9), the
+    /// welcome its end brings joins it.
     /// </summary>
-    public static WelcomeAction OnWelcome(Welcome welcome, bool alreadyIn) =>
-        alreadyIn ? WelcomeAction.Ignore : Accepted(welcome.Result) ? WelcomeAction.Join : WelcomeAction.Leave;
+    public static WelcomeAction OnWelcome(Welcome welcome, bool alreadyIn, bool watchingIntro = false) =>
+        alreadyIn && !watchingIntro ? WelcomeAction.Ignore
+        : Accepted(welcome.Result) ? WelcomeAction.Join : WelcomeAction.Leave;
 }
