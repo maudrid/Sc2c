@@ -582,6 +582,35 @@ public class SessionTests
         Assert.Empty(host.World.WatchingIntro);
     }
 
+    [ContentFact]
+    public void ALossDuringAnIntroTakesOverTheScreenAndMakesNoShip()
+    {
+        // Reading (bo): the game over during someone's intro takes over their screen as the victory does.
+        var host = NewHost();
+        host.Hello(1, "a", "A", Protocol.Version);
+        Assert.Equal(JoinResult.Intro, host.Hello(3, "guest", "Guest", Protocol.Version, intro: true).Result);
+        var player = Player("guest");
+        player.PlayIntro();
+        host.World.LoseTheGameForTests();
+        host.Step(ShipInput.None);
+        Assert.True(host.World.GameOver);
+        Assert.False(host.World.Won);
+        var (_, guests) = host.TakeBattleNotices();
+        var told = guests.Where(g => g.Peer == 3).Select(g => g.Notice).ToList();
+        var over = Assert.Single(told);
+        Assert.Equal(BattleNoticeKind.GameOver, over.Kind);
+        Assert.Equal(BattleNotice.GameOverText(GameLoss.FlagshipLost), over.Text);
+        player.ShowBattleNotice(over);
+        Assert.Equal(PlayerScreen.GameOver, player.Screen);
+        Assert.False(player.Won);
+        Assert.False(player.IntroOver());   // the game over has the screen: no ship asked for
+        Assert.Null(host.GuestIntroShown(3));
+        Assert.Null(host.World.Find("guest"));
+        Assert.True(host.InGame(3));
+        host.GuestLeft(3);
+        Assert.Empty(host.World.WatchingIntro);
+    }
+
     [Fact]
     public void TheAboutScreenIsntOpenedUnderTheLogTheIntroOrTheGamesEnd()
     {
