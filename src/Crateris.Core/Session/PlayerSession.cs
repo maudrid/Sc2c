@@ -1230,6 +1230,16 @@ public sealed class PlayerSession
     /// </summary>
     public bool IntroPlaying { get; private set; }
 
+    /// <summary>
+    /// Whether a screen is drawn over the about screen, so F1 doesn't open it
+    /// there and it's closed as the screen comes up (it would take the keys
+    /// unseen, an Esc meant for the screen only closing it): the captain's
+    /// log (stage 3c item 10), the intro (the endgame plan's item 9) and the
+    /// game's end, the ending's slides or the game over's words.
+    /// </summary>
+    public static bool CoversAbout(PlayerScreen screen) =>
+        screen is PlayerScreen.HypnosisLog or PlayerScreen.Intro or PlayerScreen.GameOver;
+
     /// <summary>The intro starts on this player's screen.</summary>
     public void PlayIntro()
     {

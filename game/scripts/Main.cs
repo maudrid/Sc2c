@@ -1293,7 +1293,7 @@ public partial class Main : Node2D
             return;
         // F1 opens and closes the about screen; Esc closes it too.
         if ((k.Keycode == Key.F1 || (_about.Visible && k.Keycode == Key.Escape)) && !k.Echo
-                && (_player?.Screen != PlayerScreen.HypnosisLog || _about.Visible))
+                && (_player is null || !PlayerSession.CoversAbout(_player.Screen) || _about.Visible))
         {
             _about.Visible = k.Keycode == Key.F1 && !_about.Visible;
             _taken.Take((long)k.Keycode);
@@ -1561,9 +1561,10 @@ public partial class Main : Node2D
         _logView.Visible = screen == PlayerScreen.HypnosisLog && !Headless;
         if (_logView.Visible)
             _logView.Show(player.JourneyShown ?? 0);
-        // The about screen isn't shown under the log (it would take the keys unseen): closed as the log comes up,
-        // and F1 doesn't open it meanwhile (review round 1).
-        if (screen == PlayerScreen.HypnosisLog && _about.Visible)
+        // The about screen isn't shown under the log, the intro or the game's end (it would take the keys unseen, an Esc
+        // only closing it): closed as they come up, and F1 doesn't open it meanwhile (stage 3c item 10's review round 1;
+        // the intro and the ending, the endgame plan's item 9, review round 1).
+        if (PlayerSession.CoversAbout(screen) && _about.Visible)
             _about.Visible = false;
         if (_planetsideView.Visible)
             _planetsideView.Show(player);

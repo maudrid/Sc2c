@@ -583,6 +583,17 @@ public class SessionTests
     }
 
     [Fact]
+    public void TheAboutScreenIsntOpenedUnderTheLogTheIntroOrTheGamesEnd()
+    {
+        // F1 doesn't open the about screen where a screen drawn over it would leave it taking the keys unseen (the
+        // captain's log, the intro, the ending or the game over's words; the intro's and the ending's review round 1),
+        // and it's closed as one comes up; everywhere else it opens.
+        var covering = new[] { PlayerScreen.HypnosisLog, PlayerScreen.Intro, PlayerScreen.GameOver };
+        foreach (var screen in Enum.GetValues<PlayerScreen>())
+            Assert.Equal(covering.Contains(screen), PlayerSession.CoversAbout(screen));
+    }
+
+    [Fact]
     public void TheIntroTakesTheMenuKeysAndTheShipNone()
     {
         // While the intro plays, the menu keys (a script's too) go to its slides, once each, and the ship takes no
