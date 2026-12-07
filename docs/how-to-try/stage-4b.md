@@ -38,6 +38,8 @@ godot --path game -- --host --name Host --start-battle orz --save /tmp/battle.js
 godot --path game -- --join 127.0.0.1 --name Guest --id guest-1
 ```
 
+*[since endgame item 9 a guest's first join plays the intro on its screen first, its escort joining when it ends (Esc ends it); add `--skip-intro` to the guest to follow the steps as written]*
+
 As in 4a, the host starts after the opening, in flight by Earth, in a battle against a ship of that race with its race's starting crew; the guest's escort undocks by the marker and joins by flying into it (or add `--guests-in-battle` to the host's options). RACE is `data/ships.json`'s id, UQM's folder name: `ilwrath`, `arilou`, `spathi`, `supox`, `druuge`, `yehat`, `zoqfot`, `thradd`, `umgah`, `utwig`, `mycon`, `androsyn`, `mmrnmhrm`, `chenjesu`, `slylandr`, `urquan`, `blackurq` (the Kohr-Ah), `human` (the Earthling), `syreen`, `pkunk`, `vux`, `shofixti`, `chmmr`, `melnorme`, `orz`. Any other is refused with the list ("Can't start there: nonesuch isn't a ship that can be fought (ported: ilwrath, arilou, ...)").
 
 ![The Orz's marines aboard the flagship, drawn over its icon on the status panel](../screenshots/stage4b-orz.png)
@@ -106,6 +108,8 @@ The host's fleet is saved with each ship's race, crew, captain and hangar slot (
 godot --path game -- --host --name Host --start-fleet spathi:5,arilou --start-battle ilwrath --guests-in-battle --save /tmp/fleet.json
 godot --path game -- --join 127.0.0.1 --name Guest --id guest-1
 ```
+
+*[since endgame item 9 a guest's first join plays the intro on its screen first, its escort joining when it ends (Esc ends it); add `--skip-intro` to the guest to follow the steps as written]*
 
 The guest joins the host's battle (at once, `--guests-in-battle`) once the host has chosen. Every player is sent the host's fleet (in the host's ship, for their hangar), the marker's race, and in the battle the host's fleet ships and the pick screen's cursor; the host's choices, shipyard and roster run in the host's own game, so none of them is a message. While the host chooses, the guest fights on and is told in words; the pick screen is drawn for the host only.
 

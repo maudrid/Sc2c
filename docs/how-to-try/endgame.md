@@ -579,7 +579,7 @@ Nothing new in the rules: the words, their places, colours and timing are UQM's,
 A new game now starts as UQM's does (`restart.c`'s `StartGame`, `fmv.c`'s `Introduction`): `slides.intro` (`base/cutscene/intro/intro.txt`) on the host's screen, then a half-second fade to black. What happens:
 
 1. **The host's new game.** The intro plays on the host's screen from its first slide (the Interstellar Frungy League presents, The Ur-Quan Masters with its credits, then the story: "There were many great battles...", about 3½ minutes in all). The game waits for it, held by the host's pause (a guest already there sees "PAUSED by the host"; the host's pause key does nothing until it ends). A loaded game, a testing start (`--start-at`, `--start-orbit` and the other `--start-*`) and `--skip-intro` start without it.
-2. **Keys.** As in the ending (item 7): Esc or Backspace ends it (there's one sequence, so one Esc ends the whole intro, its fade to black following); Enter, Space, Alt or Right skips a wait. When it ends the game starts.
+2. **Keys.** As in the ending (item 7): Esc or Backspace ends it (there's one sequence, so one Esc ends the whole intro, its fade to black following); Enter, Space, Alt or Right skips a wait. When it ends the game starts. F1 doesn't open the about screen during the intro, nor during the ending or the game over's words (it would sit under them, taking the next Esc unseen), and an open one closes as they come up (review round 1).
 3. **A first join.** The first time a player joins this game, the intro plays on their screen alone, on their own clock and keys; the game goes on for everyone else. When it ends their ship joins as a first-joining guest's does, by where the host is then: undocking from the flagship in hyperspace or a system, in orbit with `--guests-in-orbit`, into the host's battle with `--guests-in-battle`, watching the host's talk or story pause if one is on, or aboard the host's ship with the host's log if the host is hypnotised (row 94).
 4. **A rejoin** (a player whose ship is in the game, or in the save) plays no intro.
 5. **Leaving mid-intro.** A player who leaves during their intro has no ship made; their next join is a first join again and plays the intro again. While watching, they hold their place among the four players.
@@ -615,7 +615,7 @@ Intro: "Earth and her partners in the / Alliance of Free Stars..."
 at ticks 9510, 12640, 16000, 22790 and 26190. A guest G (`--script "none:48,cancel:1"`) joining a `--skip-intro` host: G's log
 
 ```
-Joined. The intro plays first; your escort undocks from the flagship when it ends.
+Joined. The intro plays first; your escort joins when it ends.
 The intro begins
 Intro: base/cutscene/intro/intro.txt begins
 Intro: base/cutscene/intro/intro.txt ends (cancelled)
@@ -626,7 +626,7 @@ Undocking
 Undocked. You're flying your escort.
 ```
 
-and the host's `G (guest-g): Intro`, then `G (guest-g): the intro is over, Joined`. A guest K quitting during its intro: the host's `guest-k left during the intro, before their ship joined`, and nothing of K's in the save.
+and the host's `G (guest-g): Intro`, then `G (guest-g): the intro is over, Joined`. (Run again in review round 1 with the first welcome's new words, the same otherwise.) A guest K quitting during its intro: the host's `guest-k left during the intro, before their ship joined`, and nothing of K's in the save.
 
 Tried windowed (under `xvfb-run -a -s "-screen 0 1280x960x24"`, the window 1024 by 768, `--screenshot FILE.png` as each quits), a new game's host quitting at frames 60, 290 and 680: at 60 (tick 1940) "Interstellar Frungy League presents"; at 290 (tick 9970) The Ur-Quan Masters with "Based on the source code of STAR CONTROL II" under it; at 680 (tick 23500) the galaxy with "There were many great battles..." above it. With the script's Esc at frame 73, quitting at 160: the game, the host's flagship in hyperspace. A windowed guest joining a headless `--skip-intro` host, quitting at frame 200: The Ur-Quan Masters fading in on its screen.
 

@@ -38,6 +38,8 @@ godot --path game -- --host --name Host --start-visit base-report --save /tmp/il
 godot --path game -- --join 127.0.0.1 --name Guest --id guest-1
 ```
 
+*[since endgame item 9 a guest's first join plays the intro on its screen first, its escort joining when it ends (Esc ends it); add `--skip-intro` to the guest to follow the steps as written]*
+
 1. **The Ilwrath hails.** The commander's talk is on the host's screen, the guest watching. Reply to him: he warns of the Ilwrath, and the Ilwrath ship hails. Its replies all end in the battle (UQM's `CombatIsInevitable`).
 2. **The battle.** As the Ilwrath's reply is said, the host's screen goes to UQM's battle screen: the flagship warps in, the Ilwrath (7 crew of its 22, as UQM's at Earth; it doesn't cloak there) comes for it with its hellfire. The status panel at the right shows the Ilwrath above and the flagship below: their icons, names, crew and energy, and each captain's window, animated as the ship turns, thrusts and fires. The camera zooms between the two ships as UQM's does. The guest's screen shows the Ilwrath's last lines as a notice, and a red ring and cross by the starbase: the battle's marker. There's no retreat from this fight (the starbase isn't available yet).
 3. **Flying in.** The guest flies their escort out of the marker's reach and back into it: the escort warps in. Both screens follow their own ship: the host's is UQM's camera, the guest's frames the escort and the Ilwrath the same way. The guest's shots pass through the flagship, and the flagship's through the escort. The minimap in the bottom right corner of the space window shows the arena around the player's own ship: their own dot green, teammates blue, the Ilwrath red.
@@ -59,6 +61,8 @@ Any player flying free (not in a battle, a talk, orbit or docked) with more than
 godot --path game -- --host --name Host --start-battle ilwrath --save /tmp/battle.json
 godot --path game -- --join 127.0.0.1 --name Guest --id guest-1
 ```
+
+*[since endgame item 9 a guest's first join plays the intro on its screen first, its escort joining when it ends (Esc ends it); add `--skip-intro` to the guest to follow the steps as written]*
 
 The host starts after the opening (the starbase available, as `--start-docked` leaves it) in flight by Earth, in a battle against an Ilwrath of full crew, which cloaks here, as it does everywhere but the Earth fight, uncloaking as it fires. The guest's escort undocks by the marker, outside the battle, and joins by flying into it (or add `--guests-in-battle` to the host's options: guests joining for the first time warp straight in). Here Esc retreats: the ship flashes red and warps out as UQM's, keeping its crew, and its player pays 5 units of fuel (10 units become 5 for a new game's flagship). A retreated player can't come back into that battle. A disconnect leaves at once, paying the same. Win, and each player still in it gets an equal share of 125 resource units (the Ilwrath's ship cost, 1,000, over 8), the remainder to the first to have joined.
 

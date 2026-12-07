@@ -29,6 +29,8 @@ godot --path game -- --host --name Host --start-docked --start-units 5000 --save
 godot --path game -- --join 127.0.0.1 --name Guest --id guest-1
 ```
 
+*[since endgame item 9 a guest's first join plays the intro on its screen first, its escort joining when it ends (Esc ends it); add `--skip-intro` to the guest to follow the steps as written]*
+
 The host gives the guest some resource units (T opens the giving screen; Page Up gives 100 more; Enter gives them). The guest flies into the starbase by Earth (left from where it undocks, a touch of thrust) and docks, then Outfit Starship, Modules:
 
 1. **Thrusters and jets.** Up to the drive row (the top), or the jets under it: Enter on an empty slot offers the fusion thruster (or the turning jets), as the flagship's screen does, and Enter buys it for 500. The escort's kit has two of each; it may hold 8 thrusters and 6 jets.
@@ -43,7 +45,7 @@ The caps are host settings, saved with the game (`settings.escort_caps` in the s
 
 Each run this way, headless, with `--save` and `--report` files in a scratch folder (`/tmp/escorts` here).
 
-- The host and a guest, the host giving 5,000 resource units and the guest buying:
+- The host and a guest, the host giving 5,000 resource units and the guest buying: *[since endgame item 9 a guest's first join plays the intro first, which would take a guest's script's keys and time: add `--skip-intro` to the guest to run it as written]*
 
   ```
   GIVE=$(python3 -c "print(','.join(['pageup:1,none:2'] * 50))")

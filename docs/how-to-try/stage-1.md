@@ -45,7 +45,7 @@ What should happen:
 - The date at the top advances one day every 45 seconds (5 seconds when this stage was built; raised by the owner on 2026-11-29). That's a placeholder rate; the real one is still to be set.
 - Turning and top speed feel like UQM's starting flagship. They come from the same code, checked frame by frame.
 
-**With a friend:** the host runs `godot --path game -- --host`, and the friend runs `godot --path game -- --join HOST_ADDRESS`. The port is 24642 (UDP). The host's game asks the router to open it (UPnP) and shows the address to share in the top-left. If that fails, forward UDP 24642 on the host's router, or use Tailscale or ZeroTier and join with the host's private address.
+**With a friend:** the host runs `godot --path game -- --host`, and the friend runs `godot --path game -- --join HOST_ADDRESS`. The port is 24642 (UDP). The host's game asks the router to open it (UPnP) and shows the address to share in the top-left. If that fails, forward UDP 24642 on the host's router, or use Tailscale or ZeroTier and join with the host's private address. *[since endgame item 9 the intro plays first, on the host's screen at a new game (the game waiting) and on the guest's at its first join (its escort joining when it ends); Esc ends it, or add `--skip-intro` to each to follow the steps as written]*
 
 To try it on one machine, open two terminals:
 

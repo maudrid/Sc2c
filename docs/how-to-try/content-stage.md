@@ -34,7 +34,7 @@ What should happen: `dotnet test` reports 191 passed and none skipped. Without t
 4. **Luna.** Fly into Luna. The orbit screen's title is "Luna", and Luna turns slowly above its grey cratered map, lit as in UQM. Choose Scan: the report reads "Orbit: 1.00 a.u.", "Atmo: Vacuum", "Temp: -18° c" and the rest in UQM's font. Choose Autoscan: each scan tints the map as it passes. Navigate leaves orbit.
 5. **Earth.** Orbit Earth: its own map, reddened, with the shield's halo round the turning planet.
 6. **The about screen.** Press **F1** for the content notice; F1 or Esc closes it.
-7. **With a friend.** `godot --path game -- --host --name Host` and `godot --path game -- --join 127.0.0.1 --name Guest --id guest-1`: each sees the other's flagship by its sprite, and each sees the other's entry into a star. A guest who joins while the host is entering a star rides in with the flagship and undocks once they've both arrived. Two players orbiting the same world see the same side of it.
+7. **With a friend.** `godot --path game -- --host --name Host` and `godot --path game -- --join 127.0.0.1 --name Guest --id guest-1`: each sees the other's flagship by its sprite, and each sees the other's entry into a star. A guest who joins while the host is entering a star rides in with the flagship and undocks once they've both arrived. Two players orbiting the same world see the same side of it. *[since endgame item 9 the intro plays first, on the host's screen at a new game (the game waiting) and on the guest's at its first join (its escort joining when it ends); Esc ends it, or add `--skip-intro` to each to follow the steps as written]*
 
 To jump straight to a part: `--start-orbit 82:2:1` (Luna), `82:2` (Earth), `82:4` (Jupiter), `0:2:1` (an ordinary system's moon); `--start-at 1752:1430` (hyperspace just south of Sol, for the entry). The two can't be combined.
 
@@ -189,7 +189,7 @@ UQM's own planet drawing is used throughout, with UQM's default (PC) shield, whi
 2. `--start-orbit 82:2` (Earth): red under its shield, with the halo round it.
 3. `--start-orbit 82:2:1` (Luna), then a planet of another system: worlds lit from different sides, depending on where their sun is.
 4. Compare with UQM 0.8.0 orbiting the same world: the planet should look the same, at three times UQM's size. (Which side faces you first differs: UQM starts each visit at the same face, Crateris turns by the shared clock.)
-5. With a guest (`--join`), orbit the same world from both: both planets show the same side, turning together.
+5. With a guest (`--join`), orbit the same world from both: both planets show the same side, turning together. *[since endgame item 9 a guest's first join plays the intro on its screen first, its escort joining when it ends (Esc ends it); add `--skip-intro` to the guest to follow the steps as written]*
 
 ### Run the tests
 
@@ -218,7 +218,7 @@ Players' names are still written beside their ships (the engine's own), and play
 
 ### Try it in the game
 
-1. `godot --path game -- --host`: a new game starts in hyperspace at Sol. Turn and thrust: the stars come into view as their sprites, and the ship turns through its facings.
+1. `godot --path game -- --host`: a new game starts in hyperspace at Sol. Turn and thrust: the stars come into view as their sprites, and the ship turns through its facings. *[since endgame item 9 a new game opens with the intro on the host's screen, the game waiting until it ends (Esc ends it); add `--skip-intro` to the host to start as written]*
 2. Fly into Sol (or start with `--start-orbit 82:2` and choose Navigate): the inner view shows Earth's shield, Luna and the starbase. Fly out to the outer view and zoom in and out by flying towards and away from the sun: the sun and planets change size as UQM's do.
 3. Visit a few systems: each has its own background stars, always the same for that system.
 4. Compare with UQM 0.8.0: the images, colours and places should match, at three times UQM's size.

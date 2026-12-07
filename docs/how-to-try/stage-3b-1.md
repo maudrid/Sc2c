@@ -33,7 +33,7 @@ Flying, as before: the arrows turn and thrust. At the encounter screen, up and d
 
 ## Play it: the drone at Earth
 
-Start a new game (`godot --path game -- --host --save /tmp/drone.json`), leave the starbase and fly about Earth's inner system: the Ur-Quan drone orbits Earth and comes for the ship. Touching it, there's no encounter screen (its talk isn't hostile): the communication screen plays its whole message. Once it has played, the meeting waits three seconds more (UQM's last replay; Left hears it again, Esc shows the summary), then the drone flies off out of Sol and the ship flies again. At the starbase the commander's talk offers "what was that red thing?", as UQM's does (stage 3a's talk).
+Start a new game (`godot --path game -- --host --save /tmp/drone.json`), leave the starbase and fly about Earth's inner system: the Ur-Quan drone orbits Earth and comes for the ship. Touching it, there's no encounter screen (its talk isn't hostile): the communication screen plays its whole message. Once it has played, the meeting waits three seconds more (UQM's last replay; Left hears it again, Esc shows the summary), then the drone flies off out of Sol and the ship flies again. At the starbase the commander's talk offers "what was that red thing?", as UQM's does (stage 3a's talk). *[since endgame item 9 a new game opens with the intro on the host's screen, the game waiting until it ends (Esc ends it); add `--skip-intro` to the host to start as written]*
 
 ![The drone's message on the communication screen, the closing lines its meeting waits on](../screenshots/stage3b1-drone.png)
 
@@ -45,6 +45,8 @@ A quicker way there, tried headless: `--start-orbit 82:2 --script "none:30,up:1,
 godot --path game -- --host --id host --name Host --start-at 5800:6100 --start-encounter spathi:3 --save /tmp/meet.json
 godot --path game -- --join 127.0.0.1 --name Guest --id guest-1
 ```
+
+*[since endgame item 9 a guest's first join plays the intro on its screen first, its escort joining when it ends (Esc ends it); add `--skip-intro` to the guest to follow the steps as written]*
 
 A group of that ship's race (`data/ships.json`'s id, as `--start-battle`'s: `urquan`, `blackurq`, `ilwrath`, `spathi`, `slylandr`; every other race's since stage 3b-2 item 11, whose talks its items port: `docs/how-to-try/stage-3b-2.md`; the Syreen and the humans, who have no talk in space, are refused) of SHIPS ships (the race's fewest in a group without) appears by the host and flies at it: in hyperspace with `--start-at`, else in Sol's inner system after the opening, by Earth (an Ur-Quan group there is among Sol's own and gives the drone's message, as UQM's talk reads it).
 

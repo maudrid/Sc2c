@@ -65,6 +65,8 @@ godot --path game -- --host --name Host --start-orbit 82:2:1 --save /tmp/stage2.
 godot --path game -- --join 127.0.0.1 --name Guest --id guest-1
 ```
 
+*[since endgame item 9 a guest's first join plays the intro on its screen first, its escort joining when it ends (Esc ends it); add `--skip-intro` to the guest to follow the steps as written]*
+
 What should happen:
 
 - The guest sees "Undocking from Host's flagship..." and appears in Earth's inner system, next to the host's world. The host shows as a diamond marker with their name at the Moon ("Host (orbit)").
