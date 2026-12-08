@@ -21,13 +21,15 @@ namespace Crateris.Game;
 /// (<see cref="SlidePresentation"/>, drawn by <see cref="SlideScreen"/>,
 /// the words fading in and out over their transitions), with the host's
 /// flagship as the victory sent it, on every player's screen; then the
-/// victory's words (<see cref="GameOverView"/>). The player runs on the
+/// credits and the out-takes (item 10, <see cref="CreditsView"/>), or the
+/// victory's words (<see cref="GameOverView"/>) if those can't be played. The player runs on the
 /// client's clock in UQM's ticks, so its waits, fades and transitions take
 /// UQM's time; the menu keys reach it (Esc ends the sequence playing,
 /// Enter, Alt and Right skip a WAIT). A headless client runs it too (its
 /// log says each sequence's start and end and the words each puts up) but
 /// draws nothing. An ending that can't be played (a picture or ANI file that won't load, or
-/// no flagship to draw) is given up, logged, and the victory's words come:
+/// no flagship to draw) is given up, logged, and the credits come (the
+/// victory's words before item 10):
 /// at once if it's given up once the slides have started, after the
 /// victory's half-second fade if before (<see cref="Broken"/>).
 /// The intro (the endgame plan's item 9) is a second one of these
@@ -72,7 +74,7 @@ public partial class EndingView : Node2D
     /// <summary>
     /// Whether the ending was given up: the slide show threw (a bad PNG or
     /// ANI file in the content), or the victory came without the host's
-    /// flagship. It isn't tried again; the victory's words come instead.
+    /// flagship. It isn't tried again; the credits come instead (item 10).
     /// </summary>
     public bool Broken { get; private set; }
 

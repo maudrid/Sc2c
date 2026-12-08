@@ -56,6 +56,10 @@ The victory (the endgame plan's item 6): a host with the bomb ship and
 the host's flagship's slots, and stays on its screen once the host has
 gone; guest W, coming after it, is refused; nothing is saved.
 
+The credits (the endgame plan's item 10): the host and guest V2 each
+play the credits and the out-takes after their own endings; V2's play on
+once the host has gone.
+
 The intro (the endgame plan's item 9): every other run is given
 --skip-intro. A new game's host plays it, the game waiting until its
 scripted Esc; guest X's first join plays it on X's screen, X's Esc ending
@@ -603,6 +607,34 @@ def main():
     check(any("The game is over: the Sa-Matra is destroyed and the war is won." in l for l in wl)
           and "W (guest-w): GameOver" in hl12, "W, coming after the victory, was refused, saying why")
     check(not os.path.exists(save12), "nothing was saved after the victory")
+
+    # The endgame plan's item 10: the credits and the out-takes, after each
+    # client's own ending. The host brings the victory at 4 s; it and guest
+    # V2 (joined at 1 s) each end their ending's sequences with Escs, and
+    # each plays the credits with the out-takes on its own screen; the host
+    # quits at 35 s, and V2's credits play on, let go, till it quits.
+    save14 = os.path.join(out, "save14.json")
+    endings = "none:120,cancel:120,cancel:120,cancel:120,cancel:120,none:600"
+    host14 = start(out, "host14", "--host", "--no-upnp", "--port", PORT,
+                   "--name", "Host", "--id", "host", "--save", save14,
+                   "--start-bomb-ship", "--start-ending", "96", "--script", endings, "--quit-after", "840")
+    time.sleep(1)
+    gv2 = start(out, "v2", "--join", f"127.0.0.1:{PORT}", "--name", "V", "--id", "guest-v",
+                "--script", endings, "--quit-after", "1080")
+    for proc in (host14, gv2):
+        proc.wait(timeout=90)
+    h14, rv2 = report(out, "host14"), report(out, "v2")
+    hl14 = [line.split("] ", 1)[1] for line in h14["log"]]
+    v2l = [line.split("] ", 1)[1] for line in rv2["log"]]
+    hc, vc = h14.get("credits") or {}, rv2.get("credits") or {}
+    check(host14.returncode == 0 and "Ending: over" in hl14 and "Credits: begin" in hl14
+          and "Credits: out-take zoqfot" in hl14 and not hc.get("broken") and hc.get("outtakes"),
+          "the host played the credits and the out-takes after its ending")
+    check(gv2.returncode == 0 and "Ending: over" in v2l and "Credits: begin" in v2l
+          and not vc.get("broken") and not vc.get("over") and vc.get("outtakes")
+          and rv2["status"] != "The host closed the game." and "The host closed the game." not in v2l,
+          "V2 played its own credits after its ending, and they played on once the host had gone")
+    check(not os.path.exists(save14), "nothing was saved after the victory and the credits")
 
     # The endgame plan's item 9: the intro. A new game's host plays it (its
     # script's Esc at 2 s ends it), the game waiting meanwhile under the

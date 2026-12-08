@@ -26,9 +26,12 @@ namespace Crateris.Game;
 /// <see cref="Won"/>) shows here too, after the ending's slides (items 7 and 8,
 /// <see cref="EndingView"/>, which fades to black as UQM's Victory does):
 /// the words say the war is won and that nothing is saved after it, at
-/// once (<see cref="Instant"/>), until the credits and the out-takes come
-/// (item 10). An ending given up before it starts (<see cref="EndingView.Broken"/>)
-/// has the victory's own half-second fade before them instead.
+/// once (<see cref="Instant"/>). Since item 10 the credits and the
+/// out-takes come after the slides instead (<see cref="CreditsView"/>), and
+/// the program ends with them: the words come only when the credits can't
+/// be played (<see cref="CreditsView.Broken"/>). An ending given up before
+/// it starts (<see cref="EndingView.Broken"/>) has the victory's own
+/// half-second fade before them instead.
 /// </summary>
 public partial class GameOverView : Node2D
 {
@@ -39,7 +42,7 @@ public partial class GameOverView : Node2D
         KilledAll = "The Kohr-Ah have destroyed every race.", Bomb = "The flagship set off the Utwig bomb.", Again = "The host's save is kept as it was: the loss isn't saved.",
         KeyLine = "Press Enter or Esc to leave.";
 
-    /// <summary>The victory's words (the endgame plan's item 6), until the credits and the out-takes come (item 10).</summary>
+    /// <summary>The victory's words (the endgame plan's item 6), when the credits and the out-takes (item 10) can't be played.</summary>
     public const string VictoryTitle = "VICTORY", VictoryWhy = Crateris.Core.Session.BattleNotice.VictoryText,
         VictoryAgain = "Nothing is saved after the victory: the host's save is the last one before it.";
 

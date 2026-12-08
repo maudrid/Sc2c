@@ -83,6 +83,7 @@ public partial class Main : Node2D
     private RescueView _rescueView = null!;
     private GameOverView _gameOverView = null!;
     private EndingView _endingView = null!;
+    private CreditsView _creditsView = null!;   // the credits and the out-takes, after the ending (the endgame plan's item 10)
     private EndingView _introView = null!;   // the intro (the endgame plan's item 9)
     private bool _introJoinAsked;   // a guest has said its intro is over and waits for the welcome of its join
     private Label _hud = null!;
@@ -266,6 +267,8 @@ public partial class Main : Node2D
         AddChild(endingLayer);
         _endingView = new EndingView { Visible = false, Drawing = !Headless, Log = Log };
         endingLayer.AddChild(_endingView);
+        _creditsView = new CreditsView { Visible = false, Drawing = !Headless, Log = Log };
+        endingLayer.AddChild(_creditsView);
         // The intro (the endgame plan's item 9): at a new game on the host's screen, and on a guest's first join on
         // theirs, over every screen but the game's end, which takes over from it.
         var introLayer = new CanvasLayer { Layer = 54 };
@@ -399,6 +402,7 @@ public partial class Main : Node2D
                 new ContentBattleGraphics(new BattleSheets(sheets, battleShapes), planetTypes));
             var scripts = ConversationScripts.Load(_dataDir);
             _talks = TalkLibrary.Load(content, scripts);
+            _creditsView.UseContent(content, sheets, scripts, _talks, _systems.StoryRules);   // headless too (drawing nothing)
             var reports = Crateris.Core.Story.StoryWorlds.Reports.ToList();
             if (_options.ShowReport is { } shown && !reports.Contains(shown.Resource))
                 reports.Add(shown.Resource);
@@ -1350,6 +1354,11 @@ public partial class Main : Node2D
                 if (!k.Echo && EndingKey(k.Keycode) is SlideKey slideKey)
                     _endingView.Press(slideKey);
             }
+            else if (_player.Won && _creditsView.Started && !_creditsView.Broken)
+            {
+                if (!k.Echo && CreditsKeyOf(k.Keycode) is CreditsKey creditsKey)
+                    _creditsView.Press(creditsKey);
+            }
             else if (_gameOverView.Shown && !k.Echo && k.Keycode is Key.Enter or Key.KpEnter or Key.Escape)
                 Finish(0);
             GetViewport().SetInputAsHandled();
@@ -1475,6 +1484,18 @@ public partial class Main : Node2D
         _ => null,
     };
 
+    /// <summary>The credits' key for a key on the keyboard (the endgame plan's item 10): UQM's menu keys as the port has them.</summary>
+    private static CreditsKey? CreditsKeyOf(Key key) => key switch
+    {
+        Key.Escape or Key.Backspace => CreditsKey.Cancel,
+        Key.Enter or Key.KpEnter or Key.Space => CreditsKey.Select,
+        Key.Up or Key.Kp8 => CreditsKey.Up,
+        Key.Down or Key.Kp2 => CreditsKey.Down,
+        Key.Left or Key.Kp4 => CreditsKey.Left,
+        Key.Right or Key.Kp6 => CreditsKey.Right,
+        _ => null,
+    };
+
     /// <summary>Shows the screen the session picks, with what it holds.</summary>
     private void ShowViews(PlayerSession player)
     {
@@ -1575,12 +1596,35 @@ public partial class Main : Node2D
         bool ending = screen == PlayerScreen.GameOver && player.Won;
         if (ending && !_endingView.Started)
             _endingView.Start(player.VictoryFlagship);
+        // Then the credits and the out-takes (item 10), as RestartMenu runs them after Victory, whether the slides
+        // played or were given up; when they end the program does. Credits that can't be played are given up
+        // (CreditsView.Broken), and the victory's words come, as before.
+        bool credits = ending && _endingView.Over;
+        if (credits && !_creditsView.Started)
+            _creditsView.Start();
         foreach (var key in player.TakeEndingKeys())
-            if (key switch { MenuKey.Cancel => SlideKey.Cancel, MenuKey.Select => SlideKey.Select, MenuKey.Right => SlideKey.Right, _ => (SlideKey?)null } is SlideKey k)
-                _endingView.Press(k);
+        {
+            if (!_endingView.Over)
+            {
+                if (key switch { MenuKey.Cancel => SlideKey.Cancel, MenuKey.Select => SlideKey.Select, MenuKey.Right => SlideKey.Right, _ => (SlideKey?)null } is SlideKey k)
+                    _endingView.Press(k);
+            }
+            else if (credits && !_creditsView.Broken && key switch
+                     {
+                         MenuKey.Cancel => CreditsKey.Cancel, MenuKey.Select => CreditsKey.Select, MenuKey.Up => CreditsKey.Up,
+                         MenuKey.Down => CreditsKey.Down, MenuKey.Left => CreditsKey.Left, MenuKey.Right => CreditsKey.Right,
+                         _ => (CreditsKey?)null,
+                     } is CreditsKey c)
+                _creditsView.Press(c);
+        }
         _endingView.Follow();
+        if (credits)
+            _creditsView.Follow();
         _gameOverView.Instant = ending && _endingView.Started;
-        _gameOverView.Follow(screen == PlayerScreen.GameOver && (!ending || _endingView.Over), 1.0 / Engine.PhysicsTicksPerSecond);
+        _gameOverView.Follow(screen == PlayerScreen.GameOver && (!ending || (_endingView.Over && _creditsView.Broken)),
+            1.0 / Engine.PhysicsTicksPerSecond);
+        if (ending && _creditsView.Done)
+            Finish(0);
         // The captain's log while the player's ship is on its journey to the Ur-Quan (stage 3c item 10).
         _logView.Visible = screen == PlayerScreen.HypnosisLog && !Headless;
         if (_logView.Visible)
@@ -1747,6 +1791,8 @@ public partial class Main : Node2D
                 // The victory's ending (item 7): whether it has played through, its clock, each sequence's start and end.
                 ending = _endingView.Report(),
                 intro = _introView.Report(),
+                // The credits and the out-takes (item 10): over or given up, their clock and speed, each out-take's events.
+                credits = _creditsView.Report(),
                 // The host's fleet, on the host (stage 4b item 6; the wire sends it in the host's ship since item 9).
                 fleet = _host?.World.Fleet.Ships.Select(f => new { race = f.Race, crew = f.Crew, captain = f.Captain, slot = f.Slot }).ToList(),
             };
