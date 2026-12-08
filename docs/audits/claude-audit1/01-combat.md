@@ -21,12 +21,13 @@ The co-op battle state is handled carefully in the paths checked:
 - `Untarget` runs on every death and leave.
 - Ship code's closures capture only the battle and the constants, never a `Starship`.
 
-The three findings below are all on rare co-op paths: the host disconnecting mid-rebirth, a full element list, and a leaving Orz.
+The three findings below are all on rare co-op paths: the host disconnecting mid-rebirth, a full element list, and a leaving Orz. The verification pass found CMB-01 and CMB-03 latent: nothing in play calls `World.Leave` for the host (see their notes).
 
 ## Findings
 
 ### CMB-01: A host's fleet Pkunk that is being reborn when the host disconnects stays in the battle uncontrolled
-- **Severity:** Medium
+- **Severity:** Low (latent; the auditor rated it Medium)
+- **Verification note (2026-12-08):** not reachable in play. `GameWorld.Leave` is called only from `HostSession.GuestLeft` (`HostSession.cs:1218`, `:1227`) with a guest peer's id; the host is never among the peers, and a peer claiming the host's id is refused (`GameWorld.cs:457-458`). So `DisconnectFromBattle` → `LeaveArmada` (`GameWorld.Battles.cs:704`, its only caller) runs for the host only in tests; in play the host leaving ends the process. The defect is in the API's behaviour, which `differences.md` row 4 describes for a host disconnect, and would surface if the host ever became a client of its own world.
 - **Category:** correctness / networking
 - **Confidence:** Confirmed
 - **Where:**
@@ -90,6 +91,7 @@ The three findings below are all on rare co-op paths: the host disconnecting mid
   - When the Orz leaves at once (`LeaveArmada` → `LeaveNow`, the host disconnecting while flying a fleet Orz), its marines are stripped without running that code.
   - The boarded enemy's `Starship.Silhouette.Shown` keeps their boarding and fight marks. The snapshot sends them, so every client draws marines in the enemy's captain's window that are no longer there, for the rest of that enemy ship's life.
   - Battle logic is unaffected: `CountMarines` counts elements, not marks.
+- **Verification note (2026-12-08):** latent, like CMB-01: `LeaveNow` is reached from `LeaveArmada` (host only, not reached in play) and from `Leave`, which guests reach flying the SIS, never an Orz.
 - **Failure scenario:** the host's Orz boards the enemy with two marines, and the host disconnects. The guests' status panels go on showing two marines aboard the enemy.
 - **Suggested fix:** in `LeaveNow`, before stripping a departing element that is an Orz marine aboard another ship (`Tag is Aboard`), add the erase mark for its slot to the boarded ship's silhouette, as `IntruderPreprocess` does.
 

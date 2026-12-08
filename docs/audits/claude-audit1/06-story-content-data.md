@@ -3,7 +3,7 @@
 Scope (commit 8e5ee93):
 
 - `src/Crateris.Core/Story`: 11 files, 3,382 lines (`StoryState.cs` 1,403, `StoryWorlds.cs` 703, `DeviceUses.cs` 296, `StoryRules.cs` 259, `Devices.cs` 159, `PetsWorld.cs` 135, `EventQueue.cs` 133, `StorySnapshot.cs` 104, `GameStateTable.cs` 77, `RaceFleet.cs` 75, `CaptainsLog.cs` 38).
-- `src/Crateris.Core/Content`: 12 files, 2,042 lines (`Png.cs`, `StringTable.cs`, `ContactShapes.cs`, `ContentPackage.cs`, `Names.cs`, `ContentInstaller.cs`, `Conversation.cs`, `Animation.cs`, `ContentLocation.cs`, `PackageDownloads.cs`, `OfficialPackages.cs`, `ContentNotice.cs`).
+- `src/Crateris.Core/Content`: 12 files, 2,062 lines (`Png.cs`, `StringTable.cs`, `ContactShapes.cs`, `ContentPackage.cs`, `Names.cs`, `ContentInstaller.cs`, `Conversation.cs`, `Animation.cs`, `ContentLocation.cs`, `PackageDownloads.cs`, `OfficialPackages.cs`, `ContentNotice.cs`).
 - `src/Crateris.Core/Data`: 5 files, 669 lines (`ConversationScripts.cs`, `Lifeforms.cs`, `NewGameData.cs`, `PlanetTypes.cs`, `StarMap.cs`).
 - `src/Crateris.Core/Uqm`: 5 files, 867 lines (`Intersection.cs`, `UqmMath.cs`, `Velocity.cs`, `Units.cs`, `TfbRandom.cs`).
 

@@ -2,7 +2,7 @@
 
 ## Scope
 
-This audit covers `src/Crateris.Presentation/`: 44 `.cs` files, 14,104 lines, not counting `obj/`. Every file was read. Callers in `game/scripts/` were followed where a finding depended on how often or how a class is called; that meant `CommView`, `CreditsView`, `EndingView`, `HyperspaceView`, `DevicesView` and the `Main.cs` comm path. UQM 0.8.0 (`../uqm-0.8.0/sc2/src/uqm`) was compared for:
+This audit covers `src/Crateris.Presentation/`: 44 `.cs` files, 14,036 lines, not counting `obj/`. Every file was read. Callers in `game/scripts/` were followed where a finding depended on how often or how a class is called; that meant `CommView`, `CreditsView`, `EndingView`, `HyperspaceView`, `DevicesView` and the `Main.cs` comm path. UQM 0.8.0 (`../uqm-0.8.0/sc2/src/uqm`) was compared for:
 
 - `commanim.c` (ProcessCommAnimations and its helpers)
 - `comm.c` (SplitSubPages, the summary, DoResponsePhrase)

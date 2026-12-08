@@ -7,7 +7,7 @@ Health: this area is in good shape. Save and load are thorough. Every piece of p
 ## Findings
 
 ### WLD-01: A guest can grow the host's input buffer without bound by sending far-future frames
-- **Severity:** Medium
+- **Severity:** Low (the auditor rated it Medium; lowered in the verification pass: it needs a modified client run by an invited guest, growth is one small node per packet, so bandwidth-bound, and `Clear` on leave frees it. NET-03 is the same defect, rated Low)
 - **Category:** Co-op / networking (host trust of client input), robustness
 - **Confidence:** Confirmed
 - **Where:** `src/Crateris.Core/World/InputBuffer.cs:26-30`, `src/Crateris.Core/World/InputBuffer.cs:33-44`, `src/Crateris.Core/World/GameWorld.cs:609-613`; caller `src/Crateris.Core/Session/HostSession.cs:798-805`, wired to the Godot RPC at `game/scripts/Main.cs:696`
@@ -21,7 +21,7 @@ Health: this area is in good shape. Save and load are thorough. Every piece of p
 - **Confidence:** Confirmed
 - **Where:** `src/Crateris.Core/World/HostSave.cs:398-411`; `src/Crateris.Core/World/GameClock.cs:48-52`; compare `src/Crateris.Core/World/HostSave.cs:537` and `:790`, which do check dates
 - **What:** `Load` builds `new GameClock(save.Clock.Year, save.Clock.Month, save.Clock.Day)` and sets `FramesIntoDay` and `FramesIntoRoll` without any range check. The rest of the loader turns bad data into `InvalidDataException`, and the journey and system-group dates go through `Month is < 1 or > 12 || Day > DaysInMonth(...)`. `GameClock.DaysInMonth` indexes an array with `month - 1`. The settings checks (`CheckBattle`, `CheckEncounters`, `CheckPortal`, escort caps) also skip `SecondsPerGameDay`, `SecondsPerEncounterRoll`, `InputDelayFrames` and `MaxPlayers`.
-- **Failure scenario:** A hand-edited or corrupt save with `"month": 13` (or 0) loads without error. The first day rollover, about 45 s in (`GameWorld.Encounters.cs:204`, `Clock.Tick` → `NextDay` → `DaysInMonth`), throws `IndexOutOfRangeException` inside `World.Step`. That is on the host's frame loop, not at load, where `Main.cs` catches only `InvalidDataException`. A huge `InputDelayFrames` loads too, and the host's own inputs (`HostSession.cs:1631`) then land on frames that never come, so the host's ship stops answering its keys.
+- **Failure scenario:** A hand-edited or corrupt save with `"month": 13` (or 0) loads without error. The first day rollover, about 45 s in (`GameWorld.Encounters.cs:204`, `Clock.Tick` → `NextDay` → `DaysInMonth`), throws `IndexOutOfRangeException` inside `World.Step`. That is on the host's frame loop, not at load. (A failure at load isn't caught either: `Main.cs:524` catches nothing around the load, which is GDS-01.) A huge `InputDelayFrames` loads too, and the host's own inputs (`HostSession.cs:1631`) then land on frames that never come, so the host's ship stops answering its keys.
 - **Suggested fix:** In `Load`, refuse `Month` outside 1-12, `Day` outside 1..`DaysInMonth`, and negative `FramesIntoDay` or `FramesIntoRoll`. Give the four unchecked number settings bounds, as `CheckBattle` and `CheckEncounters` do, and turn a failure into `InvalidDataException`.
 
 ### WLD-03: `MoveRosterCrew` doesn't refuse a host in a meeting, though its doc says "not ... in a talk"

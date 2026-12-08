@@ -72,7 +72,7 @@ On the client, the snapshot decoder lets through a few values that are later use
 - **Category:** robustness
 - **Confidence:** Confirmed (the host is trusted and sends good values; this is a corrupt or hostile host only)
 - **Where:**
-  - the entry's facing: `src/Crateris.Core/Net/SnapshotCodec.cs:500-508` (checked only by `ToInt`), `src/Crateris.Core/Session/StarEntryTracker.cs:200-204`, `src/Crateris.Core/Hyperspace/StarEntry.cs:104-123`
+  - the entry's facing: `src/Crateris.Core/Net/SnapshotCodec.cs:500-508` (checked only by `ToInt`), `src/Crateris.Core/Session/StarEntryTracker.cs:65`, `src/Crateris.Core/Hyperspace/StarEntry.cs:104-123`
   - the entry's star: `src/Crateris.Core/World/Player.cs:424-426`
   - the ship's star and world: `src/Crateris.Core/Session/PlayerSession.cs:2143` and `:2192-2199`
 - **What:** `SnapshotReceiver.Receive` says bad data is refused with `InvalidDataException`, and `Main.ReceiveSnapshot` catches only that. But some values get through the decoder:
@@ -95,7 +95,7 @@ Checked and found sound:
   - `BattleNotice`, `MeetingView` and `Gift.Decode` are equally strict.
   - The hello's JSON: errors are caught; a null id or name is refused.
   - One small gap: the 10th byte of a `UInt` silently drops bits past 64 instead of refusing them. It's harmless.
-- **Concurrency.** No code in `Session` or `Net` is reached from another thread. Godot delivers RPCs and peer signals on the main thread before `_Process`. The one background task (`Main.OpenPortWithUpnp`) returns through `CallDeferred`.
+- **Concurrency.** No code in `Session` or `Net` is reached from another thread. Godot delivers RPCs and peer signals on the main thread before `_Process`. `Main.OpenPortWithUpnp`, the one background task that reaches the sessions, returns through `CallDeferred`. (Main has other background work outside this area: the download's callbacks, GDS-04, and surface builds on `Task.Run`.)
 - **Protocol docs.** The version history and the class docs match the code: 47's handshake as raw packets, `NoView`, and the welcome's handling in `Protocol.OnWelcome`.
 
 Not checked:

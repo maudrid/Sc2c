@@ -25,7 +25,7 @@ There is also a small class of one-way flags that assume credits or goods only c
 - **Confidence:** Confirmed
 - **Where:**
   - `src/Crateris.Core/Comm/Scripts/ArilouScript.cs:452` and `:475`: Intro sets `ARILOU_HOME_VISITS` to 1 at once, and `:457` sets `MET_ARILOU`.
-  - `:501-506`: later visits count `ARILOU_HOME_VISITS` up.
+  - `:505-509`: later visits count `ARILOU_HOME_VISITS` up.
   - `:522-544`: `PostEncounter`'s homeworld branch, which runs only while `ARILOU_HOME_VISITS <= 1`.
   - The script has no `SettlesWhenDropped` / `DroppedUnfinished`.
   - UQM: `arilouc.c:663`, `:701`, `:815-826`.
@@ -35,7 +35,7 @@ There is also a small class of one-way flags that assume credits or goods only c
   - The Arilou talk is ordinary (`TalkRules.cs`), so it isn't handed to another player.
 
   UQM's abort loses the Intro's writes too, so its first visit simply comes again. The port keeps them and loses the post-encounter.
-- **Failure scenario:** A guest in QuasiSpace meets the Arilou at home for the first time, then disconnects before the talk ends. Or the host saves mid-talk and that save is loaded later.
+- **Failure scenario:** A guest in QuasiSpace meets the Arilou at home for the first time, then disconnects before the talk ends. Or the host saves mid-talk and that save is loaded later. No deliberate save is needed: the host's 60 s autosave (`game/scripts/Main.cs:1223-1228`) and the save on closing the window (`Main.cs:1723-1724`) store the mid-talk state too, so a host who quits mid-talk and reloads hits it (verification pass, 2026-12-08).
   - The story keeps `ARILOU_HOME_VISITS` = 1 with no zombies.
   - Every later homeworld talk counts the visits to 2 or more, so the post branch never fires again.
   - `UMGAH_ZOMBIE_BLOBBIES` is never set, so the Talking Pet's world never gets its zombies: the Pet's talk comes only once the Umgah are gone (`PetsWorld`).
@@ -55,7 +55,7 @@ There is also a small class of one-way flags that assume credits or goods only c
   - `:577-607` (the next visit's Intro: with `SYREEN_KNOW_ABOUT_MYCON` set and the vault still locked, it goes to `SyreenVault`, which offers only a hint and goodbye).
   - UQM: `syreenc.c:554-563`, `:443-449`, `:807-820` (its `MUST_ACT` branch for a missing shuttle is `#ifdef NEVER`).
 - **What:** In UQM this stretch of the talk can't be left without taking the shuttle, and an abort loses `SYREEN_KNOW_ABOUT_MYCON` too. The shuttle is given nowhere else: in the port the only writes are these two in `SyreenScript`. The port puts `SYREEN_KNOW_ABOUT_MYCON` in the shared story at once, and the script has no drop settlement.
-- **Failure scenario:** A guest shows the Syreen an egg case and hears `HORRIBLE_TRUTH`. They disconnect, or the host saves and that save is loaded later, before the guest answers `where_is_it` or `been_there`. From then on:
+- **Failure scenario:** A guest shows the Syreen an egg case and hears `HORRIBLE_TRUTH`. They disconnect, or the host saves and that save is loaded later, before the guest answers `where_is_it` or `been_there`. (No deliberate save is needed: the host's 60 s autosave, `game/scripts/Main.cs:1223-1228`, and the save on closing the window, `Main.cs:1723-1724`, store the mid-talk state too, so the host quitting mid-talk and reloading is enough; verification pass, 2026-12-08.) From then on:
   - Every Syreen talk greets with `FOUND_VAULT_YET` and offers no shuttle.
   - The vault never opens (`StoryWorlds.cs:458`, `:548` need `SYREEN_SHUTTLE_ON_SHIP`).
   - The ambush, the Mycon trick and the Syreen alliance are lost for good.
