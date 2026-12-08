@@ -11,7 +11,7 @@ using Crateris.Core.Comm;
 
 namespace Crateris.Presentation;
 
-/// <summary>What happened to the out-takes, at a time on the credits' clock: "begin", "lines", "skip", "replay", "forward" or "end".</summary>
+/// <summary>What happened to the out-takes, at a time on the credits' clock: "begin", "lines", "skip", "replay" (Left: a page back), "forward" or "end".</summary>
 public sealed record OutTakeEvent(string Kind, int Index, long Time);
 
 /// <summary>
@@ -19,8 +19,8 @@ public sealed record OutTakeEvent(string Kind, int Index, long Time);
 /// plan's item 10): each race's talk run on its own against a blank story
 /// (<see cref="OutTakes.Run"/>), its lines lasting as long as the
 /// communication screen's subtitles show them (each page's time, as
-/// <see cref="CommScreen"/> turns them), skipped, played again and paged
-/// on as the credits' loops say. What happened is kept (<see cref="Events"/>) for the
+/// <see cref="CommScreen"/> turns them), skipped and paged back and on as
+/// the credits' loops say. What happened is kept (<see cref="Events"/>) for the
 /// view to show: the race's window and subtitles, drawn by a
 /// <see cref="CommScreen"/> of the talk's view.
 /// </summary>
@@ -90,23 +90,39 @@ public sealed class OutTakePlayer : IOutTakes
         Events.Add(new OutTakeEvent("skip", Current, now));
     }
 
-    public void Replay(long now)
+    // The page playing at now (its index and where it ends in the lines), or -1 once they're over.
+    private int PageAt(long now, out long end)
     {
-        Play(now);
+        end = 0;
+        if (!Talking(now))
+            return -1;
+        var pages = _pages[Current];
+        int k = 0;
+        for (; k < pages.Length; ++k)
+            if (now - _linesStart < (end += pages[k]))
+                break;
+        return k;
+    }
+
+    public void Back(long now)
+    {
         Events.Add(new OutTakeEvent("replay", Current, now));
+        var pages = _pages[Current];
+        if (pages.Length == 0)
+            return;
+        int k = PageAt(now, out _);
+        k = k < 0 ? pages.Length - 1 : Math.Max(k - 1, 0);
+        _linesStart = now - pages.Take(k).Sum();
+        _linesEnd = _linesStart + pages.Sum();
     }
 
     public void Forward(long now)
     {
         Events.Add(new OutTakeEvent("forward", Current, now));
-        if (!Talking(now))
+        int k = PageAt(now, out long end);
+        if (k < 0)
             return;
         var pages = _pages[Current];
-        long end = 0;
-        int k = 0;
-        for (; k < pages.Length; ++k)
-            if (now - _linesStart < (end += pages[k]))
-                break;
         if (k + 1 >= pages.Length)
             _linesEnd = now;
         else

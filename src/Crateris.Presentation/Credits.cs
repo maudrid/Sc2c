@@ -83,8 +83,13 @@ public interface IOutTakes
     /// <summary>Cancel while they play: they end at once (JumpTrack).</summary>
     void Skip(long now);
 
-    /// <summary>Left: they play again from the start (the port's replay, docs/differences.md row 77).</summary>
-    void Replay(long now);
+    /// <summary>
+    /// Left (or the last replay's rewind, TalkSegue (0)): a page back, as
+    /// UQM's FastReverse_Page (find_prev_page (cur_sub_chunk)): the page
+    /// before the one playing from its start, the first again from the
+    /// first; once they're over (cur_sub_chunk NULL), the last page.
+    /// </summary>
+    void Back(long now);
 
     /// <summary>Right while they play: the next page from its start, or their end from the last page (FastForward_Page).</summary>
     void Forward(long now);
@@ -150,10 +155,10 @@ public sealed class CreditsContent
 /// Intro plays the lines itself) plays the lines, after the intro's
 /// crossfade (ScreenTransition's time, its picture the port leaves out),
 /// a pass every ONE_SECOND / 60 until one finds them over (cancel ending
-/// them, left playing them again, right a page on); its next pass is the
-/// last replay, a pass every COMM_ANIM_RATE until its time-out, three
-/// seconds after the lines (left playing them again to their end in the
-/// lines' loop, SelectReplay's TalkSegue (0), then two seconds from
+/// them, left a page back, right a page on); its next pass is the last
+/// replay, a pass every COMM_ANIM_RATE until its time-out, three seconds
+/// after the lines (left playing their last page again, to their end, in
+/// the lines' loop, SelectReplay's TalkSegue (0), then two seconds from
 /// there); then ONE_SECOND / 60 more. The talking animation's transitions
 /// (TalkSegue's waits for them, in which UQM runs no input callback, so
 /// its credits pause a few frames) take no time: the port's choice.
@@ -767,8 +772,8 @@ public sealed class Credits
     }
 
     // TalkSegue's DoInput with DoTalkSegue: cancel ends the lines at once (JumpTrack); right goes a page on
-    // (FastForward_Page), left (or the rewind TalkSegue (0) asks for, on its first pass) plays them again, either
-    // seeking, so it's the pass after that can find them over; a pass that finds them over ends the loop after
+    // (FastForward_Page), left (or the rewind TalkSegue (0) asks for, on its first pass) a page back
+    // (FastReverse_Page: with the lines over, their last page), either seeking, so it's the pass after that can find them over; a pass that finds them over ends the loop after
     // its sleep.
     private IEnumerable<int> TalkLoop(IOutTakes o, bool rewind)
     {
@@ -794,7 +799,7 @@ public sealed class Credits
                 if (!rewind)
                     Call("replay");
                 rewind = false;
-                o.Replay(Now);
+                o.Back(Now);
                 seeking = true;
             }
             else if (seeking)
@@ -808,8 +813,8 @@ public sealed class Credits
         }
     }
 
-    // DoLastReplay's loop: until its time-out; left is SelectReplay, the lines played again to their end in
-    // TalkSegue (0)'s loop, and then the time-out set again.
+    // DoLastReplay's loop: until its time-out; left is SelectReplay, the lines' last page played again to their
+    // end in TalkSegue (0)'s loop (a left there a page back), and then the time-out set again.
     private IEnumerable<int> LastReplay(IOutTakes o)
     {
         long timeOut = FadeMusic(OneSecond * 3) + OneSecond / 60, next = 0;

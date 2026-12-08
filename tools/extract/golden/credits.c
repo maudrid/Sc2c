@@ -53,22 +53,26 @@
  * (AlienTalkSegue: CommIntroTransition's ScreenTransition, ONE_SECOND *
  * 31 / 60 in ONE_SECOND / 100 sleeps, then TalkSegue's loop, DoTalkSegue:
  * a pass every ONE_SECOND / 60 until a pass finds the lines over, cancel
- * ending them at once (JumpTrack), left playing them again from the
- * start (the port's replay, docs/differences.md row 77; UQM's goes back
- * a page), right a page on (FastForward_Page: the next page from its
- * start, or past the end from the last; either seeks, so the pass after
- * is the one that can find them over)); the second pass (the callback
- * first) is the last replay (DoLastReplay: a pass every COMM_ANIM_RATE
- * until one comes after its time-out, FadeMusic (0, ONE_SECOND * 3) +
- * ONE_SECOND / 60; left there is SelectReplay: TalkSegue (0), the lines'
- * loop again, rewinding on its first pass, until they're over again
- * (cancel, left and right as before), and only then the time-out set
- * again, FadeMusic (0, ONE_SECOND * 2) + ONE_SECOND / 60), then
- * DoCommunication's last wait, SleepThreadUntil (FadeMusic
+ * ending them at once (JumpTrack), left a page back (FastReverse_Page:
+ * find_prev_page (cur_sub_chunk), the page before the one playing from
+ * its start, the first again from the first, or the last page once
+ * they're over, cur_sub_chunk NULL then), right a page on
+ * (FastForward_Page: the next page from its start, or past the end from
+ * the last; either seeks, so the pass after is the one that can find
+ * them over)); the second pass (the callback first) is the last replay
+ * (DoLastReplay: a pass every COMM_ANIM_RATE until one comes after its
+ * time-out, FadeMusic (0, ONE_SECOND * 3) + ONE_SECOND / 60; left there
+ * is SelectReplay: TalkSegue (0), the lines' loop again, rewinding on its
+ * first pass (FastReverse_Page with the lines over: their last page
+ * alone), until they're over again (cancel, left and right as before, a
+ * left there going back a page from the one playing), and only then the
+ * time-out set again, FadeMusic (0, ONE_SECOND * 2) + ONE_SECOND / 60),
+ * then DoCommunication's last wait, SleepThreadUntil (FadeMusic
  * (NORMAL_VOLUME, 0) + ONE_SECOND / 60). The Zoq-Fot-Pik's Intro plays
  * its lines itself (ZFPTalkSegue), before the input loop, whose first
- * pass is then the last replay. How long each page of the lines takes is
- * given for each out-take; the talking animation's transitions
+ * pass is then the last replay. Each out-take's pages are given (as
+ * many as its lines' subtitle pages, the recorder says how many) with
+ * the ticks each takes (made up); the talking animation's transitions
  * (TalkSegue's waits for the intro and back to silent, in COMM_ANIM_RATE
  * sleeps with no input callback) take no time, as the port has them.
  *
@@ -616,6 +620,43 @@ static void lines_play (void) { LinesStart = now; LinesEnd = now + lines_ticks (
 static void lines_end (void) { LinesEnd = now; }
 static int lines_playing (void) { return now < LinesEnd; }
 
+/* The page playing (0 on), or -1 once they're over (cur_sub_chunk NULL),
+ * and where it starts in the lines, in ticks. */
+static int
+lines_page (int *start)
+{
+	int k, end = 0;
+	*start = 0;
+	if (!lines_playing ())
+		return -1;
+	for (k = 0; k < outtakes[cur_outtake].pages; ++k)
+	{
+		*start = end;
+		end += outtakes[cur_outtake].page[k];
+		if ((int) (now - LinesStart) < end)
+			break;
+	}
+	return k;
+}
+
+/* FastReverse_Page (find_prev_page (cur_sub_chunk)): the page before the
+ * one playing from its start, the first again from the first; once
+ * they're over (cur_sub_chunk NULL), the last page. */
+static void
+lines_back (void)
+{
+	int k, start, n = outtakes[cur_outtake].pages;
+	k = lines_page (&start);
+	if (k < 0)
+		k = n - 1;
+	else if (k > 0)
+		--k;
+	for (start = 0, n = 0; n < k; ++n)
+		start += outtakes[cur_outtake].page[n];
+	LinesStart = now - start;
+	LinesEnd = LinesStart + lines_ticks ();
+}
+
 /* FastForward_Page: the next page from its start, or the end from the
  * last (or once they're over). */
 static void
@@ -649,7 +690,7 @@ typedef struct
 static BOOLEAN finished;
 
 /* DoTalkSegue: cancel ends the lines at once (JumpTrack); right a page on,
- * left (or the rewind TalkSegue (0) asks for) plays them again, either
+ * left (or the rewind TalkSegue (0) asks for) a page back, either
  * seeking; a pass that finds them over (not seeking) ends the loop after
  * its sleep. */
 static BOOLEAN
@@ -674,7 +715,7 @@ talk_segue (void *p)
 		if (!s->rewind)
 			call ("\"replay\"");
 		s->rewind = FALSE;
-		lines_play ();
+		lines_back ();
 		s->seeking = TRUE;
 	}
 	else if (s->seeking)
@@ -717,8 +758,8 @@ alien_talk_segue (void)
 }
 
 /* DoLastReplay: cancel does nothing on WON_LAST_BATTLE; left is
- * SelectReplay (the lines played again to their end), then the time-out
- * set again. */
+ * SelectReplay (the lines' last page played again, to their end), then
+ * the time-out set again. */
 static BOOLEAN
 last_replay (void *p)
 {

@@ -49,7 +49,8 @@ public enum CommKeyResult
 /// Left goes back one page while the lines play, and after them plays
 /// only the last page with a subtitle (FastReverse_Page); and its Right
 /// (FastForward_Page) goes on a page while they play, which the port
-/// lacks. The
+/// lacks; but the out-takes over the credits page back and on as UQM's
+/// (<see cref="Back"/>, <see cref="Forward"/>). The
 /// alien's voice isn't played yet: the lines take their subtitles' time.
 /// The talk's script's changes to the screen (<see cref="TalkView.Screen"/>:
 /// its colour fades, ambient animations turned on or off, a one-shot one
@@ -410,6 +411,37 @@ public sealed class CommScreen
                 }
                 break;
         }
+    }
+
+    /// <summary>
+    /// The lines a page back, as UQM's Left does (FastReverse_Page,
+    /// find_prev_page (cur_sub_chunk)): while they play, the page before
+    /// the one showing from its start (the first again from the first);
+    /// once they're over (cur_sub_chunk NULL), the last page alone. The
+    /// page's callback runs as it starts (DoTrackTag), with no segue of
+    /// the script's. Only the out-takes over the credits take it (endgame
+    /// item 10); a story talk's Left replays from the first page
+    /// (<see cref="TalkPage.Replay"/>, docs/differences.md row 77).
+    /// </summary>
+    public void Back()
+    {
+        if (_pages.Count == 0)
+            return;
+        int page = _pages.Count - 1;
+        if (_talking)
+        {
+            long t = _now - _start, end = 0;
+            page = 0;
+            while (page < _pages.Count && t >= (end += _pages[page].Ticks))
+                ++page;
+            page = Math.Max(Math.Min(page, _pages.Count - 1) - 1, 0);
+        }
+        long start = _pages.Take(page).Sum(p => (long)p.Ticks);
+        _summary = null;
+        Play(_now);
+        _start = _now - start;
+        _shownPage = page - 1;   // so the page's callback runs as it shows
+        Update(_now);
     }
 
     /// <summary>

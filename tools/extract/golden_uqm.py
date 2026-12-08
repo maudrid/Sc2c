@@ -11066,14 +11066,19 @@ def credits_synthetic():
     return "".join(f"#(SYNTHETIC_{i:02d})\n{e}\n" for i, e in enumerate(entries))
 
 
+# How many subtitle pages each out-take's lines have in the port (CommText.SplitPages of its OUT_TAKES lines from
+# the content, as the communication screen pages them; CreditsTests.RecordedPagesAreTheOutTakes' checks them).
+CREDITS_OUTTAKE_PAGES = [17, 9, 5, 11, 6, 6, 8, 11, 8, 7, 9, 13, 6, 8, 6]
+
+
 def credits_pages(i):
     """How long each page of the stand-in's out-take I's lines takes, in
-    ticks: made up (the real ones are the talks' subtitles', the port's
-    CommScreen's), so each out-take's loops run for a different time; the
-    Zoq-Fot-Pik's (the first) has four pages, the others one, as the
-    port's out-takes have one page but the Zoq-Fot-Pik's."""
-    total = 1500 + 211 * i + (i % 3) * 37
-    return [400, 350, 420, total - 1170] if i == 0 else [total]
+    ticks: as many pages as the port's out-take has (each of its OUT_TAKES
+    lines' newline-separated subtitle pages: CREDITS_OUTTAKE_PAGES), each
+    a made-up number of ticks (the real ones are the voices' in UQM, the
+    subtitles' in the port's CommScreen), so each out-take's loops run for
+    a different time."""
+    return [260 + 23 * ((3 * i + 5 * j) % 11) for j in range(CREDITS_OUTTAKE_PAGES[i])]
 
 
 def credits_short():
@@ -11108,26 +11113,38 @@ def credits_scenarios(play):
     done = next(c[0] for c in plain if c[1] == "render" and c[0] > ends[-1] and c[4] == 0)
     # No key but the one that ends them once they've run through (with the out-takes, nothing else does).
     out = [("outtakes", True, [[done + 2000, "select"]])]
-    # In the out-takes: a right in the first's lines (the Zoq-Fot-Pik's, a page on), a cancel in the second's lines
-    # (skipped), a left in the third's lines (played again), a left in the fourth's last replay (its lines played
-    # again to their end, then its time-out set again), up, down, select and cancel in the fifth's last replay
-    # (nothing: no speed change in the out-takes, no summary on WON_LAST_BATTLE), right in the sixth's lines
-    # (its only page: they end, a pass later), a left in the seventh's last replay, another while those lines
-    # play again (again from the start) and a cancel (skipped), and a left in the eighth's last replay and a right
-    # while those lines play (they end). Each key moves what comes after it, so each is put by a run with the
-    # ones before it (and the probe's selects, to end it).
+    # In the out-takes: a right in the first's lines (the Zoq-Fot-Pik's, its second page: a page on), a cancel in
+    # the second's lines (skipped), a left in the third's lines on its third page (a page back), a left in the
+    # fourth's last replay (its lines' last page played again, to their end, then its time-out set again), up,
+    # down, select and cancel in the fifth's last replay (nothing: no speed change in the out-takes, no summary on
+    # WON_LAST_BATTLE), a right in the sixth's lines on their last page but one (to the last) and another on the
+    # last (they end, a pass later), a left in the seventh's last replay (its last page), another while that page
+    # plays (the page before it) and a cancel (skipped), a left in the eighth's last replay and a right while its
+    # last page plays (they end), and a left in the ninth's lines on their first page (that page again). Each key
+    # moves what comes after it, so each is put by a run with the ones before it (and the probe's selects, to end
+    # it).
     probe = [[16800 * k, "select"] for k in range(1, 200)]
+
+    def at(i, page):
+        """Halfway through page PAGE (from the end if negative) of out-take I's lines, from their start."""
+        p = credits_pages(i)
+        page %= len(p)
+        return sum(p[:page]) + p[page] // 2
     keys = []
     for pick in [lambda lines, talked: [[lines[0] + 500, "right"]],
                  lambda lines, talked: [[lines[1] + 300, "cancel"]],
-                 lambda lines, talked: [[lines[2] + 400, "left"]],
+                 lambda lines, talked: [[lines[2] + at(2, 2), "left"]],
                  lambda lines, talked: [[talked[3] + 200, "left"]],
                  lambda lines, talked: [[talked[4] + 100, "up"], [talked[4] + 120, "down"],
                                         [talked[4] + 140, "select"], [talked[4] + 160, "cancel"]],
-                 lambda lines, talked: [[lines[5] + 100, "right"]],
-                 lambda lines, talked: [[talked[6] + 100, "left"], [talked[6] + 500, "left"],
-                                        [talked[6] + 900, "cancel"]],
-                 lambda lines, talked: [[talked[7] + 100, "left"], [talked[7] + 400, "right"]]]:
+                 lambda lines, talked: [[lines[5] + at(5, -2), "right"],
+                                        [lines[5] + at(5, -2) + 14 + credits_pages(5)[-1] // 2, "right"]],
+                 lambda lines, talked: [[talked[6] + 100, "left"],
+                                        [talked[6] + 121 + credits_pages(6)[-1] // 2, "left"],
+                                        [talked[6] + 121 + credits_pages(6)[-1] // 2 + 100, "cancel"]],
+                 lambda lines, talked: [[talked[7] + 100, "left"],
+                                        [talked[7] + 121 + credits_pages(7)[-1] // 2, "right"]],
+                 lambda lines, talked: [[lines[8] + credits_pages(8)[0] // 2, "left"]]]:
         run = play(True, sorted(keys + probe))
         keys += pick([c[0] for c in run if c[1] == "lines"], [c[0] for c in run if c[1] == "talked"])
     run = play(True, sorted(keys + probe))
@@ -11206,9 +11223,15 @@ def check_credits(scenarios):
         raise RuntimeError("credits: the window wasn't cut out during the out-takes alone")
     ok = by["outtakes-keys"]
     counts = [sum(c[1] == k for c in ok) for k in ("skip", "replay", "forward", "replayed")]
-    if counts != [2, 5, 3, 3]:
+    if counts != [2, 6, 4, 3]:
         raise RuntimeError(f"credits: the out-takes' keys skipped, replayed, went forward and replayed in the last "
                            f"replay {counts} times")
+    # The fourth's last replay plays only its lines' last page (FastReverse_Page with them over), to its end.
+    replay = next(c[0] for c in ok if c[1] == "replay" and c[0] > [c[0] for c in ok if c[1] == "talked"][3])
+    replayed = next(c[0] for c in ok if c[1] == "replayed")
+    if not 0 <= replayed - replay - credits_pages(3)[-1] <= 2 * (840 // 60):
+        raise RuntimeError(f"credits: the fourth's last replay took {replayed - replay} ticks, not its last page's "
+                           f"{credits_pages(3)[-1]}")
     for name, want in (("resume", [0, 1, 0, 1, 0]), ("short-resume", [0, 1, 0, 1, 0, 1, 0])):
         running = [c[4] for c in by[name] if c[1] == "render"]
         runs = [r for k, r in enumerate(running) if k == 0 or r != running[k - 1]]
@@ -11321,8 +11344,9 @@ def record_credits(uqm, exe, strings_exe, fonts_exe, package):
         "what the talks say is tests/golden/talks-*.json's (each script's "
         "won-last-battle starts). outtakes gives each one's conversation, "
         "the port's script for it, the ticks each page of its lines takes "
-        "in the stand-in (pages; made up: the port's are its subtitles') "
-        "and its window's height (the first frame of the race's "
+        "in the stand-in (pages: as many as the port's out-take's subtitle "
+        "pages, each made up; UQM's are its voices', the port's its "
+        "subtitles') and its window's height (the first frame of the race's "
         "communication picture). The window before the first out-take "
         "is never drawn (HailAlien sets its height before the credits' "
         "first render with the window cut out), so it isn't given. The "
@@ -11359,10 +11383,11 @@ def record_credits(uqm, exe, strings_exe, fonts_exe, package):
         "stamped on the screen (the last render); [\"outtake\", "
         "conversation, height] an out-take starts (CommWndRect's height); "
         "[\"lines\"] its lines start; [\"talked\"] its lines' loop ends; "
-        "[\"skip\"], [\"replay\"], [\"forward\"] cancel, left or right "
-        "in its lines (or left in its last replay: SelectReplay, its lines "
-        "played again to their end, [\"replayed\"] as their loop ends, "
-        "before the time-out is set again); [\"outtakeend\"]; "
+        "[\"skip\"], [\"replay\"], [\"forward\"] cancel, left (a page "
+        "back, FastReverse_Page) or right (a page on, FastForward_Page) "
+        "in its lines (or left in its last replay: SelectReplay, its lines' "
+        "last page played again, to their end, [\"replayed\"] as their "
+        "loop ends, before the time-out is set again); [\"outtakeend\"]; "
         "[\"key\", key], [\"flushed\", key]; [\"over\"] Credits returned.",
     ])
     data["fonts"] = fonts

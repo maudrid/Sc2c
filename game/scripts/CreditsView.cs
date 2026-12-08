@@ -28,8 +28,9 @@ namespace Crateris.Game;
 /// story and thrown away after (<see cref="OutTakes.Run"/>), its window at
 /// the top of the screen with its subtitles and without the flagship's
 /// frame or the slider (<see cref="CommScreen"/>). The menu keys reach it
-/// (Esc skips an out-take's lines, Left plays them again, Right goes a
-/// page on, ending them from the last; Up and Down
+/// (Esc skips an out-take's lines, Left goes a page back, playing the
+/// last page again once they're over, Right a page on, ending them from
+/// the last; Up and Down
 /// change the credits' speed once the out-takes are over; Enter or Esc
 /// ends them once they've run through). A headless client runs it too
 /// (its log says each out-take and the credits' end) but draws nothing.
@@ -223,7 +224,7 @@ public partial class CreditsView : Node2D
                     break;
                 case "replay":
                     _comm?.Update(at);
-                    _comm?.Page(TalkPage.Replay);
+                    _comm?.Back();
                     break;
                 case "forward":
                     _comm?.Update(at);
