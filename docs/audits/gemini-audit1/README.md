@@ -30,7 +30,7 @@ All 25 were checked against the code by two Claude agents; each verdict's eviden
 - **06-01**: a group can touch a ship in the very frame it enters orbit; UQM lets the encounter win, the port puts the ship in orbit and starts a meeting anyway. If it turns hostile, `StartBattle` throws (`GameWorld.Battles.cs:224-227`), uncaught on the host's frame: the host crashes. Rare.
 - **06-02 / 09-02**: during the Earth opening's Ilwrath fight, starting an ordinary Ilwrath talk throws (`GameWorld.Meetings.cs:77-78`), uncaught, by three rare paths (the visit's starter reconnecting, a hyperspace spin finishing when the fight lifts the story pause, the broadcaster, which never checks the talk's holder): the host's world can't step on.
 - **10-01**: after the Chmmr's bomb, the Melnorme's rescue strip and ship worth read the shared module cost, 0 for landers and storage bays, though a guest's escort still buys and sells them at their starting prices: a stranded guest loses them for no credit.
-- **12-01**: inherited from UQM's `NotifyOthers`, made worse by the port's save check: orbiting the Yehat homeworld again while the fleeing rebel groups are in the system sets their destination to a facing (up to 15) past the system's worlds; a save during that talk (the autosave or quit-time save is enough) is refused on load (`HostSave.cs:814`), giving GDS-01's dead screen.
+- **12-01**: inherited from UQM's `NotifyOthers`, made worse by the port's save check: orbiting the Yehat homeworld again while the fleeing rebel groups are in the system sets their destination to a stale facing (0-15), which can be past the system's worlds; then a save during that talk (the autosave or quit-time save is enough) is refused on load (`HostSave.cs:814`), giving GDS-01's dead screen.
 
 **New, Low:** 12-02 (an unchecked `short` conversion in `StarContact.Display`, reachable only from a hand-edited save), 12-03 (cosmetic, the hypnotised captain's Ur-Quan group), 05-01 (another player's portal in reach sends a ship back into QuasiSpace), 05-02 (a container's place when a guest's closing starts the hypnosis journey), 05-04's parts beyond WLD-02, 07-02 (half the Last Battle's sentinels skip their random retarget), 10-02 (a guest can hear and use up the host's "bomb installed" bulletin early), 01-04's new part (the "game is full" message can never be sent: ENet drops the extra connection first), and 04-02's extra unchecked snapshot values.
 
@@ -68,7 +68,7 @@ All 25 were checked against the code by two Claude agents; each verdict's eviden
 
 ## The Medium, Low and Info findings (not verified)
 
-Gemini's text for each is in its slice's file. None of these was checked; treat them as leads. Several match Claude-audit findings by title (for example the per-frame allocations and the missing hello timeout).
+Gemini's text for each is in its slice's file. None of these was checked; treat them as leads. Several match Claude-audit findings by title (for example the per-frame allocations, and 04-08, which is NET-04: the hello's id and name have no limits).
 
 | ID | Gemini | Title |
 |---|---|---|
@@ -78,7 +78,7 @@ Gemini's text for each is in its slice's file. None of these was checked; treat 
 | [01-08](01-godot-client.md) | Medium | Hot-path Godot Image allocations are never disposed or reused across 13 views |
 | [01-09](01-godot-client.md) | Medium | Lifecycle leaks and post-exit async hazards in UPnP, AddonRow/FirstRunScreen, and ContentPackage |
 | [01-10](01-godot-client.md) | Medium | Redundant 60 Hz redraws, hidden OrbitView polling, and 24 Hz UI canvas churn |
-| [02-01](02-presentation-screens.md) | Medium | BattleGalaxy.Move and WrapStarBlock corrupt star planes when |Scroll| exceeds UQM space size in scaled co-op arenas |
+| [02-01](02-presentation-screens.md) | Medium | BattleGalaxy.Move and WrapStarBlock corrupt star planes when \|Scroll\| exceeds UQM space size in scaled co-op arenas |
 | [02-02](02-presentation-screens.md) | Medium | Unhandled DivideByZeroException in BattleGalaxy.Move/Moved on malformed smooth-zoom BattleCamera |
 | [02-03](02-presentation-screens.md) | Medium | Infinite loop and OOM crash in CommText.LineWithinWidth and its callers when a single word >= maxWidth |
 | [02-04](02-presentation-screens.md) | Medium | Unbounded mineral/bio gauge loops in LanderGauges.Draw allow OOM crash from malformed SurfaceSnapshot |
