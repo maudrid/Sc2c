@@ -920,7 +920,9 @@ public partial class Main : Node2D
         {
             if (_player?.GameOver == true)
             {
-                _connected = false;   // let go after the game over or the victory: its screen stays till a key leaves
+                // Let go after the game over (its screen stays till a key leaves) or the victory (its credits play on,
+                // their end ending the program).
+                _connected = false;
                 Log("The host has gone; the game's end stays");
             }
             else
@@ -1602,7 +1604,12 @@ public partial class Main : Node2D
         bool ending = screen == PlayerScreen.GameOver && player.Won;
         if (ending && !_endingView.Started)
             _endingView.Start(player.VictoryFlagship);
-        // The keys to the slides while they play, to the credits once they've started (in an earlier frame).
+        // An ending given up as it starts (in this frame) has its credits started before this frame's keys, so a key
+        // taken now reaches them.
+        if (ending && _endingView.Over && !_creditsView.Started)
+            _creditsView.Start();
+        // The keys to the slides while they play, to the credits once they've started (in this frame or an earlier
+        // one; a key taken in the frame the slides end goes to the slides).
         foreach (var key in player.TakeEndingKeys())
         {
             if (!_endingView.Over)
