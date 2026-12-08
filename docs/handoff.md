@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-12-08. Endgame item 11 (the docs), the plan's last, built (the owner's go-ahead of 2026-12-08, item 11 alone): `c790342` and `cb5f4a5` (its Progress row in `docs/plans/endgame.md`); review round 1's thirteen findings fixed in the commit after; its review round 2 next. Item 10 was reported to the owner earlier today. Item 9's round 5 question, item 8's, 9's and 10's readings and the network checks' question wait on the owner.
+**Last updated:** 2026-12-08. Endgame item 11 (the docs), the plan's last, built (the owner's go-ahead of 2026-12-08, item 11 alone): `c790342` and `cb5f4a5` (its Progress row in `docs/plans/endgame.md`); review round 1's thirteen findings fixed (`03c4c7f`), round 2's four in the commit after; its review round 3 next. Item 10 was reported to the owner earlier today. Item 9's round 5 question, item 8's, 9's and 10's readings and the network checks' question wait on the owner.
 
 ## Where things are
 
@@ -38,7 +38,7 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Next step
 
-Review round 2 of endgame item 11 (on review round 1's commit), as `CLAUDE.md` has it; fix what holds up, review again until a round finds nothing, then report item 11 and, with it, the endgame built. After that, wait for the owner: the endgame is the plan's last item and `docs/design.md`'s build order names no stage after it (the plans leave the star map and radar, the game menu, the audio stage and the visual-fidelity pass; which comes next is the owner's choice: don't start a plan unasked). Everything in *Decisions waiting* waits on the owner too: item 9's round 5 question, item 8's, 9's and 10's readings, and the flaky network check.
+Review round 3 of endgame item 11 (on review round 2's commit, after `03c4c7f`), as `CLAUDE.md` has it; fix what holds up, review again until a round finds nothing, then report item 11 and, with it, the endgame built. After that, wait for the owner: the endgame is the plan's last item and `docs/design.md`'s build order names no stage after it (the plans leave the star map and radar, the game menu, the audio stage and the visual-fidelity pass; which comes next is the owner's choice: don't start a plan unasked). Everything in *Decisions waiting* waits on the owner too: item 9's round 5 question, item 8's, 9's and 10's readings, and the flaky network check.
 
 ## Decisions waiting on the owner
 
