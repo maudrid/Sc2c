@@ -279,7 +279,7 @@
   "tests/Crateris.Core.Tests/ChmmrTests.cs": "58a12aadd75238bb",
   "tests/Crateris.Core.Tests/ClockEventsTests.cs": "0b1f934c43435546",
   "tests/Crateris.Core.Tests/ColorFadesTests.cs": "56664a41503e01d0",
-  "tests/Crateris.Core.Tests/CommScreenTests.cs": "4927ddb8a0e99b31",
+  "tests/Crateris.Core.Tests/CommScreenTests.cs": "01d1cca4807872c3",
   "tests/Crateris.Core.Tests/CommTextTests.cs": "8a0b9dbbe2f95e70",
   "tests/Crateris.Core.Tests/ContactTests.cs": "07f332c18006a79f",
   "tests/Crateris.Core.Tests/ContentInstallerTests.cs": "e9521d9dd331c64d",
