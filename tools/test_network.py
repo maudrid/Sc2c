@@ -643,7 +643,7 @@ def main():
           "V2 played its own credits after its ending, and they played on once the host had gone "
           f"(its credits' clock {vc.get('ticks')}, the host's at its quit {hc.get('ticks')})")
     check(gone is not None and len(replayed) == 1 and replayed[0] > gone,
-          "V2's script's keys reached its credits once the host had gone (its Left played an out-take's lines again)")
+          "V2's script's keys reached its credits once the host had gone (its Left paged an out-take's lines back)")
     check(not os.path.exists(save14), "nothing was saved after the victory and the credits")
 
     # The endgame plan's item 9: the intro. A new game's host plays it (its
