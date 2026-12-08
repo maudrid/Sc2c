@@ -96,7 +96,7 @@ In orbit round Luna, the orbit menu's Manifest, then Roster: UQM's status area s
 
 ## The Arilou's gift
 
-Once the portal spawner is found, the commander's next bulletin brings three Arilou ships into the host's fleet, whoever is talking to him (a guest too), if it has room; with no room the news waits. No shortcut reaches it yet: `--start-docked` marks every bulletin as told, and `--start-devices PORTAL_SPAWNER_DEVICE` puts the device aboard without the story's `PORTAL_SPAWNER` field that the bulletin reads, so the commander only greets ("Ah, Captain Zelnick, I'm glad you're back.") and the fleet stays empty. `FleetTests` checks the gift: three Arilou of 6 crew in the first free slots, their captains named as UQM's talk names them, given once.
+Once the portal spawner is found, the commander's next bulletin brings three Arilou ships into the host's fleet, whoever is talking to him (a guest too), if it has room; with no room the news waits. No shortcut reaches it yet: `--start-docked` marks every bulletin as told, and `--start-devices PORTAL_SPAWNER_DEVICE` puts the device aboard without the story's `PORTAL_SPAWNER` field that the bulletin reads, so the commander only greets ("Ah, Captain Zelnick, I'm glad you're back.") and the fleet stays empty. A shortcut for the Arilou's gift: not now (the owner, 2026-11-16). `FleetTests` checks the gift: three Arilou of 6 crew in the first free slots, their captains named as UQM's talk names them, given once.
 
 ## Save and load
 
