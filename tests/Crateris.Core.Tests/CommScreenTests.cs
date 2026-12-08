@@ -543,6 +543,63 @@ public class CommScreenTests
     }
 
     [ContentFact]
+    public void LinesStartedAsTheLastLinesTalkingStopsTalkOnceItHasStopped()
+    {
+        // The talking stops through the animation's own steps (TALK_DONE), and lines started meanwhile (a replay, or
+        // the next lines) talk once it has stopped, as TalkSegue starts only after the last one's wait for it; started
+        // at once, the stop would end their talking too. Both a race whose stop takes one step (the starbase: no
+        // talking transition) and one whose stop plays its transition back over several (the Ur-Quan's).
+        int pageTicks = new[] { First, Second }.SelectMany(l => CommText.SplitPages(Encoding.UTF8.GetBytes(l)))
+            .Sum(p => p.Millis * 840 / 1000);
+        foreach (var (script, framesAfter) in new[] { ("starbas", 0), ("urquan", 2) })
+        {
+            foreach (bool replay in new[] { true, false })
+            {
+                string what = $"{script}, {(replay ? "a replay" : "new lines")}";
+                var screen = Opened(script, null, out _);
+                var animation = screen.Window.Animation;
+                screen.Show(new[] { First, Second }, "", new[] { "Hello." }, 1, 0);
+                long t = 0;
+                for (; t + AlienAnimation.FrameTicks < pageTicks; t += AlienAnimation.FrameTicks)
+                    screen.Update(t);
+                screen.Update(pageTicks - 1);   // a frame due: the window steps
+                Assert.True(screen.Talking && animation.Running, $"{what}: not talking as the lines end");
+                t = pageTicks;
+                screen.Update(t);               // the lines end, the next frame not due yet
+                for (int k = 0; k < framesAfter; ++k)
+                    screen.Update(t += AlienAnimation.FrameTicks);
+                Assert.False(screen.Talking, $"{what}: the lines still on");
+                Assert.True(animation.Running && (animation.TalkFlags & CommAnimationFlags.TalkDone) != 0,
+                    $"{what}: the talking isn't stopping");
+                if (replay)
+                    screen.Page(TalkPage.Replay);
+                else
+                    screen.Show(new[] { First, Second }, "Hello.", new[] { "Bye." }, 2, t);
+                Assert.True(screen.Talking, $"{what}: the lines don't play");
+                // A second on: the stop is over and the lines talk.
+                for (long end = t + 840; t < end;)
+                    screen.Update(t += AlienAnimation.FrameTicks);
+                Assert.True(screen.Talking, $"{what}: the lines over within a second");
+                Assert.True(animation.Running, $"{what}: the lines play without talking");
+                Assert.Equal(0, (int)(animation.TalkFlags & CommAnimationFlags.TalkDone));
+                Assert.False(animation.Intro, $"{what}: the talk's intro still on");
+            }
+        }
+        // A story talk's replay mid-lines runs the talk's intro again (its start from the first page is the port's,
+        // TalkSegue's start: differences.md row 77); UQM's Left only moves the stream, its intro only at TalkSegue's
+        // start.
+        var urquan = Opened("urquan", null, out _);
+        urquan.Show(new[] { First, Second }, "", new[] { "Hello." }, 1, 0);
+        long u = 0;
+        while (urquan.Window.Animation.Intro && u < 840 * 5)
+            urquan.Update(u += AlienAnimation.FrameTicks);
+        Assert.True(urquan.Talking && urquan.Window.Animation.Running, "urquan: the intro outlasted the lines");
+        Assert.False(urquan.Window.Animation.Intro);
+        urquan.Page(TalkPage.Replay);
+        Assert.True(urquan.Window.Animation.Intro, "urquan: a replay mid-lines didn't run the talk's intro again");
+    }
+
+    [ContentFact]
     public void TheRepliesScrollAsUqmsDo()
     {
         var screen = Starbase(out _);
