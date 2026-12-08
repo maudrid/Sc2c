@@ -412,6 +412,30 @@ public sealed class CommScreen
         }
     }
 
+    /// <summary>
+    /// The lines a page on while they play, as UQM's Right does
+    /// (FastForward_Page): the next page from its start (its callback run
+    /// as it starts), or their end from the last page (no callback, as a
+    /// skip). Only the out-takes over the credits take it (endgame item
+    /// 10); a story talk's Right isn't ported (docs/differences.md row 77).
+    /// </summary>
+    public void Forward()
+    {
+        if (!_talking)
+            return;
+        long t = _now - _start, end = 0;
+        int page = 0;
+        while (page < _pages.Count && t >= (end += _pages[page].Ticks))
+            ++page;
+        if (page + 1 >= _pages.Count)
+            EndLines();
+        else
+        {
+            _start = _now - end;
+            Update(_now);
+        }
+    }
+
     private string _followKey = "";
     private int _applied;
 

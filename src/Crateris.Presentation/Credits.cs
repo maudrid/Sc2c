@@ -86,6 +86,9 @@ public interface IOutTakes
     /// <summary>Left: they play again from the start (the port's replay, docs/differences.md row 77).</summary>
     void Replay(long now);
 
+    /// <summary>Right while they play: the next page from its start, or their end from the last page (FastForward_Page).</summary>
+    void Forward(long now);
+
     /// <summary>Its talk is over, its window gone.</summary>
     void End(long now);
 }
@@ -147,10 +150,13 @@ public sealed class CreditsContent
 /// Intro plays the lines itself) plays the lines, after the intro's
 /// crossfade (ScreenTransition's time, its picture the port leaves out),
 /// a pass every ONE_SECOND / 60 until one finds them over (cancel ending
-/// them, left playing them again); its next pass is the last replay, a
-/// pass every COMM_ANIM_RATE until its time-out, three seconds after the
-/// lines (left playing them again, two seconds from then); then
-/// ONE_SECOND / 60 more. The talking animation's transitions take no time.
+/// them, left playing them again, right a page on); its next pass is the
+/// last replay, a pass every COMM_ANIM_RATE until its time-out, three
+/// seconds after the lines (left playing them again to their end in the
+/// lines' loop, SelectReplay's TalkSegue (0), then two seconds from
+/// there); then ONE_SECOND / 60 more. The talking animation's transitions
+/// (TalkSegue's waits for them, in which UQM runs no input callback, so
+/// its credits pause a few frames) take no time: the port's choice.
 /// </summary>
 public sealed class Credits
 {
@@ -194,14 +200,15 @@ public sealed class Credits
 
     /// <param name="content">credits.txt, the background and the fonts.</param>
     /// <param name="outTakes">The out-takes, or null for none (Credits (FALSE)).</param>
-    /// <param name="windowBefore">The out-takes' window's height before the first (the last talk's: CommWndRect as HailAlien left it).</param>
     /// <param name="start">The clock's start, in ticks.</param>
-    public Credits(CreditsContent content, IOutTakes? outTakes, int windowBefore, long start = 0)
+    public Credits(CreditsContent content, IOutTakes? outTakes, long start = 0)
     {
         _content = content;
         _outTakes = outTakes;
         _withOutTakes = outTakes != null;
-        _window = new URect((Width - WindowWidth) / 2, WindowY, WindowWidth, windowBefore);
+        // CommWndRect as the last talk left it: SIS_SCREEN_WIDTH wide, placed by that; its height is each
+        // out-take's, set (HailAlien) before the first render that cuts the window out.
+        _window = new URect((Width - WindowWidth) / 2, WindowY, WindowWidth, 0);
         Now = start;
         _run = Run().GetEnumerator();
     }
@@ -741,7 +748,7 @@ public sealed class Credits
         }
     }
 
-    // AlienTalkSegue's first time (CommIntroTransition's ScreenTransition), then TalkSegue's loop (DoTalkSegue).
+    // AlienTalkSegue's first time (CommIntroTransition's ScreenTransition), then TalkSegue's loop.
     private IEnumerable<int> TalkSegue(IOutTakes o)
     {
         long start = Now;
@@ -754,7 +761,19 @@ public sealed class Credits
         }
         Call("lines");
         o.StartLines(Now);
+        foreach (var s in TalkLoop(o, rewind: false))
+            yield return s;
+        Call("talked");
+    }
+
+    // TalkSegue's DoInput with DoTalkSegue: cancel ends the lines at once (JumpTrack); right goes a page on
+    // (FastForward_Page), left (or the rewind TalkSegue (0) asks for, on its first pass) plays them again, either
+    // seeking, so it's the pass after that can find them over; a pass that finds them over ends the loop after
+    // its sleep.
+    private IEnumerable<int> TalkLoop(IOutTakes o, bool rewind)
+    {
         long next = 0;
+        bool seeking = false;
         while (true)
         {
             Pass();
@@ -764,22 +783,33 @@ public sealed class Credits
                 o.Skip(Now);
                 break;
             }
-            if (Pulsed(CreditsKey.Left))
+            if (Pulsed(CreditsKey.Right))
             {
-                Call("replay");
-                o.Replay(Now);
+                Call("forward");
+                o.Forward(Now);
+                seeking = true;
             }
-            bool ended = !o.Talking(Now);
+            else if (Pulsed(CreditsKey.Left) || rewind)
+            {
+                if (!rewind)
+                    Call("replay");
+                rewind = false;
+                o.Replay(Now);
+                seeking = true;
+            }
+            else if (seeking)
+                seeking = false;
+            bool ended = !seeking && !o.Talking(Now);
             foreach (var s in SleepUntil(next))
                 yield return s;
             next = Now + OneSecond / 60;
             if (ended)
                 break;
         }
-        Call("talked");
     }
 
-    // DoLastReplay's loop: until its time-out; left plays the lines again and sets it again.
+    // DoLastReplay's loop: until its time-out; left is SelectReplay, the lines played again to their end in
+    // TalkSegue (0)'s loop, and then the time-out set again.
     private IEnumerable<int> LastReplay(IOutTakes o)
     {
         long timeOut = FadeMusic(OneSecond * 3) + OneSecond / 60, next = 0;
@@ -791,7 +821,9 @@ public sealed class Credits
             if (Pulsed(CreditsKey.Left))
             {
                 Call("replay");
-                o.Replay(Now);
+                foreach (var s in TalkLoop(o, rewind: true))
+                    yield return s;
+                Call("replayed");
                 timeOut = FadeMusic(OneSecond * 2) + OneSecond / 60;
             }
             foreach (var s in SleepUntil(next))

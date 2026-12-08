@@ -46,23 +46,31 @@
  * The out-take's stand-in (comm.c's InitCommunication and HailAlien, for a
  * talk whose init picks peace on WON_LAST_BATTLE and whose Intro says its
  * lines and returns): HailAlien sets CommWndRect's height to the race's
- * window's (given), then its input loop (DoInput, not resetting) runs
+ * window's (given; its width SIS_SCREEN_WIDTH, as every talk leaves it,
+ * so the window before the first out-take is never drawn: its height
+ * isn't needed), then its input loop (DoInput, not resetting) runs
  * DoCommunication; its first pass (the callback first) plays the lines
  * (AlienTalkSegue: CommIntroTransition's ScreenTransition, ONE_SECOND *
  * 31 / 60 in ONE_SECOND / 100 sleeps, then TalkSegue's loop, DoTalkSegue:
  * a pass every ONE_SECOND / 60 until a pass finds the lines over, cancel
  * ending them at once (JumpTrack), left playing them again from the
  * start (the port's replay, docs/differences.md row 77; UQM's goes back
- * a page)); the second pass (the callback first) is the last replay
- * (DoLastReplay: a pass every COMM_ANIM_RATE until one comes after its
- * time-out, FadeMusic (0, ONE_SECOND * 3) + ONE_SECOND / 60, which left
- * sets again to FadeMusic (0, ONE_SECOND * 2) + ONE_SECOND / 60, playing
- * the lines again), then DoCommunication's last wait,
- * SleepThreadUntil (FadeMusic (NORMAL_VOLUME, 0) + ONE_SECOND / 60). The
- * Zoq-Fot-Pik's Intro plays its lines itself (ZFPTalkSegue), before the
- * input loop, whose first pass is then the last replay. How long the
- * lines take is given for each out-take; the talking animation's
- * transitions take no time.
+ * a page), right a page on (FastForward_Page: the next page from its
+ * start, or past the end from the last; either seeks, so the pass after
+ * is the one that can find them over)); the second pass (the callback
+ * first) is the last replay (DoLastReplay: a pass every COMM_ANIM_RATE
+ * until one comes after its time-out, FadeMusic (0, ONE_SECOND * 3) +
+ * ONE_SECOND / 60; left there is SelectReplay: TalkSegue (0), the lines'
+ * loop again, rewinding on its first pass, until they're over again
+ * (cancel, left and right as before), and only then the time-out set
+ * again, FadeMusic (0, ONE_SECOND * 2) + ONE_SECOND / 60), then
+ * DoCommunication's last wait, SleepThreadUntil (FadeMusic
+ * (NORMAL_VOLUME, 0) + ONE_SECOND / 60). The Zoq-Fot-Pik's Intro plays
+ * its lines itself (ZFPTalkSegue), before the input loop, whose first
+ * pass is then the last replay. How long each page of the lines takes is
+ * given for each out-take; the talking animation's transitions
+ * (TalkSegue's waits for the intro and back to silent, in COMM_ANIM_RATE
+ * sleeps with no input callback) take no time, as the port has them.
  *
  * Input (stdin), one item per line:
  *   "outtakes" (Credits (TRUE)) or "plain" (Credits (FALSE));
@@ -71,9 +79,8 @@
  *   the fonts, by size: "13 LEADING SPACE 17 LEADING SPACE 45 LEADING SPACE";
  *   the keys: "TIME:KEY ..." (KEY cancel, select, up, down, left, right:
  *     each pressed once at TIME) or "-";
- *   the window's height before the first out-take (the last talk's);
- *   for each of the fifteen out-takes: "LINES HEIGHT", the ticks its lines
- *     take and its window's height.
+ *   for each of the fifteen out-takes: "HEIGHT PAGE ...", its window's
+ *     height and the ticks each page of its lines takes.
  * Paths are relative to the current directory, the content's files there.
  *
  * Output: a JSON array of the calls, each [TIME, NAME, ...]:
@@ -99,7 +106,11 @@
  *   [t, "outtake", conversation, height]   InitCommunication starts one
  *   [t, "lines"]                      its lines start
  *   [t, "talked"]                     its talk's loop ends
- *   [t, "skip"], [t, "replay"]        cancel or left in an out-take
+ *   [t, "skip"], [t, "replay"], [t, "forward"]
+ *                                     cancel, left or right in an
+ *                                     out-take's lines (or left in its
+ *                                     last replay)
+ *   [t, "replayed"]                   the last replay's lines' loop ends
  *   [t, "outtakeend"]                 InitCommunication returns
  *   [t, "key", key], [t, "flushed", key]
  *   [t, "over"]                       Credits returns
@@ -559,8 +570,9 @@ DoInput (void *pInputState, BOOLEAN resetInput)
 
 /* ------------------------------------------------------------ the out-takes */
 
-static struct { int lines, height; } outtakes[NUM_OUTTAKES];
-static int outtake_n, height_before;
+#define MAX_PAGES 64
+static struct { int height, pages, page[MAX_PAGES]; } outtakes[NUM_OUTTAKES];
+static int outtake_n;
 
 static const char *
 conversation_name (CONVERSATION c)
@@ -586,38 +598,102 @@ conversation_name (CONVERSATION c)
 	}
 }
 
+/* The lines of the out-take playing: when they started (LinesStart) and
+ * end (LinesEnd), page by page. */
+static int cur_outtake;
+static TimeCount LinesStart, LinesEnd;
+
+static int
+lines_ticks (void)
+{
+	int i, t = 0;
+	for (i = 0; i < outtakes[cur_outtake].pages; ++i)
+		t += outtakes[cur_outtake].page[i];
+	return t;
+}
+
+static void lines_play (void) { LinesStart = now; LinesEnd = now + lines_ticks (); }
+static void lines_end (void) { LinesEnd = now; }
+static int lines_playing (void) { return now < LinesEnd; }
+
+/* FastForward_Page: the next page from its start, or the end from the
+ * last (or once they're over). */
+static void
+lines_forward (void)
+{
+	int k, end = 0;
+	if (!lines_playing ())
+		return;
+	for (k = 0; k < outtakes[cur_outtake].pages; ++k)
+	{
+		end += outtakes[cur_outtake].page[k];
+		if ((int) (now - LinesStart) < end)
+			break;
+	}
+	if (k + 1 >= outtakes[cur_outtake].pages)
+		lines_end ();
+	else
+	{
+		LinesStart = now - end;
+		LinesEnd = LinesStart + lines_ticks ();
+	}
+}
+
 typedef struct
 {
 	BOOLEAN (*InputFunc) (void *pInputState);
-	TimeCount NextTime, LinesEnd, TimeOut;
-	int lines;
-	BOOLEAN finished;
-} OUTTAKE_STATE;
+	TimeCount NextTime, TimeOut;
+	BOOLEAN rewind, seeking;
+} TALK_STATE;
 
-static OUTTAKE_STATE ot;
+static BOOLEAN finished;
 
-/* DoTalkSegue: cancel ends the lines (JumpTrack); left plays them again;
- * a pass that finds them over ends the loop after its sleep. */
+/* DoTalkSegue: cancel ends the lines at once (JumpTrack); right a page on,
+ * left (or the rewind TalkSegue (0) asks for) plays them again, either
+ * seeking; a pass that finds them over (not seeking) ends the loop after
+ * its sleep. */
 static BOOLEAN
 talk_segue (void *p)
 {
-	OUTTAKE_STATE *s = p;
+	TALK_STATE *s = p;
 	BOOLEAN ended;
 	if (PulsedInputState.menu[KEY_MENU_CANCEL])
 	{
 		call ("\"skip\"");
-		s->LinesEnd = now;
+		lines_end ();
 		return FALSE;
 	}
-	if (PulsedInputState.menu[KEY_MENU_LEFT])
+	if (PulsedInputState.menu[KEY_MENU_RIGHT])
 	{
-		call ("\"replay\"");
-		s->LinesEnd = now + s->lines;
+		call ("\"forward\"");
+		lines_forward ();
+		s->seeking = TRUE;
 	}
-	ended = now >= s->LinesEnd;
+	else if (PulsedInputState.menu[KEY_MENU_LEFT] || s->rewind)
+	{
+		if (!s->rewind)
+			call ("\"replay\"");
+		s->rewind = FALSE;
+		lines_play ();
+		s->seeking = TRUE;
+	}
+	else if (s->seeking)
+		s->seeking = FALSE;
+	ended = !s->seeking && !lines_playing ();
 	SleepThreadUntil (s->NextTime);
 	s->NextTime = GetTimeCounter () + ONE_SECOND / 60;
 	return !ended;
+}
+
+/* TalkSegue's loop; rewinding (TalkSegue (0)) plays the lines again first. */
+static void
+talk_loop (BOOLEAN rewind)
+{
+	TALK_STATE ts;
+	memset (&ts, 0, sizeof ts);
+	ts.InputFunc = talk_segue;
+	ts.rewind = rewind;
+	DoInput (&ts, FALSE);
 }
 
 /* AlienTalkSegue's first time: CommIntroTransition (ScreenTransition), then TalkSegue. */
@@ -634,25 +710,26 @@ alien_talk_segue (void)
 		amount = a > 255 ? 255 : a;
 	}
 	call ("\"lines\"");
-	ot.InputFunc = talk_segue;
-	ot.NextTime = 0;
-	ot.LinesEnd = now + ot.lines;
-	DoInput (&ot, FALSE);
+	lines_play ();
+	talk_loop (FALSE);
 	call ("\"talked\"");
-	ot.finished = TRUE;
+	finished = TRUE;
 }
 
-/* DoLastReplay: cancel does nothing on WON_LAST_BATTLE; left plays the lines
- * again and sets the time-out again. */
+/* DoLastReplay: cancel does nothing on WON_LAST_BATTLE; left is
+ * SelectReplay (the lines played again to their end), then the time-out
+ * set again. */
 static BOOLEAN
 last_replay (void *p)
 {
-	OUTTAKE_STATE *s = p;
+	TALK_STATE *s = p;
 	if (GetTimeCounter () > s->TimeOut)
 		return FALSE;
 	if (PulsedInputState.menu[KEY_MENU_LEFT])
 	{
 		call ("\"replay\"");
+		talk_loop (TRUE);
+		call ("\"replayed\"");
 		s->TimeOut = FadeMusic (0, ONE_SECOND * 2) + ONE_SECOND / 60;
 	}
 	SleepThreadUntil (s->NextTime);
@@ -665,9 +742,9 @@ last_replay (void *p)
 static BOOLEAN
 communication (void *p)
 {
-	OUTTAKE_STATE replay;
+	TALK_STATE replay;
 	(void) p;
-	if (!ot.finished)
+	if (!finished)
 	{
 		alien_talk_segue ();
 		return TRUE;
@@ -688,8 +765,9 @@ InitCommunication (CONVERSATION which_comm)
 	CommWndRect.extent.width = SIS_SCREEN_WIDTH;
 	CommWndRect.extent.height = outtakes[i].height;
 	call ("\"outtake\", \"%s\", %d", conversation_name (which_comm), outtakes[i].height);
-	memset (&ot, 0, sizeof ot);
-	ot.lines = outtakes[i].lines;
+	cur_outtake = i;
+	finished = FALSE;
+	LinesStart = LinesEnd = now;
 	if (which_comm == ZOQFOTPIK_CONVERSATION)
 		alien_talk_segue ();   /* ZFPTalkSegue in its Intro */
 	DoInput (&es, FALSE);
@@ -744,17 +822,21 @@ main (void)
 			keys[key_n].at = at;
 			keys[key_n++].key = i;
 		}
-	read_line (line, sizeof line);
-	height_before = atoi (line);
 	for (i = 0; i < NUM_OUTTAKES; ++i)
 	{
 		read_line (line, sizeof line);
-		if (sscanf (line, "%d %d", &outtakes[i].lines, &outtakes[i].height) != 2)
+		tok = strtok (line, " ");
+		if (!tok)
+			return 2;
+		outtakes[i].height = atoi (tok);
+		while ((tok = strtok (NULL, " ")) && outtakes[i].pages < MAX_PAGES)
+			outtakes[i].page[outtakes[i].pages++] = atoi (tok);
+		if (outtakes[i].pages == 0)
 			return 2;
 	}
-	/* HailAlien's CommWndRect as the last talk left it. */
+	/* HailAlien's CommWndRect as the last talk left it: SIS_SCREEN_WIDTH
+	 * wide (its height is the next out-take's before it's drawn). */
 	CommWndRect.extent.width = SIS_SCREEN_WIDTH;
-	CommWndRect.extent.height = height_before;
 	GLOBAL (CurrentActivity) = WON_LAST_BATTLE;
 
 	printf ("[\n");

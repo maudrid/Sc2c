@@ -28,7 +28,8 @@ namespace Crateris.Game;
 /// story and thrown away after (<see cref="OutTakes.Run"/>), its window at
 /// the top of the screen with its subtitles and without the flagship's
 /// frame or the slider (<see cref="CommScreen"/>). The menu keys reach it
-/// (Esc skips an out-take's lines, Left plays them again; Up and Down
+/// (Esc skips an out-take's lines, Left plays them again, Right goes a
+/// page on, ending them from the last; Up and Down
 /// change the credits' speed once the out-takes are over; Enter or Esc
 /// ends them once they've run through). A headless client runs it too
 /// (its log says each out-take and the credits' end) but draws nothing.
@@ -113,9 +114,7 @@ public partial class CreditsView : Node2D
                 _player = UqmFont.Load(_content, "font.player");
                 _tiny = UqmFont.Load(_content, "font.tiny");
             }
-            // The window as the last talk left it: the Talking Pet's (the last battle's), before the first out-take.
-            int talkPet = list.FindIndex(o => o.Script == "talkpet");
-            _credits = new Credits(content, _outTakes, Window(talkPet).Height);
+            _credits = new Credits(content, _outTakes);
             _start = Clock;
             Visible = Drawing;
             Log?.Invoke("Credits: begin");
@@ -189,7 +188,7 @@ public partial class CreditsView : Node2D
         for (; _eventsLogged < _outTakes!.Events.Count; ++_eventsLogged)
         {
             var e = _outTakes.Events[_eventsLogged];
-            if (e.Kind is "begin" or "skip" or "replay")
+            if (e.Kind is "begin" or "skip" or "replay" or "forward")
                 Log?.Invoke($"Credits: out-take {_outTakes.List[e.Index].Script}{(e.Kind == "begin" ? "" : $" ({e.Kind})")}");
         }
         if (credits.RunThrough && !_runThroughLogged)
@@ -226,6 +225,10 @@ public partial class CreditsView : Node2D
                     _comm?.Update(at);
                     _comm?.Page(TalkPage.Replay);
                     break;
+                case "forward":
+                    _comm?.Update(at);
+                    _comm?.Forward();
+                    break;
                 case "end":
                     _commOver = true;   // its last picture stays in the window till the next
                     break;
@@ -248,7 +251,8 @@ public partial class CreditsView : Node2D
             else
                 _texture.Update(image);
         }
-        Visible = !credits.Done;
+        // Kept up once they're over (faded to black), so the frame before the program ends shows black, not the
+        // game under them.
         QueueRedraw();
     }
 
@@ -317,7 +321,7 @@ public partial class CreditsView : Node2D
     /// The report's account of the credits: whether they're over and
     /// whether they were given up, their clock and speed, whether the
     /// out-takes are over and the credits have run through, and each
-    /// out-take's events (begin, lines, skip, replay, end) with their
+    /// out-take's events (begin, lines, skip, replay, forward, end) with their
     /// ticks; null before they start (or are given up).
     /// </summary>
     public object? Report() => _credits == null && !Broken ? null : new

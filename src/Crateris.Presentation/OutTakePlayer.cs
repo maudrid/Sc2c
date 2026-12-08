@@ -11,7 +11,7 @@ using Crateris.Core.Comm;
 
 namespace Crateris.Presentation;
 
-/// <summary>What happened to the out-takes, at a time on the credits' clock: "begin", "lines", "skip", "replay" or "end".</summary>
+/// <summary>What happened to the out-takes, at a time on the credits' clock: "begin", "lines", "skip", "replay", "forward" or "end".</summary>
 public sealed record OutTakeEvent(string Kind, int Index, long Time);
 
 /// <summary>
@@ -19,8 +19,8 @@ public sealed record OutTakeEvent(string Kind, int Index, long Time);
 /// plan's item 10): each race's talk run on its own against a blank story
 /// (<see cref="OutTakes.Run"/>), its lines lasting as long as the
 /// communication screen's subtitles show them (each page's time, as
-/// <see cref="CommScreen"/> turns them), skipped and played again as the
-/// credits' loops say. What happened is kept (<see cref="Events"/>) for the
+/// <see cref="CommScreen"/> turns them), skipped, played again and paged
+/// on as the credits' loops say. What happened is kept (<see cref="Events"/>) for the
 /// view to show: the race's window and subtitles, drawn by a
 /// <see cref="CommScreen"/> of the talk's view.
 /// </summary>
@@ -28,8 +28,8 @@ public sealed class OutTakePlayer : IOutTakes
 {
     private readonly IReadOnlyList<OutTake> _outTakes;
     private readonly Func<int, int> _windowHeight;
-    private readonly long[] _ticks;
-    private long _linesEnd;
+    private readonly long[][] _pages;
+    private long _linesStart, _linesEnd;
 
     /// <param name="outTakes">The fifteen, run (<see cref="OutTakes.Run"/>), in UQM's order.</param>
     /// <param name="windowHeight">Each one's window's height (its race's picture's first frame's).</param>
@@ -37,12 +37,15 @@ public sealed class OutTakePlayer : IOutTakes
     {
         _outTakes = outTakes;
         _windowHeight = windowHeight;
-        _ticks = outTakes.Select(o => LinesTicks(o.View.Lines)).ToArray();
+        _pages = outTakes.Select(o => PageTicks(o.View.Lines)).ToArray();
     }
 
-    /// <summary>How long lines take to play on the communication screen, in ticks: each page's time (<see cref="CommText.SplitPages"/>), as <see cref="CommScreen"/> turns them.</summary>
-    public static long LinesTicks(IEnumerable<string> lines) =>
-        lines.Sum(l => CommText.SplitPages(Encoding.UTF8.GetBytes(l)).Sum(p => (long)(p.Millis * 840 / 1000)));
+    /// <summary>How long each page of lines takes to play on the communication screen, in ticks (<see cref="CommText.SplitPages"/>), as <see cref="CommScreen"/> turns them.</summary>
+    public static long[] PageTicks(IEnumerable<string> lines) =>
+        lines.SelectMany(l => CommText.SplitPages(Encoding.UTF8.GetBytes(l)).Select(p => (long)(p.Millis * 840 / 1000))).ToArray();
+
+    /// <summary>How long lines take to play on the communication screen, in ticks: every page's time.</summary>
+    public static long LinesTicks(IEnumerable<string> lines) => PageTicks(lines).Sum();
 
     public IReadOnlyList<OutTake> List => _outTakes;
 
@@ -63,13 +66,19 @@ public sealed class OutTakePlayer : IOutTakes
     public void Begin(int index, long now)
     {
         Current = index;
-        _linesEnd = now;
+        _linesStart = _linesEnd = now;
         Events.Add(new OutTakeEvent("begin", index, now));
+    }
+
+    private void Play(long now)
+    {
+        _linesStart = now;
+        _linesEnd = now + _pages[Current].Sum();
     }
 
     public void StartLines(long now)
     {
-        _linesEnd = now + _ticks[Current];
+        Play(now);
         Events.Add(new OutTakeEvent("lines", Current, now));
     }
 
@@ -83,8 +92,28 @@ public sealed class OutTakePlayer : IOutTakes
 
     public void Replay(long now)
     {
-        _linesEnd = now + _ticks[Current];
+        Play(now);
         Events.Add(new OutTakeEvent("replay", Current, now));
+    }
+
+    public void Forward(long now)
+    {
+        Events.Add(new OutTakeEvent("forward", Current, now));
+        if (!Talking(now))
+            return;
+        var pages = _pages[Current];
+        long end = 0;
+        int k = 0;
+        for (; k < pages.Length; ++k)
+            if (now - _linesStart < (end += pages[k]))
+                break;
+        if (k + 1 >= pages.Length)
+            _linesEnd = now;
+        else
+        {
+            _linesStart = now - end;
+            _linesEnd = _linesStart + pages.Sum();
+        }
     }
 
     public void End(long now)

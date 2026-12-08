@@ -20,9 +20,11 @@ namespace Crateris.Core.Tests;
 /// The credits and the out-takes (endgame item 10) against UQM's own
 /// credits.c (tests/golden/credits.json): each scenario (the out-takes with
 /// no key but the last, with keys in them and on the credits, the speeds
-/// down to the most, back past the start and down again, and the main
-/// menu's credits cancelled and timed out, and the recorder's own table
-/// for the layout's edges, scrolled there and back) replayed through
+/// down to the most, back past the start and down again, scrolled back
+/// once run through and run through again, the main menu's credits
+/// cancelled and timed out, the recorder's own table for the layout's
+/// edges, scrolled there and back, and its short table, stopped near its
+/// start and resumed) replayed through
 /// <see cref="Credits"/>, every call the same at the same tick
 /// (credits.txt's lines laid out in their fonts and columns, each frame
 /// made and freed, each step of the scroll with its offset, rate and the
@@ -46,20 +48,21 @@ public class CreditsTests
             CreditsContent.FontResources.Select(f => UqmFont.Load(p, f.Resource)).ToList());
     }));
 
-    // The recorder's own table (its edges credits.txt doesn't reach), with the package's fonts.
-    private static readonly Lazy<CreditsContent> Synthetic = new(() => new CreditsContent(
-        StringTable.Parse(System.Text.Encoding.UTF8.GetBytes(Root.GetProperty("synthetic_table").GetString()!)),
-        Content.Value.BackgroundWidth, Content.Value.BackgroundHeight, Content.Value.Fonts));
+    // The recorder's own tables (the edges credits.txt doesn't reach; one short enough for the scroll's resumed
+    // branch), with the package's fonts.
+    private static CreditsContent Table(string name) => new(
+        StringTable.Parse(System.Text.Encoding.UTF8.GetBytes(Root.GetProperty($"{name}_table").GetString()!)),
+        Content.Value.BackgroundWidth, Content.Value.BackgroundHeight, Content.Value.Fonts);
 
-    /// <summary>The recording's stand-in for the talks: each out-take's lines take the ticks it gives.</summary>
+    /// <summary>The recording's stand-in for the talks: each page of an out-take's lines takes the ticks it gives.</summary>
     private sealed class RecordedOutTakes : IOutTakes
     {
-        private readonly List<(string Conversation, int Lines, int Height)> _list;
+        private readonly List<(string Conversation, int[] Pages, int Height)> _list;
         private int _index;
-        private long _linesEnd;
+        private long _linesStart, _linesEnd;
 
         public RecordedOutTakes(JsonElement outtakes) => _list = outtakes.EnumerateArray()
-            .Select(o => (o.GetProperty("conversation").GetString()!, o.GetProperty("lines").GetInt32(), o.GetProperty("height").GetInt32()))
+            .Select(o => (o.GetProperty("conversation").GetString()!, o.GetProperty("pages").Ints(), o.GetProperty("height").GetInt32()))
             .ToList();
 
         public int Count => _list.Count;
@@ -70,10 +73,27 @@ public class CreditsTests
         // (OutTakeLinesSaid checks they agree).
         public bool SeguesInIntro(int index) => _list[index].Conversation == "ZOQFOTPIK_CONVERSATION";
         public void Begin(int index, long now) => _index = index;
-        public void StartLines(long now) => _linesEnd = now + _list[_index].Lines;
+        public void StartLines(long now) => Replay(now);
         public bool Talking(long now) => now < _linesEnd;
         public void Skip(long now) => _linesEnd = now;
-        public void Replay(long now) => _linesEnd = now + _list[_index].Lines;
+        public void Replay(long now) => (_linesStart, _linesEnd) = (now, now + _list[_index].Pages.Sum());
+
+        // The stand-in's FastForward_Page: the next page from its start, or the end from the last.
+        public void Forward(long now)
+        {
+            if (!Talking(now))
+                return;
+            var pages = _list[_index].Pages;
+            long end = 0;
+            int k = 0;
+            for (; k < pages.Length; ++k)
+                if (now - _linesStart < (end += pages[k]))
+                    break;
+            if (k + 1 >= pages.Length)
+                _linesEnd = now;
+            else
+                (_linesStart, _linesEnd) = (now - end, now - end + pages.Sum());
+        }
         public void End(long now) { }
     }
 
@@ -97,9 +117,9 @@ public class CreditsTests
     {
         var s = Root.GetProperty("scenarios").EnumerateArray().Single(x => x.GetProperty("name").GetString() == name);
         bool withOutTakes = s.GetProperty("outtakes").GetBoolean();
-        var content = s.GetProperty("table").GetString() == "synthetic" ? Synthetic.Value : Content.Value;
-        var credits = new Credits(content, withOutTakes ? new RecordedOutTakes(Root.GetProperty("outtakes")) : null,
-            Root.GetProperty("window_before").GetInt32());
+        string table = s.GetProperty("table").GetString()!;
+        var content = table == "credits" ? Content.Value : Table(table);
+        var credits = new Credits(content, withOutTakes ? new RecordedOutTakes(Root.GetProperty("outtakes")) : null);
         foreach (var k in s.GetProperty("keys").EnumerateArray())
             credits.Press(Enum.Parse<CreditsKey>(k[1].GetString()!, ignoreCase: true), k[0].GetInt64());
         credits.Finish();
@@ -118,7 +138,7 @@ public class CreditsTests
         var s = Root.GetProperty("scenarios").EnumerateArray().Single(x => x.GetProperty("name").GetString() == "outtakes-keys");
         Credits Make()
         {
-            var c = new Credits(Content.Value, new RecordedOutTakes(Root.GetProperty("outtakes")), Root.GetProperty("window_before").GetInt32());
+            var c = new Credits(Content.Value, new RecordedOutTakes(Root.GetProperty("outtakes")));
             foreach (var k in s.GetProperty("keys").EnumerateArray())
                 c.Press(Enum.Parse<CreditsKey>(k[1].GetString()!, ignoreCase: true), k[0].GetInt64());
             return c;
@@ -188,9 +208,11 @@ public class CreditsTests
     /// every one begun, its lines started and ended, in UQM's order, each
     /// lasting as long as the communication screen plays them (a
     /// <see cref="CommScreen"/> of its view, talking until then and no
-    /// longer), the window as tall as its race's picture; a cancel skips the
-    /// lines and a left plays them again; then the credits run through and a
-    /// select ends them.
+    /// longer), the window as tall as its race's picture; a right goes a page
+    /// on (the Zoq-Fot-Pik's, the screen's pages and the player's agreeing),
+    /// a cancel skips the lines, a left plays them again, and a left in a
+    /// last replay plays them again to their end before the out-take ends;
+    /// then the credits run through and a select ends them.
     /// </summary>
     [ContentFact]
     public void TheClientsOutTakesPlayOverTheCredits()
@@ -199,24 +221,48 @@ public class CreditsTests
         var scripts = ConversationScripts.Load(DataDir);
         var heights = Root.GetProperty("outtakes").EnumerateArray().Select(o => o.GetProperty("height").GetInt32()).ToList();
         var player = new OutTakePlayer(list, i => heights[i]);
-        var credits = new Credits(Content.Value, player, Root.GetProperty("window_before").GetInt32());
-        // Run to the third's lines, skip them; run to the fourth's lines, play them again a second in.
+        var credits = new Credits(Content.Value, player);
+        // A right a second into the first's lines (the Zoq-Fot-Pik's, a page on); run to the third's lines, skip
+        // them; run to the fourth's lines, play them again a second in; a left in the fifth's last replay.
         long LinesAt(int index)
         {
             while (!player.Events.Any(e => e.Kind == "lines" && e.Index == index))
                 credits.Advance(credits.Now + 1);
             return player.Events.Single(e => e.Kind == "lines" && e.Index == index).Time;
         }
+        long first = LinesAt(0);
+        credits.Press(CreditsKey.Right, first + Credits.OneSecond);
         long third = LinesAt(2);
         credits.Press(CreditsKey.Cancel, third + 100);
         long fourth = LinesAt(3);
         credits.Press(CreditsKey.Left, fourth + Credits.OneSecond);
+        while (credits.Calls.Count(c => c.Name == "talked") < 5)
+            credits.Advance(credits.Now + 1);
+        long fifthTalked = credits.Calls.Last(c => c.Name == "talked").Time;
+        credits.Press(CreditsKey.Left, fifthTalked + 100);
         while (!credits.OutTakesOver)
             credits.Advance(credits.Now + 1);
         var begun = player.Events.Where(e => e.Kind == "begin").Select(e => e.Index).ToList();
         Assert.Equal(Enumerable.Range(0, OutTakes.Count), begun);
+        Assert.Equal(new[] { 0 }, player.Events.Where(e => e.Kind == "forward").Select(e => e.Index));
         Assert.Equal(new[] { 2 }, player.Events.Where(e => e.Kind == "skip").Select(e => e.Index));
-        Assert.Equal(new[] { 3 }, player.Events.Where(e => e.Kind == "replay").Select(e => e.Index));
+        Assert.Equal(new[] { 3, 4 }, player.Events.Where(e => e.Kind == "replay").Select(e => e.Index));
+        // The fifth's last replay: its lines played again to their end (the window not left partway), then two
+        // seconds more.
+        long fifthReplay = player.Events.Single(e => e.Kind == "replay" && e.Index == 4).Time;
+        long fifthReplayed = credits.Calls.Single(c => c.Name == "replayed").Time;
+        long fifthTicks = OutTakePlayer.LinesTicks(list[4].View.Lines);
+        Assert.InRange(fifthReplayed - (fifthReplay + fifthTicks), 0, Credits.OneSecond / 60 * 3);
+        long fifthEnd = player.Events.Single(e => e.Kind == "end" && e.Index == 4).Time;
+        Assert.InRange(fifthEnd - fifthReplayed, Credits.OneSecond * 2, Credits.OneSecond * 2 + Credits.OneSecond / 10);
+        // The Zoq-Fot-Pik's right: the next page from its start, the lines ending as the screen's do after it.
+        var zfpPages = OutTakePlayer.PageTicks(list[0].View.Lines);
+        Assert.True(zfpPages.Length > 1, "the Zoq-Fot-Pik's lines have one page");
+        long passed = 0;
+        int k = 0;
+        while (Credits.OneSecond >= (passed += zfpPages[k]))
+            ++k;
+        long firstEnd = first + Credits.OneSecond + zfpPages.Skip(k + 1).Sum();
         var talked = credits.Calls.Where(c => c.Name == "talked").Select(c => c.Time).ToList();
         var lines = player.Events.Where(e => e.Kind == "lines").ToList();
         Assert.Equal(OutTakes.Count, lines.Count);
@@ -226,7 +272,7 @@ public class CreditsTests
         {
             long ticks = OutTakePlayer.LinesTicks(list[i].View.Lines);
             Assert.True(ticks > 0, $"{list[i].Script}: no time");
-            long end = i == 2 ? third + 100 : i == 3 ? fourth + Credits.OneSecond + ticks : lines[i].Time + ticks;
+            long end = i == 0 ? firstEnd : i == 2 ? third + 100 : i == 3 ? fourth + Credits.OneSecond + ticks : lines[i].Time + ticks;
             // The lines' loop ends on its first pass (ONE_SECOND / 60 apart) at or after the lines' end, its sleep done (a key
             // seen on the first pass after it).
             Assert.InRange(talked[i] - end, 0, Credits.OneSecond / 60 * 3);
@@ -243,6 +289,18 @@ public class CreditsTests
             Assert.True(screen.Talking, $"{list[i].Script}: over before {ticks}");
             screen.Update(1000 + ticks);
             Assert.False(screen.Talking, $"{list[i].Script}: still talking at {ticks}");
+            if (i == 0)
+            {
+                // The screen's Forward a second in: talking till the player's end and no longer.
+                screen.Page(TalkPage.Replay);
+                screen.Update(1000 + ticks + Credits.OneSecond);
+                screen.Forward();
+                long left = firstEnd - (first + Credits.OneSecond);
+                screen.Update(1000 + ticks + Credits.OneSecond + left - 1);
+                Assert.True(screen.Talking, "zoqfot: the screen's lines over before the player's after a right");
+                screen.Update(1000 + ticks + Credits.OneSecond + left);
+                Assert.False(screen.Talking, "zoqfot: the screen's lines still on after the player's after a right");
+            }
         }
         // Then the credits roll on to their end, and a select ends them.
         while (!credits.RunThrough)

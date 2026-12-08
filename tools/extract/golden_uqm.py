@@ -11066,11 +11066,27 @@ def credits_synthetic():
     return "".join(f"#(SYNTHETIC_{i:02d})\n{e}\n" for i, e in enumerate(entries))
 
 
-def credits_lines(i):
-    """How long the stand-in's out-take I's lines take, in ticks: made up
-    (the real ones are the talks' subtitles', the port's CommScreen's), so
-    each out-take's loops run for a different time."""
-    return 1500 + 211 * i + (i % 3) * 37
+def credits_pages(i):
+    """How long each page of the stand-in's out-take I's lines takes, in
+    ticks: made up (the real ones are the talks' subtitles', the port's
+    CommScreen's), so each out-take's loops run for a different time; the
+    Zoq-Fot-Pik's (the first) has four pages, the others one, as the
+    port's out-takes have one page but the Zoq-Fot-Pik's."""
+    total = 1500 + 211 * i + (i % 3) * 37
+    return [400, 350, 420, total - 1170] if i == 0 else [total]
+
+
+def credits_short():
+    """A table of the recorder's own with one frame 218 pixel lines tall
+    (eleven rows of the 13-point font): short enough that, stopped near
+    the start (curFrameOfs -11), the credits are still almost over
+    (deficitHeight 11, above CreditsExtent.height / 25), and tall enough
+    that once they've gone back past the start they aren't (deficitHeight
+    9 or less at curFrameOfs -13), so processCreditsFrame's "resumed"
+    branch is reached, which credits.txt's length never allows (going
+    back from its end passes the almost-over branch, which sets
+    CreditsRunning from the rate first)."""
+    return "#(SHORT_00)\n13 C " + "\n".join(f"short row {i}" for i in range(11)) + "\n"
 
 
 def png_size(data):
@@ -11092,19 +11108,26 @@ def credits_scenarios(play):
     done = next(c[0] for c in plain if c[1] == "render" and c[0] > ends[-1] and c[4] == 0)
     # No key but the one that ends them once they've run through (with the out-takes, nothing else does).
     out = [("outtakes", True, [[done + 2000, "select"]])]
-    # In the out-takes: a cancel in the second's lines (skipped), a left in the third's lines (played again), a
-    # left in the fourth's last replay (its time-out set again), up, down, select and cancel in the fifth's last
-    # replay (nothing: no speed change in the out-takes, no summary on WON_LAST_BATTLE), right in the sixth's
-    # lines (nothing: the port has no page forward). Each key moves what comes after it, so each is put by a
-    # run with the ones before it (and the probe's selects, to end it).
+    # In the out-takes: a right in the first's lines (the Zoq-Fot-Pik's, a page on), a cancel in the second's lines
+    # (skipped), a left in the third's lines (played again), a left in the fourth's last replay (its lines played
+    # again to their end, then its time-out set again), up, down, select and cancel in the fifth's last replay
+    # (nothing: no speed change in the out-takes, no summary on WON_LAST_BATTLE), right in the sixth's lines
+    # (its only page: they end, a pass later), a left in the seventh's last replay, another while those lines
+    # play again (again from the start) and a cancel (skipped), and a left in the eighth's last replay and a right
+    # while those lines play (they end). Each key moves what comes after it, so each is put by a run with the
+    # ones before it (and the probe's selects, to end it).
     probe = [[16800 * k, "select"] for k in range(1, 200)]
     keys = []
-    for pick in [lambda lines, talked: [[lines[1] + 300, "cancel"]],
+    for pick in [lambda lines, talked: [[lines[0] + 500, "right"]],
+                 lambda lines, talked: [[lines[1] + 300, "cancel"]],
                  lambda lines, talked: [[lines[2] + 400, "left"]],
                  lambda lines, talked: [[talked[3] + 200, "left"]],
                  lambda lines, talked: [[talked[4] + 100, "up"], [talked[4] + 120, "down"],
                                         [talked[4] + 140, "select"], [talked[4] + 160, "cancel"]],
-                 lambda lines, talked: [[lines[5] + 100, "right"]]]:
+                 lambda lines, talked: [[lines[5] + 100, "right"]],
+                 lambda lines, talked: [[talked[6] + 100, "left"], [talked[6] + 500, "left"],
+                                        [talked[6] + 900, "cancel"]],
+                 lambda lines, talked: [[talked[7] + 100, "left"], [talked[7] + 400, "right"]]]:
         run = play(True, sorted(keys + probe))
         keys += pick([c[0] for c in run if c[1] == "lines"], [c[0] for c in run if c[1] == "talked"])
     run = play(True, sorted(keys + probe))
@@ -11123,6 +11146,34 @@ def credits_scenarios(play):
     done = next(c[0] for c in first if c[1] == "render" and c[0] > base + 30000 and c[4] == 0)
     keys.append([done + 100, "select"])
     out.append(("speeds", True, sorted(keys)))
+    # Run through, then scrolled back (up) and resumed (CreditsRunning on again), down again to run through
+    # again, then a select.
+    done = next(c[0] for c in plain if c[1] == "render" and c[0] > ends[-1] and c[4] == 0)
+    keys = [[done + 100 + 30 * k, "up"] for k in range(12)] + [[done + 6000 + 30 * k, "down"] for k in range(20)]
+    again = play(True, sorted(keys + [[done + 6000 + 16800 * k, "select"] for k in range(1, 200)]))
+    done = next(c[0] for c in again if c[1] == "render" and c[0] > keys[-1][0] and c[4] == 0)
+    keys.append([done + 100, "select"])
+    out.append(("resume", True, sorted(keys)))
+    # The recorder's short table (credits_short), without the out-takes: run through fast (rate 130, so past
+    # its end), back at -1 a pixel line a second to curFrameOfs -11, stopped there (down: rate 0, so
+    # CreditsRunning off, almost over), up fast past the start (the beginning's branch, CreditsRunning left off),
+    # then down while it slows: the first step back at -12 or more is the "resumed" branch. Then it runs
+    # through again and the time-out closes it. Each key is put by a run with the ones before it.
+    keys = [[100 + 30 * k, "down"] for k in range(16)]
+    run = play(False, keys, "short")
+    stop = next(c[0] for c in run if c[1] == "render" and c[0] > keys[-1][0] and c[4] == 0)
+    keys.append([stop + 30, "up"])   # rate -1
+    end = [[stop + 200000, "select"]]   # each run on the way ends (a select ends Credits (FALSE) at once)
+    run = play(False, keys + end, "short")
+    at = next(c[0] for c in run if c[1] == "render" and c[0] > stop + 30 and c[2] == -11)
+    keys.append([at + 1, "down"])   # rate 0: the next step's almost-over branch turns CreditsRunning off
+    keys += [[at + 900 + 23 * k, "up"] for k in range(14)]   # rate -39 before the next step, a second on
+    run = play(False, keys + end, "short")
+    # Down while it's still going back past the start (CREDITS_TIMEOUT runs from the stop at -11), to a rate
+    # forward: the step that brings it back to -12 or more resumes it.
+    back = next(c[0] for c in run if c[1] == "render" and c[0] > at + 900 and c[2] <= -15)
+    keys += [[back + 1 + 23 * k, "down"] for k in range(20)]
+    out.append(("short-resume", False, sorted(keys), "short"))
     # Without the out-takes (UQM's main menu's): cancelled at once, the speed changed meanwhile.
     out.append(("plain-cancel", False, [[3000, "down"], [3001, "down"], [5000, "cancel"]]))
     # Run through fast, then closed by the time-out (CREDITS_TIMEOUT), a key flushed as it starts.
@@ -11154,8 +11205,20 @@ def check_credits(scenarios):
     if not any(c[1] == "render" and c[6] is None for c in oc) or not any(c[1] == "render" and c[6] for c in oc):
         raise RuntimeError("credits: the window wasn't cut out during the out-takes alone")
     ok = by["outtakes-keys"]
-    if sum(c[1] == "skip" for c in ok) != 1 or sum(c[1] == "replay" for c in ok) != 2:
-        raise RuntimeError("credits: the out-takes' keys didn't skip once and replay twice")
+    counts = [sum(c[1] == k for c in ok) for k in ("skip", "replay", "forward", "replayed")]
+    if counts != [2, 5, 3, 3]:
+        raise RuntimeError(f"credits: the out-takes' keys skipped, replayed, went forward and replayed in the last "
+                           f"replay {counts} times")
+    for name, want in (("resume", [0, 1, 0, 1, 0]), ("short-resume", [0, 1, 0, 1, 0, 1, 0])):
+        running = [c[4] for c in by[name] if c[1] == "render"]
+        runs = [r for k, r in enumerate(running) if k == 0 or r != running[k - 1]]
+        if runs != want:
+            raise RuntimeError(f"credits {name}: CreditsRunning went {runs}, not {want}")
+    # The short table's resume: a step with CreditsRunning off before and on after, at curFrameOfs -12 or more,
+    # its rate above 0 (not the almost-over branch's, which only turns it on going back).
+    sr = [c for c in by["short-resume"] if c[1] == "render"]
+    if not any(a[4] == 0 and b[4] == 1 and b[2] >= -12 and b[3] > 0 for a, b in zip(sr, sr[1:])):
+        raise RuntimeError("credits: the short table's scroll didn't resume going on")
     sp = by["speeds"]
     rates = [c[3] for c in sp if c[1] == "render"]
     if max(rates) != 130 or min(rates) > -100:
@@ -11206,8 +11269,7 @@ def record_credits(uqm, exe, strings_exe, fonts_exe, package):
         for k, (size, res) in enumerate(CREDITS_FONTS):
             font, text = out[2 * k], out[2 * k + 1]
             fonts.append([size, font["leading"], text[0][3]])
-        # The windows' heights: each race's communication picture's first frame (GetFrameRect (AlienFrame)), and
-        # the Talking Pet's before the first (the last talk before the victory, the last battle's pep talk).
+        # The windows' heights: each race's communication picture's first frame (GetFrameRect (AlienFrame)).
         descriptions = {s["script"]: s["description"]
                         for s in json.load(open(os.path.join(REPO, "data", "conversations.json")))["scripts"]}
 
@@ -11216,19 +11278,20 @@ def record_credits(uqm, exe, strings_exe, fonts_exe, package):
             png = z.read(graphics).decode("latin-1").split()[0]
             return png_size(z.read(os.path.dirname(graphics) + "/" + png))[1]
         heights = [window(script) for _, script in CREDITS_OUTTAKES]
-        before = window("talkpet")
 
-        synthetic = credits_synthetic()
-        with open(os.path.join(tmp, "synthetic.txt"), "w", encoding="utf-8", newline="\n") as f:
-            f.write(synthetic)
+        synthetic, short = credits_synthetic(), credits_short()
+        for name, text in (("synthetic", synthetic), ("short", short)):
+            with open(os.path.join(tmp, f"{name}.txt"), "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
 
         def play(with_outtakes, keys, which="credits"):
-            lines = ["outtakes" if with_outtakes else "plain", table if which == "credits" else "synthetic.txt",
+            lines = ["outtakes" if with_outtakes else "plain", table if which == "credits" else f"{which}.txt",
                      f"{background[0]} {background[1]}",
                      " ".join(str(v) for f in fonts for v in f),
-                     " ".join(f"{t}:{k}" for t, k in keys) or "-", str(before)]
-            lines += [f"{credits_lines(i)} {h}" for i, h in enumerate(heights)]
-            res = subprocess.run([exe], input="\n".join(lines) + "\n", capture_output=True, text=True, cwd=tmp)
+                     " ".join(f"{t}:{k}" for t, k in keys) or "-"]
+            lines += [" ".join(str(v) for v in [h] + credits_pages(i)) for i, h in enumerate(heights)]
+            res = subprocess.run([exe], input="\n".join(lines) + "\n", capture_output=True, text=True, cwd=tmp,
+                                 timeout=120)
             if res.returncode:
                 raise RuntimeError(f"credits ({res.returncode}): {res.stdout[-300:]}{res.stderr}")
             return json.loads(res.stdout)
@@ -11257,11 +11320,16 @@ def record_credits(uqm, exe, strings_exe, fonts_exe, package):
         "(golden/credits.c says which loops, and how long each takes): "
         "what the talks say is tests/golden/talks-*.json's (each script's "
         "won-last-battle starts). outtakes gives each one's conversation, "
-        "the port's script for it, the ticks its lines take in the "
-        "stand-in (made up: the port's are its subtitles') and its "
-        "window's height (the first frame of the race's communication "
-        "picture); window_before is the window's height before the first "
-        "(the Talking Pet's, the last talk before the victory).",
+        "the port's script for it, the ticks each page of its lines takes "
+        "in the stand-in (pages; made up: the port's are its subtitles') "
+        "and its window's height (the first frame of the race's "
+        "communication picture). The window before the first out-take "
+        "is never drawn (HailAlien sets its height before the credits' "
+        "first render with the window cut out), so it isn't given. The "
+        "talking animation's transitions (TalkSegue's waits, with no "
+        "input callback) take no time in the stand-in, as in the port: "
+        "UQM's would pause the credits for a few COMM_ANIM_RATE frames "
+        "at each.",
         "fonts: by size, [size, Leading, the width TextRect gives \" \"], "
         "from UQM's own _GetFontData and TextRect (golden/fonts.c); "
         "background: the background's size.",
@@ -11272,7 +11340,9 @@ def record_credits(uqm, exe, strings_exe, fonts_exe, package):
         "forgetting the keys pressed by then, each pass given the keys "
         "pressed since the last), the table (credits: credits.txt; "
         "synthetic: synthetic_table, the recorder's own, for the edges "
-        "credits.txt doesn't reach), and the calls.",
+        "credits.txt doesn't reach; short: short_table, one frame 218 "
+        "pixel lines tall, for the scroll's resumed branch, which "
+        "credits.txt's length never reaches), and the calls.",
         "calls: [time, name, ...]: [\"load\", strings] credits.txt loaded; "
         "[\"music\", res], [\"playmusic\"]; [\"fade\", black/color/white, "
         "ticks] FadeScreen; [\"background\"] the background stamped on the "
@@ -11289,15 +11359,18 @@ def record_credits(uqm, exe, strings_exe, fonts_exe, package):
         "stamped on the screen (the last render); [\"outtake\", "
         "conversation, height] an out-take starts (CommWndRect's height); "
         "[\"lines\"] its lines start; [\"talked\"] its lines' loop ends; "
-        "[\"skip\"], [\"replay\"] cancel or left in it; [\"outtakeend\"]; "
+        "[\"skip\"], [\"replay\"], [\"forward\"] cancel, left or right "
+        "in its lines (or left in its last replay: SelectReplay, its lines "
+        "played again to their end, [\"replayed\"] as their loop ends, "
+        "before the time-out is set again); [\"outtakeend\"]; "
         "[\"key\", key], [\"flushed\", key]; [\"over\"] Credits returned.",
     ])
     data["fonts"] = fonts
     data["background"] = list(background)
-    data["window_before"] = before
-    data["outtakes"] = [{"conversation": c, "script": s, "lines": credits_lines(i), "height": heights[i]}
+    data["outtakes"] = [{"conversation": c, "script": s, "pages": credits_pages(i), "height": heights[i]}
                         for i, (c, s) in enumerate(CREDITS_OUTTAKES)]
     data["synthetic_table"] = synthetic
+    data["short_table"] = short
     data["scenarios"] = scenarios
     return data
 
