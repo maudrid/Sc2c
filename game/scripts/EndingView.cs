@@ -28,10 +28,10 @@ namespace Crateris.Game;
 /// Enter, Alt and Right skip a WAIT). A headless client runs it too (its
 /// log says each sequence's start and end and the words each puts up) but
 /// draws nothing. An ending that can't be played (a picture or ANI file that won't load, or
-/// no flagship to draw) is given up, logged, and the credits come (the
-/// victory's words before item 10):
-/// at once if it's given up once the slides have started, after the
-/// victory's half-second fade if before (<see cref="Broken"/>).
+/// no flagship to draw) is given up, logged, and the credits come at
+/// once, in the same frame, whenever it's given up (before Victory's fade,
+/// as it starts, too: no fade then) (<see cref="Broken"/>); before item
+/// 10 the victory's words came.
 /// The intro (the endgame plan's item 9) is a second one of these
 /// (<see cref="StartIntro"/>, <see cref="Label"/> "Intro"): fmv.c's
 /// Introduction, slides.intro and its fade after, with no flagship; one

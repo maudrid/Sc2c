@@ -58,7 +58,7 @@ gone; guest W, coming after it, is refused; nothing is saved.
 
 The credits (the endgame plan's item 10): the host and guest V2 each
 play the credits and the out-takes after their own endings; V2's play on
-once the host has gone.
+once the host has gone, its script's keys still reaching them.
 
 The intro (the endgame plan's item 9): every other run is given
 --skip-intro. A new game's host plays it, the game waiting until its
@@ -612,7 +612,9 @@ def main():
     # client's own ending. The host brings the victory at 4 s; it and guest
     # V2 (joined at 1 s) each end their ending's sequences with Escs, and
     # each plays the credits with the out-takes on its own screen; the host
-    # quits at 35 s, and V2's credits play on, let go, till it quits.
+    # quits at 35 s, and V2's credits play on, let go, till it quits, its
+    # script's Left (at about 39 s) still reaching them (an out-take's
+    # lines played again).
     save14 = os.path.join(out, "save14.json")
     endings = "none:120,cancel:120,cancel:120,cancel:120,cancel:120,none:600"
     host14 = start(out, "host14", "--host", "--no-upnp", "--port", PORT,
@@ -620,7 +622,8 @@ def main():
                    "--start-bomb-ship", "--start-ending", "96", "--script", endings, "--quit-after", "840")
     time.sleep(1)
     gv2 = start(out, "v2", "--join", f"127.0.0.1:{PORT}", "--name", "V", "--id", "guest-v",
-                "--script", endings, "--quit-after", "1080")
+                "--script", "none:120,cancel:120,cancel:120,cancel:120,cancel:120,none:300,menuleft:120,none:600",
+                "--quit-after", "1080")
     for proc in (host14, gv2):
         proc.wait(timeout=90)
     h14, rv2 = report(out, "host14"), report(out, "v2")
@@ -630,10 +633,17 @@ def main():
     check(host14.returncode == 0 and "Ending: over" in hl14 and "Credits: begin" in hl14
           and "Credits: out-take zoqfot" in hl14 and not hc.get("broken") and hc.get("outtakes"),
           "the host played the credits and the out-takes after its ending")
+    gone = v2l.index("The host has gone; the game's end stays") if "The host has gone; the game's end stays" in v2l else None
+    replayed = [i for i, l in enumerate(v2l) if l.startswith("Credits: out-take ") and l.endswith("(replay)")]
     check(gv2.returncode == 0 and "Ending: over" in v2l and "Credits: begin" in v2l
           and not vc.get("broken") and not vc.get("over") and vc.get("outtakes")
-          and rv2["status"] != "The host closed the game." and "The host closed the game." not in v2l,
-          "V2 played its own credits after its ending, and they played on once the host had gone")
+          and rv2["status"] != "The host closed the game." and "The host closed the game." not in v2l
+          and gone is not None and gone > v2l.index("Credits: begin")
+          and vc.get("ticks", 0) > hc.get("ticks", 0) + 5 * 840,
+          "V2 played its own credits after its ending, and they played on once the host had gone "
+          f"(its credits' clock {vc.get('ticks')}, the host's at its quit {hc.get('ticks')})")
+    check(gone is not None and len(replayed) == 1 and replayed[0] > gone,
+          "V2's script's keys reached its credits once the host had gone (its Left played an out-take's lines again)")
     check(not os.path.exists(save14), "nothing was saved after the victory and the credits")
 
     # The endgame plan's item 9: the intro. A new game's host plays it (its

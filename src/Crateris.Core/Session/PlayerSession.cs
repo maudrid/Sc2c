@@ -37,8 +37,9 @@ public enum PlayerScreen
     /// <summary>
     /// The game is over, the flagship lost or surrendered
     /// (<see cref="PlayerSession.GameOver"/>), or won (<see cref="PlayerSession.Won"/>,
-    /// the endgame plan's item 6: the victory's words until the ending's
-    /// screens come, items 7, 8 and 10).
+    /// the endgame plan's item 6: the ending's slides, items 7 and 8, then
+    /// the credits and the out-takes, item 10; the victory's words only if
+    /// those can't be played).
     /// </summary>
     GameOver,
 

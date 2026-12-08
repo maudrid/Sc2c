@@ -919,7 +919,10 @@ public partial class Main : Node2D
         Multiplayer.ServerDisconnected += () =>
         {
             if (_player?.GameOver == true)
+            {
                 _connected = false;   // let go after the game over or the victory: its screen stays till a key leaves
+                Log("The host has gone; the game's end stays");
+            }
             else
                 Fail("The host closed the game.");
             if (_quitWhenLetGo)
@@ -1035,7 +1038,10 @@ public partial class Main : Node2D
         {
             // A guest's script starts once it is in the game, so a slow join
             // doesn't use up its first steps (the network test depends on it).
-            bool inGame = _host != null || (_connected && (_player.Snapshot != null || _player.IntroPlaying));
+            // After the victory, once the host has gone, a guest's script goes on, its keys reaching the ending and
+            // the credits (nothing is sent: the host is gone).
+            bool inGame = _host != null || (_connected && (_player.Snapshot != null || _player.IntroPlaying))
+                          || (_player.Won && !_connected);
             // No ship keys while the about screen is up (its Esc mustn't take off).
             // Nor while the lander report has them (UQM waits for its keys).
             var keys = _about.Visible || ReportHasKeys || SellingHasKeys ? ShipInput.None
@@ -1596,12 +1602,7 @@ public partial class Main : Node2D
         bool ending = screen == PlayerScreen.GameOver && player.Won;
         if (ending && !_endingView.Started)
             _endingView.Start(player.VictoryFlagship);
-        // Then the credits and the out-takes (item 10), as RestartMenu runs them after Victory, whether the slides
-        // played or were given up; when they end the program does. Credits that can't be played are given up
-        // (CreditsView.Broken), and the victory's words come, as before.
-        bool credits = ending && _endingView.Over;
-        if (credits && !_creditsView.Started)
-            _creditsView.Start();
+        // The keys to the slides while they play, to the credits once they've started (in an earlier frame).
         foreach (var key in player.TakeEndingKeys())
         {
             if (!_endingView.Over)
@@ -1609,7 +1610,7 @@ public partial class Main : Node2D
                 if (key switch { MenuKey.Cancel => SlideKey.Cancel, MenuKey.Select => SlideKey.Select, MenuKey.Right => SlideKey.Right, _ => (SlideKey?)null } is SlideKey k)
                     _endingView.Press(k);
             }
-            else if (credits && !_creditsView.Broken && key switch
+            else if (ending && _creditsView.Started && !_creditsView.Broken && key switch
                      {
                          MenuKey.Cancel => CreditsKey.Cancel, MenuKey.Select => CreditsKey.Select, MenuKey.Up => CreditsKey.Up,
                          MenuKey.Down => CreditsKey.Down, MenuKey.Left => CreditsKey.Left, MenuKey.Right => CreditsKey.Right,
@@ -1618,6 +1619,13 @@ public partial class Main : Node2D
                 _creditsView.Press(c);
         }
         _endingView.Follow();
+        // Then the credits and the out-takes (item 10), as RestartMenu runs them after Victory, whether the slides
+        // played or were given up; when they end the program does. They start in the frame the ending ends (it
+        // hides itself then), so the stopped game isn't shown between them. Credits that can't be played are given
+        // up (CreditsView.Broken), and the victory's words come, as before.
+        bool credits = ending && _endingView.Over;
+        if (credits && !_creditsView.Started)
+            _creditsView.Start();
         if (credits)
             _creditsView.Follow();
         _gameOverView.Instant = ending && _endingView.Started;

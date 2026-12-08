@@ -83,7 +83,8 @@ namespace Crateris.Game;
 /// --start-ending [FRAMES] (host: the victory, as the bomb's carrier flying into the Sa-Matra's gate brings it, the endgame
 /// plan's item 6: at once, or once the world has run FRAMES frames more (so guests can join first: 120 is 5 s), wherever
 /// the host and guests are then; the game over for everyone, won: every screen fades to black over half a second and
-/// says the war is won (until the ending's slides, credits and out-takes are built: items 7, 8 and 10), late guests are
+/// plays the ending's slides (items 7 and 8), then the credits and the out-takes (item 10), whose end ends the program
+/// (the victory's words only if those can't be played), late guests are
 /// refused and nothing is saved after it; the host's flagship as it is, whose slots go with the victory for the
 /// ending's flagship (with --start-bomb-ship, the bomb ship's, as UQM's ending always has); set last, after the place),
 /// (a --start option refused, with a notice, stops the ones after it: --start-state, then --start-devices, then
