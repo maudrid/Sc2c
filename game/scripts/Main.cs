@@ -59,6 +59,7 @@ public partial class Main : Node2D
     private bool _connected;
     private string? _failure;        // the first failure, kept on the screen (Fail)
     private bool _failing;           // quitting after a failure, in a moment
+    private bool _quitWhenLetGo;     // a refused client quitting a second after the host lets it go (Fail)
     private bool _finished;
     private long _firstJoinFrame = -1;
     private string _status = "";
@@ -917,6 +918,11 @@ public partial class Main : Node2D
                 _connected = false;   // let go after the game over or the victory: its screen stays till a key leaves
             else
                 Fail("The host closed the game.");
+            if (_quitWhenLetGo)
+            {
+                _quitWhenLetGo = false;
+                GetTree().CreateTimer(1.0).Timeout += () => Finish(1);
+            }
         };
         SetStatus($"Connecting to {_options.Address}:{_options.Port}...");
     }
@@ -1001,11 +1007,16 @@ public partial class Main : Node2D
         _failure = message;
         SetStatus(message);
         // A second's grace before quitting, so a report shows what the
-        // game did after the failure (the network test checks it).
+        // game did after the failure (the network test checks it). A refused
+        // client, still connected, has its second from when the host lets it
+        // go (half a second on, HostHello), so its report shows that too (the
+        // network test's guest Z); at most 5 s if the host never does.
         if ((_options.QuitAfterFrames > 0 || _options.ReportPath != null) && !_failing)
         {
             _failing = true;
-            GetTree().CreateTimer(1.0).Timeout += () => Finish(1);
+            _quitWhenLetGo = _host == null
+                && Multiplayer.MultiplayerPeer?.GetConnectionStatus() == MultiplayerPeer.ConnectionStatus.Connected;
+            GetTree().CreateTimer(_quitWhenLetGo ? 5.0 : 1.0).Timeout += () => Finish(1);
         }
     }
 

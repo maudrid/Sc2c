@@ -538,25 +538,32 @@ def main():
     # is measured, with the most marks one ship's captain's window carried
     # in them and the most on S's own. A run reaches a few limpets; 50 on
     # one ship are measured by FleetWireTests'
-    # FiftyLimpetsOnOneShipFitASnapshotsBudget.
+    # FiftyLimpetsOnOneShipFitASnapshotsBudget. The battle is real-time and
+    # its course turns on the host's frame at S's join: joining by frame 44
+    # the VUX limpets the host's flagship (4 to 6 marks in every run seen),
+    # from 45 it closes and lasers it to death without one (2026-12-08,
+    # endgame item 9's review round 4). So S starts half a second after the
+    # host, joining at about frame 30 to 37, not a second after (about 39 to
+    # 48, the limpets check failing whenever it was 45 or more).
     relay = LossyRelay(RELAY_PORT, PORT, 0.2)
     host11 = start(out, "host11", "--host", "--no-upnp", "--port", PORT,
                    "--name", "Host", "--id", "host", "--save", os.path.join(out, "save11.json"),
                    "--start-battle", "vux", "--guests-in-battle",
                    "--script", "none:700", "--quit-after", "700")
-    time.sleep(1)
+    time.sleep(0.5)
     gs = start(out, "s", "--join", f"127.0.0.1:{RELAY_PORT}", "--name", "S",
                "--id", "guest-s", "--script", "thrust:600", "--quit-after", "620")
     for proc in (gs, host11):
         proc.wait(timeout=120)
     relay.close()
     rs = report(out, "s")
+    joined11 = [line.split("]", 1)[0][1:] for line in report(out, "host11")["log"] if "S (guest-s): Joined" in line]
     n = rs["snapshots"]
     per = n["bytes"] / max(1, n["full"] + n["deltas"])
     print(f"     limpets: up to {n['most_marks']} marks on one ship in a snapshot S was sent ({n['most_own_marks']} on S's own); "
           f"{n['in_battle']} with its battle, {per:.0f} bytes a snapshot, {n['most_battle_bytes']} the most")
     check(rs["welcome"] == "Joined" and n["in_battle"] > 100, "S joined the VUX's battle and was sent it")
-    check(n["most_marks"] > 0, f"the VUX's limpets went on the wire ({n['most_marks']} marks on one ship at most)")
+    check(n["most_marks"] > 0, f"the VUX's limpets went on the wire ({n['most_marks']} marks on one ship at most; S joined at host frame {', '.join(joined11) or 'none'})")
     check(per < 1500 and n["most_battle_bytes"] < 1500,
           f"a battle with limpets costs under 1,500 bytes a snapshot ({per:.0f}, {n['most_battle_bytes']} at most)")
 
@@ -650,7 +657,9 @@ def main():
     # only); the host refuses it saying the mismatch, and Z, reading the
     # host's welcome as another version's, says the same and keeps saying it
     # once the host lets it go, not "The host closed the game." (logged, so
-    # the host is seen to have let it go before it quit).
+    # the host is seen to have let it go before it quit: a refused client
+    # quits a second after it's let go, not a second after the refusal,
+    # endgame item 9's review round 4).
     save14 = os.path.join(out, "save14.json")
     host14 = start(out, "host14", "--host", "--no-upnp", "--port", PORT,
                    "--name", "Host", "--id", "host", "--save", save14, "--quit-after", "120")
