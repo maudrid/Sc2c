@@ -376,7 +376,7 @@ public partial class SystemView : Control
         return (p.X, p.Y);
     }
 
-    // Flying in the system, or waiting in a battle there at its marker (until item 12 draws the battle):
+    // Flying in the system, or in a battle there at its marker (its own player sees the battle screen):
     // ships flying and ships in a battle see each other.
     private static bool InFlightOrBattle(Activity a) => a is Activity.OuterSystem or Activity.InnerSystem or Activity.Battle;
 

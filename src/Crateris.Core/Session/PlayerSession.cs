@@ -1963,7 +1963,7 @@ public sealed class PlayerSession
             lines.Add($"Battle won: {tally.Destroyed} ship{(tally.Destroyed == 1 ? "" : "s")} destroyed, {tally.Salvage} RU scavenged; a key hurries it, Esc ends it");
         else if (Battle is { } battle)
         {
-            // The status panel in words until item 12 draws the battle.
+            // The status panel in words, for the status lines and the report (the battle screen draws it).
             var mine = battle.FighterOf(PlayerId)!.Status;
             lines.Add($"In battle against the {Combat.ShipDescriptions.Named(battle.Enemy.Ship)}: crew {mine.Crew}/{mine.MaxCrew}, energy {mine.Energy}/{mine.MaxEnergy}; "
                 + $"the enemy's crew {battle.Enemy.Crew}/{battle.Enemy.MaxCrew}");

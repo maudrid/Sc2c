@@ -78,7 +78,8 @@ public partial class HyperspaceView : Control
         QueueRedraw();
     }
 
-    // Flying in hyperspace, or in a battle there, waiting at its marker (until item 12 draws the battle).
+    // Flying in hyperspace, or in a battle there (drawn where it is, at the battle's marker, on other
+    // players' screens; its own player sees the battle screen).
     private static bool InHyperspace(ShipSnapshot s) =>
         s.Activity == Activity.Hyperspace || s.Activity == Activity.Battle && s.SystemStar is null;
 

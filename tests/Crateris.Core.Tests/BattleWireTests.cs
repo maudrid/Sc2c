@@ -57,7 +57,7 @@ public class BattleWireTests
         Assert.Null(g2.Battles);   // by the marker, not in it (its message isn't g1's)
         Assert.Equal(new BattleMarkerSnapshot(wb.Id, wb.Place.Star, wb.Place.InnerPlanet, wb.Place.X, wb.Place.Y, Ilwrath),
             Assert.Single(g2.Markers!));
-        // The status lines say it, until item 12 draws it.
+        // The status lines say it in words too (the battle screen draws it).
         var session = new PlayerSession(WorldBattleTests.Systems.Value, null, "g1", TestContent.Shapes.HyperFlagship.Count);
         session.Observe(g1);
         Assert.Same(g1.Battles![0], session.Battle);

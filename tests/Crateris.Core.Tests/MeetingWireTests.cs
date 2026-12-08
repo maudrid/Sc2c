@@ -707,7 +707,7 @@ public class MeetingWireTests
         GroupBy(world, "g1", "SPATHI_SHIP");
         FramesUntil(host, () => g1.Session.Meeting is { OffersChoice: true }, 300, g1, g2);
         var m = world.MeetingOf("g1")!;
-        // The encounter screen's state: the race's ships, where, Hail or Attack (said in words until item 11 draws it).
+        // The encounter screen's state: the race's ships, where, Hail or Attack (said in the status lines, its menu among them; the screen itself drawn since stage 3b-1 item 11).
         var shown = g1.Session.Meeting!;
         Assert.Equal((m.Id, "SPATHI_SHIP", false, (int?)null), (shown.Id, shown.Race, shown.Infinite, shown.Star));
         Assert.Equal(new[] { ("spathi", (int?)30), ("spathi", (int?)30) }, shown.Ships.Select(s => (s.Ship, s.Crew)));
