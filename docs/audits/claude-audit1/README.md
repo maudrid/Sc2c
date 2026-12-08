@@ -37,7 +37,7 @@ The defects cluster where UQM has no counterpart:
 
 | ID | Title | Conf. |
 |---|---|---|
-| [COM-01](02-comm.md) | A first Arilou homeworld talk left before its end (a guest disconnecting, or the host's autosave or quit-time save taken mid-talk and loaded) never runs its post-encounter: the Umgah never become the Talking Pet's zombies and the Arilou are never friends for good | Confirmed |
+| [COM-01](02-comm.md) | A first Arilou homeworld talk left before its end (a guest disconnecting, or a save taken mid-talk, whether by hand, the 60 s autosave or on quitting, and loaded) never runs its post-encounter: the Umgah never become the Talking Pet's zombies and the Arilou are never friends for good | Confirmed |
 | [COM-02](02-comm.md) | A Syreen talk left between "horrible truth" and the shuttle reply (same triggers) makes the shuttle unobtainable: no vault, ambush, Mycon trick or Syreen alliance | Confirmed |
 | [GDS-01](08-godot-scripts.md) | A host save that won't load (an older save version, a damaged file) leaves the game on a dead screen at every start until the file is deleted; with no save compatibility, every save-version bump does this | Confirmed |
 
@@ -58,13 +58,13 @@ The defects cluster where UQM has no counterpart:
 | ID | Title | Conf. |
 |---|---|---|
 | [WLD-01](03-world.md) / [NET-03](04-session-net.md) | A guest can grow the host's input buffer without bound by sending inputs for far-future frames (WLD-01 rated Medium; lowered in verification: needs a modified client from an invited guest, bandwidth-bound, freed on leave) | Confirmed |
-| [CMB-01](01-combat.md) | A host's fleet Pkunk mid-rebirth when the host disconnects stays in the battle uncontrolled (rated Medium; latent in verification: nothing in play calls `World.Leave` for the host) | Confirmed in the API, not reachable in play |
+| [CMB-01](01-combat.md) | A host's fleet Pkunk mid-rebirth when the host disconnects stays in the battle uncontrolled (rated Medium; latent in verification: nothing in play calls `World.Leave` for the host) | Confirmed (latent) |
 | [COM-03](02-comm.md) | The Melnorme's "buy" and "sell" replies stay hidden after credits given or a rainbow world found mid-talk | Confirmed / Plausible |
 | [COM-04](02-comm.md) | The Ur-Quan's memory of the hypnosis is shared, so a second hypnotised captain is greeted as a repeat victim (unrecorded; a call for the owner) | Plausible |
 | [COM-05](02-comm.md) | `TalkingPetScript`'s class doc contradicts the code | Confirmed |
 | [SYS-02](05-systems-planets-starbase-hyper.md) | Rounding and truncating fractional fuel at the starbase creates fuel from 1/100-unit fuel gifts | Confirmed |
 | [CMB-02](01-combat.md) | The Orz finds its turret as "the element after the ship"; once a turret can't be allocated, it acts on whatever element follows (inherited from UQM, likelier with co-op's fuller lists) | Plausible |
-| [CMB-03](01-combat.md) | A fleet Orz that leaves the battle leaves its marines' marks drawn in the enemy's captain's window (latent, as CMB-01) | Confirmed in the API, not reachable in play |
+| [CMB-03](01-combat.md) | A fleet Orz that leaves the battle leaves its marines' marks drawn in the enemy's captain's window (latent, as CMB-01) | Confirmed (latent) |
 | [WLD-02](03-world.md) | Load doesn't range-check the clock or some number settings; a save with month 13 crashes the host at the next day's rollover | Confirmed |
 | [WLD-03](03-world.md) | `MoveRosterCrew` doesn't refuse a host in a meeting, though its doc says it's refused in a talk | Plausible |
 | [STY-02](06-story-content-data.md) | The story's restore accepts a fuel price of 0 (divide-by-zero in `Outfitting.cs:241`) and refuses prices over 255, which `SetFuelCost` allows | Confirmed |
@@ -112,4 +112,4 @@ After the reports were committed (`93cc9e7`), a separate agent checked every Hig
 - **WLD-02**: its claim that `Main.cs` catches `InvalidDataException` at load was wrong; nothing is caught there (GDS-01).
 - This README: "the other 25 race scripts", the decoders claim qualified, the NET-01/GDS-07 rating note, the overlaps above; two scope line counts in reports 06 and 07 and two wording slips in the notes of 04 and 08.
 
-Every other finding held as written: COM-01 to COM-05, GDS-01 to GDS-08, GDS-10, SYS-01, SYS-02, CMB-02, WLD-03, STY-01 to STY-04, NET-01, NET-02, NET-04, PRS-01 to PRS-04.
+Every other finding held as written: COM-03 to COM-05, GDS-01 to GDS-08, GDS-10, SYS-01, SYS-02, CMB-02, WLD-03, STY-01 to STY-04, NET-01 to NET-04 (NET-03 being WLD-01's defect), PRS-01 to PRS-04.

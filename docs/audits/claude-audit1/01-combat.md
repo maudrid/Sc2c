@@ -29,7 +29,7 @@ The three findings below are all on rare co-op paths: the host disconnecting mid
 - **Severity:** Low (latent; the auditor rated it Medium)
 - **Verification note (2026-12-08):** not reachable in play. `GameWorld.Leave` is called only from `HostSession.GuestLeft` (`HostSession.cs:1218`, `:1227`) with a guest peer's id; the host is never among the peers, and a peer claiming the host's id is refused (`GameWorld.cs:457-458`). So `DisconnectFromBattle` → `LeaveArmada` (`GameWorld.Battles.cs:704`, its only caller) runs for the host only in tests; in play the host leaving ends the process. The defect is in the API's behaviour, which `differences.md` row 4 describes for a host disconnect, and would surface if the host ever became a client of its own world.
 - **Category:** correctness / networking
-- **Confidence:** Confirmed
+- **Confidence:** Confirmed (latent)
 - **Where:**
   - `src/Crateris.Core/Combat/Battle.Armada.cs:206-209` (`LeaveArmada`)
   - `src/Crateris.Core/Combat/Battle.cs:510-511` (`Leave`'s crew check)
@@ -80,9 +80,9 @@ The three findings below are all on rare co-op paths: the host disconnecting mid
 - **Suggested fix:** keep a reference to the current turret, for example in a per-ship state object that the closures capture, updated when each new turret is inserted. Fall back to `ShipFacing` when there is none, and retry making the turret in a later frame when allocation failed.
 
 ### CMB-03: A fleet Orz that leaves the battle leaves its marines' marks on the enemy's captain's window
-- **Severity:** Low
+- **Severity:** Low (latent)
 - **Category:** correctness (display state sent to clients)
-- **Confidence:** Confirmed
+- **Confidence:** Confirmed (latent)
 - **Where:**
   - `src/Crateris.Core/Combat/Battle.cs:524-537` (`LeaveNow` strips every element whose `Parent` is the ship)
   - `src/Crateris.Core/Combat/OrzShip.cs:286-323` (`IntruderPreprocess`'s erase when its own ship dies)
