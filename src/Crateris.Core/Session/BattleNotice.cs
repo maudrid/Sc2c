@@ -102,7 +102,7 @@ public sealed record BattleNotice(BattleNoticeKind Kind, int Battle = 0, string 
     /// <summary>The game over's <see cref="Text"/> when the host's ship set off the Utwig bomb (GameWorld.BombSetOff, stage 3c item 8).</summary>
     public const string Bomb = "bomb";
 
-    /// <summary>The victory in words (<see cref="BattleNoticeKind.Victory"/>): the notice's, the game over screen's until the ending's screens come (the endgame plan's items 7, 8 and 10).</summary>
+    /// <summary>The victory in words (<see cref="BattleNoticeKind.Victory"/>): the notice's, the game over screen's when the ending's credits can't be played (since the endgame plan's item 10; before items 7, 8 and 10, always).</summary>
     public const string VictoryText = "The Sa-Matra is destroyed: the war is won.";
 
     /// <summary>The game over's <see cref="Text"/> for how the game was lost ("" for the flagship lost in a battle).</summary>

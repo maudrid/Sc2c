@@ -47,8 +47,9 @@ namespace Crateris.Game;
 /// (the Earthling), chmmr, shofixti, syreen, orz, melnorme, vux or pkunk; up to 14 ships, each warping in when the one
 /// before it dies, and a win pays the first ship's race's bounty for each; Escape retreats; with fleet ships, from
 /// --start-fleet, the host chooses each ship to send in on the pick screen, the flagship the last choice; or lastbat alone:
-/// the last battle against the Sa-Matra (endgame item 3), paying nothing, its gate ending it for the host's flagship as the
-/// bomb's carrier with --start-bomb-ship, solid to any other ship),
+/// the last battle against the Sa-Matra (endgame item 3), paying nothing, its black gate ending it for the host's flagship
+/// as the bomb's carrier with --start-bomb-ship (won: the victory, as --start-ending's; endgame item 6), solid to any
+/// other ship),
 /// --start-encounter SHIP[:SHIPS] (host: a group of that ship's race, by data/ships.json's id as --start-battle's or a
 /// race by races.h's name, YEHAT_REBEL_SHIP for the Yehat rebels, of SHIPS ships or the race's fewest in a group, appears by the host and flies at it: in hyperspace with --start-at, else a
 /// new game after the opening, in flight by Earth, in Sol's inner system; touching it meets it: the encounter screen, chosen
