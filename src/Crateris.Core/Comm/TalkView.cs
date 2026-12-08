@@ -224,6 +224,21 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
             Speakers: SpeakersOf(speakers), Screen: TalkScreen.Of(talk, from));
     }
 
+    /// <summary>
+    /// The view of an out-take's talk (the endgame plan's item 10), run on
+    /// the client alone and never sent: every line it said, each line's
+    /// speaker, its screen from its start, no replies.
+    /// </summary>
+    public static TalkView OfOutTake(Talk talk)
+    {
+        var lines = new List<string>();
+        var speakers = new List<string>();
+        foreach (var e in talk.Events)
+            AddLine(lines, speakers, e);
+        return new TalkView(VisitStep.Meeting, talk.Script.Phrases.Name, lines, new List<string>(),
+            Speakers: SpeakersOf(speakers), Screen: TalkScreen.Of(talk, 0));
+    }
+
     public byte[] Encode()
     {
         var w = new WireWriter();

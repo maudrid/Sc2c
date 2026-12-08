@@ -348,6 +348,32 @@ public class TalkTests
         });
     }
 
+    /// <summary>
+    /// The out-takes over the credits (endgame item 10): each race's script
+    /// run as <see cref="OutTakes.Run"/> runs it, on a blank story made for
+    /// it, says what UQM's said on its recorded won-last-battle start (the
+    /// space one's where the script has several), event for event.
+    /// </summary>
+    [ContentFact]
+    public void OutTakesSayWhatUqmSaid()
+    {
+        var library = TestContent.With(p => TalkLibrary.Load(p, Scripts));
+        for (int i = 0; i < OutTakes.Count; ++i)
+        {
+            var o = OutTakes.Run(library, Rules, i);
+            var start = Recorded(o.Script).First(s => s.GetProperty("name").GetString() is "won-last-battle" or "space-won-last-battle");
+            var want = start.GetProperty("steps")[0].GetProperty("events").EnumerateArray().Select(e =>
+            {
+                var j = JsonNode.Parse(e.GetRawText())!.AsObject();
+                j.Remove("seen");
+                return j.ToJsonString();
+            }).ToList();
+            var got = o.Talk.Events.Select(e => Json(e).ToJsonString()).ToList();
+            Assert.True(want.SequenceEqual(got),
+                $"{o.Script}:\n  UQM: {string.Join("\n       ", want)}\n  port: {string.Join("\n       ", got)}");
+        }
+    }
+
     // ------------------------------------------------------------ the engine itself
 
     /// <summary>A script for the engine's own tests: its intro and replies are what the test gives.</summary>
