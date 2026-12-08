@@ -196,7 +196,7 @@ public sealed class CommScreen
     // page's callback running again as UQM's pages do. The replay's start
     // from the first page is the port's (UQM's Left goes back a page, or
     // after the lines plays only the last: docs/differences.md row 77).
-    private void Play(long now, bool segue = false)
+    private void Play(long now, bool segue = false, bool startTalking = true)
     {
         _start = now;
         _shownPage = -1;
@@ -204,8 +204,16 @@ public sealed class CommScreen
         // The script's segue before its lines (the Zoq-Fot-Pik's ZFPTalkSegue: Zoq speaks first).
         if (_talking && segue)
             _speakers?.Segue(Window.Animation);
-        if (_talking)
-            Window.Animation.StartTalking();
+        if (_talking && startTalking)
+        {
+            // The last lines' talking still stopping (through its transition back): started again once it has, as
+            // TalkSegue starts only after the last one's wait for it. Started now, its stop would end it.
+            var animation = Window.Animation;
+            if (animation.Running && (animation.TalkFlags & CommAnimationFlags.TalkDone) != 0)
+                _restartTalking = true;
+            else
+                animation.StartTalking();
+        }
         Window.Clear();
     }
 
@@ -438,7 +446,10 @@ public sealed class CommScreen
         }
         long start = _pages.Take(page).Sum(p => (long)p.Ticks);
         _summary = null;
-        Play(_now);
+        // Mid-lines the alien talks on (FastReverse_Page only moves the
+        // stream): no intro again. After them the talking starts as at
+        // TalkSegue's start, through the intro (setRunIntroAnim).
+        Play(_now, startTalking: !_talking);
         _start = _now - start;
         _shownPage = page - 1;   // so the page's callback runs as it shows
         Update(_now);

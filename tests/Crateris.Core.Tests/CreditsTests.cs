@@ -376,6 +376,31 @@ public class CreditsTests
                 screen.Update(now);
                 screen.Forward();
                 TalksFor(zfp.Skip(1).Sum(), "a right on the first page");
+                // The talk's intro (the Zoq-Fot-Pik's alone of the out-takes have one), on a screen without the
+                // speakers' callbacks (their switches run it too): a replay started as the last lines' talking stops
+                // talks once it has stopped; a left mid-lines doesn't run the intro again (FastReverse_Page only moves
+                // the stream); one after the lines does (TalkSegue's setRunIntroAnim).
+                var quietWindow = TestContent.With(p => new AlienWindow(sheets, p, race, 1, 0));
+                var quiet = new CommScreen(quietWindow, race, font, player2, tiny, 0, null, list[i].View.Screen);
+                long q = 1000;
+                quiet.Show(list[i].View.Lines, "", Array.Empty<string>(), 0, q, list[i].View.Speakers, list[i].View.Screen);
+                void Frames(long to)
+                {
+                    while (q < to)
+                        quiet.Update(q = Math.Min(q + Credits.OneSecond / 60, to));
+                }
+                Frames(q + ticks);
+                Assert.False(quiet.Talking, "zoqfot: the quiet screen's lines still on");
+                quiet.Page(TalkPage.Replay);
+                Frames(q + zfp[0] + zfp[1] / 2);
+                Assert.True(quiet.Window.Animation.Running, "zoqfot: a replay started as the talking stopped doesn't talk");
+                Assert.False(quiet.Window.Animation.Intro, "zoqfot: the talk's intro still on halfway through the second page");
+                quiet.Back();
+                Assert.False(quiet.Window.Animation.Intro, "zoqfot: a left mid-lines ran the talk's intro again");
+                Frames(q + ticks + Credits.OneSecond);
+                Assert.False(quiet.Talking || quiet.Window.Animation.Running, "zoqfot: the quiet screen still talking");
+                quiet.Back();
+                Assert.True(quiet.Window.Animation.Intro, "zoqfot: a left after the lines didn't run the talk's intro");
             }
             else if (i == 3)
             {
