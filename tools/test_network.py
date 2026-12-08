@@ -649,7 +649,8 @@ def main():
     # round 2): guest Z says it is protocol 1 (--hello-version, testing
     # only); the host refuses it saying the mismatch, and Z, reading the
     # host's welcome as another version's, says the same and keeps saying it
-    # once the host lets it go, not "The host closed the game.".
+    # once the host lets it go, not "The host closed the game." (logged, so
+    # the host is seen to have let it go before it quit).
     save14 = os.path.join(out, "save14.json")
     host14 = start(out, "host14", "--host", "--no-upnp", "--port", PORT,
                    "--name", "Host", "--id", "host", "--save", save14, "--quit-after", "120")
@@ -666,7 +667,7 @@ def main():
           "the host refused a guest of another protocol version, saying the mismatch")
     zsaid = rz["status"]
     check(gz.returncode == 1 and zsaid.startswith("Version mismatch: host ") and zsaid.endswith(", you 1.")
-          and zsaid in zl and rz.get("welcome") is None,
+          and zsaid in zl and rz.get("welcome") is None and "The host closed the game." in zl,
           "the guest of another version said the mismatch and kept saying it once let go")
 
     print(f"\nlogs and reports in {out}")
