@@ -43,4 +43,4 @@ SYS-01 is exactly as described: `HireFleetCrew` and `DismissFleetCrew` are line-
   - None of the slice-12 findings duplicates a Claude finding. 12-02 contradicts a Claude note.
 - **`SetFuelCost`'s own exception message** ("the fuel cost is a COUNT") carries the same wrong premise as STY-02. If STY-02 is fixed by "restoring through `SetFuelCost`", that would widen the range past UQM's BYTE. The better fix is to keep the byte range and refuse 0, then tighten `SetFuelCost` to 1-255.
 - **SYS-01's second suggested fix** (refusing gifts from a host whose shipyard is editing a crewless ship) would also close the loop without departing from UQM's price rule. The first suggested fix is a recorded departure.
-- **Gemini's cross-module lead on `FollowSystemStory`** (GameWorld.cs:318, ejecting a player orbiting Spathiwa's moon) wasn't in my list, so I didn't check it.
+- **Gemini's cross-module lead on `FollowSystemStory`** (GameWorld.cs:318, ejecting a player orbiting Spathiwa's moon) wasn't in my list, so I didn't check it; [08-leads.md](08-leads.md) does (Info, unreachable for a present player).

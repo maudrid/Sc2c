@@ -80,9 +80,9 @@ Of its 25 verdicts, the reviewers agree with 24 in substance; 06-02's is partly 
 - **01-02** (wording): it calls `_menu.Shielded` "live", but it's fixed when the menu enters orbit (OrbitMenu.cs:120). The conclusion stands: a story change takes the ship out of orbit, and the next visit makes a new menu.
 - **09-01**: right, but it repeats COM-01's "for good" (above).
 
-## Not in either audit's summary
+## Newly confirmed or new
 
-These came out of the review; neither audit's summary has them:
+Four of these are Gemini findings or leads that nobody had checked (07-03, 08-02, 09-04 and 12-07 are listed in Gemini's README as unverified one-liners), now confirmed; three are new (the NaN save, the `Fade` index, the Pkunk save gap):
 
 - **12-07** (Gemini's, unverified until now; Low, a real fidelity bug in normal play): `EndMeeting` tests `d.Defined == "SOL_DEFINED"` (SystemGroups.cs:827) to clear Sol's groups after the bomb. But `DefaultInit` nulls `d.Defined` once the probe group is dead (:472), which is the normal state long before the bomb. UQM's `GenerateSol_reinitNpcs` (gensol.c:89-103) clears by the star's generator. So groups met in Sol after the bomb aren't cleared. It should test `d.Special`.
 - **09-04** (Gemini's, unverified until now; Low): COM-01's class in the Chmmr talk. A talk freeing the Chmmr, dropped mid-way, leaves `CHMMR_EMERGING` set and skips `ChmmrFree`'s reply-driven writes (ChmmrScript.cs:247, 251-277; the script has no post-encounter). Only dialogue is lost (the "why have you freed us" exposition, and `AWARE_OF_SAMATRA`, which three other scripts also set). Claude's audit listed the Chmmr script as clean. The leads' reviewer checked the eight `PostEncounter` overrides Gemini's slice 09 lead names and found no further case; nobody has swept all 27 scripts' writes made before a talk's end.
@@ -96,6 +96,6 @@ Other findings rated Accurate and worth keeping at Low: 05-01, 05-06, 10-02, 12-
 
 ## What this changes
 
-- The owner's list of real defects stays as Claude's audit has it, plus Gemini's four Mediums (06-01, 06-02 with two paths, 10-01, 12-01) and the Lows above (12-07, 09-04 among them).
+- The owner's list of real defects stays as Claude's audit has it, plus Gemini's five Mediums, four defects (06-01, 06-02/09-02 with two paths, 10-01, 12-01) and the Lows above (12-07, 09-04 among them).
 - Gemini's unverified Mediums and Lows needn't be treated as leads any more: each now has a verdict in its area's table.
 - Neither audit's files were edited; this review stands beside them.
