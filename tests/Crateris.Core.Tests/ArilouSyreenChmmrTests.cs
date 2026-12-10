@@ -324,6 +324,12 @@ public class ArilouSyreenChmmrTests
         Assert.True(m.Talk!.SettlesWhenDropped);
         saved = HostSave.FromJson(HostSave.ToJson(world), world.Systems!, TestContent.Shapes).Story!;
         Assert.Equal((1, 3), (saved.Get("UMGAH_ZOMBIE_BLOBBIES"), saved.Get("ARILOU_MANNER")));
+        // A first talk in hyperspace (ARILOU_HOME_VISITS 0) isn't at home: nothing to settle, its end has nothing.
+        world = NewGame();
+        (m, _) = MeetInHyperspace(world, "h", "ARILOU_SHIP");
+        Assert.Equal(0, world.Story!.Get("ARILOU_HOME_VISITS"));
+        Assert.False(m.Talk!.Ended);
+        Assert.False(m.Talk.SettlesWhenDropped);
         world = NewGame();
         world.Story!.Set("MET_ARILOU", 1);
         world.Story.Set("ARILOU_MANNER", 3);
