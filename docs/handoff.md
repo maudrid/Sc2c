@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-12-10. The owner asked for the audits' findings merged into one list to address: `docs/audits/findings.md` (`65c779d`), in review rounds: round 1's points fixed in `b8b1203`, round 2's in `3dc6257`, round 3's in the commit after it; round 4 next. Before that the same day: accuracy review 1 of both audits (`docs/audits/accuracy-review1/`), reviewed in five rounds and reported; its round 5 question waits (*Decisions waiting*).
+**Last updated:** 2026-12-10. The owner asked for the audits' findings merged into one list to address: `docs/audits/findings.md` (`65c779d`), in review rounds: round 1's points fixed in `b8b1203`, round 2's in `3dc6257`, round 3's in `16de61e`, round 4's in the commit after it; round 5 next. Before that the same day: accuracy review 1 of both audits (`docs/audits/accuracy-review1/`), reviewed in five rounds and reported; its round 5 question waits (*Decisions waiting*).
 
 ## Where things are
 
