@@ -154,10 +154,13 @@ public sealed partial class GameWorld
     /// player holds the race's dialogue lock (decision 5: the group passes
     /// through them, and they're told who's talking), nor while the race's
     /// talk is story (the opening's Ilwrath at Earth, while
-    /// PROBE_ILWRATH_ENCOUNTER is set: TalkRules), which the visit's
-    /// starter holds as a lock.
+    /// PROBE_ILWRATH_ENCOUNTER is set: TalkRules), which only the story
+    /// starts: the others are told the visit's starter holds it, and the
+    /// starter (back after leaving the fight, say) meets them no more than
+    /// anyone else does.
     /// </summary>
-    internal bool MayMeet(Player player, int race) => TalkHolder(race) is not { } holder || holder == player.Id;
+    internal bool MayMeet(Player player, int race) =>
+        ConversationOf(race) is not { } c || !IsStoryNow(c) && (TalkHolder(c) is not { } holder || holder == player.Id);
 
     /// <summary>
     /// Whether a player may meet a group of a race now, its lock held by
@@ -207,10 +210,17 @@ public sealed partial class GameWorld
     {
         if (DialogueLocks!.Holder(conversation) is { } holder)
             return holder;
+        return IsStoryNow(conversation) ? (StoryShown ?? Visit)?.Starter.Id ?? "" : null;
+    }
+
+    // Whether a conversation's talk is story now (TalkRules): only the
+    // story starts it; a meeting's ConversationTalk refuses it.
+    private bool IsStoryNow(string conversation)
+    {
         if (TalkLibrary is not { } library || Story is not { } story)
-            return null;
+            return false;
         string script = TalkLibrary.ScriptFor(library.Scripts, conversation, story, 0);
-        return TalkRules.Scripts.Contains(script) && TalkRules.IsStory(script, story) ? (StoryShown ?? Visit)?.Starter.Id ?? "" : null;
+        return TalkRules.Scripts.Contains(script) && TalkRules.IsStory(script, story);
     }
 
     // The player is told once who is talking to the race of a group passing through them.

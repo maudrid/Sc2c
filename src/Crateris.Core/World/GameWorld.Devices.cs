@@ -181,7 +181,8 @@ public sealed partial class GameWorld
     /// flight, or in orbit, where it stays), under the Ilwrath's lock, the system's groups put aside for it (PutGroupInfo
     /// GROUP_SAVE_IP, ReinitQueue) and none standing down: Used once begun;
     /// Talking (nothing begun, the user told who holds it) while another
-    /// player talks to them; Failed (nothing begun) without the content's
+    /// player talks to them or their talk is story (the opening's fight at
+    /// Earth); Failed (nothing begun) without the content's
     /// talk, as no one is talking then.
     /// </summary>
     private DeviceOutcome MeetIlwrathByCaster(Player player, int flags)
@@ -190,7 +191,9 @@ public sealed partial class GameWorld
         int race = rules.RaceIndex("ILWRATH_SHIP");
         if (!HasTalk(race) || ConversationOf(race) is not { } conversation || player.Ship.SystemStar is not int star)
             return DeviceOutcome.Failed;
-        if (!DialogueLocks!.TryTake(conversation, player.Id, out _))
+        // Their talk story (the opening's Ilwrath at Earth): no meeting, as
+        // for a group touched then (MayMeet); the others told who holds it.
+        if (IsStoryNow(conversation) || !DialogueLocks!.TryTake(conversation, player.Id, out _))
         {
             TellWhoIsTalking(player, conversation, race);
             return DeviceOutcome.Talking;

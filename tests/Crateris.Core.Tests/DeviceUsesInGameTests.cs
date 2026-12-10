@@ -380,6 +380,27 @@ public class DeviceUsesInGameTests
     }
 
     [ContentFact]
+    public void ABroadcasterWhileTheIlwrathsTalkIsStoryBeginsNothing()
+    {
+        // The opening's Ilwrath at Earth (PROBE_ILWRATH_ENCOUNTER): their
+        // talk is story, which only the opening starts; a broadcaster's
+        // meeting would be refused as story and stop the host's world.
+        var world = NewGame();
+        int star = Star(world, "ILWRATH_DEFINED");
+        world.SetDevice("host", "UMGAH_BROADCASTERS_ON_SHIP");
+        world.PutInSystem("host", star);
+        world.Story!.Set("PROBE_ILWRATH_ENCOUNTER", 1);
+        Assert.Equal(DeviceOutcome.Talking, world.UseDevice("host", Id("UMGAH_HYPERWAVE_DEVICE")));
+        Assert.Null(world.MeetingOf("host"));
+        Assert.Null(world.DialogueLocks!.Holder("ILWRATH_CONVERSATION"));
+        Assert.False(world.Host.Ship.UsedBroadcaster);
+        // The fight over, the broadcaster works.
+        world.Story.Set("PROBE_ILWRATH_ENCOUNTER", 0);
+        Assert.Equal(DeviceOutcome.Used, world.UseDevice("host", Id("UMGAH_HYPERWAVE_DEVICE")));
+        Assert.NotNull(world.MeetingOf("host"));
+    }
+
+    [ContentFact]
     public void WithoutTheIlwrathsTalkABroadcasterDoesNothingAndNoOneIsSaidToTalk()
     {
         var world = NewGame();

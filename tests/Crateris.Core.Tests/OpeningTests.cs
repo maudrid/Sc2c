@@ -1325,6 +1325,13 @@ public class OpeningTests
         // The starter back, flying by the starbase, outside the fight (it left it), its ship its own again.
         Assert.Equal(JoinResult.Rejoined, world.Join("g1", "Guest 1"));
         Assert.Equal(Activity.InnerSystem, g1.Ship.Activity);
+        // The Ilwrath's talk is story while the fight goes on: an Ilwrath
+        // group passes through everyone, the starter back included (its
+        // talk would be refused as story, and the host's world stop).
+        world.DialogueLocks = Comm.DialogueLocks.Load(DataDir);   // the races' conversations, as the game has them
+        int ilwrath = world.Story!.Rules.RaceIndex("ILWRATH_SHIP");
+        Assert.False(world.MayMeet(g1, ilwrath));
+        Assert.False(world.MayMeet(world.Host, ilwrath));
         g1.Ship.Flight.Fuel = 650;
         KillTheIlwrath(world, wb);
         Assert.Equal(BattleOutcome.Won, wb.Outcome);

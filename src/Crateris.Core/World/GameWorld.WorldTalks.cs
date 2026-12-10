@@ -510,7 +510,7 @@ public sealed partial class GameWorld
         var rules = Story!.Rules;
         int race = rules.RaceIndex(w.Race);
         string conversation = WorldConversation(w);
-        if (TalkHolder(conversation) is { } holder && holder != player.Id)
+        if (IsStoryNow(conversation) || TalkHolder(conversation) is { } holder && holder != player.Id)
         {
             TellWhoIsTalking(player, conversation, race);
             return;
