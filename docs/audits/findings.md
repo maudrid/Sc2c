@@ -4,7 +4,7 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 
 **Reach** says who can make it happen: **Play** in normal play (one player or several); **Co-op** only with several players; **Mod** only a modified client from an invited guest; **Host** only a hostile or broken host (the client trusts the host); **Save** only a hand-edited or corrupt save; **Content** only a damaged content package; **Test** only a testing option; **Latent** nothing in the game reaches it today. **rare** means it needs an unlikely timing or setup.
 
-**Status:** F01, F02 and F16 fixed (`c3ccaf8`), F03 and F09 (`7e22585`); the rest open. F72 and F73 were added after the merge (the sweep F16 asked for), out of severity order to keep the numbers. Mark an item done here (with its commit) as it's fixed.
+**Status:** F01, F02 and F16 fixed (`c3ccaf8`), F03 and F09 (`7e22585`); the rest open. F72 to F74 were added after the merge (F72 and F73 by the sweep F16 asked for, F74 by F03's review), out of severity order to keep the numbers. Mark an item done here (with its commit) as it's fixed.
 
 ## High
 
@@ -53,7 +53,7 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 | F31 | PageUp/PageDown close the cargo display; UQM's only closes on cancel | 12-09 | Play |
 | F32 | The starbase rename line (F2/F3) can open during a story talk and isn't ended when the screen changes | 01-05 | Play |
 | F33 | The report view's key-up can be swallowed by a mouse-focused About button (focus-out recovers) | 01-06 | Play |
-| F34 | The About screen turns visible behind the first-run and content-error screens, then shows over the game | 01-11 | Play |
+| F34 | The About screen turns visible behind the first-run, content-error and save-error screens, then shows over the game | 01-11 | Play |
 | F35 | A would-be fifth player gets "Could not reach host" after a timeout, never "The game is full": ENet refuses the connection first | 01-04 (part) | Play |
 | F36 | UPnP opens a permanent port mapping and never removes it | GDS-06, 01-09 (1) | Play |
 | F37 | `--join` can't take an IPv6 address; the options have no port range or argument-count checks | GDS-08, 01-12 | Play |
@@ -80,6 +80,7 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 | F58 | Per-frame allocations: the comm screen's keys, layout and strings (PRS-01 = 02-09), the alien window's lists, the hyperspace edge markers, the giving, Devices and rescue screens, subtitles, battle statistics, undisposed `Image`s per texture update, snapshot building and encoding, combat closures, encounter and group loops; redundant redraws. Pool only if profiling says so | PRS-01, PRS-02, PRS-04, GDS-11, 01-08, 01-10, 02-09, 02-10, 03-10, 04-11, 05-11, 06-11, 07-08, 08-07, 12-11, L02-5 | Play |
 | F72 | A first Talking Pet talk at the Umgah's world dropped before one of `CompelPlayer`'s endings keeps the Intro's `TALKING_PET_HOME_VISITS` 1 without `KNOW_UMGAH_ZOMBIES` (TalkingPetScript.cs:516, :283): the next visit hypnotises at once and the field is never set by the Pet (dialogue only; the Umgah's own talk can still set it). Settle by taking the visit back (`TALKING_PET_HOME_VISITS` 0) | F16's sweep (new) | Play |
 | F73 | A pre-zombie Umgah talk dropped skips `post_umgah_enc`'s `MET_NORMAL_UMGAH` (UmgahScript.cs:471-475): if every such talk was dropped, the zombie-era talks take their "never met" branches (cosmetic: both reach the same outcomes). Settle it in `DroppedUnfinished` beside `UMGAH_HOSTILE`, widening `SettlesWhenDropped` (now only `_rewarded`) to match | F16's sweep (new) | Play |
+| F74 | The other startup loads aren't caught: `SystemCatalog.Load` and `ShipDescriptions.Load` in `_Ready`, and `UseContent`'s data-folder loaders (which catch only `ContentPackageException`); a fault there leaves a dead screen as F03 did, rather than a screen or an exit code (the rest of GDS-01's suggested fix) | GDS-01 (its other part; F03's review) | Play, rare |
 
 ## Low: hardening against bad input
 

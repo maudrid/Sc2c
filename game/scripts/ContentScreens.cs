@@ -347,6 +347,8 @@ public partial class SaveErrorScreen : PanelContainer
     /// <summary>The player chose a new game.</summary>
     public event Action? NewGame;
 
+    private readonly Label _failure;
+
     public SaveErrorScreen(string message, bool offerNewGame)
     {
         NoticeLabels.Opaque(this);
@@ -362,6 +364,9 @@ public partial class SaveErrorScreen : PanelContainer
         box.AddChild(NoticeLabels.Paragraph(message));
         if (offerNewGame)
             box.AddChild(NoticeLabels.Paragraph("Start a new game keeps the file under another name, beside it, and starts a new game."));
+        _failure = NoticeLabels.Paragraph("");
+        _failure.Visible = false;
+        box.AddChild(_failure);
         var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         buttons.AddThemeConstantOverride("separation", 12);
         box.AddChild(buttons);
@@ -378,6 +383,13 @@ public partial class SaveErrorScreen : PanelContainer
 
     public SaveErrorScreen() : this("", false)
     {
+    }
+
+    /// <summary>The new game couldn't be started (the file couldn't be kept aside): why, under the rest.</summary>
+    public void ShowFailure(string message)
+    {
+        _failure.Text = message;
+        _failure.Visible = true;
     }
 }
 

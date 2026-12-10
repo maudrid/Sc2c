@@ -584,7 +584,12 @@ public partial class Main : Node2D
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                Log($"The unloadable save couldn't be kept as {kept} ({e.Message}): the new game's saves will write over it");
+                // The new game's saves would write over it: no new game, the screen says why.
+                string failed = $"It couldn't be kept as {kept}, so no new game was started: {e.Message}";
+                GD.PrintErr(failed);
+                _log.Add($"[{_frames}] {failed}");
+                _saveError.ShowFailure(failed);
+                return;
             }
             _saveError.QueueFree();
             _saveError = null;
