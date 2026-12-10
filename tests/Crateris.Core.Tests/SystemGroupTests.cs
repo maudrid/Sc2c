@@ -621,6 +621,41 @@ public class SystemGroupTests
         // frame ends DoIpFlight first: the encounter, and no orbit. A hostile
         // one fights from flight by the world (StartBattle refuses a ship in
         // orbit).
+        var world = TouchedAsItReachesTheWorld(out var system, out var centre);
+        var ip = world.Host.Ship.Ip!;
+        Assert.True(world.EncounterChoice("h", EncounterAction.Attack));
+        Run(world);
+        Assert.Equal(Activity.Battle, world.Host.Ship.Activity);
+
+        // Talked away instead: back in flight where it touched the world
+        // (Reenter, as LoadSolarSys and ResetSolarSys), the world counted
+        // as touched, so it isn't entered as the escape counter runs out.
+        var talked = TouchedAsItReachesTheWorld(out _, out _);
+        var at = talked.Host.Ship.Ip!.Screen;
+        Assert.True(talked.EncounterChoice("h", EncounterAction.Hail));
+        Assert.Null(talked.MeetingOf("h"));
+        Assert.Equal(at, talked.Host.Ship.Ip!.Screen);
+        foreach (var other in DrawOf(talked, UrQuanStar).Groups)
+            other.SysLoc = 0;   // none to come back and meet it
+        Run(talked, IpFlight.EscapeFrames + 20);
+        Assert.Equal(Activity.InnerSystem, talked.Host.Ship.Activity);
+        Assert.Null(talked.Host.Ship.Ip!.Orbit);
+
+        // With nobody there to touch, the same frame enters the orbit.
+        var alone = CoopWorld();
+        alone.PutInSystem("h", UrQuanStar);
+        Run(alone);
+        alone.Host.Ship.Ip = FlightAt(system, centre.X, centre.Y, inner: 0, firstFrame: false);
+        foreach (var other in DrawOf(alone, UrQuanStar).Groups)
+            other.SysLoc = 0;
+        Run(alone);
+        Assert.Empty(alone.SystemMeetings);
+        Assert.Equal(Activity.Orbit, alone.Host.Ship.Activity);
+    }
+
+    // A world whose host, in the Ur-Quan's system, reached planet 0's world in the frame one of its groups touched it.
+    private static GameWorld TouchedAsItReachesTheWorld(out SolarSystem system, out IpPoint centre)
+    {
         var world = CoopWorld();
         world.Story!.Set("STARBASE_AVAILABLE", 1);
         world.BattleKit = WorldBattleTests.Kit();
@@ -628,9 +663,9 @@ public class SystemGroupTests
         world.PutInSystem("h", UrQuanStar);
         Run(world);
         var d = DrawOf(world, UrQuanStar);
-        var system = Systems.Value[UrQuanStar];
+        system = Systems.Value[UrQuanStar];
         const int planet = 0;
-        var centre = IpGeometry.DisplayToLocation(new IpPoint(SystemLayout.CenterX, SystemLayout.CenterY), IpGeometry.MaxZoomRadius);
+        centre = IpGeometry.DisplayToLocation(new IpPoint(SystemLayout.CenterX, SystemLayout.CenterY), IpGeometry.MaxZoomRadius);
         var g = d.Groups.First(g => world.SystemGroups!.ShipsOf(d, g) is { Ships.Count: > 0 });
         (g.SysLoc, g.LocX, g.LocY) = ((byte)(planet + 1), centre.X, centre.Y);
         d.Elements = null;
@@ -649,20 +684,7 @@ public class SystemGroupTests
         Assert.Equal(planet, ip.InnerPlanet);
         Assert.Equal(IpFlight.EscapeFrames, ip.EscapeCounter);
         Assert.Equal(Activity.Talk, world.Host.Ship.Activity);
-        Assert.True(world.EncounterChoice("h", EncounterAction.Attack));
-        Run(world);
-        Assert.Equal(Activity.Battle, world.Host.Ship.Activity);
-
-        // With nobody there to touch, the same frame enters the orbit.
-        var alone = CoopWorld();
-        alone.PutInSystem("h", UrQuanStar);
-        Run(alone);
-        alone.Host.Ship.Ip = FlightAt(system, centre.X, centre.Y, inner: planet, firstFrame: false);
-        foreach (var other in DrawOf(alone, UrQuanStar).Groups)
-            other.SysLoc = 0;
-        Run(alone);
-        Assert.Empty(alone.SystemMeetings);
-        Assert.Equal(Activity.Orbit, alone.Host.Ship.Activity);
+        return world;
     }
 
     [ContentFact]
