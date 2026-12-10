@@ -1,6 +1,6 @@
 # Audit findings: one list to address
 
-Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-audit1/README.md) and [accuracy review 1](accuracy-review1/README.md), which re-checked every finding of both audits against the code at `8e5ee93`. Each item is one defect, or a family of small defects of one kind (the hardening, per-frame, testing-option, edge-case and Info items, which name each part): findings that are the same defect in both audits are merged, and the severity and wording are the accuracy review's, not the original audit's. The source IDs lead to the details (the audits' reports for the full finding and suggested fix, the review's area tables for the corrections). Every finding and lead of both audits appears here once, either as an item or under *Dropped* (a finding or lead split by parts is labelled with the part). **L*ss*-*n*** is the *n*-th cross-module lead of Gemini's slice *ss*, in the order of [accuracy-review1/08-leads.md](accuracy-review1/08-leads.md).
+Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-audit1/README.md) and [accuracy review 1](accuracy-review1/README.md), which re-checked every finding of both audits against the code at `8e5ee93`. Each item is one defect, or a family of small defects of one kind whose text names each part: findings that are the same defect in both audits are merged, and the severity and wording are the accuracy review's, not the original audit's. The source IDs lead to the details (the audits' reports for the full finding and suggested fix, the review's area tables for the corrections). Every finding and lead of both audits appears here once, either as an item or under *Dropped* (a finding or lead split by parts is labelled with the part). **L*ss*-*n*** is the *n*-th cross-module lead of Gemini's slice *ss*, in the order of [accuracy-review1/08-leads.md](accuracy-review1/08-leads.md).
 
 **Reach** says who can make it happen: **Play** in normal play (one player or several); **Co-op** only with several players; **Mod** only a modified client from an invited guest; **Host** only a hostile or broken host (the client trusts the host); **Save** only a hand-edited or corrupt save; **Content** only a damaged content package; **Test** only a testing option; **Latent** nothing in the game reaches it today. **rare** means it needs an unlikely timing or setup.
 
@@ -63,7 +63,7 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 | F41 | Content downloads have no size cap; a bad mirror can fill the disk before the hash check | STY-04 | Play |
 | F42 | The battle's star planes are misplaced after a scroll of a whole plane in one frame (both ships entering at once in a 2-3× arena) | 02-01 | Play, rare |
 | F43 | The battle status's crew and energy gauges stay stale when every snapshot through a ship's explosion is lost (`BattleStatus.Update` returns before `DeltaStatistics`) | 02-05 | Play, rare |
-| F44 | A new ship of the same race and captain, arriving after lost snapshots, isn't seen as fresh by the battle screen and loses its marks | 02-11 | Play, rare |
+| F44 | The battle screen's `fresh` check misses a ship of the same race and captain arriving after lost snapshots: a new ship loses its marks, a reborn Pkunk keeps only its old ones drawn | 02-11 | Play, rare |
 | F45 | The pick screen stays painted for a snapshot after the pick closes | 02-06 | Play |
 | F46 | The roster shows a blank status line when a guest's talk shrinks the host's fleet while it's open | 02-07 | Co-op |
 | F47 | The comm screen's page counter drifts after a page refused during a replier hand-off | 02-08 | Co-op, rare |
@@ -74,41 +74,41 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 | F52 | Keys can be routed to the starbase instead of the comm screen if the one snapshot of the commander talk's switch is lost (the host drops them) | 04-10 | Play, rare |
 | F53 | Endgame bookkeeping after a game over: `EndBattle` still pays the win and salvage, `AfterMeetingBattles` runs before the game-over return (no effect: nothing is saved after) | 06-05, L06-2 (its second part) | Play |
 | F54 | Small edge cases: undoing a starbase visit restores the date but not the day's fraction; `Give`, `RemoveEscorts` and `FromLoadout` gaps play can't reach; `PortalElement.Owner` is never read | 05-12 | Play (the rest latent) |
-| F55 | Docs that don't match the code: `TalkingPetScript`'s class doc; `CheckRaceGrowth`'s comments | COM-05, STY-03 | Play |
-| F56 | Memory kept longer than needed: `Credits.Calls` grows while the run-through credits wait, and `SilhouetteMarks._all` during a battle; the slide and ending caches are held after the intro (small: about 1.8 MB, not Gemini's 73 MB) | PRS-03, 03-04, 07-11, L03-2 | Play |
-| F57 | Per-frame allocations: the comm screen's keys, layout and strings (PRS-01 = 02-09), the alien window's lists, the hyperspace edge markers, the giving, Devices and rescue screens, subtitles, battle statistics, undisposed `Image`s per texture update, snapshot building and encoding, combat closures, encounter and group loops; redundant redraws. Pool only if profiling says so | PRS-01, PRS-02, PRS-04, GDS-11, 01-08, 01-10, 02-09, 02-10, 03-10, 04-11, 05-11, 06-11, 07-08, 08-07, 12-11, L02-5 | Play |
+| F55 | Guards that don't match their docs: `MoveRosterCrew` and `DiscardCargo` don't refuse a meeting (the client closes the menus; only the sub-second spin leaves the roster open. No effect in play found: a crew move or discard mid-meeting changes nothing a talk reads) | WLD-03, 05-07, L05-4 | Play |
+| F56 | Docs that don't match the code: `TalkingPetScript`'s class doc; `CheckRaceGrowth`'s comments | COM-05, STY-03 | Play |
+| F57 | Memory kept longer than needed: `Credits.Calls` grows while the run-through credits wait, and `SilhouetteMarks._all` during a battle; the slide and ending caches are held after the intro (small: about 1.8 MB, not Gemini's 73 MB) | PRS-03, 03-04, 07-11, L03-2 | Play |
+| F58 | Per-frame allocations: the comm screen's keys, layout and strings (PRS-01 = 02-09), the alien window's lists, the hyperspace edge markers, the giving, Devices and rescue screens, subtitles, battle statistics, undisposed `Image`s per texture update, snapshot building and encoding, combat closures, encounter and group loops; redundant redraws. Pool only if profiling says so | PRS-01, PRS-02, PRS-04, GDS-11, 01-08, 01-10, 02-09, 02-10, 03-10, 04-11, 05-11, 06-11, 07-08, 08-07, 12-11, L02-5 | Play |
 
 ## Low: hardening against bad input
 
 | # | Finding | Sources | Reach |
 |---|---|---|---|
-| F58 | Unchecked snapshot values from the host can hang the client (`StarEntry.Animate`'s facing; `CommText` on a word wider than the line, also reachable from changed content; the lander gauges' counts) or throw (battle camera zoom 0, negative facings, star, planet and ship indices, zoom radius 0, hold minerals and counts, module costs, the comm screen's `Fade` index, the welcome's unchecked fields, `CommView.Show`'s script name, wire codec edge cases). Exceptions are logged and the client carries on broken | NET-05, 04-02, 02-02, 02-03, 02-04, 03-02, 03-09, 07-05, 01-07, 04-09, L01-3, L01-4, L02-1, L02-2, L03-1, L03-3, L04-3, L07-1, review 02's `Fade` note | Host |
-| F59 | Load validation gaps: the clock (month 13 crashes at the next day), four number settings, no host or two hosts, duplicate ids, a guest saved as the flagship's kind (its destruction ends the game), hyperspace facing, null velocity, mineral sums, a huge bio-data sum reaching the Melnorme's sale as a negative number (`NumberTracks` throws), fuel price 0 (divide by zero; the 255 limit matches UQM), device uniqueness game-wide, a far `StarJustLeft` (`checked((short))` overflow), unbounded sampling loops, `IpFlight.Restore`'s ranges | WLD-02, 05-04, 05-05, 10-05, STY-02, 12-02, 12-05, 12-06, L05-2, L10-2, L12-4 | Save |
-| F60 | Guest input frames have no window: far-future frames grow the host's input buffer for as long as the guest stays (freed on leave) | WLD-01, NET-03, 05-03, L04-1, L05-1 | Mod |
-| F61 | The hello's player id and name have no limits (04-08's second part, the welcome, is in the snapshot item above) (an empty id accepted, as an empty `player-id.txt` gives); gifts refuse ids over 64 characters | NET-04, 04-08 | Mod; Play (the empty file) |
-| F62 | Fractional fuel rounded and truncated at the starbase makes fuel from 1/100-unit gifts (the giving screen sends whole units) | SYS-02 | Mod |
-| F63 | Testing options: `--seconds-per-day NaN` or `Infinity` makes every save throw (F08's path); `--start-fuel`'s unchecked multiply; orbit scans tick under the game-over screen | review 01's note, 04-12 | Test; Play (the scans, no visible effect) |
+| F59 | Unchecked snapshot values from the host can hang the client (`StarEntry.Animate`'s facing; `CommText` on a word wider than the line, also reachable from changed content; the lander gauges' counts) or throw (battle camera zoom 0, negative facings, star, planet and ship indices, zoom radius 0, hold minerals and counts, module costs, the comm screen's `Fade` index, the welcome's unchecked fields, `CommView.Show`'s script name, wire codec edge cases). Exceptions are logged and the client carries on broken | NET-05, 04-02, 02-02, 02-03, 02-04, 03-02, 03-09, 07-05, 01-07, 04-09, 04-08 (its welcome part), L01-3, L01-4, L02-1, L02-2, L03-1, L03-3, L04-3, L07-1, review 02's `Fade` note | Host |
+| F60 | Load validation gaps: the clock (month 13 crashes at the next day), four number settings, no host or two hosts, duplicate ids, a guest saved as the flagship's kind (its destruction ends the game), hyperspace facing, null velocity, mineral sums, a huge bio-data sum reaching the Melnorme's sale as a negative number (`NumberTracks` throws), fuel price 0 (divide by zero; the 255 limit matches UQM), device uniqueness game-wide, a far `StarJustLeft` (`checked((short))` overflow), unbounded sampling loops, `IpFlight.Restore`'s ranges | WLD-02, 05-04, 05-05, 10-05, STY-02, 12-02, 12-05, 12-06, L05-2, L10-2, L12-4 | Save |
+| F61 | Guest input frames have no window: far-future frames grow the host's input buffer for as long as the guest stays (freed on leave) | WLD-01, NET-03, 05-03, L04-1, L05-1 | Mod |
+| F62 | The hello's player id and name have no limits (an empty id accepted, as an empty `player-id.txt` gives); gifts refuse ids over 64 characters. 04-08's welcome part is in F59 | NET-04, 04-08 (its hello part) | Mod; Play (the empty file) |
+| F63 | Fractional fuel rounded and truncated at the starbase makes fuel from 1/100-unit gifts (the giving screen sends whole units) | SYS-02 | Mod |
+| F64 | Testing options: `--seconds-per-day NaN` or `Infinity` makes every save throw (F08's path); `--start-fuel`'s unchecked multiply; orbit scans tick under the game-over screen | review 01's note, 04-12 | Test; Play (the scans, no visible effect) |
 
 ## Latent (nothing in the game reaches these today)
 
 | # | Finding | Sources | Reach |
 |---|---|---|---|
-| F64 | A host's fleet Pkunk mid-rebirth (or a fleet ship exploding) when the host leaves stays in the battle uncontrolled (only if the host ever becomes a client of its own world) | CMB-01, 07-01, 06-04, L06-3, L07-2, L07-3, L08-3 (its disconnect part) | Latent |
-| F65 | `LeaveNow` doesn't spawn the next standalone ship when the display list is full (only if a side with a waiting ship outside an armada calls `Leave`) | 07-04 | Latent |
-| F66 | Talk colour-map indexes use a signed remainder, and the talk screen encodes the colour map and fade unclamped (every script passes a literal non-negative index today) | 09-07 | Latent |
+| F65 | A host's fleet Pkunk mid-rebirth (or a fleet ship exploding) when the host leaves stays in the battle uncontrolled (only if the host ever becomes a client of its own world) | CMB-01, 07-01, 06-04, L06-3, L07-2, L07-3, L08-3 (its disconnect part) | Latent |
+| F66 | `LeaveNow` doesn't spawn the next standalone ship when the display list is full (only if a side with a waiting ship outside an armada calls `Leave`) | 07-04 | Latent |
+| F67 | Talk colour-map indexes use a signed remainder, and the talk screen encodes the colour map and fade unclamped (every script passes a literal non-negative index today) | 09-07 | Latent |
 
 ## For the owner (design, or a departure from UQM)
 
 | # | Question | Sources |
 |---|---|---|
-| F67 | The Ur-Quan's memory of the hypnosis is shared, so a second hypnotised captain is greeted as a repeat victim. The review rates it Info: the owner's rule that story flags are shared already covers it; make it per player only if you want an exception | COM-04 |
-| F68 | The Zoq-Fot-Pik's tongue counter (and the Slylandro's weapon counter) underflow on two hits in one frame, as in UQM, a little likelier in co-op: keep UQM's behaviour or fix it as a recorded departure? | 08-03, 08-04 |
+| F68 | The Ur-Quan's memory of the hypnosis is shared, so a second hypnotised captain is greeted as a repeat victim. The review rates it Info: the owner's rule that story flags are shared already covers it; make it per player only if you want an exception | COM-04 |
+| F69 | The Zoq-Fot-Pik's tongue counter (and the Slylandro's weapon counter) underflow on two hits in one frame, as in UQM, a little likelier in co-op: keep UQM's behaviour or fix it as a recorded departure? | 08-03, 08-04 |
 
 ## Info (no action needed unless the code is touched)
 
 | # | Note | Sources |
 |---|---|---|
-| F69 | Guards that don't match their docs: `MoveRosterCrew` and `DiscardCargo` don't refuse a meeting (the client closes the menus; only the sub-second spin leaves the roster open; the review rates 05-07 Low and L05-4 Info: nothing changes) | WLD-03, 05-07, L05-4 |
 | F70 | Code tidiness: nullable warnings, `RosterPanel` throwaway, the `DeviceUsed` enum check and the always-appended `_log`, `AddonRow`'s undisposed cancellation source, `Main.cs` size and duplicated upload code, unused local and repeated lookups in `BattleLooks`, the font set implicitly in `ShowShipCrew`, `IlwrathShip`'s duplicated init, comments | 01-14, 01-15, 02-13, 02-14, 08-08, 01-09 (2) |
 | F71 | Defensive checks for values that can't be bad today: ambient animation index `>= 0`, color-fade redraws while paused, `UqmCanvas.Clear`'s clip origin, fade arithmetic and entry lengths, degenerate animation frames, clocks without reset, `RunningAway` classing the Sa-Matra, `Orz.Aboard`'s reference without the ship's identity, the second player's `PassedThrough` one frame late, `FollowSystemStory`'s moon check, `CommView.Show`'s early return | 02-12, 03-05, 03-06, 03-08, 03-11, 03-12, 07-07, 08-05, 12-10, L02-3, L02-4, L12-3 |
 

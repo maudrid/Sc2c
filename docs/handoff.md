@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-12-10. The owner asked for the audits' findings merged into one list to address: `docs/audits/findings.md` (`65c779d`), in review rounds: round 1's points fixed in `b8b1203`, round 2's in the commit after it; round 3 next. Before that the same day: accuracy review 1 of both audits (`docs/audits/accuracy-review1/`), reviewed in five rounds and reported; its round 5 question waits (*Decisions waiting*).
+**Last updated:** 2026-12-10. The owner asked for the audits' findings merged into one list to address: `docs/audits/findings.md` (`65c779d`), in review rounds: round 1's points fixed in `b8b1203`, round 2's in `3dc6257`, round 3's in the commit after it; round 4 next. Before that the same day: accuracy review 1 of both audits (`docs/audits/accuracy-review1/`), reviewed in five rounds and reported; its round 5 question waits (*Decisions waiting*).
 
 ## Where things are
 
@@ -43,7 +43,7 @@ Review `docs/audits/findings.md` in rounds as `CLAUDE.md` says, then report it; 
 
 ## Decisions waiting on the owner
 
-- **The audits' findings** (*Open items*; `docs/audits/findings.md` lists what holds, F01-F71): which to fix and when; whether to fold the accuracy review's corrections into the audits' own files; the list's two owner questions (F67, COM-04: the review rates it Info, covered by the shared-story rule; F68, the Zoq-Fot-Pik's and Slylandro's counters).
+- **The audits' findings** (*Open items*; `docs/audits/findings.md` lists what holds, F01-F71): which to fix and when; whether to fold the accuracy review's corrections into the audits' own files; the list's two owner questions (F68, COM-04: the review rates it Info, covered by the shared-story rule; F69, the Zoq-Fot-Pik's and Slylandro's counters).
 - **Accuracy review 1's review round 5** (on `dcf201f`, the fifth and last round `CLAUDE.md` allows) found one wording point: this file's plan bullet cited git for item 9's report, which no commit records. This file's update answers it (the bullet now says item 9's report is inferred). Review that update in a sixth round, or accept the review as it stands?
 - **Endgame item 11's review round 5** (on `496cf33`, the fifth and last round `CLAUDE.md` allows) found one wording point: the handoff's Next step said round 5 was the last yet still said "review again until a round finds nothing". This file's update after it (the Next step rewritten for the stop) answers it; nothing else was found. Review that update in a sixth round, or accept item 11 as it stands?
 - **Endgame item 9's review round 5** (on `2ccc85c` and `3581753`, the fifth and last round `CLAUDE.md` allows) found two things, not fixed: (1) `game/scripts/Main.cs` `Fail` (~1017): a create-client error (`--join` to a bad address, testing with `--quit-after`/`--report`) counts as a refused client still connected, because Godot's default offline peer reports connected, so the run quits 5 s after the error instead of 1 s (testing only; the 5 s cap holds); a fix is to set the wait only on the refusal (the Leave welcome); (2) `tools/test_network.py` (~541-547): the comment's join-frame ranges (about 30 to 37 at 0.5 s, 39 to 48 at 1 s) disagree with the commit message, this file and the endgame row (24 to 37; 36 to 52). Fix both and review again past five rounds, or accept item 9 as it stands?
