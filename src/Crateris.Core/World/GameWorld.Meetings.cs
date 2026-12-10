@@ -53,8 +53,10 @@ public sealed partial class GameWorld
     /// (<see cref="PlayerTalkShip"/>: their names, crew, fuel and hold) and
     /// the talk's own fields; null without the content or the locks, or
     /// for a race with no conversation in space (the humans, the Syreen:
-    /// INVALID_CONVERSATION). No such talk is
-    /// story (stage 3b, decision 6: <see cref="TalkRules"/>).
+    /// INVALID_CONVERSATION). Such a talk is ordinary (stage 3b, decision
+    /// 6: <see cref="TalkRules"/>); while a race's is story (the opening's
+    /// Ilwrath, the Kohr-Ah's at the end) no meeting begins
+    /// (<see cref="MayMeet"/>).
     /// </summary>
     internal Talk? RaceTalk(Player player, int race, uint seed) => RaceTalk(player, race, seed, 0);
 

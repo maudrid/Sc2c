@@ -489,8 +489,9 @@ public sealed partial class GameWorld
     /// ESCAPE_COUNTER; with none, none (BuildBattle returns at once, or
     /// isn't called: the Syreen's) and no battle can follow. Under the
     /// lock of the talk's conversation, as a group met (decision 5): while
-    /// another player holds it, nothing starts and the player is told
-    /// who's talking. A player in a meeting (one whose battle others fight
+    /// another player holds it, or while the talk is story (the opening's
+    /// Ilwrath: <see cref="MayMeet"/>), nothing starts and the player is
+    /// told who's talking (the visit's starter, nothing). A player in a meeting (one whose battle others fight
     /// on, handoff question 3), a visit or a battle starts no talk, as such
     /// a player meets no group and starts no starbase visit: the world is
     /// an ordinary fly-by, the ship by it with no orbit (UQM never orbits

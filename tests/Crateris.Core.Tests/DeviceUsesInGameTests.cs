@@ -390,7 +390,7 @@ public class DeviceUsesInGameTests
         world.SetDevice("host", "UMGAH_BROADCASTERS_ON_SHIP");
         world.PutInSystem("host", star);
         world.Story!.Set("PROBE_ILWRATH_ENCOUNTER", 1);
-        Assert.Equal(DeviceOutcome.Talking, world.UseDevice("host", Id("UMGAH_HYPERWAVE_DEVICE")));
+        Assert.Equal(DeviceOutcome.NotNow, world.UseDevice("host", Id("UMGAH_HYPERWAVE_DEVICE")));
         Assert.Null(world.MeetingOf("host"));
         Assert.Null(world.DialogueLocks!.Holder("ILWRATH_CONVERSATION"));
         Assert.False(world.Host.Ship.UsedBroadcaster);

@@ -1332,6 +1332,13 @@ public class OpeningTests
         int ilwrath = world.Story!.Rules.RaceIndex("ILWRATH_SHIP");
         Assert.False(world.MayMeet(g1, ilwrath));
         Assert.False(world.MayMeet(world.Host, ilwrath));
+        // Their homeworld, flown into by the starter: an ordinary fly-by.
+        int ilwrathStar = world.Systems!.Map.Stars.Single(s => s.Special == "ILWRATH_DEFINED").Number;
+        world.PutInOrbit("g1", ilwrathStar, 0);
+        Assert.Null(world.MeetingOf("g1"));
+        Assert.Null(world.DialogueLocks.Holder("ILWRATH_CONVERSATION"));
+        world.PutInOrbit("g1", Sol, Earth, Luna);
+        world.Find("g1")!.Ship.Ip!.ReturnFromOrbit();   // back by the starbase
         g1.Ship.Flight.Fuel = 650;
         KillTheIlwrath(world, wb);
         Assert.Equal(BattleOutcome.Won, wb.Outcome);
