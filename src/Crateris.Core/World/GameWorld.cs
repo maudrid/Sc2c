@@ -993,37 +993,47 @@ public sealed partial class GameWorld
             _inputs[player.Id].DropThrough(through);
     }
 
-    private void StepSystem(PlayerShip ship, ShipInput input)
+    // A ship's system frame. A world it reaches waits for the system's
+    // groups (ReachedWorld, from StepSystems): returns whether it reached one.
+    private bool StepSystem(PlayerShip ship, ShipInput input)
     {
-        IpFlight ip = ship.Ip!;
-        switch (ip.Step(input & ~ShipInput.Action))
+        switch (ship.Ip!.Step(input & ~ShipInput.Action))
         {
             case IpEvent.EnteredOrbit:
-                if (ip.Orbit is { } world && WorldTalkAt(ship.SystemStar!.Value, world.Planet, world.Moon) is { } talkWorld)
-                {
-                    // A world whose talk starts instead of the orbit (the
-                    // Ilwrath homeworld, TalkWorlds): the ship by the world.
-                    ip.ReturnFromOrbit();
-                    MeetAtWorld(_players.First(p => p.Ship == ship), ship.SystemStar!.Value, world, talkWorld);
-                }
-                else if (!ip.OrbitData!.Entered)
-                {
-                    // UQM starts a talk here instead of an orbit. The ship
-                    // stays by the world, in flight, while it goes on.
-                    var touched = ip.Orbit;
-                    ip.ReturnFromOrbit();
-                    if (IsEarthsStarbase(ship.SystemStar!.Value, touched))
-                        VisitStarbase(_players.First(p => p.Ship == ship));
-                    else
-                        ShowArrivalReport(_players.First(p => p.Ship == ship), ship.SystemStar!.Value, touched!.Value);
-                }
-                else
-                    InOrbit(ship);
-                break;
+                return true;
             case IpEvent.LeftSystem:
                 LeaveSystem(ship);
                 break;
         }
+        return false;
+    }
+
+    // A world the ship reached in this system frame, a group's touch in the
+    // same frame not having begun a meeting (UQM's enterOrbital only marks
+    // InOrbit, and the frame's START_ENCOUNTER ends DoIpFlight first).
+    private void ReachedWorld(PlayerShip ship)
+    {
+        IpFlight ip = ship.Ip!;
+        if (ip.Orbit is { } world && WorldTalkAt(ship.SystemStar!.Value, world.Planet, world.Moon) is { } talkWorld)
+        {
+            // A world whose talk starts instead of the orbit (the
+            // Ilwrath homeworld, TalkWorlds): the ship by the world.
+            ip.ReturnFromOrbit();
+            MeetAtWorld(_players.First(p => p.Ship == ship), ship.SystemStar!.Value, world, talkWorld);
+        }
+        else if (!ip.OrbitData!.Entered)
+        {
+            // UQM starts a talk here instead of an orbit. The ship
+            // stays by the world, in flight, while it goes on.
+            var touched = ip.Orbit;
+            ip.ReturnFromOrbit();
+            if (IsEarthsStarbase(ship.SystemStar!.Value, touched))
+                VisitStarbase(_players.First(p => p.Ship == ship));
+            else
+                ShowArrivalReport(_players.First(p => p.Ship == ship), ship.SystemStar!.Value, touched!.Value);
+        }
+        else
+            InOrbit(ship);
     }
 
     // The ship flies out of its system into hyperspace (endInterPlanetary): the system's uninitNpcs (at the

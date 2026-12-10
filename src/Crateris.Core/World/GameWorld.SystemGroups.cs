@@ -46,7 +46,11 @@ public sealed partial class GameWorld
             // A player in a meeting meets no other group, nor does one while
             // another player holds the group's race's lock (decision 5), but
             // for the Melnorme's rescue-only talk (question 7).
-            _systemGroups.CanMeet ??= (id, race) => Find(id) is { Ship.Meeting: null } p && MayMeetOrRescue(p, race);
+            // Only a ship flying in the system (one that reached a world in
+            // this frame among them: the encounter wins, ReachedWorld).
+            _systemGroups.CanMeet ??= (id, race) => Find(id) is { InWorld: true, Ship: { Meeting: null } ship } p
+                && (ship.Activity is Activity.OuterSystem or Activity.InnerSystem || _reachedWorld.ContainsKey(ship))
+                && MayMeetOrRescue(p, race);
             _systemGroups.OneLock ??= (a, b) => LockOf(a) is { } la && la == LockOf(b);
             return _systemGroups;
         }
@@ -115,7 +119,9 @@ public sealed partial class GameWorld
     /// The players' flights in systems this world frame, a system frame at a
     /// time: each player flying there steps, then each system's groups fly
     /// for those who flew in it (with nobody flying there, the groups wait
-    /// without elements), and those who met a group meet it.
+    /// without elements), and those who met a group meet it; then the worlds
+    /// reached in the frame are entered by those who met none (UQM lets the
+    /// encounter win the frame).
     /// </summary>
     private void StepSystems(int systemFrames)
     {
@@ -134,29 +140,51 @@ public sealed partial class GameWorld
                     d.Elements = null;
                 break;
             }
+            _reachedWorld.Clear();
             foreach (var (p, _, _) in flying)
-                StepSystem(p.Ship, _systemInput[p.Id]);
-            if (sg is null || Systems is null || Shapes is null)
-                continue;
-            foreach (var d in sg.Systems.Values.ToList())
-            {
-                var flyers = flying.Where(f => f.Star == d.Star)
-                    .Select(f => new SystemFlyer(f.Player.Id, f.Flight)).ToList();
-                if (flyers.Count == 0 || !d.Present.Overlaps(flyers.Select(f => f.Id)))
-                {
-                    d.Elements = null;
-                    continue;
-                }
-                sg.Frame(d, Systems[d.Star], flyers, Shapes);
-                TellTurned(d);
-                foreach (var f in flyers.Where(f => f.Met is not null))
-                    MeetInSystem(sg, d, f);
-                foreach (var f in flyers.Where(f => f.PassedThrough is not null))
-                    TellWhoIsTalking(Find(f.Id)!, f.PassedThrough!.Value);
-                AfterSystemFrame?.Invoke(d.Star);
-            }
+                if (StepSystem(p.Ship, _systemInput[p.Id]))
+                    _reachedWorld[p.Ship] = p.Ship.Meeting;
+            // A ship that flew out of its system meets nothing there.
+            flying.RemoveAll(f => f.Player.Ship.Ip != f.Flight);
+            if (sg is not null && Systems is not null && Shapes is not null)
+                FrameSystemGroups(sg, flying);
+            // The worlds reached, but by a ship whose meeting began
+            // (MeetInSystem took it back from the world). A ship can fly
+            // in a meeting that began before (its battle fought on by
+            // others): that one doesn't count.
+            foreach (var (ship, before) in _reachedWorld)
+                if (ship.Meeting == before)
+                    ReachedWorld(ship);
+            _reachedWorld.Clear();
         }
         _systemInput.Clear();
+    }
+
+    // The ships that reached a world in this system frame, waiting on the
+    // system's groups (StepSystems), each with the meeting it had then.
+    private readonly Dictionary<PlayerShip, Meeting?> _reachedWorld = new();
+
+    // Each system's groups fly a frame for those flying there, and those
+    // who met a group meet it.
+    private void FrameSystemGroups(SystemGroups sg, List<(Player Player, int Star, IpFlight Flight)> flying)
+    {
+        foreach (var d in sg.Systems.Values.ToList())
+        {
+            var flyers = flying.Where(f => f.Star == d.Star)
+                .Select(f => new SystemFlyer(f.Player.Id, f.Flight)).ToList();
+            if (flyers.Count == 0 || !d.Present.Overlaps(flyers.Select(f => f.Id)))
+            {
+                d.Elements = null;
+                continue;
+            }
+            sg.Frame(d, Systems![d.Star], flyers, Shapes!);
+            TellTurned(d);
+            foreach (var f in flyers.Where(f => f.Met is not null))
+                MeetInSystem(sg, d, f);
+            foreach (var f in flyers.Where(f => f.PassedThrough is not null))
+                TellWhoIsTalking(Find(f.Id)!, f.PassedThrough!.Value);
+            AfterSystemFrame?.Invoke(d.Star);
+        }
     }
 
     /// <summary>

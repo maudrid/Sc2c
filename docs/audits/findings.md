@@ -18,7 +18,7 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 
 | # | Finding | Sources | Reach |
 |---|---|---|---|
-| F04 | A group touching a ship in the very frame it enters orbit starts a meeting for a ship in orbit (UQM lets the encounter win); if it turns hostile, `StartBattle` throws uncaught and the host crashes | 06-01 | Play, rare |
+| F04 | **Fixed** (`HASH`): A group touching a ship in the very frame it enters orbit starts a meeting for a ship in orbit (UQM lets the encounter win); if it turns hostile, `StartBattle` throws uncaught and the host crashes | 06-01 | Play, rare |
 | F05 | During the Earth opening's Ilwrath fight, an ordinary Ilwrath talk throws uncaught and the host's world stops: the visit's starter rejoining and meeting an Ilwrath, or anyone using the broadcaster (a third path, a hyperspace spin finishing, can't happen) | 06-02, 09-02, L06-1, L09-2 | Co-op, rare |
 | F06 | Orbiting the Yehat homeworld again while the fleeing rebel groups are in the system sets their destination to a stale facing (UQM's `NotifyOthers`); a save during that talk (the autosave is enough) is refused on load, giving F03 | 12-01 | Play, rare |
 | F07 | After the Chmmr's bomb, the Melnorme's rescue strip and ship worth price a guest's landers and storage bays at 0 (the shared module cost), though the guest's escort still buys and sells them: a stranded guest loses them for nothing | 10-01, L10-3 | Co-op, rare |
