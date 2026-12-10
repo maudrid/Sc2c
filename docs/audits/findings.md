@@ -1,8 +1,8 @@
 # Audit findings: one list to address
 
-Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-audit1/README.md) and [accuracy review 1](accuracy-review1/README.md), which re-checked every finding of both audits against the code at `8e5ee93`. Each item is one defect: findings that are the same defect in both audits are merged, and the severity and wording are the accuracy review's, not the original audit's. The source IDs lead to the details (the audits' reports for the full finding and suggested fix, the review's area tables for the corrections). Every finding and lead of both audits appears here once, either as an item or under *Dropped*.
+Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-audit1/README.md) and [accuracy review 1](accuracy-review1/README.md), which re-checked every finding of both audits against the code at `8e5ee93`. Each item is one defect, or a family of small defects of one kind (the hardening and per-frame items): findings that are the same defect in both audits are merged, and the severity and wording are the accuracy review's, not the original audit's. The source IDs lead to the details (the audits' reports for the full finding and suggested fix, the review's area tables for the corrections). Every finding and lead of both audits appears here once, either as an item or under *Dropped* (a finding or lead split by parts is labelled with the part). **L*ss*-*n*** is the *n*-th cross-module lead of Gemini's slice *ss*, in the order of [accuracy-review1/08-leads.md](accuracy-review1/08-leads.md).
 
-**Reach** says who can make it happen: **Play** in normal play (one player or several); **Co-op** only with several players; **Mod** only a modified client from an invited guest; **Host** only a hostile or broken host (the client trusts the host); **Save** only a hand-edited or corrupt save; **Content** only a damaged content package; **Test** only a testing option; **Latent** nothing in the game reaches it today.
+**Reach** says who can make it happen: **Play** in normal play (one player or several); **Co-op** only with several players; **Mod** only a modified client from an invited guest; **Host** only a hostile or broken host (the client trusts the host); **Save** only a hand-edited or corrupt save; **Content** only a damaged content package; **Test** only a testing option; **Latent** nothing in the game reaches it today. **rare** means it needs an unlikely timing or setup.
 
 **Status:** all open. Mark an item done here (with its commit) as it's fixed.
 
@@ -19,32 +19,32 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 | # | Finding | Sources | Reach |
 |---|---|---|---|
 | F04 | A group touching a ship in the very frame it enters orbit starts a meeting for a ship in orbit (UQM lets the encounter win); if it turns hostile, `StartBattle` throws uncaught and the host crashes | 06-01 | Play, rare |
-| F05 | During the Earth opening's Ilwrath fight, an ordinary Ilwrath talk throws uncaught and the host's world stops: the visit's starter rejoining and meeting an Ilwrath, or anyone using the broadcaster (a third path, a hyperspace spin finishing, can't happen) | 06-02, 09-02 | Co-op, rare |
+| F05 | During the Earth opening's Ilwrath fight, an ordinary Ilwrath talk throws uncaught and the host's world stops: the visit's starter rejoining and meeting an Ilwrath, or anyone using the broadcaster (a third path, a hyperspace spin finishing, can't happen) | 06-02, 09-02, L06-1, L09-2 | Co-op, rare |
 | F06 | Orbiting the Yehat homeworld again while the fleeing rebel groups are in the system sets their destination to a stale facing (UQM's `NotifyOthers`); a save during that talk (the autosave is enough) is refused on load, giving F03 | 12-01 | Play, rare |
-| F07 | After the Chmmr's bomb, the Melnorme's rescue strip and ship worth price a guest's landers and storage bays at 0 (the shared module cost), though the guest's escort still buys and sells them: a stranded guest loses them for nothing | 10-01 | Co-op, rare |
+| F07 | After the Chmmr's bomb, the Melnorme's rescue strip and ship worth price a guest's landers and storage bays at 0 (the shared module cost), though the guest's escort still buys and sells them: a stranded guest loses them for nothing | 10-01, L10-3 | Co-op, rare |
 | F08 | A failed save write isn't caught: a bare `--save name.json` always fails and hangs `--quit-after`/`--quit-after-join`, a starbase save aborts, and writes aren't atomic (temporary file and rename). The game-over and credits quits don't hang (nothing is saved then) | GDS-02, 01-03 (part) | Play |
 | F09 | `--load` naming a missing file silently starts a new game, whose autosave overwrites the default save | GDS-03, 01-03 (part) | Play |
 | F10 | A connection that never completes a valid hello (silent, malformed, an older client) holds one of the three guest slots for good (the reviewers split Medium/Low) | NET-01, GDS-07, 01-04 (part) | Play |
 | F11 | A guest whose connection dies without a clean disconnect stays in the game repeating its last input until ENet times out; a quick rejoin meanwhile is refused | NET-02, 01-04 (part) | Play |
 | F12 | The system view's stamp cache ignores the story: the Chmmr world keeps its shield after the Chmmr are freed, Spathiwa never gains one (the orbit view is fine) | GDS-05, 01-02 | Play |
-| F13 | The first-run download's step callback sets Godot nodes from a pool thread (Download with an add-on ticked, or "Use a file" with both add-ons); one-time path, could be Low | GDS-04, 01-01 | Play |
-| F14 | RU from nothing: dismiss a fleet ship's last crew member (full ship cost refunded), give the RU away, rehire for the crew price; each cycle makes the ship's cost less the crew price (2,997 RU for a Chmmr). Could be Low as a deliberate cheat between friends (`design.md`'s "money without end") | SYS-01 | Co-op |
+| F13 | The first-run download's step callback sets Godot nodes from a pool thread (Download with an add-on ticked, or "Use a file" with both add-ons); one-time path, could be Low | GDS-04, 01-01, L01-1 | Play |
 
 ## Low: reachable in play
 
 | # | Finding | Sources | Reach |
 |---|---|---|---|
+| F14 | RU from nothing: dismiss a fleet ship's last crew member (full ship cost refunded), give the RU away, rehire for the crew price; each cycle makes the ship's cost less the crew price (2,997 RU for a Chmmr). The review rates it Low as a deliberate cheat between friends (`design.md`'s "money without end"); Claude's audit had Medium | SYS-01 | Co-op |
 | F15 | Sol's groups aren't cleared after the bomb: `EndMeeting` tests `d.Defined` (null once the probe is dead) where UQM clears by the star's generator; test `d.Special` | 12-07 | Play |
-| F16 | A Chmmr-freeing talk dropped mid-way leaves `CHMMR_EMERGING` set and skips `ChmmrFree`'s reply-driven writes (dialogue only; F01's class). No sweep of all 27 scripts for more of this class has been done | 09-04, slice-09 lead | Play |
-| F17 | A host fleet Pkunk about to be reborn is left out of a save written in the one-frame gap before `InterceptPkunkDeath` marks it (`FleetForSave`); only a load from that save loses it | slice-08 lead (new) | Play |
+| F16 | A Chmmr-freeing talk dropped mid-way leaves `CHMMR_EMERGING` set and skips `ChmmrFree`'s reply-driven writes (dialogue only; F01's class). No sweep of all 27 scripts for more of this class has been done | 09-04, L09-1 | Play |
+| F17 | A host fleet Pkunk about to be reborn is left out of a save written in the one-frame gap before `InterceptPkunkDeath` marks it (`FleetForSave`); only a load from that save loses it | L08-3 (its save part; new) | Play |
 | F18 | The Melnorme's "buy" and "sell" stay hidden after credits given or a rainbow world found mid-talk | COM-03, 10-03 | Co-op |
-| F19 | A guest's commander talk while the bomb waits (`CHMMR_BOMB_STATE` 2): the guest hears and uses up the host's "bomb installed" bulletin; a guest opening the starbase burns 14 days without the bomb; the talk is classed as a story talk (only skips notices) | 10-02, 05-06, 09-03, slice-10 lead | Co-op |
+| F19 | A guest's commander talk while the bomb waits (`CHMMR_BOMB_STATE` 2): the guest hears and uses up the host's "bomb installed" bulletin; a guest opening the starbase burns 14 days without the bomb; the talk is classed as a story talk (only skips notices) | 10-02, 05-06, 09-03, L09-3, L10-1 | Co-op |
 | F20 | Another player's portal in reach sends a ship sitting on a portal back into QuasiSpace | 05-01 | Co-op, rare |
 | F21 | When a ship dies in the Last Battle, about half the sentinels chasing it skip the random retarget `differences.md` row 48 asks for | 07-02 | Play |
 | F22 | The Sa-Matra's sentinel bounce angle and home distances aren't seam-aware in the 1.5× arena, the one place row 49's conversions miss (UQM uses the same raw deltas): record in row 49 or convert | 07-03 | Play, rare |
-| F23 | Orz marines' marks are left in the enemy captain's window: when a Shofixti's Glory Device kills them aboard a surviving teammate (and, latent, when a fleet Orz leaves) | 08-02, CMB-03, slice-08 lead | Co-op |
+| F23 | Orz marines' marks are left in the enemy captain's window: when a Shofixti's Glory Device kills them aboard a surviving teammate (and, latent, when a fleet Orz leaves) | 08-02, CMB-03, L08-2 | Co-op |
 | F24 | The Orz finds its turret as "the element after the ship"; when a turret can't be allocated it acts on whatever follows (inherited from UQM, likelier with co-op's fuller lists) | CMB-02, 08-01 | Play, rare |
-| F25 | The hypnotised captain's Ur-Quan group can be dropped or vortexed early for other players (cosmetic; Gemini's radius fix would depart from UQM) | 12-03, slice-12 lead | Co-op |
+| F25 | The hypnotised captain's Ur-Quan group can be dropped or vortexed early for other players (cosmetic; Gemini's suggested radius fix would depart from UQM: see *Dropped*) | 12-03 | Co-op |
 | F26 | A guest's devices left in a container at the Umgah world, not where the journey ship waits, when the guest's closing starts the hypnosis journey in the save's copy (cosmetic: the owner gets them back on rejoin) | 05-02 | Co-op, rare |
 | F27 | A save at the closing lines of a device talk or Fwiffo's drops the meeting's flags, and `TalkWorldOf` picks the wrong table entry for the save's copy | 06-06 | Play, rare |
 | F28 | The Ilwrath fight's alliance talk can start while the host's flagship is exploding in another battle (shows briefly before the game over) | 06-07 | Co-op, rare |
@@ -55,7 +55,7 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 | F33 | The report view's key-up can be swallowed by a mouse-focused About button (focus-out recovers) | 01-06 | Play |
 | F34 | The About screen turns visible behind the first-run and content-error screens, then shows over the game | 01-11 | Play |
 | F35 | A would-be fifth player gets "Could not reach host" after a timeout, never "The game is full": ENet refuses the connection first | 01-04 (part) | Play |
-| F36 | UPnP opens a permanent port mapping and never removes it | GDS-06, 01-09 (part) | Play |
+| F36 | UPnP opens a permanent port mapping and never removes it | GDS-06, 01-09 (1) | Play |
 | F37 | `--join` can't take an IPv6 address; the options have no port range or argument-count checks | GDS-08, 01-12 | Play |
 | F38 | The game-over fade and the captain's log cover a fixed 1024×768, not a resized window | GDS-09, 01-13 | Play |
 | F39 | An encounter screen that can't be drawn is retried and logged every physics frame | GDS-10 | Play |
@@ -68,47 +68,50 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 | F46 | The comm screen's page counter drifts after a page refused during a replier hand-off | 02-08 | Co-op, rare |
 | F47 | An orbiting or landed teammate gets a duplicate edge-marker label in the inner system view | 03-01 | Co-op |
 | F48 | The rescue screen keeps a blank target when another player revives the selected wreck while another remains | 04-05 | Co-op, rare |
-| F49 | Races that need a lost or reordered snapshot: a rescue offer closing its screen, the instant victory's tally cleared, keys routed to the starbase during the commander talk's switch | 04-03, 04-06, 04-10 | Play, rare |
-| F50 | Endgame bookkeeping after a game over: `EndBattle` still pays the win and salvage, `AfterMeetingBattles` runs before the game-over return (no effect: nothing is saved after) | 06-05, slice-06 lead | Play |
-| F51 | Small edge cases: undoing a starbase visit restores the date but not the day's fraction; `Give`, `RemoveEscorts` and `FromLoadout` gaps play can't reach | 05-12 | Play / Latent |
-| F52 | Memory that only grows: `Credits.Calls` while the run-through credits wait; the slide and ending caches kept after the intro (small: about 1.8 MB, not Gemini's 73 MB) | PRS-03, 03-04, slice-03 lead | Play |
-| F53 | Per-frame allocations: the comm screen's keys, layout and strings (PRS-01 = 02-09), the alien window's lists, the hyperspace edge markers, the giving, Devices and rescue screens, subtitles, battle statistics, undisposed `Image`s per texture update, snapshot building and encoding, combat closures, encounter and group loops; redundant redraws. Pool only if profiling says so | PRS-01, PRS-02, PRS-04, GDS-11, 01-08, 01-10, 02-09, 02-10, 03-10, 04-11, 05-11, 06-11, 07-08, 07-11, 08-07, 12-11, slice-02 lead (StarbaseScreenView) | Play |
+| F49 | A rescue offer can close its screen if every snapshot since the rescuer reached the wreck's place was lost | 04-03 | Play, rare |
+| F50 | The instant victory's battle-won tally can be cleared by an older Talk snapshot reordered past the Ended notice | 04-06 | Play, rare |
+| F51 | Keys can be routed to the starbase instead of the comm screen if the one snapshot of the commander talk's switch is lost (the host drops them) | 04-10 | Play, rare |
+| F52 | Endgame bookkeeping after a game over: `EndBattle` still pays the win and salvage, `AfterMeetingBattles` runs before the game-over return (no effect: nothing is saved after) | 06-05, L06-2 (its second part) | Play |
+| F53 | Small edge cases: undoing a starbase visit restores the date but not the day's fraction; `Give`, `RemoveEscorts` and `FromLoadout` gaps play can't reach | 05-12 | Play (the rest latent) |
+| F54 | Docs that don't match the code: `TalkingPetScript`'s class doc; `CheckRaceGrowth`'s comments | COM-05, STY-03 | Play |
+| F55 | Memory kept longer than needed: `Credits.Calls` grows while the run-through credits wait, and `SilhouetteMarks._all` during a battle; the slide and ending caches are held after the intro (small: about 1.8 MB, not Gemini's 73 MB) | PRS-03, 03-04, 07-11, L03-2 | Play |
+| F56 | Per-frame allocations: the comm screen's keys, layout and strings (PRS-01 = 02-09), the alien window's lists, the hyperspace edge markers, the giving, Devices and rescue screens, subtitles, battle statistics, undisposed `Image`s per texture update, snapshot building and encoding, combat closures, encounter and group loops; redundant redraws. Pool only if profiling says so | PRS-01, PRS-02, PRS-04, GDS-11, 01-08, 01-10, 02-09, 02-10, 03-10, 04-11, 05-11, 06-11, 07-08, 08-07, 12-11, L02-5 | Play |
 
 ## Low: hardening against bad input
 
 | # | Finding | Sources | Reach |
 |---|---|---|---|
-| F54 | Unchecked snapshot values from the host can hang the client (`StarEntry.Animate`'s facing; `CommText` on a word wider than the line, also reachable from changed content; the lander gauges' counts) or throw (battle camera zoom 0, negative facings, star, planet and ship indices, zoom radius 0, hold minerals and counts, module costs, the comm screen's `Fade` index, `CommView.Show`'s script name, wire codec edge cases). Exceptions are logged and the client carries on broken | NET-05, 04-02, 02-02, 02-03, 02-04, 03-02, 03-09, 07-05, 01-07, 04-09, slice-01/02/03/07 leads, review 02's `Fade` note | Host |
-| F55 | Load validation gaps: the clock (month 13 crashes at the next day), four number settings, no host or two hosts, duplicate ids, hyperspace facing, null velocity, mineral sums, a huge bio-data sum reaching the Melnorme's sale as a negative number (`NumberTracks` throws), fuel price 0 (divide by zero; the 255 limit matches UQM), device uniqueness game-wide, a far `StarJustLeft` (`checked((short))` overflow), unbounded sampling loops, `IpFlight.Restore`'s ranges | WLD-02, 05-04, 05-05, 10-05, STY-02, 12-02, 12-05, 12-06, slice-05/10/12 leads | Save |
-| F56 | Guest input without limits: far-future input frames grow the host's buffer (freed on leave); the hello's id and name have no limits (an empty id accepted) | WLD-01, NET-03, 05-03, NET-04, 04-08, slice-04/05 leads | Mod |
-| F57 | Fractional fuel rounded and truncated at the starbase makes fuel from 1/100-unit gifts (the giving screen sends whole units) | SYS-02 | Mod |
-| F58 | Testing options: `--seconds-per-day NaN` or `Infinity` makes every save throw (F08's path); `--start-fuel`'s unchecked multiply; orbit scans tick under the game-over screen | review 01's note, 04-12 | Test |
+| F57 | Unchecked snapshot values from the host can hang the client (`StarEntry.Animate`'s facing; `CommText` on a word wider than the line, also reachable from changed content; the lander gauges' counts) or throw (battle camera zoom 0, negative facings, star, planet and ship indices, zoom radius 0, hold minerals and counts, module costs, the comm screen's `Fade` index, `CommView.Show`'s script name, wire codec edge cases). Exceptions are logged and the client carries on broken | NET-05, 04-02, 02-02, 02-03, 02-04, 03-02, 03-09, 07-05, 01-07, 04-09, L01-3, L01-4, L02-1, L02-2, L03-1, L03-3, L04-3, L07-1, review 02's `Fade` note | Host |
+| F58 | Load validation gaps: the clock (month 13 crashes at the next day), four number settings, no host or two hosts, duplicate ids, hyperspace facing, null velocity, mineral sums, a huge bio-data sum reaching the Melnorme's sale as a negative number (`NumberTracks` throws), fuel price 0 (divide by zero; the 255 limit matches UQM), device uniqueness game-wide, a far `StarJustLeft` (`checked((short))` overflow), unbounded sampling loops, `IpFlight.Restore`'s ranges | WLD-02, 05-04, 05-05, 10-05, STY-02, 12-02, 12-05, 12-06, L05-2, L10-2, L12-4 | Save |
+| F59 | Guest input frames have no window: far-future frames grow the host's input buffer for as long as the guest stays (freed on leave) | WLD-01, NET-03, 05-03, L04-1, L05-1 | Mod |
+| F60 | The hello's player id and name have no limits (an empty id accepted, as an empty `player-id.txt` gives); gifts refuse ids over 64 characters | NET-04, 04-08 | Mod; Play (the empty file) |
+| F61 | Fractional fuel rounded and truncated at the starbase makes fuel from 1/100-unit gifts (the giving screen sends whole units) | SYS-02 | Mod |
+| F62 | Testing options: `--seconds-per-day NaN` or `Infinity` makes every save throw (F08's path); `--start-fuel`'s unchecked multiply; orbit scans tick under the game-over screen | review 01's note, 04-12 | Test; Play (the scans, no visible effect) |
 
-## Latent (only if the host ever becomes a client of its own world)
+## Latent (nothing in the game reaches these today)
 
 | # | Finding | Sources | Reach |
 |---|---|---|---|
-| F59 | A host's fleet Pkunk mid-rebirth (or a fleet ship exploding) when the host leaves stays in the battle uncontrolled | CMB-01, 07-01, 06-04, slice-06/07/08 leads | Latent |
-| F60 | `LeaveNow` doesn't spawn the next standalone ship when the display list is full | 07-04 | Latent |
+| F63 | A host's fleet Pkunk mid-rebirth (or a fleet ship exploding) when the host leaves stays in the battle uncontrolled (only if the host ever becomes a client of its own world) | CMB-01, 07-01, 06-04, L06-3, L07-2, L07-3, L08-3 (its disconnect part) | Latent |
+| F64 | `LeaveNow` doesn't spawn the next standalone ship when the display list is full (only if a side with a waiting ship outside an armada calls `Leave`) | 07-04 | Latent |
 
 ## For the owner (design, or a departure from UQM)
 
 | # | Question | Sources |
 |---|---|---|
-| F61 | The Ur-Quan's memory of the hypnosis is shared, so a second hypnotised captain is greeted as a repeat victim: keep (story flags are shared) or make it per player? | COM-04 |
-| F62 | The Zoq-Fot-Pik's tongue counter (and the Slylandro's weapon counter) underflow on two hits in one frame, as in UQM, a little likelier in co-op: keep UQM's behaviour or fix it as a recorded departure? | 08-03, 08-04 |
+| F65 | The Ur-Quan's memory of the hypnosis is shared, so a second hypnotised captain is greeted as a repeat victim. The review rates it Info: the owner's rule that story flags are shared already covers it; make it per player only if you want an exception | COM-04 |
+| F66 | The Zoq-Fot-Pik's tongue counter (and the Slylandro's weapon counter) underflow on two hits in one frame, as in UQM, a little likelier in co-op: keep UQM's behaviour or fix it as a recorded departure? | 08-03, 08-04 |
 
 ## Info (no action needed unless the code is touched)
 
 | # | Note | Sources |
 |---|---|---|
-| F63 | Docs that don't match the code: `TalkingPetScript`'s class doc; `CheckRaceGrowth`'s comments | COM-05, STY-03 |
-| F64 | Guards that don't match their docs: `MoveRosterCrew` and `DiscardCargo` don't refuse a meeting (the client closes the menus; only the sub-second spin leaves the roster open) | WLD-03, 05-07, slice-05 lead |
-| F65 | Code tidiness: nullable warnings, `RosterPanel` throwaway, `Main.cs` size and duplicated upload code, unused local and repeated lookups in `BattleLooks`, the font set implicitly in `ShowShipCrew`, `IlwrathShip`'s duplicated init, comments | 01-14, 01-15, 02-13, 02-14, 08-08 |
-| F66 | Defensive checks for values that can't be bad today: ambient animation index `>= 0`, color-fade redraws while paused, `UqmCanvas.Clear`'s clip origin, fade arithmetic and entry lengths, degenerate animation frames, clocks without reset, `RunningAway` classing the Sa-Matra, signed remainders in talk colour maps, `Orz.Aboard` and the phoenix's stale references, the second player's `PassedThrough` one frame late, `FollowSystemStory`'s moon check, `CommView.Show`'s early return, `StepFrame` after a story pause | 02-12, 03-05, 03-06, 03-08, 03-11, 03-12, 07-07, 07-09, 07-10, 08-05, 08-06, 09-07, 12-10, slice-02/06/12 leads |
+| F67 | Guards that don't match their docs: `MoveRosterCrew` and `DiscardCargo` don't refuse a meeting (the client closes the menus; only the sub-second spin leaves the roster open) | WLD-03, 05-07, L05-4 |
+| F68 | Code tidiness: nullable warnings, `RosterPanel` throwaway, the `DeviceUsed` enum check and the always-appended `_log`, `AddonRow`'s undisposed cancellation source, `Main.cs` size and duplicated upload code, unused local and repeated lookups in `BattleLooks`, the font set implicitly in `ShowShipCrew`, `IlwrathShip`'s duplicated init, comments | 01-14, 01-15, 02-13, 02-14, 08-08, 01-09 (2) |
+| F69 | Defensive checks for values that can't be bad today: ambient animation index `>= 0`, color-fade redraws while paused, `UqmCanvas.Clear`'s clip origin, fade arithmetic and entry lengths, degenerate animation frames, clocks without reset, `RunningAway` classing the Sa-Matra, signed remainders in talk colour maps, `Orz.Aboard`'s reference without the ship's identity, the second player's `PassedThrough` one frame late, `FollowSystemStory`'s moon check, `CommView.Show`'s early return | 02-12, 03-05, 03-06, 03-08, 03-11, 03-12, 07-07, 08-05, 09-07, 12-10, L02-3, L02-4, L12-3 |
 
 ## Dropped (checked, nothing to fix)
 
-- **Inaccurate:** 03-03 (each meeting's talk has a new key), 03-07 (matches UQM), 04-07 (no trigger), 06-10 (`StartEncounter` already caps ships), 09-06 (matches UQM); leads: slice-01's guest handlers (each checks its arguments), slice-12's stale `StarJustLeft` (the crossing clears it), slice-12's hypnosis radius (matches UQM's genpet.c).
-- **Not a defect:** 04-01 (the giving screen is covered and its keys taken), 04-04 (UnreliableOrdered drops late snapshots), 05-08 (copies UQM), 05-09, 05-10, 06-08, 06-09 (unreachable: the guard is elsewhere or only tests call it), 06-03 (latent, and saves made in play load), 07-06 (`differences.md` row 53), 12-08 (main thread only), slice-08's fleeing player kept as a target (row 48).
-- **UQM's own behaviour, recorded:** 12-04 (row 70).
+- **Inaccurate:** 03-03 (each meeting's talk has a new key), 03-07 (matches UQM), 04-07 (no trigger), 06-10 (`StartEncounter` already caps ships), 09-06 (matches UQM); leads: L01-5, the guest handlers (each checks its arguments); L12-1, a stale `StarJustLeft` (the crossing clears it); L12-2, the hypnosis radius (matches UQM's genpet.c).
+- **Not a defect:** 04-01 (the giving screen is covered and its keys taken), 04-04 (UnreliableOrdered drops late snapshots), 05-08 (copies UQM), 05-09, 05-10, 06-08, 06-09 (unreachable: the guard is elsewhere or only tests call it), 06-03 (latent, and saves made in play load), 07-06 (`differences.md` row 53), 12-08 and L01-2 (main thread only), 01-09 (3) (the content package kept open is used for the session), L08-1 (a fleeing player kept as a target, row 48), L04-2 (= 04-01), L05-3 (= 05-09), L06-4 (= 06-03), L06-2's first part (the frame's rest after a story pause).
+- **UQM's own behaviour:** 12-04 (recorded in row 70); 07-09 (the Sa-Matra's immediate weapon without a function, unreachable), 07-10 (`ModifySilhouette`'s uncapped loop on bad content), 08-06 (the phoenix's stale reference, overwritten on every warp-in). 08-03 and 08-04 are the owner's question above.
