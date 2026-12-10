@@ -370,8 +370,10 @@ public sealed class SyreenScript : CommScript
             NPCPhrase("HORRIBLE_TRUTH");
 
             T.SetSegue(Segue.Peace);
+            _visitsBeforeTruth = GetGameState("SYREEN_HOME_VISITS");
             SetGameState("SYREEN_HOME_VISITS", 0);
             SetGameState("SYREEN_KNOW_ABOUT_MYCON", 1);
+            _truthTold = true;
 
             SyreenShuttle(0);
             return;
@@ -606,6 +608,29 @@ public sealed class SyreenScript : CommScript
             SyreenVault(0);
         }
         SetGameState("SYREEN_HOME_VISITS", (byte)numVisits);
+    }
+
+    // Not UQM's (a talk there is left only by its end, an abort losing
+    // SYREEN_KNOW_ABOUT_MYCON too): the horrible truth told and the
+    // shuttle not given, a talk dropped now would leave the Syreen knowing
+    // about the Mycon with no shuttle, and every later talk goes to the
+    // vault's (syreenc.c's MUST_ACT for it is #ifdef NEVER), so the
+    // shuttle, the vault and the ambush would be lost for good. The
+    // dropped talk takes the truth back instead, as UQM's abort would:
+    // SYREEN_KNOW_ABOUT_MYCON 0 and SYREEN_HOME_VISITS as they were
+    // before it, so the egg case can be shown again.
+    private bool _truthTold;
+    private int _visitsBeforeTruth;
+
+    protected internal override bool SettlesWhenDropped =>
+        _truthTold && GetGameState("SYREEN_SHUTTLE") == 0;
+
+    protected internal override void DroppedUnfinished(ITalkStory story)
+    {
+        if (!_truthTold || story.Get("SYREEN_SHUTTLE") != 0)
+            return;
+        story.Set("SYREEN_KNOW_ABOUT_MYCON", 0);
+        story.Set("SYREEN_HOME_VISITS", _visitsBeforeTruth);
     }
 
     protected internal override void Init()

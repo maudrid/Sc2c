@@ -288,6 +288,52 @@ public class ArilouSyreenChmmrTests
     }
 
     [ContentFact]
+    public void AFirstTalkAtTheArilousHomeworldDroppedMidwayRunsItsHomeworldEnd()
+    {
+        // Not UQM's (an abort there loses the Intro's writes too): a first homeworld talk keeps the Intro's
+        // MET_ARILOU and ARILOU_HOME_VISITS 1 at once, and post_arilou_enc's homeworld branch (keyed on
+        // ARILOU_HOME_VISITS at most 1) would never run for it once dropped. A save mid-talk settles it in the
+        // saved copy (the live story and talk untouched), a player leaving settles it on the story.
+        var world = NewGame("g");
+        var story = world.Story!;
+        var m = MeetAtHome(world, "g");
+        Assert.Equal((1, 1, 0), (story.Get("MET_ARILOU"), story.Get("ARILOU_HOME_VISITS"), story.Get("UMGAH_ZOMBIE_BLOBBIES")));
+        Assert.True(m.Talk!.SettlesWhenDropped);
+        story.Set("UMGAH_VISITS", 2);
+        story.Set("UMGAH_HOME_VISITS", 3);
+        var saved = HostSave.FromJson(HostSave.ToJson(world), world.Systems!, TestContent.Shapes).Story!;
+        Assert.Equal((1, 0, 0, 3, 1), (saved.Get("UMGAH_ZOMBIE_BLOBBIES"), saved.Get("UMGAH_VISITS"),
+            saved.Get("UMGAH_HOME_VISITS"), saved.Get("ARILOU_MANNER"), saved.Get("ARILOU_HOME_VISITS")));
+        Assert.Equal((0, 2, 3, 0), (story.Get("UMGAH_ZOMBIE_BLOBBIES"), story.Get("UMGAH_VISITS"),
+            story.Get("UMGAH_HOME_VISITS"), story.Get("ARILOU_MANNER")));
+        world.Leave("g");
+        Assert.Equal((1, 0, 0, 3), (story.Get("UMGAH_ZOMBIE_BLOBBIES"), story.Get("UMGAH_VISITS"),
+            story.Get("UMGAH_HOME_VISITS"), story.Get("ARILOU_MANNER")));
+        Assert.Contains(new StateSet("UMGAH_ZOMBIE_BLOBBIES", 1), m.Talk.Events);
+
+        // Angry at home (ARILOU_MANNER 1: the Intro sets ARILOU_HOME_VISITS 1 every visit): friends for good as
+        // its end would make them; a later friendly visit (ARILOU_HOME_VISITS past 1) has nothing to settle, as
+        // its end has nothing.
+        world = NewGame();
+        story = world.Story!;
+        story.Set("MET_ARILOU", 1);
+        story.Set("ARILOU_MANNER", 1);
+        story.Set("ARILOU_HOME_VISITS", 4);
+        m = MeetAtHome(world, "h");
+        Assert.True(Said(m.Talk!, "INIT_ANGRY_HWLD_HELLO"));
+        Assert.True(m.Talk!.SettlesWhenDropped);
+        saved = HostSave.FromJson(HostSave.ToJson(world), world.Systems!, TestContent.Shapes).Story!;
+        Assert.Equal((1, 3), (saved.Get("UMGAH_ZOMBIE_BLOBBIES"), saved.Get("ARILOU_MANNER")));
+        world = NewGame();
+        world.Story!.Set("MET_ARILOU", 1);
+        world.Story.Set("ARILOU_MANNER", 3);
+        world.Story.Set("ARILOU_HOME_VISITS", 1);
+        m = MeetAtHome(world, "h");
+        Assert.Equal(2, world.Story.Get("ARILOU_HOME_VISITS"));
+        Assert.False(m.Talk!.SettlesWhenDropped);
+    }
+
+    [ContentFact]
     public void AnAttackAngersTheArilouForEveryoneAndTheyWontFightAgain()
     {
         // The encounter screen's Attack: the battle against their ships; post_arilou_enc after a hostile
@@ -428,6 +474,52 @@ public class ArilouSyreenChmmrTests
         Assert.True(Said(m.Talk!, "GOODBYE_AFTER_AMBUSH"));
         MeetingTests.HearClosing(world, "g");
         Assert.Equal(1, story.Get("SYREEN_HOME_VISITS"));
+    }
+
+    [ContentFact]
+    public void ASyreenTalkDroppedAfterTheTruthBeforeTheShuttleTakesTheTruthBack()
+    {
+        // Not UQM's (an abort there loses SYREEN_KNOW_ABOUT_MYCON too): the egg case shown, the horrible truth
+        // sets SYREEN_KNOW_ABOUT_MYCON (and SYREEN_HOME_VISITS 0) before the shuttle's replies; every later talk
+        // with it set and no shuttle goes to the vault's (syreenc.c's MUST_ACT is #ifdef NEVER). A talk dropped
+        // there takes the truth back: in a save's copy (the live talk untouched), or as its player leaves.
+        var world = NewGame("g");
+        var story = world.Story!;
+        int star = Star(world, "SYREEN_DEFINED");
+        story.Set("KNOW_ABOUT_SHATTERED", 3);
+        story.Set("SYREEN_HOME_VISITS", 1);
+        world.SetDevice("g", "EGG_CASE0_ON_SHIP");
+        world.PutInSystem("h", Sol);
+        world.PutInOrbit("g", star, 0, 0);
+        var m = world.MeetingOf("g")!;
+        Assert.True(Said(m.Talk!, "HELLO_BEFORE_AMBUSH_2"));
+        Assert.Equal(2, story.Get("SYREEN_HOME_VISITS"));
+        Choose(world, "g", "have_proof", "look_at_egg_sacks");
+        Assert.True(Said(m.Talk!, "HORRIBLE_TRUTH"));
+        Assert.Equal((1, 0), (story.Get("SYREEN_KNOW_ABOUT_MYCON"), story.Get("SYREEN_HOME_VISITS")));
+        Assert.True(m.Talk!.SettlesWhenDropped);
+        var saved = HostSave.FromJson(HostSave.ToJson(world), world.Systems!, TestContent.Shapes).Story!;
+        Assert.Equal((0, 2), (saved.Get("SYREEN_KNOW_ABOUT_MYCON"), saved.Get("SYREEN_HOME_VISITS")));
+        Assert.Equal((1, 0), (story.Get("SYREEN_KNOW_ABOUT_MYCON"), story.Get("SYREEN_HOME_VISITS")));
+        world.Leave("g");
+        Assert.Equal((0, 2), (story.Get("SYREEN_KNOW_ABOUT_MYCON"), story.Get("SYREEN_HOME_VISITS")));
+        Assert.Null(world.DialogueLocks!.Holder("SYREEN_CONVERSATION"));
+        // The next talk is before the truth again: an egg case can be shown again (another: the guest's is
+        // in the container they left).
+        world.SetDevice("h", "EGG_CASE1_ON_SHIP");
+        world.PutInSystem("h", star);
+        world.PutInOrbit("h", star, 0, 0);
+        m = world.MeetingOf("h")!;
+        Assert.True(Said(m.Talk!, "HELLO_BEFORE_AMBUSH_3"));
+        Choose(world, "h", "have_proof", "look_at_egg_sacks");
+        Assert.True(m.Talk!.SettlesWhenDropped);
+        // Once the shuttle is given there's nothing to take back.
+        Choose(world, "h", "whats_next_step", "where_is_it");
+        Assert.True(Said(m.Talk!, "GIVE_SHUTTLE"));
+        Assert.Equal(1, story.Get("SYREEN_SHUTTLE"));
+        Assert.False(m.Talk!.SettlesWhenDropped);
+        saved = HostSave.FromJson(HostSave.ToJson(world), world.Systems!, TestContent.Shapes).Story!;
+        Assert.Equal((1, 1), (saved.Get("SYREEN_KNOW_ABOUT_MYCON"), saved.Get("SYREEN_SHUTTLE")));
     }
 
     // ---------------------------------------------------------------- the Chmmr

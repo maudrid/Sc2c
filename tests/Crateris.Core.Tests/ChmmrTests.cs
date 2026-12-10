@@ -314,6 +314,46 @@ public class ChmmrTests
     }
 
     [ContentFact]
+    public void AFreeingTalkDroppedBeforeTheLogsSettlesWhatTheyWrite()
+    {
+        // Not UQM's (an abort there loses CHMMR_UNLEASHED too): the freeing talk's Intro sets CHMMR_UNLEASHED,
+        // so no later talk is this one; every way on reaches the logs (ChmmrFree's second part), which write
+        // CHMMR_EMERGING 0 (the first reply does already) and AWARE_OF_SAMATRA. A talk dropped before them
+        // settles both: in a save's copy (the live talk untouched), or as its player leaves.
+        var world = NewGame();
+        var story = world.Story!;
+        world.SetDevice("g", "SUN_DEVICE_ON_SHIP");
+        Assert.Null(Orbit(world, "g"));
+        Assert.Equal(DeviceOutcome.ChmmrFreed, world.UseDevice("g", Id("SUN_EFFICIENCY_DEVICE")));
+        var m = world.MeetingOf("g")!;
+        Assert.True(Said(m.Talk!, "WHO_ARE_YOU"));
+        Assert.True(m.Talk!.SettlesWhenDropped);
+        var saved = HostSave.FromJson(HostSave.ToJson(world), world.Systems!, TestContent.Shapes).Story!;
+        Assert.Equal((1, 0, 1), (saved.Get("CHMMR_UNLEASHED"), saved.Get("CHMMR_EMERGING"), saved.Get("AWARE_OF_SAMATRA")));
+        Assert.Equal((1, 0), (story.Get("CHMMR_EMERGING"), story.Get("AWARE_OF_SAMATRA")));
+        Choose(world, "g", "i_am_savior");
+        Assert.True(Said(m.Talk, "WHY_HAVE_YOU_FREED_US"));
+        Assert.Equal(0, story.Get("CHMMR_EMERGING"));
+        Assert.True(m.Talk.SettlesWhenDropped);
+        int events = m.Talk.Events.Count;
+        world.Leave("g");
+        Assert.Equal((0, 1), (story.Get("CHMMR_EMERGING"), story.Get("AWARE_OF_SAMATRA")));
+        Assert.Equal(new TalkEvent[] { new StateSet("AWARE_OF_SAMATRA", 1) }, m.Talk.Events.Skip(events));
+        Assert.Null(world.DialogueLocks!.Holder("CHMMR_CONVERSATION"));
+
+        // Once the logs are heard there's nothing to settle.
+        world = NewGame();
+        world.SetDevice("h", "SUN_DEVICE_ON_SHIP");
+        Assert.Null(Orbit(world, "h"));
+        Assert.Equal(DeviceOutcome.ChmmrFreed, world.UseDevice("h", Id("SUN_EFFICIENCY_DEVICE")));
+        m = world.MeetingOf("h")!;
+        Choose(world, "h", "i_am_savior", "serious_1");
+        Assert.True(Said(m.Talk!, "WILL_HELP_ANALYZE_LOGS"));
+        Assert.Equal(1, world.Story!.Get("AWARE_OF_SAMATRA"));
+        Assert.False(m.Talk!.SettlesWhenDropped);
+    }
+
+    [ContentFact]
     public void TheSunDeviceWritesNothingWhileAnotherPlayerTalksToTheChmmr()
     {
         var world = NewGame();

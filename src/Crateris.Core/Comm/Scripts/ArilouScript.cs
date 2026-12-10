@@ -532,15 +532,39 @@ public sealed class ArilouScript : CommScript
             }
         }
 
-        if (InQuasiSpace && GetGameState("ARILOU_HOME_VISITS") <= 1)
-        {
-            SetGameState("UMGAH_ZOMBIE_BLOBBIES", 1);
-            SetGameState("UMGAH_VISITS", 0);
-            SetGameState("UMGAH_HOME_VISITS", 0);
+        if (InQuasiSpace)
+            AtHome(T);
+    }
 
-            if (GetGameState("ARILOU_MANNER") < 2)
-                SetGameState("ARILOU_MANNER", 3);
-        }
+    // post_arilou_enc's homeworld branch, on the talk's story or a dropped
+    // talk's (DroppedUnfinished).
+    private static void AtHome(ITalkStory story)
+    {
+        if (story.Get("ARILOU_HOME_VISITS") > 1)
+            return;
+        story.Set("UMGAH_ZOMBIE_BLOBBIES", 1);
+        story.Set("UMGAH_VISITS", 0);
+        story.Set("UMGAH_HOME_VISITS", 0);
+
+        if (story.Get("ARILOU_MANNER") < 2)
+            story.Set("ARILOU_MANNER", 3);
+    }
+
+    // Not UQM's (a talk there is left only by its end, an abort losing its
+    // Intro's writes too): a talk at their homeworld dropped before its end
+    // keeps the Intro's MET_ARILOU and ARILOU_HOME_VISITS, so the
+    // post-encounter's homeworld branch, keyed on ARILOU_HOME_VISITS at
+    // most 1, would never run for it; it runs as the talk is dropped
+    // instead (the zombies, the Arilou friends for good). The hostile
+    // branch is left out: a dropped talk has no fight, and the homeworld
+    // branch leaves the manner as a hostile end would (3, or 2 for good).
+    protected internal override bool SettlesWhenDropped =>
+        InQuasiSpace && GetGameState("ARILOU_HOME_VISITS") <= 1;
+
+    protected internal override void DroppedUnfinished(ITalkStory story)
+    {
+        if (InQuasiSpace)
+            AtHome(story);
     }
 
     protected internal override void Init()

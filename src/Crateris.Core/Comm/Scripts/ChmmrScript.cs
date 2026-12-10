@@ -252,6 +252,7 @@ public sealed class ChmmrScript : CommScript
         }
         else
         {
+            _freeing = false;
             NPCPhrase("WILL_HELP_ANALYZE_LOGS");
 
             if (GetGameState("AWARE_OF_SAMATRA") != 0)
@@ -491,9 +492,30 @@ public sealed class ChmmrScript : CommScript
                 }
 
                 SetGameState("CHMMR_UNLEASHED", 1);
+                _freeing = true;
             }
             SetGameState("CHMMR_HOME_VISITS", numVisits);
         }
+    }
+
+    // Not UQM's (a talk there is left only by its end, an abort losing
+    // CHMMR_UNLEASHED too): the freeing talk's Intro sets CHMMR_UNLEASHED,
+    // so every later talk is the unleashed one, and its every way on
+    // reaches the logs (ChmmrFree's second part) before it can end. A talk
+    // dropped before them settles what they'd write: CHMMR_EMERGING 0 and
+    // the Sa-Matra known (AWARE_OF_SAMATRA). Their words are lost.
+    private bool _freeing;
+
+    protected internal override bool SettlesWhenDropped => _freeing;
+
+    protected internal override void DroppedUnfinished(ITalkStory story)
+    {
+        if (!_freeing)
+            return;
+        if (story.Get("CHMMR_EMERGING") != 0)
+            story.Set("CHMMR_EMERGING", 0);
+        if (story.Get("AWARE_OF_SAMATRA") == 0)
+            story.Set("AWARE_OF_SAMATRA", 1);
     }
 
     protected internal override void Init()
