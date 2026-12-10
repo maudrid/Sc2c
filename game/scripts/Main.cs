@@ -579,8 +579,12 @@ public partial class Main : Node2D
             string kept = $"{load}.{DateTime.Now:yyyyMMdd-HHmmss}.bad";
             try
             {
-                File.Move(load, kept);
-                Log($"The unloadable save was kept as {kept}");
+                // Gone meanwhile (the player moved it): nothing to keep, nothing a new game would write over.
+                if (File.Exists(load))
+                {
+                    File.Move(load, kept);
+                    Log($"The unloadable save was kept as {kept}");
+                }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
