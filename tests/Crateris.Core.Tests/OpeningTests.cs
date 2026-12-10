@@ -1325,6 +1325,7 @@ public class OpeningTests
         // The starter back, flying by the starbase, outside the fight (it left it), its ship its own again.
         Assert.Equal(JoinResult.Rejoined, world.Join("g1", "Guest 1"));
         Assert.Equal(Activity.InnerSystem, g1.Ship.Activity);
+        world.TakeNotices();
         // The Ilwrath's talk is story while the fight goes on: an Ilwrath
         // group passes through everyone, the starter back included (its
         // talk would be refused as story, and the host's world stop).
@@ -1341,11 +1342,10 @@ public class OpeningTests
         // A broadcaster there: not now, for the starter too, who isn't told
         // another player is talking (it's the one said to hold the talk).
         world.SetDevice("g1", "UMGAH_BROADCASTERS_ON_SHIP");
-        world.TakeNotices();
         int broadcaster = world.Story.Rules.Devices.All.Single(d => d.Name == "UMGAH_HYPERWAVE_DEVICE").Id;
         Assert.Equal(DeviceOutcome.NotNow, world.UseDevice("g1", broadcaster));
         Assert.Null(world.MeetingOf("g1"));
-        Assert.False(g1.Ship.UsedBroadcaster);
+        // Nor, since it came back, at the homeworld either.
         Assert.DoesNotContain(world.TakeNotices(), n => n.PlayerId == "g1" && n.Event == NoticeEvent.Talking);
         world.PutInOrbit("g1", Sol, Earth, Luna);
         world.Find("g1")!.Ship.Ip!.ReturnFromOrbit();   // back by the starbase

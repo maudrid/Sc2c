@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-12-10. Fixing the audits' findings (`docs/audits/findings.md`): F01, F02 and F16 fixed in `c3ccaf8`, F03 and F09 in `7e22585`, each reviewed and reported. The owner then said to go on without stopping, then narrowed it to two more items with their review rounds, then stop: F04 (a group's touch in the frame a ship reaches a world) fixed in `50682cd`, reviewed in four rounds (fixes `21c4c03`, `8a54572`, `00892f8`; round 4 found only this handoff behind); the second, F05 (the Ilwrath talk during the Earth opening's fight), fixed in `1c470a6`, in review (round 1's fixes `66bed2e`, round 2's the next commit).
+**Last updated:** 2026-12-10. Fixing the audits' findings (`docs/audits/findings.md`): F01, F02 and F16 fixed in `c3ccaf8`, F03 and F09 in `7e22585`, each reviewed and reported. The owner then said to go on without stopping, then narrowed it to two more items with their review rounds, then stop: F04 (a group's touch in the frame a ship reaches a world) fixed in `50682cd`, reviewed in four rounds (fixes `21c4c03`, `8a54572`, `00892f8`; round 4 found only this handoff behind); the second, F05 (the Ilwrath talk during the Earth opening's fight), fixed in `1c470a6`, in review (round 1's fixes `66bed2e`, round 2's `c73f81e`, round 3's the next).
 
 ## Where things are
 
