@@ -4,7 +4,7 @@
 
 ## How it was done
 
-The owner asked for both audits to be reviewed for accuracy. Seven Claude agents, one per code area, re-traced every finding of both audits in the code (and in UQM 0.8.0's C where a finding claims a departure or an inheritance) without trusting either audit or the earlier verifications. They checked four things for each finding: the mechanism, whether its failure scenario can happen in play (and who can reach it), its file:line references, and its severity. Among the findings re-traced were Gemini's 93 Medium, Low and Info findings, which nobody had checked before, and the 25 verdicts in [`gemini-audit1/verification.md`](../gemini-audit1/verification.md). No code was changed and nothing was run. Each area's table, with one row per finding and its evidence, is in its own file:
+The owner asked for both audits to be reviewed for accuracy. Seven Claude agents, one per code area, re-traced every finding of both audits in the code (and in UQM 0.8.0's C where a finding claims a departure or an inheritance) without trusting either audit or the earlier verifications. They checked four things for each finding: the mechanism, whether its failure scenario can happen in play (and who can reach it), its file:line references, and its severity. Among the findings re-traced were Gemini's 93 Medium, Low and Info findings, which nobody had checked before, and the 25 verdicts in [`gemini-audit1/verification.md`](../gemini-audit1/verification.md). Round 1 of this review's own review found Gemini's "Cross-module leads" (40 bullets ending its slice files) unchecked; an eighth agent then gave each a verdict ([08-leads.md](08-leads.md), below). No code was changed and nothing was run. Each area's table, with one row per finding and its evidence, is in its own file:
 
 | # | Area | Report | Claude | Gemini | Findings |
 |---|---|---|---|---|---|
@@ -16,6 +16,7 @@ The owner asked for both audits to be reviewed for accuracy. Seven Claude agents
 | 6 | Talks | [06-comm.md](06-comm.md) | COM-01..05 | 09-01..09-07, 10-01..10-05 | 17 |
 | 7 | Systems, story, content | [07-systems.md](07-systems.md) | SYS-01, 02, STY-01..04 | 12-01..12-11 | 17 |
 | | **Total** | | **37** | **118** | **155** |
+| 8 | Gemini's cross-module leads | [08-leads.md](08-leads.md) | | 40 leads | 40 |
 
 Verdicts: **Accurate** (the mechanism and scenario hold as written), **Partly accurate** (the mechanism is real, but part of the scenario, the reach or the size is wrong), **Inaccurate** (it doesn't happen), **Not a defect** (deliberate and recorded, by design, or reachable only from tests), **UQM's own behaviour** (ported faithfully from UQM 0.8.0).
 
@@ -26,7 +27,7 @@ Verdicts: **Accurate** (the mechanism and scenario hold as written), **Partly ac
 | Claude audit 1 | 31 | 6 | 0 | 0 | 0 | 37 |
 | Gemini audit 1 | 57 | 39 | 5 | 11 | 6 | 118 |
 
-**Claude audit 1 is accurate.** Every one of its findings has a real mechanism, and no severity changes except the four noted below. The six partly accurate findings overstate one part of their scenario:
+**Claude audit 1 is accurate.** Every one of its findings has a real mechanism, and its severities stand except for the few noted below. The six partly accurate findings overstate one part of their scenario:
 
 - **COM-01** (High, kept): "for good" is overstated. A first Arilou homeworld talk dropped after the portal reply, or during the angry branch, sets itself right on the next visit, and attacking a hyperspace Arilou group resets the visits so the next homeworld talk sets the zombies. The loss is real for a friendly first visit dropped before the portal reply, until that unlikely attack. Its `:475` reference is the angry branch, which heals itself.
 - **GDS-02**: the quit hangs at the game-over Enter and at the credits' end can't happen. With `World.GameOver` set, `HostSession.SaveJson()` returns null (HostSession.cs:131-132), so `SaveGame` writes nothing and `Finish` reaches `Quit`. The bare `--save name.json` hang with `--quit-after`, the starbase-save abort and the non-atomic writes hold.
@@ -37,7 +38,7 @@ Verdicts: **Accurate** (the mechanism and scenario hold as written), **Partly ac
 
 Smaller slips in Claude's text: GDS-06 says "UDP 5000-something", but the default port is 24642 (Protocol.cs:249). COM-03 cites `:909` as a `DisablePhrase`; the only one is at `:849`. COM-04's line references are a few lines off. PRS-01's "every frame" is every physics frame (24 Hz). The note in Claude's report 05 that `StarContact.Display`'s cast can't overflow is contradicted by 12-02 (a hand-edited save reaches it).
 
-Severity notes on Claude's findings: SYS-01 could be Low rather than Medium, as a deliberate cheat between co-operating players, like the "money without end" case `design.md` accepts. NET-01 is Medium and its twin GDS-07 Low; the Godot reviewer prefers Low for an invite-only game. GDS-04 could be Low (a one-time first-run path).
+Severity notes on Claude's findings, besides WLD-03 and COM-04 above: SYS-01 could be Low rather than Medium, as a deliberate cheat between co-operating players, like the "money without end" case `design.md` accepts. GDS-04 could be Low (a one-time first-run path). NET-01 and its twin GDS-07 are rated Medium and Low; the reviewers disagree too (the sessions reviewer keeps Medium, the Godot reviewer prefers Low for an invite-only game).
 
 **Gemini audit 1 is inflated, and its unverified findings are weak.** Its mechanisms are usually real, but its severities are not:
 
@@ -67,9 +68,11 @@ The six that are UQM's own behaviour: 07-09, 07-10, 08-03, 08-04, 08-06 and 12-0
 
 Three findings say the opposite of the message ordering. 04-03, 04-06 and 04-10 rest on a reliable notice arriving ahead of the frame's snapshot. Main sends the snapshot (UnreliableOrdered) before that frame's reliable notices in the same flush (Main.cs:984, 1095-1135), so each race needs a lost snapshot or packets reordered across frames: Low at most.
 
+Gemini's 40 cross-module leads: 28 restate a numbered finding of either audit and take its verdict. Of the other 12, 1 is accurate (Info), 7 partly accurate, 3 inaccurate (01's guest-handler validation, every handler checks its arguments; 12's stale `StarJustLeft` and 12's hypnosis-group radius, whose suggested fix would depart from UQM's genpet.c:214) and 1 not a defect (08's fleeing player kept as a target, `differences.md` row 48). The one new defect is below.
+
 ## Corrections to `gemini-audit1/verification.md`
 
-Of its 25 verdicts, the reviewers agree with 22 in substance. The corrections:
+Of its 25 verdicts, the reviewers agree with 24 in substance; 06-02's is partly wrong. The corrections, the rest of them smaller:
 
 - **06-02**: path (2), the hyperspace spin finishing when the fight lifts the story pause, can't happen. The opening refuses to start while another player holds the Ilwrath lock (GameWorld.cs:1103-1106), and a spinning player takes that lock at the touch (GameWorld.Meetings.cs:256). Touches are handled in `StepHyperspace` before `StepSystems` starts an opening (GameWorld.cs:941, 981 vs 814). Paths (1) and (3) hold, so 06-02 stays a Medium host crash. The README's summary of 06-02/09-02, "by three rare paths", should say two.
 - **07-01**: "Does not hold" would be better as "holds, latent, the same defect as CMB-01, Low", which is how Claude's audit rates the same defect. The world reviewer, on the other hand, keeps 06-04 (the same Pkunk defect) as not a defect, because it's latent. Either way it can't be reached in play.
@@ -79,14 +82,17 @@ Of its 25 verdicts, the reviewers agree with 22 in substance. The corrections:
 
 ## Not in either audit's summary
 
-These came out of the review and are recorded in neither the audits' summaries nor `docs/handoff.md`:
+These came out of the review; neither audit's summary has them:
 
 - **12-07** (Gemini's, unverified until now; Low, a real fidelity bug in normal play): `EndMeeting` tests `d.Defined == "SOL_DEFINED"` (SystemGroups.cs:827) to clear Sol's groups after the bomb. But `DefaultInit` nulls `d.Defined` once the probe group is dead (:472), which is the normal state long before the bomb. UQM's `GenerateSol_reinitNpcs` (gensol.c:89-103) clears by the star's generator. So groups met in Sol after the bomb aren't cleared. It should test `d.Special`.
-- **09-04** (Gemini's, unverified until now; Low): COM-01's class in the Chmmr talk. A talk freeing the Chmmr, dropped mid-way, leaves `CHMMR_EMERGING` set and skips its post-encounter. Only dialogue is lost (the "why have you freed us" exposition, and `AWARE_OF_SAMATRA`, which three other scripts also set). Claude's audit listed the Chmmr script as clean. Nobody has swept all 27 scripts for more talks of this class.
+- **09-04** (Gemini's, unverified until now; Low): COM-01's class in the Chmmr talk. A talk freeing the Chmmr, dropped mid-way, leaves `CHMMR_EMERGING` set and skips `ChmmrFree`'s reply-driven writes (ChmmrScript.cs:247, 251-277; the script has no post-encounter). Only dialogue is lost (the "why have you freed us" exposition, and `AWARE_OF_SAMATRA`, which three other scripts also set). Claude's audit listed the Chmmr script as clean. The leads' reviewer checked the eight `PostEncounter` overrides Gemini's slice 09 lead names and found no further case; nobody has swept all 27 scripts' writes made before a talk's end.
 - **A possible new Low** (testing only, not run): `--seconds-per-day NaN` or `Infinity` would make every save throw, because System.Text.Json refuses non-finite doubles by default. That reaches GDS-02's uncaught throw.
+- **07-03's gap** (Low): the Sa-Matra's sentinel bounce angle and home distances use raw differences (SaMatraShip.cs:444-445, 489), the one place in the race code that `differences.md` row 49's list of seam-aware conversions doesn't cover. UQM uses the same raw differences, but the port's arena is 1.5× with a seam. Record it in row 49 or convert it.
+- **`CommScreen.MakeChanges`' `Fade` index** (Low, a hostile host only, one more case of NET-05): `TalkScreen.Decode` bounds it only to `MostColorMap`, not to the race's colour table, before `_colors[map]` (CommScreen.cs:332, AlienWindow.cs:87).
+- **A host fleet Pkunk left out of a save** (Low, from slice 08's third lead): `FleetForSave` (GameWorld.FleetBattles.cs:232-238) knows a Pkunk being reborn by `MassPoints == MaxShipMass + 1`, which `InterceptPkunkDeath` sets only in the `PreProcess` after the frame that emptied its crew (Battle.Process.cs:178-183, 219; PkunkShip.cs:226-245). A save in that one-frame gap (the 60 s autosave or the quit-time save) leaves out a Pkunk that will be reborn; play goes on right, and only a load from that save loses the ship.
 - **08-02** is a sibling of CMB-03: the same missing erase of a marine's mark, with another trigger (a Shofixti's Glory Device). One fix could cover both.
 
-Other findings rated Accurate and worth keeping at Low: 05-01, 05-06, 07-03, 10-02, 12-09 and 01-12's parts. Each area's table has the rest.
+Other findings rated Accurate and worth keeping at Low: 05-01, 05-06, 10-02, 12-09 and 01-12's parts. Each area's table has the rest.
 
 ## What this changes
 
