@@ -126,7 +126,7 @@ Newest first. Row numbers stay fixed so review notes keep pointing at the right 
 
 | Date | Rows | Change |
 | --- | --- | --- |
-| 2026-12-10 | 74, 79 | Audit finding F05: while the opening's Ilwrath talk is story nobody meets the Ilwrath, the visit's starter included, and a broadcaster's Ilwrath talk is "not now" (74, 79) |
+| 2026-12-10 | 74, 92 | Audit finding F05: while the opening's Ilwrath talk is story nobody meets the Ilwrath, the visit's starter included, and a broadcaster's Ilwrath talk is "not now" (74, 92) |
 | 2026-12-10 | 71 | Audit finding F04: a group's touch in the frame a ship reaches a world wins, and no meeting begins for a ship that has left the system (71) |
 | 2026-12-10 | 87 | Audit findings F01, F02 and F16 (talks left mid-way): a dropped talk at the Arilou's homeworld runs `post_arilou_enc`'s homeworld branch, a dropped Syreen talk takes back a truth told with no shuttle given, and a dropped Chmmr freeing talk settles the logs' writes (87) |
 | 2026-12-08 | 6, 17, 27, 48, 50, 52, 100 | Endgame item 11 (the docs): added the last battle with several players, gathering the finale's rules from the rows that hold each part (100, new); the worlds that start a conversation closed, the Sa-Matra the last of them (27); the bomb ship lost in the finale the flagship's game over (50); the endgame's parts named in the statuses of the camera (6), the finale's talks taking no lock (17), the sentinels (48) and the gate (52) |

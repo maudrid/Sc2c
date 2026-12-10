@@ -1337,6 +1337,16 @@ public class OpeningTests
         world.PutInOrbit("g1", ilwrathStar, 0);
         Assert.Null(world.MeetingOf("g1"));
         Assert.Null(world.DialogueLocks.Holder("ILWRATH_CONVERSATION"));
+        Assert.Equal(Activity.InnerSystem, g1.Ship.Activity);   // no orbit: by the world
+        // A broadcaster there: not now, for the starter too, who isn't told
+        // another player is talking (it's the one said to hold the talk).
+        world.SetDevice("g1", "UMGAH_BROADCASTERS_ON_SHIP");
+        world.TakeNotices();
+        int broadcaster = world.Story.Rules.Devices.All.Single(d => d.Name == "UMGAH_HYPERWAVE_DEVICE").Id;
+        Assert.Equal(DeviceOutcome.NotNow, world.UseDevice("g1", broadcaster));
+        Assert.Null(world.MeetingOf("g1"));
+        Assert.False(g1.Ship.UsedBroadcaster);
+        Assert.DoesNotContain(world.TakeNotices(), n => n.PlayerId == "g1" && n.Event == NoticeEvent.Talking);
         world.PutInOrbit("g1", Sol, Earth, Luna);
         world.Find("g1")!.Ship.Ip!.ReturnFromOrbit();   // back by the starbase
         g1.Ship.Flight.Fuel = 650;

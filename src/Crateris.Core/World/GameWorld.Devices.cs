@@ -49,7 +49,7 @@ public enum DeviceOutcome : byte
     /// </summary>
     Talking,
 
-    /// <summary>Not now: the ship is in a talk, a battle, docked, entering a star, a wreck, its lander down, or the game is paused or over.</summary>
+    /// <summary>Not now: the ship is in a talk, a battle, docked, entering a star, a wreck, its lander down, or the game is paused or over; or the talk a device would start is story (the broadcaster's with the Ilwrath during the opening's fight).</summary>
     NotNow,
 
     /// <summary>
