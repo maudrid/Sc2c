@@ -4,7 +4,7 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 
 **Reach** says who can make it happen: **Play** in normal play (one player or several); **Co-op** only with several players; **Mod** only a modified client from an invited guest; **Host** only a hostile or broken host (the client trusts the host); **Save** only a hand-edited or corrupt save; **Content** only a damaged content package; **Test** only a testing option; **Latent** nothing in the game reaches it today. **rare** means it needs an unlikely timing or setup.
 
-**Status:** F01, F02 and F16 fixed (`c3ccaf8`); the rest open. F72 and F73 were added after the merge (the sweep F16 asked for), out of severity order to keep the numbers. Mark an item done here (with its commit) as it's fixed.
+**Status:** F01, F02 and F16 fixed (`c3ccaf8`), F03 and F09 (`7e22585`); the rest open. F72 and F73 were added after the merge (the sweep F16 asked for), out of severity order to keep the numbers. Mark an item done here (with its commit) as it's fixed.
 
 ## High
 
@@ -12,7 +12,7 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 |---|---|---|---|
 | F01 | **Fixed** (`c3ccaf8`): A first friendly Arilou homeworld talk left before the Arilou ask for the wreck's part or after they give the portal spawner (a guest disconnecting, or a save mid-talk: by hand, the 60 s autosave or on quitting, then loaded) never runs its post-encounter: the Umgah never become the Talking Pet's zombies and the Arilou aren't friends. A drop between those two replies or in the angry branch heals on the next visit, and attacking a hyperspace Arilou group recovers the rest; the fix should settle dropped talks generally | COM-01, 09-01 | Play |
 | F02 | **Fixed** (`c3ccaf8`): A Syreen talk left between "horrible truth" and the shuttle reply (same triggers) makes the shuttle unobtainable: no vault, ambush, Mycon trick or Syreen alliance | COM-02 | Play |
-| F03 | A host save that won't load (an older save version, a damaged file, or F06's state) leaves a dead screen at every start until the file is deleted; every save-version bump does this | GDS-01, 01-03 (part) | Play |
+| F03 | **Fixed** (`7e22585`): A host save that won't load (an older save version, a damaged file, or F06's state) leaves a dead screen at every start until the file is deleted; every save-version bump does this | GDS-01, 01-03 (part) | Play |
 
 ## Medium
 
@@ -23,7 +23,7 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 | F06 | Orbiting the Yehat homeworld again while the fleeing rebel groups are in the system sets their destination to a stale facing (UQM's `NotifyOthers`); a save during that talk (the autosave is enough) is refused on load, giving F03 | 12-01 | Play, rare |
 | F07 | After the Chmmr's bomb, the Melnorme's rescue strip and ship worth price a guest's landers and storage bays at 0 (the shared module cost), though the guest's escort still buys and sells them: a stranded guest loses them for nothing | 10-01, L10-3 | Co-op, rare |
 | F08 | A failed save write isn't caught: a bare `--save name.json` always fails and hangs `--quit-after`/`--quit-after-join`, a starbase save aborts, and writes aren't atomic (temporary file and rename). The game-over and credits quits don't hang (nothing is saved then) | GDS-02, 01-03 (part) | Play |
-| F09 | `--load` naming a missing file silently starts a new game, whose autosave overwrites the default save | GDS-03, 01-03 (part) | Play |
+| F09 | **Fixed** (`7e22585`): `--load` naming a missing file silently starts a new game, whose autosave overwrites the default save | GDS-03, 01-03 (part) | Play |
 | F10 | A connection that never completes a valid hello (silent, malformed, an older client) holds one of the three guest slots for good (the reviewers split Medium/Low) | NET-01, GDS-07, 01-04 (part) | Play |
 | F11 | A guest whose connection dies without a clean disconnect stays in the game repeating its last input until ENet times out; a quick rejoin meanwhile is refused | NET-02, 01-04 (part) | Play |
 | F12 | The system view's stamp cache ignores the story: the Chmmr world keeps its shield after the Chmmr are freed, Spathiwa never gains one (the orbit view is fine) | GDS-05, 01-02 | Play |
