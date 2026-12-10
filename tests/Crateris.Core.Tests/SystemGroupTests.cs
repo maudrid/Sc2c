@@ -635,12 +635,17 @@ public class SystemGroupTests
         (g.SysLoc, g.LocX, g.LocY) = ((byte)(planet + 1), centre.X, centre.Y);
         d.Elements = null;
         // On the world, its frame not yet flown: the next one reaches it.
-        world.Host.Ship.Ip = FlightAt(system, centre.X, centre.Y, inner: planet, firstFrame: false);
+        // Off the centre, as a ship reaching it from a side is: it stays
+        // where it touched it (LoadSolarSys' place: the ship's stamp).
+        var touch = IpGeometry.DisplayToLocation(new IpPoint(SystemLayout.CenterX, SystemLayout.CenterY + 6), IpGeometry.MaxZoomRadius);
+        world.Host.Ship.Ip = FlightAt(system, touch.X, touch.Y, inner: planet, firstFrame: false);
         Run(world);
         var meeting = Assert.Single(world.SystemMeetings);
         Assert.Equal(g.GroupId, meeting.Group);
         var ip = world.Host.Ship.Ip!;
         Assert.Null(ip.Orbit);
+        Assert.Equal(SystemLayout.CenterX, ip.Screen.X);
+        Assert.InRange(ip.Screen.Y, SystemLayout.CenterY + 4, SystemLayout.CenterY + 6);   // the place's rounding, not the centre
         Assert.Equal(planet, ip.InnerPlanet);
         Assert.Equal(IpFlight.EscapeFrames, ip.EscapeCounter);
         Assert.Equal(Activity.Talk, world.Host.Ship.Activity);
@@ -657,7 +662,32 @@ public class SystemGroupTests
             other.SysLoc = 0;
         Run(alone);
         Assert.Empty(alone.SystemMeetings);
-        Assert.NotEqual(Activity.InnerSystem, alone.Host.Ship.Activity);
+        Assert.Equal(Activity.Orbit, alone.Host.Ship.Activity);
+    }
+
+    [ContentFact]
+    public void AShipFlyingOutOfItsSystemMeetsNothingThereInThatFrame()
+    {
+        // UQM would start the encounter; the ship is in hyperspace, with no
+        // system left to meet it in (differences.md row 71).
+        var world = CoopWorld();
+        world.Story!.Set("STARBASE_AVAILABLE", 1);
+        world.BattleKit = WorldBattleTests.Kit();
+        world.DialogueLocks = Comm.DialogueLocks.Load(Path.Combine(AppContext.BaseDirectory, "data"));
+        world.PutInSystem("h", UrQuanStar);
+        Run(world);
+        var d = DrawOf(world, UrQuanStar);
+        var system = Systems.Value[UrQuanStar];
+        // At the outer view's edge, past it: its next frame leaves.
+        var edge = IpGeometry.DisplayToLocation(new IpPoint(-10, SystemLayout.CenterY), IpGeometry.MaxZoomRadius);
+        var g = d.Groups.First(g => world.SystemGroups!.ShipsOf(d, g) is { Ships.Count: > 0 });
+        (g.SysLoc, g.LocX, g.LocY) = ((byte)0, edge.X, edge.Y);
+        d.Elements = null;
+        world.Host.Ship.Ip = FlightAt(system, edge.X, edge.Y, zoom: IpGeometry.MaxZoomRadius, firstFrame: false);
+        Run(world);
+        Assert.Equal(Activity.Hyperspace, world.Host.Ship.Activity);
+        Assert.Empty(world.SystemMeetings);
+        Assert.Null(world.MeetingOf("h"));
     }
 
     // A world whose host has met a group in the Ur-Quan's system (its encounter screen up).

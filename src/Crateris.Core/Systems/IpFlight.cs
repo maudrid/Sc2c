@@ -414,6 +414,20 @@ public sealed class IpFlight
     }
 
     /// <summary>
+    /// An orbit reached in this frame not entered after all, the frame's
+    /// encounter winning (enterOrbital only marks InOrbit, and FreeSolarSys
+    /// forgets it): the ship stays where it touched the world, as
+    /// LoadSolarSys puts it back at the ship's stamp, for its meeting and
+    /// <see cref="Reenter"/> after it.
+    /// </summary>
+    public void ForgetOrbit()
+    {
+        if (Orbit is null)
+            throw new InvalidOperationException("not in orbit");
+        Orbit = null;
+    }
+
+    /// <summary>
     /// Back to flight after orbit, as EnterPlanetOrbit does: on the world,
     /// at rest, still in its inner system, with the contact remembered so
     /// the ship doesn't go straight back into orbit.

@@ -348,9 +348,9 @@ public sealed partial class GameWorld
         };
         // A world reached in this frame isn't entered (UQM's enterOrbital only
         // marks InOrbit, and START_ENCOUNTER ends DoIpFlight first): the
-        // ship is back in flight by it (ReachedWorld isn't run).
+        // ship is in flight where it touched it (ReachedWorld isn't run).
         if (f.Flight.Orbit is not null)
-            f.Flight.ReturnFromOrbit();
+            f.Flight.ForgetOrbit();
         f.Flight.EscapeCounter = IpFlight.EscapeFrames;
         player.Ship.Meeting = m;
         _newMeetings.Add(m);
