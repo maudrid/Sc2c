@@ -4,14 +4,14 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 
 **Reach** says who can make it happen: **Play** in normal play (one player or several); **Co-op** only with several players; **Mod** only a modified client from an invited guest; **Host** only a hostile or broken host (the client trusts the host); **Save** only a hand-edited or corrupt save; **Content** only a damaged content package; **Test** only a testing option; **Latent** nothing in the game reaches it today. **rare** means it needs an unlikely timing or setup.
 
-**Status:** all open. Mark an item done here (with its commit) as it's fixed.
+**Status:** F01, F02 and F16 fixed (`c3ccaf8`); the rest open. F72 and F73 were added after the merge (the sweep F16 asked for), out of severity order to keep the numbers. Mark an item done here (with its commit) as it's fixed.
 
 ## High
 
 | # | Finding | Sources | Reach |
 |---|---|---|---|
-| F01 | A first Arilou homeworld talk left before the portal reply (a guest disconnecting, or a save mid-talk: by hand, the 60 s autosave or on quitting, then loaded) never runs its post-encounter: the Umgah never become the Talking Pet's zombies and the Arilou aren't friends. A drop after the portal reply or in the angry branch heals on the next visit, and attacking a hyperspace Arilou group recovers the rest; the fix should settle dropped talks generally | COM-01, 09-01 | Play |
-| F02 | A Syreen talk left between "horrible truth" and the shuttle reply (same triggers) makes the shuttle unobtainable: no vault, ambush, Mycon trick or Syreen alliance | COM-02 | Play |
+| F01 | **Fixed** (`c3ccaf8`): A first Arilou homeworld talk left before the portal reply (a guest disconnecting, or a save mid-talk: by hand, the 60 s autosave or on quitting, then loaded) never runs its post-encounter: the Umgah never become the Talking Pet's zombies and the Arilou aren't friends. A drop after the portal reply or in the angry branch heals on the next visit, and attacking a hyperspace Arilou group recovers the rest; the fix should settle dropped talks generally | COM-01, 09-01 | Play |
+| F02 | **Fixed** (`c3ccaf8`): A Syreen talk left between "horrible truth" and the shuttle reply (same triggers) makes the shuttle unobtainable: no vault, ambush, Mycon trick or Syreen alliance | COM-02 | Play |
 | F03 | A host save that won't load (an older save version, a damaged file, or F06's state) leaves a dead screen at every start until the file is deleted; every save-version bump does this | GDS-01, 01-03 (part) | Play |
 
 ## Medium
@@ -35,7 +35,7 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 |---|---|---|---|
 | F14 | RU from nothing: dismiss a fleet ship's last crew member (full ship cost refunded), give the RU away, rehire for the crew price; each cycle makes the ship's cost less the crew price (2,997 RU for a Chmmr). The review rates it Low as a deliberate cheat between friends (`design.md`'s "money without end"); Claude's audit had Medium | SYS-01 | Co-op |
 | F15 | Sol's groups aren't cleared after the bomb: `EndMeeting` tests `d.Defined` (null once the probe is dead) where UQM clears by the star's generator; test `d.Special` | 12-07 | Play |
-| F16 | A Chmmr-freeing talk dropped mid-way leaves `CHMMR_EMERGING` set and skips `ChmmrFree`'s reply-driven writes (dialogue only; F01's class). No sweep of all 27 scripts for more of this class has been done | 09-04, L09-1 | Play |
+| F16 | **Fixed** (`c3ccaf8`): A Chmmr-freeing talk dropped mid-way leaves `CHMMR_EMERGING` set and skips `ChmmrFree`'s reply-driven writes (dialogue only; F01's class). The other 24 scripts were swept for this class with the fix: F72 and F73 are what it found, the rest clean | 09-04, L09-1 | Play |
 | F17 | A host fleet Pkunk about to be reborn is left out of a save written in the one-frame gap before `InterceptPkunkDeath` marks it (`FleetForSave`); only a load from that save loses it | L08-3 (its save part; new) | Play, rare |
 | F18 | The Melnorme's "buy" and "sell" stay hidden after credits given or a rainbow world found mid-talk | COM-03, 10-03 | Co-op |
 | F19 | A guest's commander talk while the bomb waits (`CHMMR_BOMB_STATE` 2): the guest hears and uses up the host's "bomb installed" bulletin; a guest opening the starbase burns 14 days without the bomb; the talk is classed as a story talk (only skips notices) | 10-02, 05-06, 09-03, L09-3, L10-1 | Co-op |
@@ -78,6 +78,8 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 | F56 | Docs that don't match the code: `TalkingPetScript`'s class doc; `CheckRaceGrowth`'s comments | COM-05, STY-03 | Play |
 | F57 | Memory kept longer than needed: `Credits.Calls` grows while the run-through credits wait, and `SilhouetteMarks._all` during a battle; the slide and ending caches are held after the intro (small: about 1.8 MB, not Gemini's 73 MB) | PRS-03, 03-04, 07-11, L03-2 | Play |
 | F58 | Per-frame allocations: the comm screen's keys, layout and strings (PRS-01 = 02-09), the alien window's lists, the hyperspace edge markers, the giving, Devices and rescue screens, subtitles, battle statistics, undisposed `Image`s per texture update, snapshot building and encoding, combat closures, encounter and group loops; redundant redraws. Pool only if profiling says so | PRS-01, PRS-02, PRS-04, GDS-11, 01-08, 01-10, 02-09, 02-10, 03-10, 04-11, 05-11, 06-11, 07-08, 08-07, 12-11, L02-5 | Play |
+| F72 | A first Talking Pet talk at the Umgah's world dropped before one of `CompelPlayer`'s endings keeps the Intro's `TALKING_PET_HOME_VISITS` 1 without `KNOW_UMGAH_ZOMBIES` (TalkingPetScript.cs:516, :283): the next visit hypnotises at once and the field is never set by the Pet (dialogue only; the Umgah's own talk can still set it). Settle by taking the visit back (`TALKING_PET_HOME_VISITS` 0) | F16's sweep (new) | Play |
+| F73 | A pre-zombie Umgah talk dropped skips `post_umgah_enc`'s `MET_NORMAL_UMGAH` (UmgahScript.cs:471-475): if every such talk was dropped, the zombie-era talks take their "never met" branches (cosmetic: both reach the same outcomes). Settle it in `DroppedUnfinished` beside `UMGAH_HOSTILE` | F16's sweep (new) | Play |
 
 ## Low: hardening against bad input
 
