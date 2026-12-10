@@ -622,22 +622,25 @@ public class SystemGroupTests
         // one fights from flight by the world (StartBattle refuses a ship in
         // orbit).
         var world = TouchedAsItReachesTheWorld(out var system, out var centre);
-        var ip = world.Host.Ship.Ip!;
         Assert.True(world.EncounterChoice("h", EncounterAction.Attack));
         Run(world);
         Assert.Equal(Activity.Battle, world.Host.Ship.Activity);
 
         // Talked away instead: back in flight where it touched the world
         // (Reenter, as LoadSolarSys and ResetSolarSys), the world counted
-        // as touched, so it isn't entered as the escape counter runs out.
+        // as touched (ResetSolarSys' CheckIntersect: planet 0 itself), and
+        // with the escape counter, which keeps it touching nothing until
+        // it's clear: it doesn't go into orbit as the counter runs out.
         var talked = TouchedAsItReachesTheWorld(out _, out _);
         var at = talked.Host.Ship.Ip!.Screen;
         Assert.True(talked.EncounterChoice("h", EncounterAction.Hail));
         Assert.Null(talked.MeetingOf("h"));
         Assert.Equal(at, talked.Host.Ship.Ip!.Screen);
+        Assert.Equal(0x0101, talked.Host.Ship.Ip!.WaitIntersect);
         foreach (var other in DrawOf(talked, UrQuanStar).Groups)
             other.SysLoc = 0;   // none to come back and meet it
         Run(talked, IpFlight.EscapeFrames + 20);
+        Assert.Equal(0, talked.Host.Ship.Ip!.EscapeCounter);
         Assert.Equal(Activity.InnerSystem, talked.Host.Ship.Activity);
         Assert.Null(talked.Host.Ship.Ip!.Orbit);
 
