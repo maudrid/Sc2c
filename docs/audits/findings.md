@@ -4,7 +4,7 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 
 **Reach** says who can make it happen: **Play** in normal play (one player or several); **Co-op** only with several players; **Mod** only a modified client from an invited guest; **Host** only a hostile or broken host (the client trusts the host); **Save** only a hand-edited or corrupt save; **Content** only a damaged content package; **Test** only a testing option; **Latent** nothing in the game reaches it today. **rare** means it needs an unlikely timing or setup.
 
-**Status:** F01, F02 and F16 fixed (`c3ccaf8`), F03 and F09 (`7e22585`), F04 (`50682cd`); the rest open. F72 to F74 were added after the merge (F72 and F73 by the sweep F16 asked for, F74 by F03's review), out of severity order to keep the numbers. Mark an item done here (with its commit) as it's fixed.
+**Status:** F01, F02 and F16 fixed (`c3ccaf8`), F03 and F09 (`7e22585`), F04 (`50682cd`), F05 (`1c470a6`); the rest open. F72 to F74 were added after the merge (F72 and F73 by the sweep F16 asked for, F74 by F03's review), out of severity order to keep the numbers. Mark an item done here (with its commit) as it's fixed.
 
 ## High
 
@@ -19,7 +19,7 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 | # | Finding | Sources | Reach |
 |---|---|---|---|
 | F04 | **Fixed** (`50682cd`, `21c4c03`): A group touching a ship in the very frame it enters orbit starts a meeting for a ship in orbit (UQM lets the encounter win); if it turns hostile, `StartBattle` throws uncaught and the host crashes | 06-01 | Play, rare |
-| F05 | During the Earth opening's Ilwrath fight, an ordinary Ilwrath talk throws uncaught and the host's world stops: the visit's starter rejoining and meeting an Ilwrath, or anyone using the broadcaster (a third path, a hyperspace spin finishing, can't happen) | 06-02, 09-02, L06-1, L09-2 | Co-op, rare |
+| F05 | **Fixed** (`1c470a6`): During the Earth opening's Ilwrath fight, an ordinary Ilwrath talk throws uncaught and the host's world stops: the visit's starter rejoining and meeting an Ilwrath, or anyone using the broadcaster (a third path, a hyperspace spin finishing, can't happen) | 06-02, 09-02, L06-1, L09-2 | Co-op, rare |
 | F06 | Orbiting the Yehat homeworld again while the fleeing rebel groups are in the system sets their destination to a stale facing (UQM's `NotifyOthers`); a save during that talk (the autosave is enough) is refused on load, giving F03 | 12-01 | Play, rare |
 | F07 | After the Chmmr's bomb, the Melnorme's rescue strip and ship worth price a guest's landers and storage bays at 0 (the shared module cost), though the guest's escort still buys and sells them: a stranded guest loses them for nothing | 10-01, L10-3 | Co-op, rare |
 | F08 | A failed save write isn't caught: a bare `--save name.json` always fails and hangs `--quit-after`/`--quit-after-join`, a starbase save aborts, and writes aren't atomic (temporary file and rename). The game-over and credits quits don't hang (nothing is saved then) | GDS-02, 01-03 (part) | Play |
