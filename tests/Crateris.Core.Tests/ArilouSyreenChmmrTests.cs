@@ -327,9 +327,9 @@ public class ArilouSyreenChmmrTests
         // A first talk in hyperspace (ARILOU_HOME_VISITS 0) isn't at home: nothing to settle, its end has nothing.
         world = NewGame();
         (m, _) = MeetInHyperspace(world, "h", "ARILOU_SHIP");
+        Assert.True(world.EncounterChoice("h", EncounterAction.Hail));
         Assert.Equal((0, 1), (world.Story!.Get("ARILOU_HOME_VISITS"), world.Story.Get("MET_ARILOU")));
-        Assert.True(m.Talk!.Started);
-        Assert.False(m.Talk.Ended);
+        Assert.Equal(new[] { "confused_by_hello", "happy_by_hello", "miffed_by_hello" }, Offers(m.Talk!));
         Assert.False(m.Talk.SettlesWhenDropped);
         world = NewGame();
         world.Story!.Set("MET_ARILOU", 1);
