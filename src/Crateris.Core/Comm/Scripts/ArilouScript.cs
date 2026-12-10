@@ -556,13 +556,13 @@ public sealed class ArilouScript : CommScript
     // post-encounter's homeworld branch, keyed on ARILOU_HOME_VISITS at
     // most 1, is skipped. After a first friendly talk dropped before they
     // ask for the wreck's part (what_give_me) or after the portal spawner
-    // is given (got_it), no later homeworld talk runs it (the visits counted
-    // past 1; dropped between the two, the next visit's GOT_PART_YET
-    // greeting leaves them at 1). It runs as the talk is dropped instead
-    // (the zombies, the Arilou friends for good), for every talk its end
-    // would run it for. The hostile
-    // branch is left out: a dropped talk has no fight, and the homeworld
-    // branch leaves the manner as a hostile end would (3, or 2 for good).
+    // is given (got_it), no later friendly homeworld talk runs it (the
+    // visits counted past 1; dropped between the two, the next visit's
+    // GOT_PART_YET greeting leaves them at 1). It runs as the talk is
+    // dropped instead (the zombies, the Arilou friends for good), for every
+    // talk its end would run it for. The hostile branch is left out: a
+    // dropped talk has no fight, and the homeworld branch leaves the manner
+    // as a hostile end would (3, or 2 for good).
     protected internal override bool SettlesWhenDropped =>
         InQuasiSpace && GetGameState("ARILOU_HOME_VISITS") <= 1;
 
