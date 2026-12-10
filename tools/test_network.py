@@ -205,6 +205,25 @@ def main():
     check(nocontent.returncode == 3 and "--content PATH" in said,
           "a host without the content stops and says how to give it")
 
+    # A --load file that's missing or won't load (another version's save, a
+    # damaged one): a headless host says why and quits (5), saving nothing
+    # (audit findings F03 and F09).
+    for name, text, what in (("missing", None, "a missing file"),
+                             ("oldsave", '{"version": 1}', "another version's save"),
+                             ("damaged", '{"vers', "a damaged save")):
+        bad = os.path.join(out, name + "-save.json")
+        if text is not None:
+            with open(bad, "w") as f:
+                f.write(text)
+        kept = os.path.join(out, name + "-out.json")
+        run = start(out, name, "--host", "--no-upnp", "--port", PORT, "--load", bad, "--save", kept,
+                    "--quit-after", "48")
+        run.wait(timeout=60)
+        with open(os.path.join(out, name + ".log")) as f:
+            said = f.read()
+        check(run.returncode == 5 and "can't be loaded" in said and not os.path.exists(kept),
+              f"{what} given to --load: the host quits saying why, saving nothing")
+
     save = os.path.join(out, "save.json")
     host = start(out, "host", "--host", "--no-upnp", "--port", PORT,
                  "--name", "Host", "--id", "host", "--save", save,

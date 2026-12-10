@@ -335,6 +335,53 @@ public partial class ContentErrorScreen : PanelContainer
 }
 
 /// <summary>
+/// Shown when the host's saved game can't be loaded (a save of another
+/// version, a damaged file, or one the save's own checks refuse): why, and
+/// Quit; for the default save also "Start a new game", which keeps the file
+/// under another name (<see cref="NewGame"/>) so the new game's saves don't
+/// write over it. A file named by --load gets Quit only: the command line
+/// asked for that game.
+/// </summary>
+public partial class SaveErrorScreen : PanelContainer
+{
+    /// <summary>The player chose a new game.</summary>
+    public event Action? NewGame;
+
+    public SaveErrorScreen(string message, bool offerNewGame)
+    {
+        NoticeLabels.Opaque(this);
+        SetAnchorsPreset(LayoutPreset.FullRect);
+        var center = new CenterContainer();
+        AddChild(center);
+        var box = new VBoxContainer { CustomMinimumSize = new Vector2(680, 0) };
+        box.AddThemeConstantOverride("separation", 14);
+        center.AddChild(box);
+        var heading = NoticeLabels.Heading("The saved game can't be loaded");
+        heading.AddThemeFontSizeOverride("font_size", 26);
+        box.AddChild(heading);
+        box.AddChild(NoticeLabels.Paragraph(message));
+        if (offerNewGame)
+            box.AddChild(NoticeLabels.Paragraph("Start a new game keeps the file under another name, beside it, and starts a new game."));
+        var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        buttons.AddThemeConstantOverride("separation", 12);
+        box.AddChild(buttons);
+        if (offerNewGame)
+        {
+            var start = new Button { Text = "Start a new game" };
+            start.Pressed += () => NewGame?.Invoke();
+            buttons.AddChild(start);
+        }
+        var quit = new Button { Text = "Quit" };
+        quit.Pressed += () => GetTree().Quit(5);
+        buttons.AddChild(quit);
+    }
+
+    public SaveErrorScreen() : this("", false)
+    {
+    }
+}
+
+/// <summary>
 /// One optional add-on on the about screen: whether it's here, and if not,
 /// Download and "Use a file I already have", each checked against its
 /// pinned SHA-256 and kept unchanged.

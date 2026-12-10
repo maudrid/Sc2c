@@ -112,6 +112,8 @@ namespace Crateris.Game;
 /// at once, so use it with --skip-intro or a testing start),
 /// --hello-version N (testing only: the handshake says this build is protocol N, to try a version mismatch),
 /// --first-run-tick FILE[,FILE] (the first-run screen ticks these add-ons, by file name, before --first-run-use),
+/// --bad-save-new-game (a save that can't be loaded: the save error screen acts as if the player chose a new game,
+/// which it offers for the default save only; a headless host quits with code 5 instead, as it does without it),
 /// --start-site X:Y (the landing site starts at this scan map pixel, not the middle: a script can't move it),
 /// --show-report RESOURCE[:ENTRY] (shows that lander report, its first entry or the one given, as if the player's lander had found it: on the screen when the game starts in orbit, with --start-orbit; else a notice).
 /// --start-at, --start-quasispace, --start-orbit, --start-visit, --start-docked, --start-battle, --start-encounter and --start-ending never load the default save
@@ -144,6 +146,9 @@ public sealed class Options
 
     /// <summary>--first-run-use FILE: the first-run screen acts as if the player chose this file (testing).</summary>
     public string? FirstRunUse { get; private set; }
+
+    /// <summary>--bad-save-new-game: the save error screen acts as if the player chose a new game (testing).</summary>
+    public bool BadSaveNewGame { get; private set; }
 
     /// <summary>--quit-after-join FRAMES: a host quits this many frames after the first guest joins (testing).</summary>
     public long QuitAfterJoinFrames { get; private set; }
@@ -286,6 +291,7 @@ public sealed class Options
                 case "--quit-after": o.QuitAfterFrames = long.Parse(Next()); break;
                 case "--content": o.ContentPath = Next(); break;
                 case "--first-run-use": o.FirstRunUse = Next(); break;
+                case "--bad-save-new-game": o.BadSaveNewGame = true; break;
                 case "--show-about": o.ShowAbout = true; break;
                 case "--first-run-tick": o.FirstRunTick = Next().Split(','); break;
                 case "--quit-after-join": o.QuitAfterJoinFrames = long.Parse(Next()); break;

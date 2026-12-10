@@ -105,6 +105,7 @@ public partial class Main : Node2D
     private readonly Dictionary<string, IReadOnlyList<string>> _reportTexts = new();
     private FirstRunScreen? _firstRun;
     private ContentErrorScreen? _contentError;
+    private SaveErrorScreen? _saveError;
     private AboutScreen _about = null!;
     // Keys that went down into the about screen or the lander report: the game's keys wait for each to come up.
     private readonly TakenKeys _taken = new();
@@ -520,9 +521,83 @@ public partial class Main : Node2D
         // loads or writes over the default save.
         _keepDefaultSave = _options.StartsNewGame && _options.SavePath == null;
         string? load = _options.LoadPath ?? (File.Exists(_savePath) && _options.SavePath == null && !_options.StartsNewGame ? _savePath : null);
-        if (load != null && File.Exists(load))
+        HostSession? loaded = null;
+        if (load != null)
         {
-            _host = HostSession.Load(File.ReadAllText(load), _name, _systems, _shapes);
+            // A save is the player's file (another version's, damaged, edited): whatever stops it loading is
+            // shown, and nothing is saved over it unasked. A --load file that isn't there is refused, not a new game.
+            string? why = null;
+            if (!File.Exists(load))
+                why = "There's no such file.";
+            else
+            {
+                try
+                {
+                    loaded = HostSession.Load(File.ReadAllText(load), _name, _systems, _shapes);
+                }
+                catch (Exception e)
+                {
+                    why = e.Message;
+                }
+            }
+            if (why != null)
+            {
+                Unloadable(load, why);
+                return;
+            }
+        }
+        StartHost(loaded, load);
+    }
+
+    /// <summary>
+    /// The save to load can't be (<see cref="StartHost()"/>): a headless host
+    /// says why and quits (5); with a window the save error screen says why,
+    /// and for the default save offers a new game, the file kept under
+    /// another name first so the new game's saves don't write over it.
+    /// </summary>
+    private void Unloadable(string load, string why)
+    {
+        string message = $"The saved game {load} can't be loaded: {why}";
+        GD.PrintErr(message);
+        _log.Add($"[{_frames}] {message}");
+        if (Headless)
+        {
+            Quit(5);
+            return;
+        }
+        bool chosen = _options.LoadPath != null;
+        _saveError = new SaveErrorScreen(message, offerNewGame: !chosen);
+        _saveError.NewGame += NewGame;
+        _screens.AddChild(_saveError);
+        if (_options.BadSaveNewGame && !chosen)
+            NewGame();
+
+        void NewGame()
+        {
+            if (_saveError is null)
+                return;   // already started
+            string kept = $"{load}.{DateTime.Now:yyyyMMdd-HHmmss}.bad";
+            try
+            {
+                File.Move(load, kept);
+                Log($"The unloadable save was kept as {kept}");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Log($"The unloadable save couldn't be kept as {kept} ({e.Message}): the new game's saves will write over it");
+            }
+            _saveError.QueueFree();
+            _saveError = null;
+            StartHost(null, null);
+        }
+    }
+
+    /// <summary>The host's game: <paramref name="loaded"/> from <paramref name="load"/>, or a new one.</summary>
+    private void StartHost(HostSession? loaded, string? load)
+    {
+        if (loaded != null)
+        {
+            _host = loaded;
             _playerId = _player!.PlayerId = _host.HostId;   // the save belongs to its host
             Log($"Loaded {load}");
         }
@@ -1699,7 +1774,7 @@ public partial class Main : Node2D
         if (_player != null)
             _player.Status = _status;
         _hud.Text = _player == null ? _status : string.Join("\n", _player.StatusLines());
-        _paused.Visible = _player?.HostPaused == true && _firstRun == null && _contentError == null && _player.Screen != PlayerScreen.Intro;
+        _paused.Visible = _player?.HostPaused == true && _firstRun == null && _contentError == null && _saveError == null && _player.Screen != PlayerScreen.Intro;
         _paused.Text = _player?.HostPaused == true && _host == null ? "PAUSED by the host" : "PAUSED";
         // Those screens stand alone; the cargo display covers the status area, as UQM's does (the
         // Manifest's, and the minerals' count-down's), and the giving screen, laid out after it, and the
@@ -1709,10 +1784,10 @@ public partial class Main : Node2D
         bool box = (_player?.Screen == PlayerScreen.Orbit && (_player.OrbitMenu?.CargoOpen == true || _player.OrbitMenu?.Roster is not null))
             || (_flightMenuView.Visible && (_player?.FlightMenu?.CargoOpen == true || _player?.FlightMenu?.Roster is not null))
             || _devicesView.Visible;
-        _hud.Visible = _firstRun == null && _contentError == null && !box && !_sellingView.Visible && !_givingView.Visible
+        _hud.Visible = _firstRun == null && _contentError == null && _saveError == null && !box && !_sellingView.Visible && !_givingView.Visible
             && !_rescueView.Visible;
         _boxNotice.Text = _player?.Notice ?? "";
-        _boxNotice.Visible = _firstRun == null && _contentError == null && box && !_sellingView.Visible && !_givingView.Visible
+        _boxNotice.Visible = _firstRun == null && _contentError == null && _saveError == null && box && !_sellingView.Visible && !_givingView.Visible
             && !_rescueView.Visible && _boxNotice.Text != "";
     }
 
