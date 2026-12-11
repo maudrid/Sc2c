@@ -227,13 +227,15 @@ public sealed partial class GameWorld
     /// (stage 4 decision 14: as it joined): the fleet ships with the crews
     /// they joined with (written back only as the host leaves the battle),
     /// those destroyed gone (decision 4), the one flown now gone too if
-    /// it's dying (its crew run out, not a Pkunk being reborn).
+    /// it's dying (its crew run out, not a Pkunk being reborn: marked so,
+    /// or its phoenix about to mark it, audit finding F17).
     /// </summary>
     internal IEnumerable<FleetShip> FleetForSave()
     {
         var dying = Host.Ship.Battle?.FighterOf(Host.Id) is { Exit: null } f
             && f.FleetShipOf(f.Starship) is { Exit: null, Flown: true } flown
             && flown.Starship.RaceDesc is { CrewLevel: 0 } && flown.Starship.Ship is not { MassPoints: Battle.MaxShipMass + 1 }
+            && flown.Starship.RebirthPending?.Invoke() != true
                 ? InFleet(flown.Joined) : null;
         return Fleet.Ships.Where(s => s != dying);
     }

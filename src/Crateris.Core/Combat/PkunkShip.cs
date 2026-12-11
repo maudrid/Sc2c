@@ -104,6 +104,8 @@ public sealed class PkunkShip : IShipCode
         rd.Postprocess = e => Postprocess(battle, e, p);
         rd.Intelligence = (ship, concerns, count) => Intelligence(battle, ship, concerns, count, p);
         battle.ShipState<Insults>().LastSound = 0;
+        // The phoenix still in the battle: the ship is reborn when its crew runs out (F17: GameWorld.FleetForSave).
+        starship.RebirthPending = () => p.Phoenix is { } phoenix && battle.List.Elements.Contains(phoenix);
         return rd;
     }
 

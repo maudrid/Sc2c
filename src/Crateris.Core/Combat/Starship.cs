@@ -164,6 +164,15 @@ public sealed class Starship
     /// <summary>Its description while in battle (RaceDescPtr); null before and after.</summary>
     public RaceDesc? RaceDesc;
 
+    /// <summary>
+    /// Whether its death will be a rebirth (a Pkunk with its phoenix): set
+    /// by the ship's code, null for one that's never reborn. True from the
+    /// frame its crew runs out until the phoenix marks it reborn
+    /// (intercept_pkunk_death, a frame later), which a save in between
+    /// would otherwise read as a ship dying (audit finding F17).
+    /// </summary>
+    internal Func<bool>? RebirthPending;
+
     /// <summary>The crew it goes into battle with, and has left after (crew_level); 0 for the flagship's own.</summary>
     public ushort CrewLevel;
     public ushort MaxCrew;

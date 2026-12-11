@@ -767,7 +767,39 @@ public class FleetBattleTests
         pkunk.Ship!.MassPoints = Battle.MaxShipMass + 1;   // intercept_pkunk_death's mark: to be reborn
         Assert.Equal(new[] { ("PKUNK_SHIP", 8, 0) }, SavedFleet(world));
         pkunk.Ship.MassPoints = Battle.MaxShipMass;
-        Assert.Empty(SavedFleet(world));
+        Assert.Equal(pkunk.RebirthPending!(), SavedFleet(world).Any());   // a phoenix or not (pkunk_preprocess' coin)
+    }
+
+    // Audit finding F17: the frame a Pkunk's crew runs out, before its phoenix marks it (intercept_pkunk_death, a
+    // frame later), a save keeps it if the phoenix is there (it'll be reborn), not if there's none (it's dying).
+    [Fact]
+    public void APkunkWhoseCrewJustRanOutIsSavedWhileItsPhoenixWatches()
+    {
+        bool sawPhoenix = false, sawNone = false;
+        for (int tries = 0; tries < 12 && !(sawPhoenix && sawNone); ++tries)
+        {
+            var world = WithFleet(1, ("PKUNK_SHIP", 8));
+            for (int i = 0; i < tries; ++i)
+                world.Step();   // another frame, another battle's random numbers
+            var wb = world.StartBattle("host", Ilwrath);
+            PickAt(world, 0);
+            WarpIn(world, wb);
+            var pkunk = Fighter(wb, "host").Starship;
+            pkunk.RaceDesc!.CrewLevel = 0;   // its crew just run out; MassPoints not yet marked
+            bool phoenix = pkunk.RebirthPending!();
+            Assert.Equal(phoenix ? new[] { ("PKUNK_SHIP", 8, 0) } : Array.Empty<(string, int, int)>(), SavedFleet(world));
+            if (phoenix)
+            {
+                sawPhoenix = true;
+                // The phoenix's frame: it marks the ship (the save's same answer from then on).
+                RunDisarmed(world, wb, 1);
+                Assert.Equal(Battle.MaxShipMass + 1, pkunk.Ship!.MassPoints);
+                Assert.Equal(new[] { ("PKUNK_SHIP", 8, 0) }, SavedFleet(world));
+            }
+            else
+                sawNone = true;
+        }
+        Assert.True(sawPhoenix && sawNone);
     }
 
     [ContentFact]
