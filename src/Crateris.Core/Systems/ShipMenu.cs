@@ -86,11 +86,25 @@ public abstract class ShipMenu
     }
 
     /// <summary>
-    /// The Manifest's Roster, while it's open (RosterMenu); null when closed. It opens afresh on the next key
-    /// when the fleet's ships have changed (a talk's), so between that change and the key it's the fleet's as
-    /// it was: whatever draws it (stage 4b item 10) reads its ships by <see cref="RosterMenu.Selected"/> with care.
+    /// The Manifest's Roster, while it's open (RosterMenu); null when closed. When the fleet's ships have
+    /// changed (a talk's) it opens afresh on the fleet as it is as it's next read (closed if none are left), so
+    /// what draws it each frame shows the roster the next key acts on, never a blank place under its cursor
+    /// (audit finding F46); a key pressed before it's read is taken by the reopening.
     /// </summary>
-    public RosterMenu? Roster { get; private set; }
+    public RosterMenu? Roster
+    {
+        get
+        {
+            if (_roster is not null && Fleet is not null && FleetChanged())
+                OpenRoster();
+            return _roster;
+        }
+        private set => _roster = value;
+    }
+
+    private RosterMenu? _roster;
+
+    private bool FleetChanged() => !RosterShips().SequenceEqual(_rosterShips);
 
     /// <summary>The Manifest's Devices list, while it's open (DevicesMenu); null when closed.</summary>
     public DevicesMenu? Devices { get; private set; }
@@ -143,19 +157,19 @@ public abstract class ShipMenu
                 Devices = null;
             return outcome;
         }
-        if (Roster is not null)
+        if (_roster is not null)
         {
             // A talk (a guest's, in co-op) may add or take fleet ships while the roster is open, which UQM's can't:
-            // the roster opens afresh on the fleet as it is (closing if none are left), the key taken by it. The
-            // ships are told by race, slot and captain (their crew is the roster's to change), so one taken and
-            // another given in its place between two keys counts too.
-            if (!RosterShips().SequenceEqual(_rosterShips))
+            // the roster opens afresh on the fleet as it is (closing if none are left), as it's read or, not read
+            // since, here, the key taken by it. The ships are told by race, slot and captain (their crew is the
+            // roster's to change), so one taken and another given in its place between two keys counts too.
+            if (FleetChanged())
             {
                 OpenRoster();
                 return MenuOutcome.Moved;
             }
-            var outcome = Roster.Press(key, Fleet!);
-            if (Roster.Left)
+            var outcome = _roster.Press(key, Fleet!);
+            if (_roster.Left)
                 Roster = null;   // RosterMenu returns: back at the Manifest
             return outcome;
         }

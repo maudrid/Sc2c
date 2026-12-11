@@ -454,6 +454,34 @@ public partial class ShipyardTests
         Assert.Equal((OrbitMenu.MenuPage.Manifest, OrbitMenuItem.Roster), (menu.Page, menu.Selected));
     }
 
+    // Audit finding F46: a talk changing the fleet while the roster's open, the roster read (each frame's drawing)
+    // before the next key: it's the fleet's as it is then, the cursor on the first ship (or closed with none left),
+    // so nothing draws a blank place under the cursor, and the next key acts on the roster drawn.
+    [Fact]
+    public void TheRosterReadAfterATalkChangesTheFleetIsTheFleetsAsItIs()
+    {
+        var menu = new OrbitMenu(new WorldId(Sol, Earth, Luna), Systems[Sol].EnterOrbit(Earth, Luna));
+        Press(menu, MenuKey.Down, MenuKey.Down, MenuKey.Select, MenuKey.Down, MenuKey.Down);
+        var fleet = new HostFleet();
+        int crew = 30;
+        menu.Fleet = new TestFleet(fleet, () => crew, c => crew = c, () => 50);
+        fleet.Restore(Rules, new[] { new FleetShip(Spathi, 5, 5, 0), new FleetShip(Human, 10, 5, 1), new FleetShip(Arilou, 6, 9, 2) });
+        Assert.Equal(MenuOutcome.Moved, menu.Press(MenuKey.Select, _ => 0));
+        Press(menu, MenuKey.Right, MenuKey.Right, MenuKey.Select);   // the cursor on the last, its crew being changed
+        var before = menu.Roster!;
+        Assert.True(before.ModifyingCrew);
+        fleet.Restore(Rules, new[] { new FleetShip(Spathi, 5, 5, 0) });
+        var after = menu.Roster;
+        Assert.NotSame(before, after);
+        Assert.Equal((1, 0, false), (after!.Count, after.State, after.ModifyingCrew));
+        Assert.Same(after, menu.Roster);   // read again: the same
+        Assert.Equal(MenuOutcome.Moved, menu.Press(MenuKey.Select, _ => 0));   // the key acts on it: the crew mode on
+        Assert.True(menu.Roster!.ModifyingCrew);
+        fleet.Restore(Rules, Array.Empty<FleetShip>());
+        Assert.Null(menu.Roster);   // none left: closed
+        Assert.Equal((OrbitMenu.MenuPage.Manifest, OrbitMenuItem.Roster), (menu.Page, menu.Selected));
+    }
+
     private static void Press(OrbitMenu menu, params MenuKey[] keys)
     {
         foreach (var k in keys)
