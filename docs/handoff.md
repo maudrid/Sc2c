@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-12-11. Fixing the audits' findings (`docs/audits/findings.md`). F01-F07 and F09 fixed, reviewed and reported. The owner then said "do all the rest of the items now" (2026-12-11): every remaining item, in list order, each committed and marked in findings.md, reviewed in batches (not F68/F69, the owner's questions). Done so far in this run: F08 (`1fc2db4`), F10/F11 (`ae42faf`), round 1's fixes on those three (`14bfeaa`), F12 (`42fbdc6`), F13 (`f01d9fb`), F14/F15 (`b6b98db`, `e145d72`); a review of round 2 (F08-F11) and round 1 (F12-F15) is running.
+**Last updated:** 2026-12-11. Fixing the audits' findings (`docs/audits/findings.md`). F01-F07 and F09 fixed, reviewed and reported. The owner then said "do all the rest of the items now" (2026-12-11): every remaining item, in list order, each committed and marked in findings.md, reviewed in batches (not F68/F69, the owner's questions). Done so far in this run: F08-F27 (F16 earlier), each with its commit and row in findings.md. Reviews: F08-F19 clean after their rounds; F20-F23 and round fixes `7b3ce16` reviewed once, its two findings (F20 changed one-ship portals; a re-offered Melnorme set replayed the lines) fixed in the commit after F27 (protocol 48); F24-F27 and that fix not yet reviewed.
 
 ## Where things are
 

@@ -125,7 +125,7 @@ public partial class CommView : Node2D
             return;
         }
         // The lines play from when the count-down was put away (the first time they're shown after it).
-        _screen?.Show(talk.Lines, talk.Said, talk.Replies, talk.Round, _holding ? Math.Min(linesFrom, Now) : Now, talk.Speakers,
+        _screen?.Show(talk.Lines, talk.Said, talk.Replies, talk.LinesSet, _holding ? Math.Min(linesFrom, Now) : Now, talk.Speakers,
             talk.Screen);
         _holding = false;
         _cursor = session.Replying ? session.ReplyCursor : -1;

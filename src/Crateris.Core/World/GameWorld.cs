@@ -906,7 +906,7 @@ public sealed partial class GameWorld
     {
         var player = _players.First(p => p.Ship == ship);
         // The portals' elements of the frame before die first (arilou_space_death, stage 3c item 9).
-        PortalDeaths(ship);
+        PortalDeaths(player);
         // DEFY_PHYSICS for the ship's first frame back as it appears (a loaded game's, a rejoin's, a join's, a
         // start option's): spent on this frame whatever it does (a rejoining ship still spinning back in after a
         // meeting, a crossing or leaving a system spends it on a spin frame; the spin's last frame touches as

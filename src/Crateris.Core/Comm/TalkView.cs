@@ -51,7 +51,8 @@ namespace Crateris.Core.Comm;
 /// animation started); null before the talk's screen is loaded.
 public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<string> Lines, IReadOnlyList<string> Replies,
     int Round = 0, string Replier = "", string Said = "", IReadOnlyList<TalkPage>? Paging = null, MineralSale? Sale = null,
-    uint? Credits = null, BioSale? BioSale = null, IReadOnlyList<string>? Speakers = null, TalkScreen? Screen = null)
+    uint? Credits = null, BioSale? BioSale = null, IReadOnlyList<string>? Speakers = null, TalkScreen? Screen = null,
+    int LinesRound = -1)
 {
     /// <summary>The longest name a speaker's callback has on the wire.</summary>
     public const int MostSpeakerName = 64;
@@ -66,8 +67,17 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
     /// </summary>
     public IReadOnlyList<TalkPage> PagingSoFar => Paging ?? Array.Empty<TalkPage>();
 
-    /// <summary>What the lines are: a view with other lines (or another reply said, or another set of replies) is paged afresh.</summary>
-    public string LinesKey => $"{Round}\u0001{Said}\u0001{string.Join("\u0002", Lines)}";
+    /// <summary>
+    /// The round of the first set of replies offered after these lines (the
+    /// talk's answer to the last reply said): the same while a set is
+    /// offered afresh under the lines (<see cref="Talk.Reoffer"/>, audit
+    /// finding F18), so they aren't played again. <see cref="Round"/> when
+    /// not given.
+    /// </summary>
+    public int LinesSet => LinesRound < 0 ? Round : LinesRound;
+
+    /// <summary>What the lines are: a view with other lines (or another reply said, or another reply's answer) is paged afresh.</summary>
+    public string LinesKey => $"{LinesSet}\u0001{Said}\u0001{string.Join("\u0002", Lines)}";
 
     /// <summary>
     /// <see cref="LinesKey"/> as a number the same on every machine
@@ -108,6 +118,8 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
         int talkFrom = 0, eventFrom = 0, round = visit.FirstRound, before = 0;
         string said = "";
         RepliesOffered? offered = null;
+        int linesRound = -1;
+        bool answer = true;   // the next set offered is the answer to the last reply (not a set offered afresh)
         for (int t = 0; t < visit.Talks.Count; ++t)
         {
             var events = visit.Talks[t].Events;
@@ -118,11 +130,14 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
                 {
                     (talkFrom, eventFrom) = (t, i + 1);
                     said = offered?.Replies[chosen.Index].Text ?? "";
+                    answer = true;
                 }
                 else if (events[i] is RepliesOffered o)
                 {
                     offered = o;
                     round = visit.Talks[t].RoundOf(k++, visit.FirstRound + before);   // the game's number for the set
+                    if (answer)
+                        (linesRound, answer) = (round, false);
                 }
             }
             before += k;
@@ -150,7 +165,8 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
             // The talk sells its answerer's hold: counted down on their screen while they reply (the
             // replies passed on to another player since, nobody's).
             Sale: seller is not null && seller == visit.Replier ? sale : null, Speakers: SpeakersOf(speakers),
-            Screen: screenTalk >= 0 ? TalkScreen.Of(visit.Talks[screenTalk], screenTalk == talkFrom ? eventFrom : 0, screenLine) : null);
+            Screen: screenTalk >= 0 ? TalkScreen.Of(visit.Talks[screenTalk], screenTalk == talkFrom ? eventFrom : 0, screenLine) : null,
+            LinesRound: linesRound < 0 ? round : linesRound);
         return visit.Paging is { } paging && paging.Key == view.LinesKey ? view with { Paging = paging.Pages.ToList() } : view;
     }
 
@@ -196,17 +212,22 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
         int from = 0, round = meeting.FirstRound, offers = 0;
         string said = "";
         RepliesOffered? offered = null;
+        int linesRound = -1;
+        bool answer = true;   // the next set offered is the answer to the last reply (not a set offered afresh)
         for (int i = 0; i < events.Count; ++i)
         {
             if (events[i] is ReplyChosen chosen)
             {
                 from = i + 1;
                 said = offered?.Replies[chosen.Index].Text ?? "";
+                answer = true;
             }
             else if (events[i] is RepliesOffered o)
             {
                 offered = o;
                 round = talk.RoundOf(offers++, meeting.FirstRound);   // the game's number for the set
+                if (answer)
+                    (linesRound, answer) = (round, false);
             }
         }
         var lines = new List<string>();
@@ -221,7 +242,7 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
         return new TalkView(VisitStep.Meeting, talk.Script.Phrases.Name, lines,
             talk.Ended ? new List<string>() : talk.Replies.Select(r => r.Text).ToList(), round, meeting.Player.Id, said,
             Credits: talk.ShowsCredits ? meeting.Player.Ship.Hold.Credits : null, BioSale: bioSale,
-            Speakers: SpeakersOf(speakers), Screen: TalkScreen.Of(talk, from));
+            Speakers: SpeakersOf(speakers), Screen: TalkScreen.Of(talk, from), LinesRound: linesRound < 0 ? round : linesRound);
     }
 
     /// <summary>
@@ -253,6 +274,7 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
         w.UInt((ulong)Replies.Count);
         foreach (var r in Replies)
             w.String(r);
+        w.UInt((ulong)Math.Max(0, Round - LinesSet));   // the lines' set, rounds back (protocol 48)
         w.UInt((ulong)PagingSoFar.Count);
         foreach (var p in PagingSoFar)
             w.Byte((byte)p);
@@ -300,6 +322,11 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
         var replies = new List<string>();
         for (ulong n = Count(r.UInt(), Talk.MaxReplies); n > 0; --n)
             replies.Add(r.String() ?? "");
+        // How many rounds before this one the lines' set was (protocol 48).
+        ulong linesBack = r.UInt();
+        if (linesBack > round)
+            throw new InvalidDataException("Bad talk lines' round.");
+        ulong linesRound = round - linesBack;
         var paging = new List<TalkPage>();
         for (ulong n = Count(r.UInt(), MostPaging); n > 0; --n)
             paging.Add(r.Byte() is var p && p <= (byte)TalkPage.SummaryTurn ? (TalkPage)p
@@ -345,7 +372,7 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
         if (!r.AtEnd)
             throw new InvalidDataException("A talk has bytes after its end.");
         return new TalkView((VisitStep)(int)(step - 1), script, lines, replies, (int)round, replier, said,
-            paging.Count == 0 ? null : paging, sale, credits, bioSale, speakers, screen);
+            paging.Count == 0 ? null : paging, sale, credits, bioSale, speakers, screen, (int)linesRound);
     }
 
     private static ulong Count(ulong n, int most) =>

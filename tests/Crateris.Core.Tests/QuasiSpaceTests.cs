@@ -348,6 +348,18 @@ public class QuasiSpaceGameTests
             Assert.True((host.ArilouSpaceSide, host.Entry) == (1, null), $"frame {i}: side {host.ArilouSpaceSide}");
         }
         Assert.Contains(host.PortalElements, e => e.Owner == "g1");
+
+        // Its own spawner's portal beside the Arilou's, as UQM's one ship may open it there: flying off one while
+        // still on the other, the one left untouched puts it off, and it goes through the other (UQM's, review).
+        world.Find("g1")!.Ship.Portal = null;
+        host.Portal = new SpawnedPortal((short)(StarMap.ArilouPortalX + 6), StarMap.ArilouPortalY, SpawnedPortal.Open)
+            { ClosingFrames = 1000 };
+        Frames(world, 2);
+        Assert.Equal(1, host.ArilouSpaceSide);
+        host.Flight.Facing = 4;   // towards its own portal's side
+        for (int i = 0; i < 60 && host.Entry is null; ++i)
+            Frames(world, 1, "h", ShipInput.Thrust);
+        Assert.Equal(EntryKind.IntoQuasiSpace, host.Entry?.Kind);
     }
 
     [ContentFact]

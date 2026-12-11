@@ -271,12 +271,19 @@ public class MelnormeTests
 
         // Credits given: "buy" offered again at once, a fresh set (a choice from the old one refused).
         int round = m.Round;
+        var before = TalkView.Of(m)!;
         world.Host.Ship.Hold.Credits = 100;
         Assert.Equal(TradeRefusal.None, world.Give(Credits("h", "g", 100)));
         Frames(world, 1);
         Assert.True(Offered(m.Talk, "buy"));
         Assert.False(Offered(m.Talk, "sell"));
         Assert.NotEqual(round, m.Round);
+        // The same lines under the fresh set: not played again on the screen (review, 7b3ce16), over the wire too.
+        var after = TalkView.Of(m)!;
+        Assert.Equal(m.Round, after.Round);
+        Assert.Equal(before.Lines, after.Lines);
+        Assert.Equal(before.LinesKey, after.LinesKey);
+        Assert.Equal(after.LinesKey, TalkView.Decode(after.Encode())!.LinesKey);
         Assert.False(world.ChooseReply("g", 0, round));   // the old set's
         Frames(world, 3);
         Assert.Equal(2, m.Talk.Replies.Count);   // once

@@ -476,6 +476,24 @@ public class OpeningTests
         w.UInt(0);
         w.UInt(9);   // more replies than a talk has
         Assert.Throws<InvalidDataException>(() => TalkView.Decode(w.Written.ToArray()));
+        // The round the lines answer (protocol 48): kept, and none after the view's own round.
+        var later = view with { Round = 9, LinesRound = 7 };
+        Assert.Equal((9, 7), (TalkView.Decode(later.Encode())!.Round, TalkView.Decode(later.Encode())!.LinesSet));
+        Assert.Equal(view.LinesKey, later.LinesKey);
+        w = new Net.WireWriter();
+        w.UInt(1);
+        w.String("x");
+        w.UInt(2);   // round
+        w.String("");
+        w.String("");
+        w.UInt(0);
+        w.UInt(0);
+        w.UInt(3);   // the lines' set three rounds back, before the first
+        w.UInt(0);   // the rest a view's: no paging, sale, credits, bio sale, speakers or screen
+        foreach (var _ in Enumerable.Range(0, 5))
+            w.Byte(0);
+        var e = Assert.Throws<InvalidDataException>(() => TalkView.Decode(w.Written.ToArray()));
+        Assert.Equal("Bad talk lines' round.", e.Message);
     }
 
     [ContentFact]
