@@ -109,11 +109,22 @@ public partial class CommView : Node2D
             _window = null;
             if (talk.Script != "")
             {
-                var race = _scripts[talk.Script].Description;
-                var window = new AlienWindow(_sheets!, _content, race, _seed++, Now);
-                // Opened as the talk's script leaves the screen as these lines start (its colour map, ambient animations, talking).
-                _screen = new CommScreen(window, race, Font(race.Font), _player!, _tiny!, _button!.Width,
-                    CommSpeakers.For(talk.Script), talk.Screen);
+                try
+                {
+                    var race = _scripts[talk.Script].Description;
+                    var window = new AlienWindow(_sheets!, _content, race, _seed++, Now);
+                    // Opened as the talk's script leaves the screen as these lines start (its colour map, ambient animations, talking).
+                    _screen = new CommScreen(window, race, Font(race.Font), _player!, _tiny!, _button!.Width,
+                        CommSpeakers.For(talk.Script), talk.Screen);
+                }
+                catch (Exception e) when (e is KeyNotFoundException or ArgumentException or IndexOutOfRangeException
+                    or Crateris.Core.Content.ContentPackageException)
+                {
+                    // A script the host named that this client can't show (not one of its scripts, or its screen's
+                    // state out of range): logged, the screen not drawn, the talk going on (audit finding F59).
+                    GD.PrintErr($"The talk's screen ({talk.Script}) can't be shown: {e.Message}");
+                    _screen = null;
+                }
             }
         }
         if (linesFrom < 0)

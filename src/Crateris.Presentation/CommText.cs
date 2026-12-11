@@ -116,7 +116,9 @@ public static class CommText
     /// getLineWithinWidth: how much of the text from <paramref name="start"/>
     /// fits within the width, word by word, up to a line break or the end:
     /// <paramref name="charCount"/> (TEXT.CharCount, as TextRect leaves it)
-    /// and where the next line starts. True if the whole line fitted.
+    /// and where the next line starts. True if the whole line fitted. A
+    /// first word wider than the line is taken whole (not UQM's, which
+    /// never moves on).
     /// </summary>
     public static bool LineWithinWidth(UqmFont font, ReadOnlySpan<byte> text, int start, ref int charCount,
         out int next, int maxWidth, int maxChars)
@@ -144,7 +146,9 @@ public static class CommText
             int oldCount = charCount;
             var (width, clobbered) = font.TextRect(text[start..], count);
             charCount = clobbered;
-            if (width >= maxWidth)
+            // A first word wider than the line is the line, overflowing (audit finding F59): left to the next line
+            // as UQM leaves it, the line never moves on and its callers loop for ever (no content's word does).
+            if (width >= maxWidth && wordStart > start)
             {
                 charCount = oldCount;
                 next = wordStart;

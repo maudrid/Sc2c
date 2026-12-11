@@ -6,6 +6,7 @@
 // the Free Software Foundation; either version 2 of the License, or
 // (at your option) any later version.
 
+using Crateris.Core.Uqm;
 using Crateris.Core.World;
 
 namespace Crateris.Core.Net;
@@ -457,6 +458,13 @@ public static partial class SnapshotCodec
         var activity = (Activity)((flags >> 5) & 15);
         if (!Enum.IsDefined(kind) || !Enum.IsDefined(activity))
             throw new InvalidDataException("Bad ship kind or activity.");
+        // Values the client indexes or loops by (audit finding F59): a facing is one of UQM's 16, a system's zoom
+        // radius isn't negative (0 out of a system), a star or world index isn't negative (the star map's size is
+        // the session's to check: PlayerSession.Observe).
+        if (v[Facing] is < 0 or >= UqmMath.Facings || v[IpFacing] is < 0 or >= UqmMath.Facings)
+            throw new InvalidDataException("Bad ship facing.");
+        if (v[ZoomRadius] < 0 || v[SystemStar] < 0 || v[InnerPlanet] < 0 || v[OrbitPlanet] < 0 || v[OrbitMoon] < 0)
+            throw new InvalidDataException("Bad ship place.");
         return new ShipSnapshot(id, name, (flags & 1) != 0, kind,
             ToInt(v[LogX]), ToInt(v[LogY]), ToInt(v[UniverseX]), ToInt(v[UniverseY]),
             ToInt(v[Facing]), ToInt(v[VelocityX]), ToInt(v[VelocityY]),
@@ -504,7 +512,13 @@ public static partial class SnapshotCodec
         var kind = (EntryKind)r.Byte();
         if (!Enum.IsDefined(kind))
             throw new InvalidDataException("Bad star entry kind.");
-        return e with { Kind = kind, ToX = ToShort(r.Int()), ToY = ToShort(r.Int()) };
+        e = e with { Kind = kind, ToX = ToShort(r.Int()), ToY = ToShort(r.Int()) };
+        // StarEntry.Animate runs till its frame meets the facing's sheet's count: a facing past it never would (audit
+        // finding F59). A star entry's star isn't negative (a crossing's isn't read; the map's size is the
+        // tracker's to check).
+        if (e.Facing is < 0 or >= UqmMath.Facings || e.Kind == EntryKind.Star && e.Star < 0 || e.Steps < 0)
+            throw new InvalidDataException("Bad star entry.");
+        return e;
     }
 
     private static void WriteHold(WireWriter w, HoldSnapshot? h)
@@ -539,7 +553,9 @@ public static partial class SnapshotCodec
         ulong n = r.UInt();
         if (n == 0)
             return null;
-        var minerals = new int[Count(n - 1, 64)];
+        if (n - 1 != ShipHold.Categories)
+            throw new InvalidDataException("A hold's minerals aren't its categories.");
+        var minerals = new int[ShipHold.Categories];
         for (int i = 0; i < minerals.Length; ++i)
             minerals[i] = ToInt(r.Int());
         var hold = new HoldSnapshot(ToInt(r.Int()), ToInt(r.Int()), ToInt(r.Int()), minerals, ToInt(r.Int()),
@@ -558,6 +574,8 @@ public static partial class SnapshotCodec
             throw new InvalidDataException("Bad lander upgrades.");
         if (hold.LanderRoom < 0)
             throw new InvalidDataException("Bad lander room.");
+        if (minerals.Any(m => m < 0) || hold.Crew < 0 || hold.Landers < 0 || hold.StorageCapacity < 0 || hold.BioData < 0)
+            throw new InvalidDataException("Bad hold counts.");   // audit finding F59
         return hold;
     }
 

@@ -78,13 +78,20 @@ public sealed class AlienWindow
     /// </summary>
     public void SetColorMap(int map)
     {
+        if ((uint)map >= (uint)_colors.Count)
+            return;   // a colour map the race hasn't: a bad host's screen state (audit finding F59)
         _fades.Maps.Set(_colors[map]);
         _rendered.Clear();
         _clear = true;
     }
 
     /// <summary>The talk's script fades the colours to its race's colour table's entry <paramref name="map"/> over <paramref name="ticks"/> from <paramref name="now"/> (XFormColorMap).</summary>
-    public void FadeTo(int map, int ticks, long now) => _fades.Start(_colors[map].ToArray(), ticks, now);
+    public void FadeTo(int map, int ticks, long now)
+    {
+        // A colour map the race hasn't (a bad host's screen state: audit finding F59) changes nothing.
+        if ((uint)map < (uint)_colors.Count)
+            _fades.Start(_colors[map].ToArray(), ticks, now);
+    }
 
     /// <summary>
     /// UpdateAnimations at <paramref name="now"/>: each frame due steps

@@ -60,7 +60,7 @@ public sealed class PlanetsideSprites
     }
 
     /// <summary>A frame, its index wrapping as SetAbsFrameIndex's does.</summary>
-    public SpriteImage Image(PlanetsideSheet sheet, int frame) => _images[(sheet, frame % _counts[sheet])];
+    public SpriteImage Image(PlanetsideSheet sheet, int frame) => _images[(sheet, (int)((uint)frame % (uint)_counts[sheet]))];
 
     public int Count(PlanetsideSheet sheet) => _counts[sheet];
 

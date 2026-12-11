@@ -55,12 +55,13 @@ public static partial class SnapshotCodec
         v[GroupFlags] = (long)g.Flags;
     }
 
-    // A group by its key (id and system) in a list, or null.
+    // A group by its key (id and system) in a list (its first MostGroups: all the decoder keeps of a base), or null.
     private static GroupSnapshot? FindGroup(IReadOnlyList<GroupSnapshot>? groups, int id, int? star)
     {
         if (groups is null)
             return null;
-        for (int i = 0; i < groups.Count; ++i)
+        // A base's groups past the limit weren't sent: a delta from one would be refused (audit finding F59).
+        for (int i = 0, n = Math.Min(groups.Count, MostGroups); i < n; ++i)
             if (groups[i].Id == id && groups[i].Star == star)
                 return groups[i];
         return null;

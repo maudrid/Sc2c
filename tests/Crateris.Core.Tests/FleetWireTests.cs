@@ -464,7 +464,7 @@ public class FleetWireTests
         var battle = new BattleSnapshot(1, 8192, 7680, new BattleShipStatus("orz", 10, 20, 5, 10, 5,
                 Marks: new[] { sent[0] with { Ordinal = 7 }, sent[0] with { Ordinal = 9 } }), 0, 0,
             new[] { new BattleFighterSnapshot("p", new BattleShipStatus(ShipDescriptions.Flagship, 10, 20, 5, 10), 0, 0, true) },
-            Array.Empty<BattleElementSnapshot>());
+            Array.Empty<BattleElementSnapshot>(), new BattleCamera(-1, 0, 0, BattleCamera.MaxSmoothZoom, 0, 0, false));
         SnapshotCodec.Encode(w, new WorldSnapshot(1, 2155, 1, 1, Array.Empty<ShipSnapshot>(), Battles: new[] { battle }), null, "p");
         Assert.Equal(new[] { 7, 9 }, SnapshotCodec.Decode(w.Written).Battles!.Single().Enemy.Marks!.Select(m => m.Ordinal));
         w = new WireWriter();

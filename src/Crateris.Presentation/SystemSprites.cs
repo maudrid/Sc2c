@@ -167,8 +167,8 @@ public static class SystemSprites
     /// </summary>
     public static IpPoint? Group(GroupSnapshot g, int view, int zoomRadius)
     {
-        if (g.Star is null || g.View != view || (g.Flags & GroupSnapshotFlags.Hidden) != 0)
-            return null;
+        if (g.Star is null || g.View != view || (g.Flags & GroupSnapshotFlags.Hidden) != 0 || view == 0 && zoomRadius <= 0)
+            return null;   // (no zoom: a bad snapshot's, audit finding F59)
         return IpGeometry.LocationToDisplay(new IpPoint((short)g.X, (short)g.Y), view == 0 ? zoomRadius : IpGeometry.MaxZoomRadius);
     }
 }

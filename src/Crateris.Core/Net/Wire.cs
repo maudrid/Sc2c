@@ -102,6 +102,8 @@ public ref struct WireReader
         for (int shift = 0; shift < 64; shift += 7)
         {
             byte b = Byte();
+            if (shift == 63 && b > 1)
+                break;   // bits past the 64th: too long (audit finding F59)
             value |= (ulong)(b & 0x7F) << shift;
             if (b < 0x80)
                 return value;

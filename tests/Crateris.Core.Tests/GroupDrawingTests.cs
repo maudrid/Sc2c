@@ -53,6 +53,7 @@ public class GroupDrawingTests
         foreach (int zoom in new[] { IpGeometry.MinZoomRadius, IpGeometry.MinZoomRadius * 2, IpGeometry.MaxZoomRadius })
             Assert.Equal(IpGeometry.LocationToDisplay(loc, zoom), SystemSprites.Group(g, 0, zoom));
         Assert.NotEqual(SystemSprites.Group(g, 0, IpGeometry.MinZoomRadius), SystemSprites.Group(g, 0, IpGeometry.MaxZoomRadius));
+        Assert.Null(SystemSprites.Group(g, 0, 0));   // no zoom (a bad snapshot's): not placed (audit finding F59)
         // An inner system's group is always at its one zoom, whatever the viewer's outer one was.
         var inner = g with { View = 3 };
         Assert.Equal(IpGeometry.LocationToDisplay(loc, IpGeometry.MaxZoomRadius), SystemSprites.Group(inner, 3, IpGeometry.MinZoomRadius));

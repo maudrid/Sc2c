@@ -190,7 +190,7 @@ public sealed class UqmCanvas
     public int Leading => _leading.GetValueOrDefault(_cur.Font);
 
     /// <summary>SetAbsFrameIndex: the index wrapped at the sheet's size.</summary>
-    public int Frame(string sheet, int index) => index % _frameCount(sheet);
+    public int Frame(string sheet, int index) => (int)((uint)index % (uint)_frameCount(sheet));
 
     public int FrameCount(string sheet) => _frameCount(sheet);
 

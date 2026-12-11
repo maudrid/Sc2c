@@ -122,13 +122,13 @@ public sealed class SpriteSheet
 
     public int Count => _frames.Count;
 
-    /// <summary>SetAbsFrameIndex: the index wraps at the number of frames.</summary>
-    public AnimationFrame Frame(int index) => _frames[index % _frames.Count].Frame;
+    /// <summary>SetAbsFrameIndex: the index wraps at the number of frames, as UQM's unsigned COUNT (a negative one too: audit finding F59).</summary>
+    public AnimationFrame Frame(int index) => _frames[(int)((uint)index % (uint)_frames.Count)].Frame;
 
     /// <summary>A frame drawn with UQM's colour maps as they stand.</summary>
     public SpriteImage Render(int index, ColorMaps maps)
     {
-        var (frame, png) = _frames[index % _frames.Count];
+        var (frame, png) = _frames[(int)((uint)index % (uint)_frames.Count)];
         bool palette = png.BytesPerPixel == 1;
         Rgb[]? map = null;
         if (palette && frame.ColorMapIndex != -1)
@@ -283,7 +283,7 @@ public sealed class SpaceSprites
             SystemSheet.Junk => Junk.Count,
             _ => Flagship.Count,
         };
-        return _system[(sheet, frame % count, sheet is SystemSheet.Worlds or SystemSheet.Sun ? colorEntry : -1)];
+        return _system[(sheet, (int)((uint)frame % (uint)count), sheet is SystemSheet.Worlds or SystemSheet.Sun ? colorEntry : -1)];
     }
 
     /// <summary>
@@ -291,7 +291,7 @@ public sealed class SpaceSprites
     /// or with <paramref name="flagship"/> the flagship by frame (its facing).
     /// </summary>
     public SpriteImage Hyper(bool flagship, int frame) =>
-        _hyper[(flagship, frame % (flagship ? HyperFlagship.Count : HyperStars.Count))];
+        _hyper[(flagship, (int)((uint)frame % (uint)(flagship ? HyperFlagship.Count : HyperStars.Count)))];
 
     /// <summary>
     /// <see cref="Hyper"/> in QuasiSpace (stage 3c item 9): its stars' and
@@ -299,7 +299,7 @@ public sealed class SpaceSprites
     /// (SetColorMap (hypercmaps[1])).
     /// </summary>
     public SpriteImage Quasi(bool flagship, int frame) =>
-        _quasi[(flagship, frame % (flagship ? HyperFlagship.Count : QuasiStars.Count))];
+        _quasi[(flagship, (int)((uint)frame % (uint)(flagship ? HyperFlagship.Count : QuasiStars.Count)))];
 
     /// <summary><see cref="Hyper"/> or <see cref="Quasi"/>, by the space.</summary>
     public SpriteImage Space(bool quasiSpace, bool flagship, int frame) =>

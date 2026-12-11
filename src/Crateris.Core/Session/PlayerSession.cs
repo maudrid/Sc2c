@@ -389,12 +389,17 @@ public sealed class PlayerSession
     /// A snapshot message from the host (<see cref="SnapshotReceiver"/>):
     /// observed once decoded. A delta from a snapshot not kept here is
     /// dropped; the host's next one is from a snapshot this guest has said
-    /// it has. Bad data is refused with <see cref="InvalidDataException"/>.
+    /// it has. Bad data is refused with <see cref="InvalidDataException"/>:
+    /// the decoder's, and a ship's place or star entry not on this player's
+    /// star map (audit finding F59), as a meeting's is (<see cref="ShowMeeting"/>).
     /// </summary>
     public void ReceiveSnapshot(ReadOnlySpan<byte> data)
     {
         if (_snapshots.Receive(data, out bool full) is { } snapshot)
         {
+            foreach (var s in snapshot.Ships)
+                if (!OnTheMap(s))
+                    throw new InvalidDataException($"A ship's place isn't on the star map ({s.Id}).");
             if (full)
                 SnapshotsFull++;
             else
@@ -403,6 +408,25 @@ public sealed class PlayerSession
         }
         else
             SnapshotsWithoutBase++;
+    }
+
+    // The star map's indices a ship's snapshot carries, each within it: its system, the world it's near or
+    // orbits, and the star it's entering.
+    private bool OnTheMap(ShipSnapshot s)
+    {
+        int stars = _systems.Map.Stars.Count;
+        if (s.SystemStar is int star)
+        {
+            if ((uint)star >= (uint)stars
+                || s.InnerPlanet is int inner && !_systems.HasWorld(star, inner, null)
+                || s.OrbitPlanet is int planet && !_systems.HasWorld(star, planet, s.OrbitMoon))
+                return false;
+        }
+        else if (s.InnerPlanet is not null || s.OrbitPlanet is not null)
+            return false;
+        if (s.OrbitMoon is not null && s.OrbitPlanet is null)
+            return false;
+        return s.Entry is not { Kind: EntryKind.Star } e || (uint)e.Star < (uint)stars;
     }
 
     /// <summary>Snapshot messages received in full, as deltas, and as deltas from a snapshot not kept (dropped).</summary>

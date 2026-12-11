@@ -43,7 +43,10 @@ public class SnapshotCodecTests
         _ => r.Next(int.MinValue, int.MaxValue),
     };
 
-    private static int? AnyOptional(Random r) => r.Next(3) == 0 ? null : r.Next(2) == 0 ? AnyInt(r) : r.Next(10);
+    private static int? AnyOptional(Random r) => r.Next(3) == 0 ? null : r.Next(2) == 0 ? AnyCount(r) : r.Next(10);
+
+    // A number the decoder takes only at 0 or above (audit finding F59): a count, an index.
+    private static int AnyCount(Random r) => AnyInt(r) is var n && n < 0 ? (n == int.MinValue ? 0 : -n) : n;
 
     private static string AnyText(Random r) => r.Next(4) switch
     {
@@ -70,16 +73,16 @@ public class SnapshotCodecTests
 
     private static ShipSnapshot AnyShipWithoutFleet(Random r, string id) => new ShipSnapshot(
         id, AnyText(r), r.Next(2) == 0, (ShipKind)r.Next(2),
-        AnyInt(r), AnyInt(r), AnyInt(r), AnyInt(r), AnyInt(r), AnyInt(r), AnyInt(r),
+        AnyInt(r), AnyInt(r), AnyInt(r), AnyInt(r), r.Next(16), AnyInt(r), AnyInt(r),
         (uint)r.NextInt64(0, uint.MaxValue + 1L), (uint)r.NextInt64(0, uint.MaxValue + 1L), r.Next(2) == 0, r.Next(2) == 0,
         (Activity)r.Next(Enum.GetValues<Activity>().Length), AnyOptional(r), AnyOptional(r),
-        AnyInt(r), AnyInt(r), AnyInt(r), AnyInt(r), AnyInt(r), AnyInt(r), AnyOptional(r), AnyOptional(r),
+        AnyInt(r), AnyInt(r), AnyInt(r), AnyInt(r), r.Next(16), AnyCount(r), AnyOptional(r), AnyOptional(r),
         AnyInt(r), AnyInt(r), (short)r.Next(short.MinValue, short.MaxValue + 1), (short)r.Next(short.MinValue, short.MaxValue + 1),
         r.Next(3) == 0 ? null : new StarEntryState(r.NextInt64(long.MinValue, long.MaxValue), AnyInt(r), AnyInt(r),
             (short)r.Next(short.MinValue, short.MaxValue + 1), (short)r.Next(short.MinValue, short.MaxValue + 1),
-            AnyInt(r), AnyInt(r), AnyInt(r), r.Next(2) == 0 ? null : AnyText(r)),
-        r.Next(3) == 0 ? null : new HoldSnapshot(AnyInt(r), AnyInt(r), AnyInt(r),
-            Enumerable.Range(0, r.Next(9)).Select(_ => AnyInt(r)).ToArray(), AnyInt(r), (LanderUpgrades)r.Next(128),
+            r.Next(16), AnyCount(r), AnyCount(r), r.Next(2) == 0 ? null : AnyText(r)),
+        r.Next(3) == 0 ? null : new HoldSnapshot(AnyCount(r), AnyCount(r), AnyCount(r),
+            Enumerable.Range(0, ShipHold.Categories).Select(_ => AnyCount(r)).ToArray(), AnyCount(r), (LanderUpgrades)r.Next(128),
             (uint)r.NextInt64(0, uint.MaxValue + 1L), r.Next(3) == 0 ? 0 : r.Next(int.MaxValue),
             r.Next(3) == 0 ? 0 : (uint)r.NextInt64(0, uint.MaxValue + 1L)))
         with { ShipName = AnyName(r), CaptainName = AnyName(r), Wrecked = r.Next(4) == 0 };
@@ -270,6 +273,54 @@ public class SnapshotCodecTests
     }
 
     // ---- The stream: the host's history and acknowledgements ----
+
+    // Audit finding F59: the values a client indexes or loops by are refused out of range, as InvalidDataException
+    // (what the client catches), not left to hang or throw elsewhere.
+    [Fact]
+    public void ValuesTheClientIndexesOrLoopsByAreRefusedOutOfRange()
+    {
+        var ship = new ShipSnapshot("p", "P", false, ShipKind.Flagship, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, Activity.Hyperspace);
+        byte[] Encode(ShipSnapshot sh)
+        {
+            var w = new WireWriter();
+            SnapshotCodec.Encode(w, new WorldSnapshot(1, 2155, 2, 17, new[] { sh }));
+            return w.Written.ToArray();
+        }
+        var entry = new StarEntryState(1, 0, 0, 0, 0, 15, 5, 3);
+        var hold = new HoldSnapshot(1, 1, 500, new int[ShipHold.Categories], 0);
+        foreach (var good in new[] { ship with { Facing = 15, IpFacing = 15, ZoomRadius = 1024 }, ship with { Entry = entry },
+                     ship with { Entry = entry with { Star = -1, Kind = EntryKind.IntoQuasiSpace } }, ship with { Hold = hold } })
+            Assert.Equal(good, SnapshotCodec.Decode(Encode(good)).Ships.Single());
+        foreach (var bad in new[]
+                 {
+                     ship with { Facing = 16 }, ship with { Facing = -1 }, ship with { IpFacing = 16 }, ship with { ZoomRadius = -1 },
+                     ship with { SystemStar = -2 }, ship with { OrbitPlanet = -5 },
+                     ship with { Entry = entry with { Facing = 16 } }, ship with { Entry = entry with { Star = -1 } },
+                     ship with { Entry = entry with { Steps = -1 } },
+                     ship with { Hold = hold with { Minerals = new int[ShipHold.Categories - 1] } },
+                     ship with { Hold = hold with { Minerals = new int[ShipHold.Categories + 1] } },
+                     ship with { Hold = hold with { Minerals = new[] { 0, 0, -1, 0, 0, 0, 0, 0 } } },
+                     ship with { Hold = hold with { Crew = -1 } }, ship with { Hold = hold with { BioData = -1 } },
+                 })
+            Assert.Throws<InvalidDataException>(() => SnapshotCodec.Decode(Encode(bad)));
+        // A delta from a base with more groups than were sent: a group past the limit isn't taken from the base the
+        // client hasn't, but sent whole.
+        var groups = Enumerable.Range(0, SnapshotCodec.MostGroups + 1).Select(i => new GroupSnapshot(i, 5, 5, 0, i, i)).ToArray();
+        var inSystem = ship with { Activity = Activity.OuterSystem, SystemStar = 5, ZoomRadius = 1024 };
+        var baseSnapshot = new WorldSnapshot(1, 2155, 2, 17, new[] { inSystem }, Groups: groups);
+        var w = new WireWriter();
+        SnapshotCodec.Encode(w, baseSnapshot, null, "p");
+        var received = SnapshotCodec.Decode(w.Written);
+        Assert.Equal(SnapshotCodec.MostGroups, received.Groups!.Count);
+        var latest = baseSnapshot with { Frame = 2, Groups = new[] { groups[^1] } };
+        w = new WireWriter();
+        SnapshotCodec.Encode(w, latest, baseSnapshot, "p");
+        Assert.Equal(groups[^1], SnapshotCodec.Decode(w.Written, received).Groups!.Single());
+        // A number past 64 bits: refused, not wrapped.
+        var tooLong = new byte[] { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x02 };
+        Assert.Throws<InvalidDataException>(() => new WireReader(tooLong).UInt());
+        Assert.Equal(ulong.MaxValue, new WireReader(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01 }).UInt());
+    }
 
     [Fact]
     public void TheStreamRebuildsEverySnapshotOverLossAndReordering()
@@ -553,6 +604,11 @@ public class SnapshotCodecTests
         // A view state or a step zoom past UQM's, a zoom below none.
         Assert.Throws<InvalidDataException>(() => SnapshotCodec.Decode(For(Battle() with { Camera = Battle().Camera with { ViewState = 3 } })));
         Assert.Throws<InvalidDataException>(() => SnapshotCodec.Decode(For(Battle() with { Camera = new BattleCamera(0, 0, 0, 3, 0, 0, true) })));
+        // The smooth zoom within its range, the first frame's step out included (audit finding F59): 0 would divide by zero.
+        foreach (int zoom in new[] { 0, BattleCamera.MinSmoothZoom - 1, BattleCamera.MaxSmoothZoom + 1 })
+            Assert.Throws<InvalidDataException>(() => SnapshotCodec.Decode(For(Battle() with { Camera = new BattleCamera(0, 0, 0, zoom, 0, 0, false) })));
+        foreach (int zoom in new[] { BattleCamera.MinSmoothZoom, BattleCamera.MaxSmoothZoom })
+            Assert.NotNull(SnapshotCodec.Decode(For(Battle() with { Camera = new BattleCamera(0, 0, 0, zoom, 0, 0, false) })));
         Assert.Throws<InvalidDataException>(() => SnapshotCodec.Decode(For(Battle() with { Camera = Battle().Camera with { ZoomOut = -1 } })));
         Assert.Throws<InvalidDataException>(() => SnapshotCodec.Decode(For(Battle() with { Camera = Battle().Camera with { Frame = -1 } })));
         // Cut short anywhere.

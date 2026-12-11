@@ -53,7 +53,7 @@ public sealed class BattleSprites
     public SpriteImage Image(string resource, int frame)
     {
         var images = _sheets.TryGetValue(resource, out var s) ? s : throw new KeyNotFoundException($"no battle sprite {resource}");
-        return images[frame % images.Length];
+        return images[(int)((uint)frame % (uint)images.Length)];
     }
 
     public int Count(string resource) => _sheets[resource].Length;

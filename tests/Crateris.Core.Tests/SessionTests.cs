@@ -252,6 +252,54 @@ public class SessionTests
         Assert.Equal($"Version mismatch: host {Protocol.Version + 3}, you {Protocol.Version}.", mismatch.Message);
         Assert.Throws<InvalidDataException>(() => Protocol.ReadWelcome(new byte[] { 1 }));
         Assert.Throws<InvalidDataException>(() => Protocol.ReadWelcome(hello[..6]));
+        // What the client acts on is checked (audit finding F59): a known result, an id and message, a delay not negative.
+        foreach (var badWelcome in new[] { welcome with { Result = (JoinResult)99 }, welcome with { PlayerId = null! },
+                     welcome with { Message = null! }, welcome with { InputDelayFrames = -1 } })
+            Assert.Throws<InvalidDataException>(() => Protocol.ReadWelcome(Protocol.EncodeHandshake(badWelcome)));
+    }
+
+    // Audit finding F59: a snapshot whose ship's place or star entry isn't on this player's star map is refused, as a
+    // meeting's is, not left to throw where the client indexes the map.
+    [Fact]
+    public void ASnapshotsShipOffTheStarMapIsRefused()
+    {
+        int stars = Systems.Map.Stars.Count;
+        var ship = new ShipSnapshot("p", "P", false, ShipKind.Flagship, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, Activity.Hyperspace);
+        var sol = Systems[SolNumber];
+        var good = new[]
+        {
+            ship,
+            ship with { Activity = Activity.InnerSystem, SystemStar = SolNumber, InnerPlanet = 2, ZoomRadius = 1024 },
+            ship with { Activity = Activity.Orbit, SystemStar = SolNumber, OrbitPlanet = 2, OrbitMoon = 0 },
+            ship with { Entry = new StarEntryState(1, 0, 0, 0, 0, 0, stars - 1, 3) },
+            ship with { Entry = new StarEntryState(1, 0, 0, 0, 0, 0, -1, 3, null, EntryKind.IntoQuasiSpace) },
+        };
+        var bad = new[]
+        {
+            ship with { SystemStar = stars },
+            ship with { SystemStar = SolNumber, InnerPlanet = sol.Planets.Count },
+            ship with { SystemStar = SolNumber, OrbitPlanet = 2, OrbitMoon = sol.Planets[2].NumPlanets },
+            ship with { InnerPlanet = 0 },
+            ship with { SystemStar = SolNumber, OrbitMoon = 0 },
+            ship with { Entry = new StarEntryState(1, 0, 0, 0, 0, 0, stars, 3) },
+        };
+        long frame = 0;
+        foreach (var s in good)
+        {
+            var sender = new SnapshotSender();
+            sender.Record(new WorldSnapshot(++frame, 2155, 2, 17, new[] { s }));
+            var me = Player("me");
+            me.ReceiveSnapshot(sender.For(1));
+            Assert.Equal(s, me.Snapshot!.Ships.Single());
+        }
+        foreach (var s in bad)
+        {
+            var sender = new SnapshotSender();
+            sender.Record(new WorldSnapshot(++frame, 2155, 2, 17, new[] { s }));
+            var me = Player("me");
+            Assert.Throws<InvalidDataException>(() => me.ReceiveSnapshot(sender.For(1)));
+            Assert.Null(me.Snapshot);
+        }
     }
 
     // A connection that already has a player, joined or watching its intro, is answered AlreadyPresent whatever its

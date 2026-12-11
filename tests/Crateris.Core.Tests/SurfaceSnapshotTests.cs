@@ -299,10 +299,14 @@ public class SurfaceSnapshotTests
         byte[] Bytes(SurfaceSnapshot surface) =>
             Full(new WorldSnapshot(1, 2155, 3, 1, new[] { Ship("viewer", luna) }, null, new[] { surface }), "viewer");
         Assert.NotNull(SnapshotCodec.Decode(Bytes(Surface(good))).Surfaces);
+        // The gauges' counts within the hold, the cargo pod's (audit finding F59): each is a bar stamped.
+        Assert.NotNull(SnapshotCodec.Decode(Bytes(Surface(good with { MineralMass = ShipHold.MaxScrounged << 1, BioData = ShipHold.MaxScrounged }))).Surfaces);
         foreach (var bad in new[]
                  {
                      good with { Facing = 16 }, good with { DamageIndex = 7 }, good with { Text = new MineralText(32, 4, 0, 0, 0) },
                      good with { Text = new MineralText(0, 4, 133, 0, 0) }, good with { Crew = 13 }, good with { CrewTaken = 13 },
+                     good with { MineralMass = (ShipHold.MaxScrounged << 1) + 1 }, good with { MineralMass = -1 },
+                     good with { BioData = ShipHold.MaxScrounged + 1 }, good with { BioData = -1 },
                  })
             Assert.Throws<InvalidDataException>(() => SnapshotCodec.Decode(Bytes(Surface(bad))));
         var element = new SurfaceElementSnapshot(1, SurfaceElementKind.Creature, 0, 0, SurfaceSheet.Life, 0, 25, null, 0, 0);

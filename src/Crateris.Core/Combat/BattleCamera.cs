@@ -11,6 +11,8 @@
 // and Toys for Bob, Inc. 1992-2002, and the UQM contributors, under the
 // GNU GPL 2 or later.
 
+using Crateris.Core.Uqm;
+
 namespace Crateris.Core.Combat;
 
 /// <summary>
@@ -27,6 +29,14 @@ public readonly record struct BattleCamera(int ViewState, int ScrollX, int Scrol
     int Frame = 0, int ScrolledX = 0, int ScrolledY = 0)
 {
     public const int ZoomShift = 8, OneShift = 2;
+
+    /// <summary>
+    /// The smooth zoom's range: fully in, and fully out with the step past it
+    /// that InitDisplayList leaves till the first frame (MAX_ZOOM_OUT +
+    /// (1 &lt;&lt; ZOOM_SHIFT)). A camera outside it is refused on the wire
+    /// (audit finding F59): 0 would divide by zero.
+    /// </summary>
+    public const int MinSmoothZoom = 1 << ZoomShift, MaxSmoothZoom = (1 << (ZoomShift + Units.MaxReduction - 1)) + (1 << ZoomShift);
 
     /// <summary>The reduction elements are drawn at (PostProcessQueue's).</summary>
     public int Reduction => Step ? ZoomOut + OneShift : ZoomOut << OneShift;

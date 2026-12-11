@@ -286,6 +286,8 @@ public static partial class SnapshotCodec
         if (!Enum.IsDefined(phase) || !Enum.IsDefined(flash) || v[LDrawn] is not (0 or 1) || v[LHasText] is not (0 or 1)
                 || v[LFacing] is < 0 or >= Uqm.UqmMath.Facings || v[LDamage] is < 0 or > Lander.DamageCycle || v[LCrewTaken] is < 0 or > Core.World.ShipHold.LanderCrew
                 || v[LCrew] < 0 || v[LCrew] > v[LCrewTaken]
+                // The gauges' bars, a stamp each (audit finding F59): no more than the cargo pod's hold.
+                || v[LMinerals] is < 0 or > Core.World.ShipHold.MaxScrounged << 1 || v[LBio] is < 0 or > Core.World.ShipHold.MaxScrounged
                 || (v[LHasText] == 1 && (v[LTextFrames] is < 0 or >= Lander.TextFrames
                     || v[LTextElement] is < 0 or >= Core.Content.GameStrings.ElementsCount)))
             throw new InvalidDataException("Bad lander.");

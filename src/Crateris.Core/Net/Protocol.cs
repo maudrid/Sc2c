@@ -372,14 +372,19 @@ public static class Protocol
         int version = HandshakeVersion(packet) ?? throw new InvalidDataException("A welcome too short to have a version.");
         if (version != mine)
             return new Welcome(JoinResult.Full, "", 0, VersionMismatch(version, mine));
+        Welcome welcome;
         try
         {
-            return DecodeHandshake<Welcome>(packet, mine);
+            welcome = DecodeHandshake<Welcome>(packet, mine);
         }
         catch (JsonException e)
         {
             throw new InvalidDataException($"A bad welcome: {e.Message}", e);
         }
+        // What the client acts on (audit finding F59): a known result, its id and message there, a delay not negative.
+        if (!Enum.IsDefined(welcome.Result) || welcome.PlayerId is null || welcome.Message is null || welcome.InputDelayFrames < 0)
+            throw new InvalidDataException("A bad welcome.");
+        return welcome;
     }
 
     public static byte[] Encode<T>(T message) => JsonSerializer.SerializeToUtf8Bytes(message, Options);

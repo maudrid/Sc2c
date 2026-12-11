@@ -172,6 +172,8 @@ public static class EdgeMarkers
     {
         var list = new List<MarkerTarget>();
         int radius = innerPlanet is null ? zoomRadius : IpGeometry.MaxZoomRadius;
+        if (radius <= 0)
+            return list;   // no zoom to place them by: a bad snapshot's (audit finding F59)
         int star = system.Star.Number;
         foreach (var s in snapshot.Ships)
         {

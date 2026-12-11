@@ -398,9 +398,10 @@ public static class LanderGauges
         if (cargo)
             Stamp(59);
         // The hold: a bar a unit (half a unit of minerals with the cargo pod).
-        for (int c = 0, n = cargo ? lander.MineralMass >> 1 : lander.MineralMass; c < n; ++c)
+        // No more bars than the gauge holds, whatever the counts (audit finding F59).
+        for (int c = 0, n = Math.Min(cargo ? lander.MineralMass >> 1 : lander.MineralMass, ShipHold.MaxScrounged); c < n; ++c)
             Stamp(43 + (c & 1), 0, -c);
-        for (int c = 0; c < lander.BioData; ++c)
+        for (int c = 0, n = Math.Min(lander.BioData, ShipHold.MaxScrounged); c < n; ++c)
             Stamp(41 + (c & 1), 0, -c);
         return d;
     }

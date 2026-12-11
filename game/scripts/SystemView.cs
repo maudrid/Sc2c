@@ -283,7 +283,7 @@ public partial class SystemView : Control
                 + (moons.Length > 0 ? $" ({moons.Length} moons)" : ""),
                 HorizontalAlignment.Left, -1, 15, Colors.LightBlue);
         }
-        else
+        else if (me.ZoomRadius > 0)   // (none: a bad snapshot's, not drawn: audit finding F59)
         {
             int zoom = me.ZoomRadius;
             for (int p = 0; p < system.Planets.Count; ++p)

@@ -73,6 +73,28 @@ public class CommTextTests
                 return node.ToJsonString();
             }).ToList();
 
+    // Audit finding F59: a word wider than the line (a host's changed content, a mod's) takes a line of its own,
+    // overflowing, where UQM's getLineWithinWidth never moves on and every layout loops for ever.
+    [ContentFact]
+    public void AWordWiderThanTheLineTakesALineOfItsOwn()
+    {
+        var d = Scripts["comandr"].Description;
+        TestContent.With(package =>
+        {
+            var font = UqmFont.Load(package, d.Font);
+            var player = UqmFont.Load(package, "font.player");
+            var tiny = UqmFont.Load(package, "font.tiny");
+            byte[] page = System.Text.Encoding.ASCII.GetBytes("Hi " + new string('W', 400) + " there");
+            var fore = new Rgb(255, 255, 255);
+            foreach (int valign in new[] { 0, 1, 2 })
+                Assert.Equal(3, CommText.Subtitle(font, page, 10, 10, TextAlign.Left, valign, 100, fore, fore).Count);
+            Assert.NotEmpty(CommText.Replies(player, new[] { page, page }, 0, 0));
+            Assert.NotEmpty(CommText.FeedbackPhrase(player, page));
+            Assert.True(CommText.ReplyEnd(player, new[] { page }, 0, 0) > 0);
+            Assert.NotEmpty(CommText.Summary(tiny, new[] { page }));
+        });
+    }
+
     [ContentTheory]
     [MemberData(nameof(Races))]
     public void EveryRacesTextIsLaidOutAsUqmDoes(string script)

@@ -81,7 +81,7 @@ public static partial class SnapshotCodec
     {
         var markers = new BattleMarkerSnapshot[Count(r.UInt(), MostMarkers)];
         for (int i = 0; i < markers.Length; ++i)
-            markers[i] = new BattleMarkerSnapshot(ToInt((long)r.UInt()), ToOptional(r.Int()), ToOptional(r.Int()),
+            markers[i] = new BattleMarkerSnapshot(Small(r.UInt(), int.MaxValue, "marker"), ToOptional(r.Int()), ToOptional(r.Int()),
                 ToInt(r.Int()), ToInt(r.Int()), r.String() ?? throw new InvalidDataException("A battle's marker has no race."));
         return markers;
     }
@@ -242,7 +242,7 @@ public static partial class SnapshotCodec
             throw new InvalidDataException("Bad view state.");
         short sx = ToShort(r.Int()), sy = ToShort(r.Int()), zoom = ToShort(r.Int()), ox = ToShort(r.Int()), oy = ToShort(r.Int());
         bool step = Flag(r.Byte());
-        if (zoom < 0 || (step && zoom > 2))
+        if (zoom < 0 || (step && zoom > 2) || (!step && zoom is < BattleCamera.MinSmoothZoom or > BattleCamera.MaxSmoothZoom))
             throw new InvalidDataException("Bad zoom.");
         ulong frames = r.UInt();
         if (frames > int.MaxValue)
