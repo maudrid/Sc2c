@@ -105,6 +105,31 @@ public class FlightMenuTests
 
     // ------------------------------------------------------------ in the session
 
+    // Audit finding F46's review: a guest's talk changing the host's fleet under the open roster: the message line is
+    // made again for the roster as it reopens (or empty as it closes), as the screen draws it.
+    [Fact]
+    public void TheRostersMessageFollowsItReopenedByATalk()
+    {
+        var world = NewGame();
+        var me = Session(world, "host");
+        var fleet = new HostFleet();
+        var rules = OutfitTests.Rules;
+        fleet.Restore(rules, new[] { new FleetShip("SPATHI_SHIP", 5, 5, 0), new FleetShip("ARILOU_SHIP", 6, 9, 1) });
+        int crew = 30;
+        me.Fleet = new ShipyardTests.TestFleet(fleet, () => crew, c => crew = c, () => 50);
+        me.PressMenu(MenuKey.Cancel);   // the menu
+        Assert.NotNull(me.FlightMenu);
+        foreach (var k in new[] { MenuKey.Down, MenuKey.Select, MenuKey.Down, MenuKey.Down, MenuKey.Select, MenuKey.Right, MenuKey.Select })
+            me.PressMenu(k);
+        Assert.StartsWith("Roster: ARILOU_SHIP in slot 2, crew 6. Up:", me.FlightMessage);
+        fleet.Restore(rules, new[] { new FleetShip("SPATHI_SHIP", 5, 5, 0) });
+        Observe(world, me);
+        Assert.StartsWith("Roster: SPATHI_SHIP in slot 1, crew 5. Arrows:", me.FlightMessage);
+        fleet.Restore(rules, Array.Empty<FleetShip>());
+        Observe(world, me);
+        Assert.Equal("", me.FlightMessage);
+    }
+
     private static PlayerSession Session(GameWorld world, string id)
     {
         var me = new PlayerSession(SystemGroupTests.Systems.Value, null, id, TestContent.Shapes.HyperFlagship.Count);

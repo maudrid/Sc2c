@@ -457,8 +457,26 @@ public sealed class PlayerSession
         // open (another player's talk or lander can change what the group
         // carries; in UQM only using a device could, which leaves the list).
         OpenMenu?.RefreshDevices(Devices());
+        FollowRoster();
         NoteLander();
         FollowTalk();
+    }
+
+    // The roster the message line was made for: one reopened or closed under it (a guest's talk changing the host's
+    // fleet: audit finding F46's review) has its message made again, as the screen draws it.
+    private RosterMenu? _rosterSaid;
+
+    private void FollowRoster()
+    {
+        var open = OpenMenu?.Roster;
+        if (ReferenceEquals(open, _rosterSaid))
+            return;
+        _rosterSaid = open;
+        string message = open is null ? "" : RosterMessage(open, MenuOutcome.Moved);
+        if (OrbitMenu is not null)
+            OrbitMessage = message;
+        else
+            FlightMessage = message;
     }
 
     /// <summary>The local player's lander on its surface, as the last snapshot gives it; null if it isn't down.</summary>
@@ -1381,8 +1399,8 @@ public sealed class PlayerSession
     {
         if (Rescue is null)
             return;
-        bool placeKnown = Snapshot is { } now && (_rescueOfferedAt is not long at || now.Frame > at
-            || RescueScreen.WrecksHere(now, PlayerId).Count > 0);
+        // (A wreck in the old snapshot's place says nothing: the ship may be shown in orbit of its world.)
+        bool placeKnown = Snapshot is { } now && (_rescueOfferedAt is not long at || now.Frame > at);
         if (GameOver || StoryPaused || TalkShown || Me?.Wrecked == true
             || placeKnown && (Me is not { Activity: Activity.Hyperspace or Activity.OuterSystem or Activity.InnerSystem }
                 || RescueScreen.WrecksHere(Snapshot, PlayerId).Count == 0))
@@ -1540,6 +1558,7 @@ public sealed class PlayerSession
             MenuOutcome.Dispatch => "Dispatching the lander...",
             _ => "",
         };
+        _rosterSaid = OrbitMenu.Roster;   // the key's message is for the roster as it left it
         if (outcome == MenuOutcome.DiscardCargo)
         {
             // DoDiscardCargo: only if there's some of it (a failure sound otherwise).
@@ -1601,6 +1620,7 @@ public sealed class PlayerSession
             MenuOutcome.NotYet => $"{MenuLabel(item)} comes in a later stage.",
             _ => "",
         };
+        _rosterSaid = menu.Roster;   // the key's message is for the roster as it left it
         switch (outcome)
         {
             case MenuOutcome.CloseMenu:
@@ -1678,6 +1698,7 @@ public sealed class PlayerSession
     // The roster's lit ship and what to do, in words (its drawing is stage 4b item 10's).
     private string RosterMessage(RosterMenu roster, MenuOutcome outcome)
     {
+        _rosterSaid = roster;
         var ships = Fleet?.Ships ?? Array.Empty<FleetShip>();
         string lit = roster.Selected < ships.Count
             ? $"{ships[roster.Selected].Race} in slot {ships[roster.Selected].Slot + 1}, crew {ships[roster.Selected].Crew}"

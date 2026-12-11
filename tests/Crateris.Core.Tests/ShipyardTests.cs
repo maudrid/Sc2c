@@ -381,7 +381,7 @@ public partial class ShipyardTests
             roster.Press(k, fleet);
     }
 
-    private sealed class TestFleet : IRosterFleet
+    internal sealed class TestFleet : IRosterFleet
     {
         private readonly HostFleet _fleet;
         private readonly Func<int> _crew, _room;

@@ -60,8 +60,9 @@ public sealed class RescueScreen
     {
         var wrecks = WrecksHere(snapshot, me);
         var wreck = wrecks.FirstOrDefault(w => w.Id == Wreck);
-        if (wreck is null && wrecks.Count > 0)
-        {   // the wreck chosen revived (another player's) or gone, another still here: that one (audit finding F49)
+        if (wreck is null && wrecks.Count > 0 && snapshot?.Ships.FirstOrDefault(s => s.Id == Wreck) is not { Wrecked: true })
+        {   // the wreck chosen revived (another player's) or gone, another still here: that one (audit finding F49);
+            // not one only elsewhere (the snapshot behind the ship: audit finding F50's review)
             wreck = wrecks[0];
             Wreck = wreck.Id;
         }

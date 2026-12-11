@@ -89,7 +89,8 @@ public abstract class ShipMenu
     /// The Manifest's Roster, while it's open (RosterMenu); null when closed. When the fleet's ships have
     /// changed (a talk's) it opens afresh on the fleet as it is as it's next read (closed if none are left), so
     /// what draws it each frame shows the roster the next key acts on, never a blank place under its cursor
-    /// (audit finding F46); a key pressed before it's read is taken by the reopening.
+    /// (audit finding F46). The session reads it before each key, so a key acts on the roster as drawn; a key
+    /// pressed with it unread since the change (as tests press) is taken by the reopening.
     /// </summary>
     public RosterMenu? Roster
     {

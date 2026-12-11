@@ -121,6 +121,24 @@ public class RescueScreenTests
         Assert.NotNull(session.Rescue);
         session.Observe(World(4, Ship("me", 10, 0, star: 3), Ship("w1", 0, 6, wreck: true)));
         Assert.Null(session.Rescue);
+        // The last held showing the ship in orbit of the wreck's world (the same star and planet): not judged by it
+        // either (the review's case).
+        var orbit = new PlayerSession(WorldBattleTests.Systems.Value, null, "me", TestContent.Shapes.HyperFlagship.Count);
+        orbit.Observe(World(1, Ship("me", 10, 0, star: 3) with { Activity = Activity.Orbit, InnerPlanet = 2 },
+            Ship("w1", 0, 6, wreck: true, star: 3) with { Activity = Activity.InnerSystem, InnerPlanet = 2 }));
+        orbit.ShowBattleNotice(new BattleNotice(BattleNoticeKind.RescueOffer, Other: "w1"));
+        Assert.NotNull(orbit.Rescue);
+    }
+
+    // F50's review: the snapshot behind the ship showing another wreck where it was, the offered one still a wreck
+    // elsewhere: the screen keeps the offered one.
+    [Fact]
+    public void TheOfferedWreckIsKeptWhileTheSnapshotIsBehindTheShip()
+    {
+        var rescue = new RescueScreen("w1");
+        var behind = World(1, Ship("me", 10, 0), Ship("w3", 0, 6, wreck: true), Ship("w1", 0, 20, wreck: true, star: 3));
+        Assert.Null(rescue.Follow(behind, "me").Wreck);
+        Assert.Equal("w1", rescue.Wreck);
     }
 
     [ContentFact]
