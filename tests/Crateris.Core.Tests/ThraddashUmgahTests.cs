@@ -1154,7 +1154,7 @@ public class ThraddashUmgahTests
         Assert.Equal(("g", "g"), (world.DialogueLocks!.Holder("TALKING_PET_CONVERSATION"), world.DialogueLocks.Holder("UMGAH_CONVERSATION")));
         Assert.Equal(new[] { "HELLO_AT_UMGAH" }, Lines(m.Talk));
         Assert.Equal((1, 0), (story.Get("TALKING_PET_HOME_VISITS"), story.Get("UMGAH_VISITS")));
-        Assert.False(m.Talk.SettlesWhenDropped);
+        Assert.True(m.Talk.SettlesWhenDropped);   // the visit, taken back if dropped (audit finding F72)
         // The zombies not known of: what it is, who the players are (the ship's name), goodbye.
         Assert.Equal(new[] { "what_are_you", "we_are_vindicator0", "bye_at_umgah" }, Offers(m.Talk));
         var names = new PlayerTalkShip(world.Find("g")!, world.TalkLibrary!.Strings, world);

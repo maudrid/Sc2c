@@ -49,9 +49,10 @@ namespace Crateris.Core.Comm.Scripts;
 /// OUT_TAKES. Every path is checked against UQM's own script
 /// (tests/golden/talks-talkpet.json). talkpet.c keeps nothing of its own
 /// between replies, and gives nothing before its goodbye; a talk dropped
-/// unfinished settles one thing (<see cref="DroppedUnfinished"/>): a ship
-/// to compel asked for is cleared (SHIP_TO_COMPEL 0), as every way out of
-/// the talk clears it. The answering ship's own PLAYER_HYPNOTIZED isn't
+/// unfinished settles (<see cref="DroppedUnfinished"/>) a ship to compel
+/// asked for, cleared (SHIP_TO_COMPEL 0) as every way out of the talk
+/// clears it, and a first visit at the Umgah's world not yet through its
+/// questions, taken back (TALKING_PET_HOME_VISITS 0). The answering ship's own PLAYER_HYPNOTIZED isn't
 /// written back (differences.md row 94).
 /// </summary>
 public sealed class TalkingPetScript : CommScript
@@ -285,6 +286,7 @@ public sealed class TalkingPetScript : CommScript
                 NPCPhrase("OH_NO_YOU_DONT");
 
             SetGameState("KNOW_UMGAH_ZOMBIES", 1);
+            _firstHomeVisit = false;
             if (GetGameState("TAALO_PROTECTOR_ON_SHIP") == 0)
                 SetGameState("PLAYER_HYPNOTIZED", 1);
             else
@@ -502,6 +504,7 @@ public sealed class TalkingPetScript : CommScript
                 case 0:
                     SetGameState("UMGAH_VISITS", 0);
                     NPCPhrase("HELLO_AT_UMGAH");
+                    _firstHomeVisit = true;
                     break;
                 case 1:
                     NPCPhrase("HYPNOTIZE_AGAIN_1");
@@ -553,16 +556,28 @@ public sealed class TalkingPetScript : CommScript
         }
     }
 
+    // The first visit at the Umgah's world counted (TALKING_PET_HOME_VISITS
+    // 1) and its questions not yet ended by the compulsion (KNOW_UMGAH_ZOMBIES).
+    private bool _firstHomeVisit;
+
     /// <summary>
     /// A talk dropped before its end (not UQM's: its player leaves, or a
     /// save is made mid-talk) settles what every way out of it does to the
     /// story (ExitConversation's SHIP_TO_COMPEL 0, talkpet.c:217), so a ship
     /// to compel set by the Pet's use doesn't outlast its talk (stage 3c item
-    /// 10, review round 1).
+    /// 10, review round 1). A first visit at the Umgah's world dropped before
+    /// its questions end is taken back (TALKING_PET_HOME_VISITS 0, audit
+    /// finding F72): else the next visit would hypnotise at once, the
+    /// questions and their KNOW_UMGAH_ZOMBIES never had.
     /// </summary>
-    protected internal override bool SettlesWhenDropped => GetGameState("SHIP_TO_COMPEL") != 0;
+    protected internal override bool SettlesWhenDropped => GetGameState("SHIP_TO_COMPEL") != 0 || _firstHomeVisit;
 
-    protected internal override void DroppedUnfinished(ITalkStory story) => story.Set("SHIP_TO_COMPEL", 0);
+    protected internal override void DroppedUnfinished(ITalkStory story)
+    {
+        story.Set("SHIP_TO_COMPEL", 0);
+        if (_firstHomeVisit)
+            story.Set("TALKING_PET_HOME_VISITS", 0);
+    }
 
     protected internal override void Init()
     {

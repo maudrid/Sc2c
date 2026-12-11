@@ -1231,6 +1231,35 @@ public class TalkingPetTests
         Assert.Empty(world.PetDealsFor);
     }
 
+    // Audit finding F72: a first visit at the Umgah's world dropped before its questions end is taken back, so the
+    // next visit has the questions (and their KNOW_UMGAH_ZOMBIES), not the compulsion at once; ended, it counts.
+    [ContentFact]
+    public void AFirstVisitToTheZombiesPetDroppedUnfinishedIsTakenBack()
+    {
+        var world = NewGame("g");
+        var story = world.Story!;
+        story.Set("UMGAH_ZOMBIE_BLOBBIES", 1);
+        world.PutInSystem("h", Sol);
+        var m = Orbit(world, "g");
+        Assert.Equal(new[] { "HELLO_AT_UMGAH" }, Lines(m.Talk!));
+        Assert.Equal(1, story.Get("TALKING_PET_HOME_VISITS"));
+        // A save mid-talk has it taken back; the live talk keeps it.
+        var saved = HostSave.FromJson(HostSave.ToJson(world), world.Systems!, TestContent.Shapes);
+        Assert.Equal((0, 1), (saved.Story!.Get("TALKING_PET_HOME_VISITS"), story.Get("TALKING_PET_HOME_VISITS")));
+        world.Leave("g");
+        Assert.Equal((0, 0), (story.Get("TALKING_PET_HOME_VISITS"), story.Get("KNOW_UMGAH_ZOMBIES")));
+        Assert.Equal(JoinResult.Rejoined, world.Join("g", "g"));
+        world.PutInSystem("g", Sol);
+        Frames(world, 30);
+        m = Orbit(world, "g");
+        Assert.Equal(new[] { "HELLO_AT_UMGAH" }, Lines(m.Talk!));   // the questions again
+        Choose(world, "g", "bye_at_umgah");
+        Assert.Equal((1, 1), (story.Get("TALKING_PET_HOME_VISITS"), story.Get("KNOW_UMGAH_ZOMBIES")));
+        // Through its questions (its closing lines still playing): a save keeps the visit.
+        saved = HostSave.FromJson(HostSave.ToJson(world), world.Systems!, TestContent.Shapes);
+        Assert.Equal(1, saved.Story!.Get("TALKING_PET_HOME_VISITS"));
+    }
+
     [ContentFact]
     public void AShipToCompelLastsOnlyAsLongAsThePetsTalk()
     {
