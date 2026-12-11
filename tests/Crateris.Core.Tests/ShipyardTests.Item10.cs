@@ -861,6 +861,17 @@ public partial class ShipyardTests
         Assert.DoesNotContain(canvas.Drawn, d => d.Sheet == PickScreenDrawing.PickSheet);
         Assert.Null(screen.PickFlash);
 
+        // Picked before the battle's next frame (audit finding F45): the space window drawn again over the pick
+        // screen, though the battle's frame is the same.
+        var held = new BattleScreen(PickCanvas(), StatusLook, new Look());
+        var first = held.Frame(PickBattle(1, new BattlePickSnapshot(0, 5)), "host", BattleSpace.SizeOf);
+        var again = held.Frame(PickBattle(1, null), "host", BattleSpace.SizeOf);
+        Assert.NotNull(again);
+        Assert.Equal(UqmDrawKind.Clear, again![0].Kind);
+        Assert.Equal(first, again);   // the camera and stars where they were
+        Assert.Null(held.PickFlash);
+        Assert.Null(held.Frame(PickBattle(1, null), "host", BattleSpace.SizeOf));   // then nothing new
+
         // Another player in the battle never sees it: the battle runs on for them.
         var other = PickCanvas();
         var guest = new BattleScreen(other, StatusLook, new Look());

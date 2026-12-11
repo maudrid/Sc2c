@@ -251,10 +251,19 @@ public sealed class BattleScreen
         if (!Fresh && b.Camera.Frame == _frame)
         {
             // The battle held (the host's pause, or the host choosing alone): the pick screen as its cursor moves.
-            if (Equals(b.FighterOf(viewer)?.Armada, _armadaDrawn))
+            var armada = b.FighterOf(viewer)?.Armada;
+            if (Equals(armada, _armadaDrawn))
                 return null;
+            if (armada?.Pick is not null || _armadaDrawn?.Pick is null)
+            {
+                PickScreen(b, viewer);
+                return new List<UqmDraw>();
+            }
+            // The pick closed before the battle's next frame (audit finding F45): the space window drawn again over
+            // it as it stands, its camera and stars where they were (the player's own camera not moved again).
+            var again = SpaceWindow(b, viewer, _view.Camera, sizeOf);
             PickScreen(b, viewer);
-            return new List<UqmDraw>();
+            return again;
         }
         if (Fresh)
         {
@@ -273,13 +282,20 @@ public sealed class BattleScreen
             _galaxy!.Move(stars);
         _frame = cam.Frame;
         _wasOwn = _view.Own;
-        var prims = _galaxy.Prims
+        StatusFrame(b, viewer);
+        var drawn = SpaceWindow(b, viewer, cam, sizeOf);
+        PickScreen(b, viewer);
+        return drawn;
+    }
+
+    // The space window's calls: its clear, the stars as placed, the elements in the camera's frame, the minimap.
+    private List<UqmDraw> SpaceWindow(BattleSnapshot b, string viewer, BattleCamera cam, Func<string, int, string> sizeOf)
+    {
+        var prims = _galaxy!.Prims
             .Concat(b.Elements.Select(e => BattleSpace.Of(_view.InFrame(e, b.Width, b.Height), cam, sizeOf)));
         var drawn = new List<UqmDraw> { new(UqmDrawKind.Clear, 0, 0, SpaceClip.W, SpaceClip.H, default, Clip: SpaceClip) };
         drawn.AddRange(prims.Select(p => Draw(p, cam.Scale)));
-        StatusFrame(b, viewer);
         Minimap(b, viewer, drawn);
-        PickScreen(b, viewer);
         return drawn;
     }
 
