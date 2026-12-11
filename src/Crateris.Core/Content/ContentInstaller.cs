@@ -41,7 +41,8 @@ public static class ContentInstaller
     /// </summary>
     public static async Task Download(HttpClient http, string url, string destination,
         IProgress<InstallProgress>? progress = null, CancellationToken cancel = default,
-        string expectedSha256 = ContentPackage.OfficialSha256, TimeSpan? stallTimeout = null, string? title = null)
+        string expectedSha256 = ContentPackage.OfficialSha256, TimeSpan? stallTimeout = null, string? title = null,
+        long? expectedSize = null)
     {
         HttpResponseMessage response;
         try
@@ -62,15 +63,18 @@ public static class ContentInstaller
             if (!response.IsSuccessStatusCode)
                 throw new ContentPackageException($"The download failed: {(int)response.StatusCode} {response.ReasonPhrase}");
             await using var body = await response.Content.ReadAsStreamAsync(cancel).ConfigureAwait(false);
+            if (expectedSize is long most && response.Content.Headers.ContentLength > most)
+                throw new ContentPackageException(
+                    $"The download is {response.Content.Headers.ContentLength} bytes, more than the {title ?? "content"}'s {most}; it was not kept.");
             await Install(body, response.Content.Headers.ContentLength, destination, "The downloaded file",
-                progress, cancel, expectedSha256, stallTimeout ?? DefaultStallTimeout, title).ConfigureAwait(false);
+                progress, cancel, expectedSha256, stallTimeout ?? DefaultStallTimeout, title, expectedSize).ConfigureAwait(false);
         }
     }
 
     /// <summary>Downloads one of the official packages into <paramref name="destination"/>, checked against its pinned SHA-256.</summary>
     public static Task Download(HttpClient http, OfficialPackage package, string destination,
         IProgress<InstallProgress>? progress = null, CancellationToken cancel = default, TimeSpan? stallTimeout = null) =>
-        Download(http, package.DownloadUrl, destination, progress, cancel, package.Sha256, stallTimeout, package.Title);
+        Download(http, package.DownloadUrl, destination, progress, cancel, package.Sha256, stallTimeout, package.Title, package.Size);
 
     /// <summary>Copies one of the official packages the player already has into <paramref name="destination"/>, after the same check.</summary>
     public static Task CopyFrom(string source, OfficialPackage package, string destination,
@@ -103,7 +107,8 @@ public static class ContentInstaller
     private static readonly HashSet<string> UnderWay = new();
 
     private static async Task Install(Stream source, long? length, string destination, string what,
-        IProgress<InstallProgress>? progress, CancellationToken cancel, string expectedSha256, TimeSpan stall, string? title)
+        IProgress<InstallProgress>? progress, CancellationToken cancel, string expectedSha256, TimeSpan stall, string? title,
+        long? most = null)
     {
         string key = Path.GetFullPath(destination);
         lock (UnderWay)
@@ -113,7 +118,7 @@ public static class ContentInstaller
         }
         try
         {
-            await InstallOnce(source, length, destination, what, progress, cancel, expectedSha256, stall, title).ConfigureAwait(false);
+            await InstallOnce(source, length, destination, what, progress, cancel, expectedSha256, stall, title, most).ConfigureAwait(false);
         }
         finally
         {
@@ -122,8 +127,11 @@ public static class ContentInstaller
         }
     }
 
+    // most: the package's size, past which nothing more is written (a bad mirror can't fill the disk before the
+    // hash check: audit finding F41).
     private static async Task InstallOnce(Stream source, long? length, string destination, string what,
-        IProgress<InstallProgress>? progress, CancellationToken cancel, string expectedSha256, TimeSpan stall, string? title)
+        IProgress<InstallProgress>? progress, CancellationToken cancel, string expectedSha256, TimeSpan stall, string? title,
+        long? most)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(destination))!);
         string partial = destination + PartialSuffix;
@@ -145,6 +153,8 @@ public static class ContentInstaller
                     n = await source.ReadAsync(buffer, stalled.Token).ConfigureAwait(false);
                     if (n == 0)
                         break;
+                    if (most is long cap && done + n > cap)
+                        throw new TooBigException();
                     hash.AppendData(buffer, 0, n);
                     await output.WriteAsync(buffer.AsMemory(0, n), cancel).ConfigureAwait(false);
                     done += n;
@@ -157,6 +167,11 @@ public static class ContentInstaller
         {
             TryDelete(partial);
             throw;
+        }
+        catch (TooBigException)
+        {
+            TryDelete(partial);
+            throw new ContentPackageException($"{what} is bigger than the {title ?? "content"}'s {most} bytes; it was not kept.");
         }
         catch (OperationCanceledException e)
         {
@@ -185,6 +200,8 @@ public static class ContentInstaller
             throw new ContentPackageException($"The package couldn't be put in {destination}: {e.Message}", e);
         }
     }
+
+    private sealed class TooBigException : Exception;
 
     private static ContentPackageException NotOfficial(string what, string actual, string expected, bool deleted, string? title) =>
         new($"{what} isn't the official UQM 0.8.0 {title ?? "content"} (SHA-256 {actual}, expected {expected})"
