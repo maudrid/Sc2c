@@ -180,7 +180,16 @@ public sealed class ContentPackage : IDisposable
             throw new ContentPackageException($"{path} doesn't exist");
         // One open file for both the check and the reading, so what is read
         // is what was checked.
-        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        FileStream stream;
+        try
+        {
+            stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Not readable (its permissions, a disk error): said as any other bad package (audit finding F40).
+            throw new ContentPackageException($"{path} can't be read: {e.Message}", e);
+        }
         try
         {
             if (expectedSha256 is not null)
@@ -197,6 +206,11 @@ public sealed class ContentPackage : IDisposable
         {
             stream.Dispose();
             throw new ContentPackageException($"{path} isn't a zip file: {e.Message}", e);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            stream.Dispose();
+            throw new ContentPackageException($"{path} can't be read: {e.Message}", e);
         }
         catch
         {

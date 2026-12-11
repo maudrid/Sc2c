@@ -53,7 +53,7 @@ public sealed class ContentInstallerTests : IDisposable
 
     // /package: the bytes. /redirect: two redirects, as SourceForge does.
     // /wrong: other bytes. /slow: half, a 3-second pause, then the rest.
-    // /cut: half, then the connection is dropped. Anything else: 404.
+    // /cut: half, then the connection is dropped. /chunked: the bytes with no length said. Anything else: 404.
     private async Task Serve()
     {
         while (_server.IsListening)
@@ -101,6 +101,11 @@ public sealed class ContentInstallerTests : IDisposable
                     break;
                 case "/mirror":
                     res.Redirect(_base + "package");
+                    break;
+                case "/chunked":
+                    // No length said: the bytes, sent as they come.
+                    res.SendChunked = true;
+                    await res.OutputStream.WriteAsync(_package);
                     break;
                 case "/wrong":
                     var wrong = new byte[1000];
@@ -333,6 +338,60 @@ public sealed class ContentInstallerTests : IDisposable
         Assert.Contains("not kept", e.Message);
         Assert.Equal(_package, File.ReadAllBytes(Destination));
         Assert.False(File.Exists(Destination + ContentInstaller.PartialSuffix));
+    }
+
+    // Audit finding F40: a package that can't be read (its permissions) is refused as a bad package, saying so,
+    // not a raw exception.
+    [Fact]
+    public void AnUnreadablePackageIsSaidSo()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        string path = Path.Combine(_dir, "locked.uqm");
+        File.WriteAllBytes(path, _package);
+        File.SetUnixFileMode(path, UnixFileMode.None);
+        try
+        {
+            bool readable;
+            try
+            {
+                using (File.OpenRead(path)) { }
+                readable = true;   // run as root: nothing to see
+            }
+            catch (UnauthorizedAccessException)
+            {
+                readable = false;
+            }
+            if (readable)
+                return;
+            var e = Assert.Throws<ContentPackageException>(() => ContentPackage.Open(path, expectedSha256: null));
+            Assert.Contains("can't be read", e.Message);
+        }
+        finally
+        {
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+    }
+
+    // Audit finding F41: a download is never kept past the package's size, said or not: refused at once when its
+    // length says more, stopped as it passes it when unsaid, nothing left behind.
+    [Fact]
+    public async Task ADownloadBiggerThanThePackageIsStopped()
+    {
+        using var http = new HttpClient();
+        foreach (var path in new[] { "package", "chunked" })
+        {
+            var e = await Assert.ThrowsAsync<ContentPackageException>(() =>
+                ContentInstaller.Download(http, _base + path, Destination, expectedSha256: _hash,
+                    expectedSize: _package.Length - 1));
+            Assert.Contains("not kept", e.Message);
+            Assert.False(File.Exists(Destination));
+            Assert.False(File.Exists(Destination + ContentInstaller.PartialSuffix));
+        }
+        // Its own size is fine, said or not.
+        await ContentInstaller.Download(http, _base + "chunked", Destination, expectedSha256: _hash,
+            expectedSize: _package.Length);
+        Assert.Equal(_package, File.ReadAllBytes(Destination));
     }
 
     [Fact]
