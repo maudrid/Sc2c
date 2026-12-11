@@ -846,7 +846,7 @@ public class ThraddashUmgahTests
         Assert.True(world.EncounterChoice("h", EncounterAction.Hail));
         Assert.Equal(new[] { "HWLD_PRE_ZOMBIE_HELLO_1" }, Lines(m.Talk));
         Assert.Equal(new[] { "evil_blobbies_give_up", "whats_up_pre_zombie", "want_to_defeat_urquan", "can_we_be_friends", "bye_pre_zombie" }, Offers(m.Talk));
-        Assert.False(m.Talk.SettlesWhenDropped);
+        Assert.True(m.Talk.SettlesWhenDropped);   // their meeting marked, dropped (audit finding F73)
         Choose(world, "h", "whats_up_pre_zombie");
         Assert.Equal(new[] { "GENERAL_INFO_PRE_ZOMBIE" }, LastLines(m.Talk));
         Choose(world, "h", "want_to_defeat_urquan");
@@ -888,6 +888,23 @@ public class ThraddashUmgahTests
         Choose(world, "h", "bye_pre_zombie");
         WinTheFight(world, "h", m);
         Assert.Equal((1, 3), (story.Get("UMGAH_VISITS"), story.Get("UMGAH_HOME_VISITS")));
+    }
+
+    // Audit finding F73: a talk before the zombies dropped unfinished marks them met (MET_NORMAL_UMGAH) as its end's
+    // post_umgah_enc would, in a save made mid-talk and as its player leaves.
+    [ContentFact]
+    public void ATalkWithTheUmgahDroppedMarksThemMet()
+    {
+        var world = NewGame("g");
+        var story = world.Story!;
+        int star = Star(world, "TALKING_PET_DEFINED");
+        var m = Orbit(world, "g", star, 0);
+        Assert.True(world.EncounterChoice("g", EncounterAction.Hail));
+        Assert.Equal(new[] { "HWLD_PRE_ZOMBIE_HELLO_1" }, Lines(m.Talk!));
+        var saved = HostSave.FromJson(HostSave.ToJson(world), world.Systems!, TestContent.Shapes);
+        Assert.Equal((1, 0), (saved.Story!.Get("MET_NORMAL_UMGAH"), story.Get("MET_NORMAL_UMGAH")));
+        world.Leave("g");
+        Assert.Equal(1, story.Get("MET_NORMAL_UMGAH"));
     }
 
     [ContentFact]
@@ -991,7 +1008,7 @@ public class ThraddashUmgahTests
         Assert.Equal((MeetingStep.Talk, true, 1 << 7), (m.Step, m.Infinite, m.Talk.Get("GLOBAL_FLAGS_AND_DATA")));
         Assert.Equal(new[] { "POST_ZOMBIE_HWLD_HELLO" }, Lines(m.Talk));
         Assert.Equal(new[] { "what_before_tpet", "owe_me_big_time", "our_largesse", "what_do_with_tpet", "so_what_for_now", "bye_post_zombie" }, Offers(m.Talk));
-        Assert.False(m.Talk.SettlesWhenDropped);
+        Assert.True(m.Talk.SettlesWhenDropped);   // never met before: dropped, they'd be marked met (audit finding F73)
         Choose(world, "g", "our_largesse");
         Assert.Equal(new[] { "GIVE_LIFEDATA" }, LastLines(m.Talk));
         Assert.Equal((507, 3), (guest.Hold.BioData, world.Host.Ship.Hold.BioData));
@@ -1083,6 +1100,7 @@ public class ThraddashUmgahTests
         var world = NewGame("g", "k");
         var story = world.Story!;
         story.Set("TALKING_PET", 1);
+        story.Set("MET_NORMAL_UMGAH", 1);   // met before the zombies: the reward alone to settle (F73 aside)
         int star = Star(world, "TALKING_PET_DEFINED");
         // Left before the bio data: nothing settled, the reward as it was.
         var m = Orbit(world, "k", star, 0);

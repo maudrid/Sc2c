@@ -45,7 +45,8 @@ namespace Crateris.Core.Comm.Scripts;
 /// reward is closed only by the goodbye (UMGAH_HOSTILE), so a reward
 /// talk dropped after the bio data was given closes it all the same
 /// (<see cref="DroppedUnfinished"/>: UMGAH_HOSTILE set, the ships, the
-/// goodbye's, not given), or it could be had again.
+/// goodbye's, not given), or it could be had again. A talk before the
+/// zombies dropped marks them met as its end would (MET_NORMAL_UMGAH).
 /// </para>
 /// </summary>
 public sealed class UmgahScript : CommScript
@@ -374,13 +375,20 @@ public sealed class UmgahScript : CommScript
     }
 
     // The reward's bio data given and its goodbye not said: a talk dropped
-    // now closes the reward as the goodbye would (see the class).
-    protected internal override bool SettlesWhenDropped => _rewarded;
+    // now closes the reward as the goodbye would (see the class). And a
+    // talk before the zombies, dropped, marks them met as its end would
+    // (post_umgah_enc's MET_NORMAL_UMGAH, audit finding F73), so the
+    // zombies' talks don't take it for none.
+    protected internal override bool SettlesWhenDropped => _rewarded || MetUnmarked;
+
+    private bool MetUnmarked => GetGameState("UMGAH_ZOMBIE_BLOBBIES") == 0 && GetGameState("MET_NORMAL_UMGAH") == 0;
 
     protected internal override void DroppedUnfinished(ITalkStory story)
     {
         if (_rewarded)
             story.Set("UMGAH_HOSTILE", 1);
+        if (MetUnmarked)
+            story.Set("MET_NORMAL_UMGAH", 1);
     }
 
     // The greetings by visit: each switch's last case keeps its count there.
