@@ -595,7 +595,16 @@ public sealed partial class GameWorld
     /// </summary>
     internal sealed record ClosingEnd(string PlayerId, int Race, IReadOnlyList<EnemyFleetShip> Ships, Segue? EndedAs, bool Hailed,
         bool WouldFight, (int Race, short LocX, short LocY, short OriginX, short OriginY, string? Roller)? Encounter,
-        int? Star, int? GroupId, (int Planet, int? Moon)? World, bool Infinite, TalkWorld? WorldTalk = null);
+        int? Star, int? GroupId, (int Planet, int? Moon)? World, bool Infinite, TalkWorld? WorldTalk = null,
+        MeetingKinds Kinds = default);
+
+    /// <summary>
+    /// A meeting's own kind, as a save's copy makes its end (audit finding
+    /// F27): Fwiffo's talk, a caster's, the Arilou at home, the Pet's
+    /// device talk, the Sun Device's, the last battle.
+    /// </summary>
+    internal readonly record struct MeetingKinds(bool Fwiffo, int CasterFlags, bool ArilouHome, bool PetDevice,
+        bool SunDevice, bool LastBattle);
 
     /// <summary>
     /// Whether the flagship waits at the closing lines of a talk it
@@ -626,7 +635,8 @@ public sealed partial class GameWorld
             var e = m.Encounter is not null ? MetEncounter(m) : null;
             ends.Add(new ClosingEnd(p.Id, m.Race, m.Ships, m.Talk?.Segue, m.Hailed, WouldFight(m),
                 e is null ? null : (e.Race, e.LocX, e.LocY, e.OriginX, e.OriginY, e.Roller), m.Star, m.Group?.GroupId, m.World,
-                m.Infinite, m.WorldTalk));
+                m.Infinite, m.WorldTalk,
+                new MeetingKinds(m.Fwiffo, m.CasterFlags, m.ArilouHome, m.PetDevice, m.SunDevice, m.LastBattle)));
         }
         return ends;
     }
@@ -667,9 +677,17 @@ public sealed partial class GameWorld
                     continue;
                 }
             }
-            var worldTalk = end.WorldTalk ?? TalkWorldOf(end.Star, end.World, end.Race);
+            // The live meeting's own world talk, none for one that wasn't (a device's, Fwiffo's: audit finding F27).
+            var worldTalk = end.WorldTalk;
+            var k = end.Kinds;
             var m = new Meeting(player, end.Race, Story!.Rules.Races[end.Race], end.Ships, 0)
             {
+                Fwiffo = k.Fwiffo,
+                CasterFlags = k.CasterFlags,
+                ArilouHome = k.ArilouHome,
+                PetDevice = k.PetDevice,
+                SunDevice = k.SunDevice,
+                LastBattle = k.LastBattle,
                 Encounter = met,
                 Star = end.Star,
                 Group = group,

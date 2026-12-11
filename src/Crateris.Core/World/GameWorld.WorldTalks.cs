@@ -464,16 +464,6 @@ public sealed partial class GameWorld
     internal int WorldTalkRace(int star, int planet, int? moon) =>
         WorldTalkAt(star, planet, moon) is { } w ? Story!.Rules.RaceIndex(w.Race) : -1;
 
-    // The table's entry a meeting at a world was started by (a saved copy's meeting, question 13), or null.
-    private TalkWorld? TalkWorldOf(int? star, (int Planet, int? Moon)? world, int race)
-    {
-        if (star is not int s || world is not var (planet, moon) || Systems is null || Story is null)
-            return null;
-        string? special = Systems.Map.Stars[s].Special;
-        string raceId = Story.Rules.Races[race];
-        return WorldTalkTable.FirstOrDefault(w => w.Special == special && w.Planet == planet && w.Moon == moon && w.Race == raceId);
-    }
-
     /// <summary>
     /// A player's ship orbits a world whose talk starts instead
     /// (<see cref="WorldTalkAt"/>; the generator's generateOrbital): no
