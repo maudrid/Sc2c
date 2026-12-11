@@ -130,7 +130,10 @@ public partial class Main : Node2D
         _dataDir = DataDirectory();
         _systems = SystemCatalog.Load(_dataDir);
         _ships = ShipDescriptions.Load(_dataDir);
-        AddChild(new ColorRect { Color = new Color(0.03f, 0.03f, 0.05f), Size = new Vector2(1024, 768) });
+        // The backdrop covers the window as it is (audit finding F38): a control under no control is laid out on the viewport.
+        var backdrop = new ColorRect { Color = new Color(0.03f, 0.03f, 0.05f) };
+        backdrop.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        AddChild(backdrop);
         // The system screen sits on the right; the status and menus on the left.
         var systemScreenAt = new Vector2(1024 - SisScreen.Size.X - 12, (768 - SisScreen.Size.Y) / 2);
         _view = new HyperspaceView(_systems.Map) { Position = systemScreenAt };

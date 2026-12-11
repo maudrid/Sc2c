@@ -28,8 +28,10 @@ public partial class HypnosisLogView : Node2D
     private UqmFont? _font;
     private int _entries = -1;
 
-    /// <summary>The window's size, which the black covers.</summary>
-    public Vector2 Size { get; set; } = new(1024, 768);
+    /// <summary>The window's size, which the black covers (as it is now: audit finding F38).</summary>
+    public Vector2 Size => GetViewportRect().Size;
+
+    public override void _Ready() => GetViewport().SizeChanged += QueueRedraw;
 
     public HypnosisLogView() => TextureFilter = TextureFilterEnum.Nearest;
 

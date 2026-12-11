@@ -70,8 +70,10 @@ public partial class GameOverView : Node2D
     // The fade to black's length: the victory's half second, or the game over's second.
     private double Fade => Won ? VictoryFadeSeconds : FadeSeconds;
 
-    /// <summary>The window's size, which the fade covers.</summary>
-    public Vector2 Size { get; set; } = new(1024, 768);
+    /// <summary>The window's size, which the fade covers (as it is now: audit finding F38).</summary>
+    public Vector2 Size => GetViewportRect().Size;
+
+    public override void _Ready() => GetViewport().SizeChanged += QueueRedraw;
 
     /// <summary>Whether the fade is over and the words are up: a key now ends the game.</summary>
     public bool Shown => _shown >= (BombFlash ? DeviceFlashes.BombSeconds : Fade);
