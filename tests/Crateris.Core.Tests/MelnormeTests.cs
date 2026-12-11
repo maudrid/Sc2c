@@ -305,6 +305,52 @@ public class MelnormeTests
             world.Give(new Gift("h", "g", 0, new[] { 5, 0, 0, 0, 0, 0, 0, 0 }, 0)));
     }
 
+    // F07: once the Chmmr have made the bomb ship (CHMMR_BOMB_STATE 2, the lander and the bay off sale: their shared
+    // cost 0), a guest's escort still trades its landers and bays at their starting cost (Outfitting.CostFor), and
+    // the Melnorme's rescue prices them so: the strip is the one offered before the bomb, not more of the ship for
+    // nothing. The host's flagship is UQM's: its landers and bays are worth nothing then.
+    [ContentFact]
+    public void TheRescuePricesAGuestsLandersAndBaysAsItsEscortTradesThemAfterTheBomb()
+    {
+        (int Landers, string Slots, string Said) Rescue(bool bomb)
+        {
+            var (world, m) = Stranded();
+            if (bomb)
+            {
+                world.Story!.Set("CHMMR_BOMB_STATE", 2);
+                world.Story.SetModuleCost("PLANET_LANDER", 0);
+                world.Story.SetModuleCost("STORAGE_BAY", 0);
+                var talk = m.Talk!;
+                Assert.Equal((0, 0), (talk.ModuleCost(ShipModules.PlanetLander), talk.ModuleCost(ShipModules.StorageBay)));
+                var rules = world.Story.Rules.ModuleCost;
+                Assert.Equal((rules["PLANET_LANDER"], rules["STORAGE_BAY"]),
+                    (talk.ShipModuleCost(ShipModules.PlanetLander), talk.ShipModuleCost(ShipModules.StorageBay)));
+                Assert.True(rules["PLANET_LANDER"] > 0 && rules["STORAGE_BAY"] > 0);
+            }
+            var guest = world.Find("g")!.Ship;
+            Assert.True(guest.Hold.Landers > 0);
+            Assert.Contains(ShipModules.StorageBay, guest.Modules.ModuleSlots);
+            Choose(world, "g", "yes_help");
+            Assert.True(Said(m.Talk!, "RESCUE_OFFER"));
+            Choose(world, "g", "take_it");
+            var saved = guest.Modules.Save();
+            return (guest.Hold.Landers, string.Join(",", saved.Drives!) + "|" + string.Join(",", saved.Jets!) + "|"
+                + string.Join(",", saved.Modules!), string.Join(",", m.Talk!.Events.OfType<LineQueued>().Select(l => l.Phrase)));
+        }
+
+        var before = Rescue(bomb: false);
+        Assert.Equal(before, Rescue(bomb: true));
+
+        // The host's flagship keeps UQM's prices.
+        var world = NewGame("g");
+        Business(world);
+        MelnormeBy(world, "h", 3000, 8000);
+        var m = Meet(world, "h");
+        world.Story!.Set("CHMMR_BOMB_STATE", 2);
+        world.Story.SetModuleCost("PLANET_LANDER", 0);
+        Assert.Equal(0, m.Talk!.ShipModuleCost(ShipModules.PlanetLander));
+    }
+
     [ContentFact]
     public void FuelAFriendGivesWhileTheStripIsOfferedStaysWithTheRescuesFuel()
     {

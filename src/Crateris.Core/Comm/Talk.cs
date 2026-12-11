@@ -1392,6 +1392,21 @@ public sealed class Talk : ITalkStory
         return _story.Rules.Modules.Contains(name) ? _story.ModuleCost(name) : 0;
     }
 
+    /// <summary>
+    /// A module's cost as the answering ship trades it (0: not for sale):
+    /// <see cref="ModuleCost"/>, but for a guest's escort the planet lander
+    /// and the storage bay keep their starting cost once the Chmmr have made
+    /// the bomb ship (<see cref="Starbase.Outfitting.CostFor(int, int, int, World.ShipKind, string)"/>:
+    /// the escort buys and sells them so at the starbase, and the
+    /// Melnorme's rescue prices them so: audit finding F07).
+    /// </summary>
+    public int ShipModuleCost(int module)
+    {
+        string name = World.ShipModules.Names[module];
+        return Starbase.Outfitting.CostFor(ModuleCost(module), _story.Rules.ModuleCost.GetValueOrDefault(name),
+            _story.Get("CHMMR_BOMB_STATE"), Ship.IsHost ? World.ShipKind.Flagship : World.ShipKind.Escort, name);
+    }
+
     /// <summary>GLOBAL (ModuleCost[module]) = cost: the shared price (a module goes on sale for everyone).</summary>
     public void SetModuleCost(int module, int cost)
     {

@@ -190,20 +190,22 @@ public sealed class MelnormeScript : CommScript
     // The crew pods the crew aboard needs (the kit's crew held by the kit: a guest's escort's).
     private int CrewPodsNeeded() => (Math.Max(0, Sis.Crew - Sis.KitCrew) + CrewPodCapacity - 1) / CrewPodCapacity;
 
-    // ShipWorth: the answering ship's landers, thrusters, jets and modules, at their prices, but the crew pods the crew needs.
+    // ShipWorth: the answering ship's landers, thrusters, jets and modules, at their prices as that ship trades them
+    // (an escort's landers and bays at their starting cost after the bomb: Talk.ShipModuleCost), but the crew pods the
+    // crew needs.
     private int ShipWorth()
     {
-        int worth = Sis.Landers * T.ModuleCost(PlanetLander);
+        int worth = Sis.Landers * T.ShipModuleCost(PlanetLander);
         foreach (byte d in Sis.OwnDriveSlots)
             if (d < EmptySlot)
-                worth += T.ModuleCost(FusionThruster);
+                worth += T.ShipModuleCost(FusionThruster);
         foreach (byte j in Sis.OwnJetSlots)
             if (j < EmptySlot)
-                worth += T.ModuleCost(TurningJets);
+                worth += T.ShipModuleCost(TurningJets);
         int crewPods = -CrewPodsNeeded();
         foreach (byte m in Sis.OwnModuleSlots)
             if (m < BombModule0 && (m != CrewPod || ++crewPods > 0))
-                worth += T.ModuleCost(m);
+                worth += T.ShipModuleCost(m);
         return (ushort)worth;
     }
 
@@ -339,7 +341,7 @@ public sealed class MelnormeScript : CommScript
             else if (which > endMod)
                 endMod = which;
             ++moduleCount[which];
-            total = (ushort)(total + T.ModuleCost(which));
+            total = (ushort)(total + T.ShipModuleCost(which));
         }
 
         if (total == 0)
