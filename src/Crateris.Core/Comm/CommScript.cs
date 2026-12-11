@@ -96,6 +96,8 @@ public abstract class CommScript
 
     protected void DisablePhrase(string id) => T.DisablePhrase(id);
 
+    protected void EnablePhrase(string id) => T.EnablePhrase(id);
+
     protected void DisablePhrase(int r) => T.DisablePhrase(r);
 
     protected int GetGameState(string field) => T.Get(field);

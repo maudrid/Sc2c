@@ -120,6 +120,9 @@ public class MelnormeTests
     private static void Choose(GameWorld world, string id, string phrase) =>
         Assert.True(world.ChooseReply(id, Reply(world.MeetingOf(id)!.Talk!, phrase)));
 
+    private static bool Offered(Talk talk, string phrase) =>
+        talk.Replies.Any(r => r.Phrase == Scripts[talk.Script.Phrases.Name].PhraseNumber(phrase));
+
     private static bool Said(Talk talk, string phrase) =>
         talk.Events.OfType<LineQueued>().Any(l => l.Phrase == Scripts["melnorm"].PhraseNumber(phrase));
 
@@ -237,6 +240,40 @@ public class MelnormeTests
         MeetingTests.HearClosing(world, "g");
         Assert.Equal(MeetingStep.Battle, m.Step);
         Assert.Equal("melnorme", m.Battle!.EnemyShip.Id);
+    }
+
+    // Audit finding F18: "buy" found no credits, or "sell" nothing to sell, and the reply was gone for the rest of the
+    // talk; another player's gift since (credits, bio data) offers it again at the next reply.
+    [ContentFact]
+    public void BuyAndSellComeBackOnceAGiftGivesSomethingToTradeMidTalk()
+    {
+        var world = NewGame("g");
+        Business(world);
+        var guest = world.Find("g")!.Ship;
+        guest.Hold.Credits = 0;
+        Assert.True(guest.Flight.Fuel > 0);   // something to trade (not stranded)
+        world.PutInSystem("g", NoSphereStar);
+        Frames(world, 1);
+        world.AddEncounterNear("g", Melnorme(world), 1);
+        var m = Meet(world, "g");
+        world.PutInSystem("h", NoSphereStar);   // near enough to give bio data
+        Frames(world, 1);
+        Choose(world, "g", "buy");
+        Assert.True(Said(m.Talk!, "NEED_CREDIT"));
+        Assert.False(Offered(m.Talk!, "buy"));
+        world.Host.Ship.Hold.Credits = 100;
+        Assert.Equal(TradeRefusal.None, world.Give(Credits("h", "g", 100)));
+        Choose(world, "g", "sell");   // nothing to sell: "sell" gone, back to business
+        Assert.True(Said(m.Talk!, "NOTHING_TO_SELL"));
+        Assert.False(Offered(m.Talk!, "sell"));
+        Assert.True(Offered(m.Talk!, "buy"));   // the credits given count
+        world.Host.Ship.Hold.SetBioData(5);
+        Assert.Equal(TradeRefusal.None, world.Give(new Gift("h", "g", 0, new int[8], 5)));
+        Choose(world, "g", "buy");
+        Choose(world, "g", "done_buying");
+        Assert.True(Offered(m.Talk!, "sell"));   // the bio data given can be sold
+        Choose(world, "g", "sell");
+        Assert.True(Offered(m.Talk!, "sell_life_data"));
     }
 
     // The guest stranded (no fuel, bio data, credits or rainbow worlds) by a Melnorme ship, down to business.

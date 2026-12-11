@@ -904,6 +904,14 @@ public sealed class MelnormeScript : CommScript
             else if (PlayerSaid(r, "done_buying"))
                 NPCPhrase("OK_DONE_BUYING");
 
+            // Co-op (audit finding F18): credits given or bio data, or a rainbow world found by another player,
+            // since "buy" found none or "sell" nothing offer them again. UQM's one player gets credits only by
+            // selling (which clears AskedToBuy) and nothing to sell mid-talk, so its talks are unchanged.
+            if (credit != 0)
+                _askedToBuy = false;
+            if (!PhraseEnabled("sell") && (Sis.BioData != 0 || numNewRainbows != 0))
+                EnablePhrase("sell");
+
             if (GetGameState("WHY_MELNORME_PURPLE") == 0)
                 Response("why_turned_purple", NatureOfConversation);
             if (!_askedToBuy)

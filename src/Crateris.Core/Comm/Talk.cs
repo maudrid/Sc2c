@@ -71,6 +71,7 @@ public sealed class Talk : ITalkStory
 
     private readonly CommScript _script;
     private readonly byte[][] _phrases;
+    private readonly byte[][] _phrasesAsLoaded;   // before any DisablePhrase (EnablePhrase)
     private readonly int _colorMapCount;
     private readonly StoryState _story;
     private readonly Dictionary<string, int> _own;
@@ -102,6 +103,7 @@ public sealed class Talk : ITalkStory
         _script = script;
         Description = description;
         _phrases = phrases.Entries.Select(e => e.Raw.Length == 0 ? Array.Empty<byte>() : UntilNul(e.Raw)).ToArray();
+        _phrasesAsLoaded = (byte[][])_phrases.Clone();
         _clips = phrases.Entries.Select(e => e.Clip).ToArray();
         _colorMapCount = colorMapCount > 0 ? colorMapCount : throw new ArgumentOutOfRangeException(nameof(colorMapCount));
         _story = story;
@@ -716,6 +718,14 @@ public sealed class Talk : ITalkStory
     /// myconc.c:374): the number wraps as every phrase's does.
     /// </summary>
     public void DisablePhrase(int r) => _phrases[EntryNumber(r) - 1] = Array.Empty<byte>();
+
+    /// <summary>
+    /// A disabled phrase given its text back, for a reply a talk offers
+    /// again because co-op changed what it was disabled for mid-talk (the
+    /// Melnorme's "sell" once there's something to sell: audit finding
+    /// F18); UQM has no such call, its one player unable to.
+    /// </summary>
+    public void EnablePhrase(string id) => _phrases[EntryNumber(Phrase(id)) - 1] = _phrasesAsLoaded[EntryNumber(Phrase(id)) - 1];
 
     /// <summary>PLAYER_SAID.</summary>
     public bool PlayerSaid(int r, string id) => r == Phrase(id);
