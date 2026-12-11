@@ -320,6 +320,36 @@ public class QuasiSpaceGameTests
         Assert.Equal(1, host.ArilouSpaceSide);   // on hyperspace's portal, as it came out of it
     }
 
+    // Audit finding F20: a ship sitting on the Arilou's portal (just out of QuasiSpace) stays on it with another
+    // player's spawner portal open in reach, untouched: only the portals it touched keep it there, and it touched
+    // the one it's on.
+    [ContentFact]
+    public void AShipOnTheArilousPortalStaysOnItWithAFriendsPortalInReach()
+    {
+        var world = NewGame();
+        var host = world.Host.Ship;
+        world.Story!.Set("ARILOU_SPACE", Story.StoryState.ArilouOpening);
+        Put(world, "h", StarMap.ArilouPortalX, StarMap.ArilouPortalY - 30);
+        Frames(world, 12);
+        FlyUntil(world, "h", s => s.InQuasiSpace && s.Entry is null);
+        Frames(world, 30);
+        FlyUntil(world, "h", s => s.ArilouSpaceSide == 3);
+        host.Flight.Facing = 8;
+        FlyUntil(world, "h", s => !s.InQuasiSpace && s.Entry is null);
+        Frames(world, 30);
+        Assert.Equal(1, host.ArilouSpaceSide);
+        // Another player's spawner portal opens in reach, not touching the host.
+        Put(world, "g1", StarMap.ArilouPortalX + 200, StarMap.ArilouPortalY);
+        world.Find("g1")!.Ship.Portal = new SpawnedPortal((short)(StarMap.ArilouPortalX + 30), StarMap.ArilouPortalY,
+            SpawnedPortal.Open) { ClosingFrames = 1000 };
+        for (int i = 0; i < 30; ++i)
+        {
+            Frames(world, 1);
+            Assert.True((host.ArilouSpaceSide, host.Entry) == (1, null), $"frame {i}: side {host.ArilouSpaceSide}");
+        }
+        Assert.Contains(host.PortalElements, e => e.Owner == "g1");
+    }
+
     [ContentFact]
     public void QuasiSpacesVorticesLeadOutToTheirExitsAndBurnNoFuel()
     {

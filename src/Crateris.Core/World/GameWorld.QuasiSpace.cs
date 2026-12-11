@@ -134,17 +134,18 @@ public sealed partial class GameWorld
     }
 
     // arilou_space_death: the elements of the frame before die first in
-    // this one; one made while the ship was on a portal (ARILOU_SPACE_SIDE 1
-    // or 2) and not touched then, or with the Arilou's portal shut
-    // (ARILOU_SPACE_COUNTER 0), puts it off the portal (0 or 3).
+    // this one; those made while the ship was on a portal (ARILOU_SPACE_SIDE
+    // 1 or 2), none of them touched then, or with the Arilou's portal shut
+    // (ARILOU_SPACE_COUNTER 0), put it off the portal (0 or 3). UQM puts it
+    // off for any one not touched, its portals the ship's own spawner's and
+    // the Arilou's; here other players' spawners' portals are in reach too,
+    // and one of them untouched would send a ship sitting on another portal
+    // back through it (audit finding F20, docs/differences.md row 93).
     private void PortalDeaths(PlayerShip ship)
     {
-        foreach (var e in ship.PortalElementsBefore)
-        {
-            if (!e.Death || e.Collided && (Story?.Get("ARILOU_SPACE_COUNTER") ?? 0) != 0)
-                continue;
+        var deaths = ship.PortalElementsBefore.Where(e => e.Death).ToList();
+        if (deaths.Count > 0 && (deaths.All(e => !e.Collided) || (Story?.Get("ARILOU_SPACE_COUNTER") ?? 0) == 0))
             ship.ArilouSpaceSide = ship.ArilouSpaceSide <= 1 ? 0 : 3;
-        }
         ship.PortalElementsBefore = new();
     }
 
