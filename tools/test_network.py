@@ -69,6 +69,9 @@ mid-intro, and its next join plays it again, no ship of Y's saved.
 The handshake's version: guest Z, claiming protocol 1 (--hello-version),
 is refused with the mismatch's words on both sides, and Z's screen keeps
 them once the host lets it go.
+
+A full game: with three guests in, a fifth player is told the game is
+full and let go (the host keeps a connection spare for telling it).
 """
 
 import json
@@ -739,6 +742,28 @@ def main():
     check(gz.returncode == 1 and zsaid.startswith("Version mismatch: host ") and zsaid.endswith(", you 1.")
           and zsaid in zl and rz.get("welcome") is None and "The host closed the game." in zl,
           "the guest of another version said the mismatch and kept saying it once let go")
+
+    # A full game (audit finding F35): with the host and three guests in,
+    # a fifth player connects (the host keeps a connection spare for it),
+    # is told the game is full, and is let go; the four play on.
+    save15 = os.path.join(out, "save15.json")
+    host15 = start(out, "host15", "--host", "--no-upnp", "--port", PORT,
+                   "--name", "Host", "--id", "host", "--save", save15, "--quit-after", "360")
+    time.sleep(1)
+    seated = [start(out, f"seat{i}", "--join", f"127.0.0.1:{PORT}", "--name", f"S{i}", "--id", f"guest-s{i}",
+                    "--quit-after", "300") for i in range(1, 4)]
+    time.sleep(4)
+    fifth = start(out, "fifth", "--join", f"127.0.0.1:{PORT}", "--name", "Fifth", "--id", "guest-fifth",
+                  "--quit-after", "240")
+    for proc in (fifth, *seated, host15):
+        proc.wait(timeout=90)
+    h15, r5 = report(out, "host15"), report(out, "fifth")
+    hl15 = [line.split("] ", 1)[1] for line in h15["log"]]
+    check(all(report(out, f"seat{i}").get("welcome") == "Joined" for i in range(1, 4)),
+          "three guests joined the host")
+    check(r5.get("welcome") is None and r5["status"] == "The game is full (4 players)." and fifth.returncode == 1,
+          "a fifth player was told the game is full, not that the host couldn't be reached")
+    check(any("Fifth (guest-fifth): Full" in l for l in hl15), "the host refused the fifth player as full")
 
     print(f"\nlogs and reports in {out}")
     if failures:

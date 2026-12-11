@@ -647,7 +647,10 @@ public partial class Main : Node2D
         _inputDelay = _host.World.Settings.InputDelayFrames;
 
         var peer = new ENetMultiplayerPeer();
-        var err = peer.CreateServer(_options.Port, _host.World.Settings.MaxPlayers - 1);
+        // One connection more than the guests a game seats: a newcomer to a full game connects, is told the game
+        // is full (JoinResult.Full) and let go, not refused by ENet unseen ("Could not reach host": audit
+        // finding F35). The spare also takes a guest's rejoin while its old connection is still timing out.
+        var err = peer.CreateServer(_options.Port, _host.World.Settings.MaxPlayers);
         if (err != Error.Ok)
             SetStatus($"Could not open port {_options.Port} ({err}). Playing solo.");
         else
