@@ -429,12 +429,14 @@ public sealed class PlayerSession
         Me = snapshot.Ships.FirstOrDefault(s => s.Id == PlayerId);
         if (Me is not null && Journey is null)
             _lastJourney = null;   // the ship back in the world: the log is over (JourneyShown)
-        // A tally waits for the player out of its battle; a talk or battle after that ends it.
+        // A tally waits for the player out of its battle (or, a talk's instant victory, out of its talk); a talk,
+        // starbase or battle after that ends it.
         if (Tally is { } tally)
         {
             // Out of what it came from: its battle, or for a talk's instant victory (no battle) the talk, so a
             // snapshot of the talk sent before the notice and reordered past it isn't taken for a new one (audit
-            // finding F51).
+            // finding F51). So a talk-born tally whose player is shown in a new talk before any snapshot out of the
+            // first (every one between lost) waits through that talk too; shown late, not lost.
             if (Me?.Activity != (tally.Battle == 0 ? Activity.Talk : Activity.Battle))
                 _tallyOut = true;
             if (_tallyOut && Me?.Activity is Activity.Talk or Activity.Starbase or Activity.Battle)
@@ -1363,7 +1365,10 @@ public sealed class PlayerSession
     /// 11): the notice of its end, with the enemy ships destroyed, each
     /// one's bounty and this player's salvage; null when none is shown. It
     /// shows once the player is back in flight, until the screen has run
-    /// (<see cref="CloseTally"/>); a talk or battle coming first ends it.
+    /// (<see cref="CloseTally"/>); a talk, starbase or battle coming first
+    /// ends it, once the player has been seen out of what the tally came
+    /// from (its battle, or a talk's instant victory's talk: audit finding
+    /// F51).
     /// </summary>
     public BattleNotice? Tally { get; private set; }
 
@@ -1399,7 +1404,9 @@ public sealed class PlayerSession
     {
         if (Rescue is null)
             return;
-        // (A wreck in the old snapshot's place says nothing: the ship may be shown in orbit of its world.)
+        // (A wreck in the old snapshot's place says nothing: the ship may be shown in orbit of its world.) A
+        // snapshot newer than the one held but older than the offer, reordered past its reliable notice, can still
+        // be taken for the place (the client has no frame for the notice): accepted, as rare as it is narrow.
         bool placeKnown = Snapshot is { } now && (_rescueOfferedAt is not long at || now.Frame > at);
         if (GameOver || StoryPaused || TalkShown || Me?.Wrecked == true
             || placeKnown && (Me is not { Activity: Activity.Hyperspace or Activity.OuterSystem or Activity.InnerSystem }

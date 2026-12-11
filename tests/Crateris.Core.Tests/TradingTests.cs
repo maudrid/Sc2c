@@ -390,6 +390,14 @@ public class TradingTests
         me.PressMenu(MenuKey.Cancel);
         Assert.Empty(me.TakeStarbaseKeys());
         Assert.Contains(me.StatusLines(), l => l.StartsWith("Esc: skip the lines"));
+        // The talk takes them: the reply cursor moves, a reply is chosen, the starbase's menu given none.
+        Assert.True(me.Talk!.Replies.Count > 1);
+        Assert.Equal(0, me.ReplyCursor);
+        me.PressMenu(MenuKey.Down);
+        Assert.Equal(1, me.ReplyCursor);
+        me.PressMenu(MenuKey.Select);
+        Assert.Equal((me.Talk.Round, 1), me.TakeReply());
+        Assert.Empty(me.TakeStarbaseKeys());
     }
 
     [ContentFact]

@@ -99,7 +99,10 @@ public sealed class TimeSkip
     /// <summary>
     /// The day's frames without the skip (audit finding F54): those gone
     /// before it and those since, short of the day's end (a day the two
-    /// would have rolled over ends at the next frame).
+    /// would have rolled over ends at the next frame). "Since" is the
+    /// clock's frames into its day: since the skip while no day has rolled
+    /// after it, since the last roll once one has; within a day of the
+    /// truth either way, and never ahead of it.
     /// </summary>
     public int FramesWithout(GameClock clock, int framesPerDay) =>
         Skipped ? Math.Min(FramesBefore + clock.FramesIntoDay, framesPerDay - 1) : clock.FramesIntoDay;

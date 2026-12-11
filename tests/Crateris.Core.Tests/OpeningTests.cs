@@ -300,6 +300,39 @@ public class OpeningTests
         Assert.False(world.StoryPaused);
     }
 
+    // Audit finding F54 (its review): the two weeks' skip taken back, by a save mid-visit or the visit undone, keeps
+    // the day's frames as they were before it, with those since, not those the skip left.
+    [ContentFact]
+    public void AVisitsTwoWeeksTakenBackKeepTheDaysFrames()
+    {
+        var world = WithTalks();
+        var story = world.Story!;
+        story.Set("RADIOACTIVES_PROVIDED", 1);
+        story.Set("MOONBASE_DESTROYED", 1);
+        story.Set("MOONBASE_ON_SHIP", 1);
+        world.CommanderMet = true;
+        world.Clock.FramesIntoDay = 100;
+        var date = (world.Clock.Year, world.Clock.Month, world.Clock.Day);
+        world.VisitStarbase(world.Host);
+        var visit = world.Visit!;
+        Say(world, "comandr", "base_was_abandoned");
+        Say(world, "ilwrath", "surrender");
+        Say(world, "comandr", "cook_their_butts");
+        Say(world, "comandr", "name_2");
+        Assert.Equal(VisitStep.TimePassing, visit.Step);
+        Run(world, StarbaseVisit.TimePassingFrames);
+        Assert.Equal(VisitStep.StarbaseReady, visit.Step);
+        Assert.NotEqual(date, (world.Clock.Year, world.Clock.Month, world.Clock.Day));
+        int framesPerDay = GameClock.FramesPerDay(world.Settings.SecondsPerGameDay);
+        int expected = Math.Min(100 + world.Clock.FramesIntoDay, framesPerDay - 1);
+        Assert.NotEqual(world.Clock.FramesIntoDay, expected);
+        var loaded = HostSave.FromJson(HostSave.ToJson(world), Systems, TestContent.Shapes);
+        Assert.Equal((date, expected), ((loaded.Clock.Year, loaded.Clock.Month, loaded.Clock.Day), loaded.Clock.FramesIntoDay));
+        world.Leave("host");
+        Assert.True(visit.Undone);
+        Assert.Equal((date, expected), ((world.Clock.Year, world.Clock.Month, world.Clock.Day), world.Clock.FramesIntoDay));
+    }
+
     [ContentFact]
     public void ASaveDuringAVisitIsOfTheGameBeforeItAndLeavingUndoesIt()
     {
