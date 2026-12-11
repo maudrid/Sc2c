@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-12-11. Fixing the audits' findings (`docs/audits/findings.md`). F01-F07 and F09 fixed, reviewed and reported. The owner then said "do all the rest of the items now" (2026-12-11): every remaining item, in list order, each committed and marked in findings.md, reviewed in batches (not F68/F69, the owner's questions). Done so far in this run: F08-F34 (F16 earlier), each with its commit and row in findings.md. Reviews: F08-F23 clean after their rounds or fixed; F24-F27 and `5a3dbcf` reviewed once (no bugs; weak tests for F24, F25, F27 and the missing differences row for F24 fixed in the commit after F34); F28-F34 and that fix not yet reviewed.
+**Last updated:** 2026-12-11. Fixing the audits' findings (`docs/audits/findings.md`). F01-F07 and F09 fixed, reviewed and reported. The owner then said "do all the rest of the items now" (2026-12-11): every remaining item, in list order, each committed and marked in findings.md, reviewed in batches (not F68/F69, the owner's questions). Done so far in this run: F08-F35 (F16 earlier), each with its commit and row in findings.md. Reviews: F08-F27 reviewed (twice for most) and fixed; F28-F34 reviewed once, its four findings fixed in the commit after F35; F35 and that fix not yet reviewed. Network test: one flaky failure (A's delta count) seen while a reviewer ran the suite alongside; passed on rerun.
 
 ## Where things are
 

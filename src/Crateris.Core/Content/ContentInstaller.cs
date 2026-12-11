@@ -97,7 +97,32 @@ public static class ContentInstaller
         await Install(input, input.Length, destination, source, progress, cancel, expectedSha256, Timeout.InfiniteTimeSpan, title).ConfigureAwait(false);
     }
 
+    // The destinations being installed now: a second install of one (the about screen's add-on row while the
+    // first-run screen fetches the same add-on) is refused, not let delete the first's partial file (audit
+    // finding F34's review).
+    private static readonly HashSet<string> UnderWay = new();
+
     private static async Task Install(Stream source, long? length, string destination, string what,
+        IProgress<InstallProgress>? progress, CancellationToken cancel, string expectedSha256, TimeSpan stall, string? title)
+    {
+        string key = Path.GetFullPath(destination);
+        lock (UnderWay)
+        {
+            if (!UnderWay.Add(key))
+                throw new ContentPackageException($"The {title ?? "content"} is being fetched already.");
+        }
+        try
+        {
+            await InstallOnce(source, length, destination, what, progress, cancel, expectedSha256, stall, title).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (UnderWay)
+                UnderWay.Remove(key);
+        }
+    }
+
+    private static async Task InstallOnce(Stream source, long? length, string destination, string what,
         IProgress<InstallProgress>? progress, CancellationToken cancel, string expectedSha256, TimeSpan stall, string? title)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(destination))!);

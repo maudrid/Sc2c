@@ -658,7 +658,8 @@ public class FwiffoTests
         JoinHim(world, "host");
         var m = world.MeetingOf("host")!;
         Assert.Equal(MeetingStep.Closing, m.Step);
-        // The copy's meeting is his, as the live one (audit finding F27): Fwiffo's end, no world talk guessed.
+        // The end the save carries is his meeting's, as the live one (audit finding F27): Fwiffo's, no world talk
+        // (the copy's end is AfterFwiffo's; with the ship saved in orbit it comes out the same as a world talk's).
         var end = Assert.Single(world.ClosingEndsForSave());
         Assert.True(end.Kinds.Fwiffo);
         Assert.Null(end.WorldTalk);

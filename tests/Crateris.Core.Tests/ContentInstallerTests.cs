@@ -400,6 +400,27 @@ public sealed class ContentInstallerTests : IDisposable
         Assert.Equal(_package, File.ReadAllBytes(Destination));
     }
 
+    // Audit finding F34's review: the same package fetched twice at once (the about screen over the first-run
+    // screen's download): the second is refused, and the first goes on to its end, its partial file kept.
+    [Fact]
+    public async Task ASecondInstallOfTheSamePackageMeanwhileIsRefused()
+    {
+        using var http = new HttpClient();
+        var first = ContentInstaller.Download(http, _base + "slow", Destination, expectedSha256: _hash,
+            stallTimeout: TimeSpan.FromSeconds(10));
+        for (int i = 0; i < 100 && !File.Exists(Destination + ContentInstaller.PartialSuffix); ++i)
+            await Task.Delay(20);
+        Assert.True(File.Exists(Destination + ContentInstaller.PartialSuffix));
+        var e = await Assert.ThrowsAsync<ContentPackageException>(() =>
+            ContentInstaller.Download(http, _base + "package", Destination, expectedSha256: _hash));
+        Assert.Contains("being fetched already", e.Message);
+        Assert.True(File.Exists(Destination + ContentInstaller.PartialSuffix));
+        await first;
+        Assert.Equal(_package, File.ReadAllBytes(Destination));
+        // Once it's done, another may go.
+        await ContentInstaller.Download(http, _base + "package", Destination, expectedSha256: _hash);
+    }
+
     [Fact]
     public async Task ADownloadThatDoesntAnswerSaysSo()
     {

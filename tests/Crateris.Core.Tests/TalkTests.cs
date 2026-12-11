@@ -632,6 +632,28 @@ public class TalkTests
         Assert.Equal("Bye", System.Text.Encoding.UTF8.GetString(Assert.Single(talk.Events.OfType<MultiTrackQueued>()).TextBytes));
     }
 
+    // Audit finding F30 (review): a track after a voiced splice joins the line before (no_page_break), in the
+    // view and in the screen's changes alike: what the script does after that track's segue comes at the next line.
+    [Fact]
+    public void ATrackJoinedAfterAVoicedSpliceIsOneLineOnTheScreenToo()
+    {
+        var (talk, _) = Probe(s =>
+        {
+            s.Talk.NPCPhrase("HELLO");
+            s.Talk.NPCPhraseSplice("BYE");   // its clip joined: the next track joins too
+            s.Talk.NPCPhrase("HELLO");
+            s.Talk.NPCPhrase("BYE");
+            s.Talk.AlienTalkSegue(1);
+            s.Talk.EnableTalkingAnim(false);
+            s.Talk.AlienTalkSegue(Talk.WaitAll);
+        });
+        talk.Start();
+        var view = TalkView.OfOutTake(talk);
+        Assert.Equal(new[] { "HelloByeHello", "Bye" }, view.Lines);
+        var off = Assert.Single(view.Screen!.Changes, c => c.Kind == ScreenChangeKind.TalkingOff);
+        Assert.Equal(1, off.Line);
+    }
+
     [Fact]
     public void PhraseNumbersWrapAsUqmsSixteenBitIndexDoes()
     {

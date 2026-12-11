@@ -1480,6 +1480,10 @@ public partial class Main : Node2D
                 && (_player is null || !PlayerSession.CoversAbout(_player.Screen) || _about.Visible))
         {
             _about.Visible = k.Keycode == Key.F1 && !_about.Visible;
+            // The about screen covers the name line (AboutOnTop), which would take keys unseen: put away, the name
+            // as it was (audit finding F34's review).
+            if (_about.Visible && _naming is not null)
+                EndNaming();
             AboutOnTop();
             _taken.Take((long)k.Keycode);
             GetViewport().SetInputAsHandled();
@@ -1604,15 +1608,8 @@ public partial class Main : Node2D
             if (e is InputEventKey { Pressed: true, Keycode: Key.Escape } esc)
             {
                 _naming?.AcceptEvent();   // not the menu's Esc too, nor, repeating, the line's own (it stops editing)
-                if (esc.Echo)
-                    return;
-                if (_about.Visible)
-                {
-                    _about.Visible = false;   // the about screen's, over the name line
-                    _taken.Take((long)Key.Escape);
-                }
-                else
-                    EndNaming();
+                if (!esc.Echo)
+                    EndNaming();   // (the about screen opening puts the line away, so it's never over the line)
             }
         };
         _screens.AddChild(_naming);

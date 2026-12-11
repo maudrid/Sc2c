@@ -874,7 +874,9 @@ public class TalkingPetTests
 
     // Audit finding F27 (review): the Pet used in orbit of the Umgah's world (the Umgah gone, the Pet taken: the
     // world orbited), saved at its closing lines: the end carried is the device's (AfterCaster), not the world's
-    // talk guessed from the place, and the copy's ship is kept in orbit.
+    // talk guessed from the place, and the copy's ship is kept in orbit. What's checked is the end the save carries:
+    // in the states tried here (this one; a hypnotised captain) the copy came out the same either way, the world
+    // talk's end acting on nothing (review).
     [ContentFact]
     public void APetTalkInOrbitOfTheUmgahsWorldSavedAtItsClosingEndsAsTheDevicesInTheCopy()
     {
