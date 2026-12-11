@@ -1227,7 +1227,10 @@ public sealed class StoryState
     /// grows past MAX_FLEET_STRENGTH. One still alive and heading somewhere
     /// moves a day's share of the way (its days left divide what's left,
     /// rounding towards 0), and on the last day runs its arrival event
-    /// (EventHandler, with no location gate: the missions' events since
+    /// (EventHandler, through its location gates as UQM's, which are inert
+    /// there in UQM (the frenzy begun), though here the finale's hold can
+    /// hold a Kohr-Ah genocide arrival, put back 7 days on (differences.md
+    /// row 88, endgame question 6): the missions' events since
     /// stage 3c item 3, the Kohr-Ah's genocide since item 4, each listed as
     /// an arrival after the day's event in <see cref="RunDueEvents"/>). A
     /// race its losses run out is news (the Ilwrath's
@@ -1272,7 +1275,8 @@ public sealed class StoryState
             SetFleet(i, f);
             if (arrival is not null)
             {
-                // Run at once (gameev.c's own EventHandler call: no location gate), listed after the day's event.
+                // Run at once (gameev.c's own EventHandler call), listed after the day's event; its location gates
+                // apply as UQM's (inert there), the finale's hold among them (a genocide arrival held: row 88).
                 var arrived = new StoryEvent(arrival, clock.Year, clock.Month, clock.Day);
                 int told = _news.Count;
                 var (news, held) = Run(arrival, clock, playerInSystem);

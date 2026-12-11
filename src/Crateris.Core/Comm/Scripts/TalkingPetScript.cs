@@ -15,8 +15,9 @@ namespace Crateris.Core.Comm.Scripts;
 /// <summary>
 /// The Talking Pet (talkpet.c), whole. Started at the Umgah's world
 /// (genpet.c's Pet half, stage 3c item 10: GameWorld's world table) and as
-/// a device used (devices.c, the same item); the last battle's halves wait
-/// for the endgame. At peace from init but before the last battle. At the Umgah's world with its zombies
+/// a device used (devices.c, the same item), and in the last battle (its
+/// pep talk, IN_LAST_BATTLE: GameWorld.StartPepTalk, endgame item 5). At
+/// peace from init but before the last battle. At the Umgah's world with its zombies
 /// about it (the enemy's ships there, GetHeadLink (&amp;GLOBAL
 /// (npc_built_ship_q)): <see cref="Talk.EnemyShips"/>): the first time its
 /// questions (the ship's name spliced into "we are"; the zombies asked
@@ -47,8 +48,11 @@ namespace Crateris.Core.Comm.Scripts;
 /// <see cref="Talk.CyborgEnabled"/>), hostile, and the endgame's
 /// OUT_TAKES. Every path is checked against UQM's own script
 /// (tests/golden/talks-talkpet.json). talkpet.c keeps nothing of its own
-/// between replies, and gives nothing before its goodbye, so a talk
-/// dropped unfinished leaves nothing to settle.
+/// between replies, and gives nothing before its goodbye; a talk dropped
+/// unfinished settles one thing (<see cref="DroppedUnfinished"/>): a ship
+/// to compel asked for is cleared (SHIP_TO_COMPEL 0), as every way out of
+/// the talk clears it. The answering ship's own PLAYER_HYPNOTIZED isn't
+/// written back (differences.md row 94).
 /// </summary>
 public sealed class TalkingPetScript : CommScript
 {
