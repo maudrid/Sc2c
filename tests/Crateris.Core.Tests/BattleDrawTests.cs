@@ -182,6 +182,9 @@ public class BattleDrawTests
     [InlineData(9000, 8000)]
     [InlineData(-20000, -31000)]
     [InlineData(40000, 100)]
+    [InlineData(8192, 0)]           // a whole near plane: it comes round unmoved, the farther ones not (the review)
+    [InlineData(-8192, 7680)]
+    [InlineData(16384, 15360)]
     public void AScrollOfMoreThanAPlaneMovesTheStarsAsAFreshPlacing(int sx, int sy)
     {
         var arena = ArenaSize.Scaled(3.0);
@@ -512,8 +515,10 @@ public class BattleDrawTests
 
     // Audit finding F43: every snapshot from the ship's last alive frame through its explosion lost, its end seen
     // alone: the panel is the one that saw it all, the crew gauge emptied too.
-    [ContentFact]
-    public void AnExplosionAllMissedLeavesThePanelAsIfSeen()
+    [ContentTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnExplosionAllMissedLeavesThePanelAsIfSeen(bool endGone)
     {
         var pics = Pics.Value;
         var d = BattleReplay.Ships[ShipDescriptions.Ilwrath];
@@ -524,12 +529,14 @@ public class BattleDrawTests
             var status = new BattleStatus(canvas);
             status.Init(BattleStatus.EnemySlot, ship, new StatusState(22, 16, StatusFlags.None, 22, 1));
             if (seen)
-            {
+            {   // the crew out, then the explosion (StartShipExplosion empties the energy)
                 status.Update(BattleStatus.EnemySlot, new StatusState(0, 16, StatusFlags.None, 0, 0));
                 foreach (int life in All)
-                    status.Update(BattleStatus.EnemySlot, new StatusState(0, 16, StatusFlags.None, 0, life));
+                    status.Update(BattleStatus.EnemySlot, new StatusState(0, 0, StatusFlags.None, 0, life));
             }
-            status.Update(BattleStatus.EnemySlot, new StatusState(0, 16, StatusFlags.None, 0, 72));
+            // Its end: past its explosion, or gone (its status then 0 energy too).
+            status.Update(BattleStatus.EnemySlot, endGone ? new StatusState(0, 0, StatusFlags.None, 0, 0, Gone: true)
+                : new StatusState(0, 0, StatusFlags.None, 0, 72));
             var raster = pics.Raster();
             raster.Paint(canvas.Drawn);
             return raster;

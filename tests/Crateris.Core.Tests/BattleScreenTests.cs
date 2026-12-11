@@ -295,6 +295,11 @@ public class BattleScreenTests
         Assert.True(Show(arilou with { Captain = 10 }));              // another captain at once
         Assert.True(Show(new BattleShipStatus("sis_ship", 50, 50, 10, 10)));   // the flagship last
         Assert.False(Show(new BattleShipStatus("sis_ship", 49, 50, 10, 10)));
+        // Audit finding F44: every snapshot through a ship's end lost, the next of the same race and captain seen with
+        // crew already: its arrival tells it's another (the review's own-slot case).
+        Assert.True(Show(arilou with { Arrival = 30 }));
+        Assert.False(Show(arilou with { Crew = 5, Arrival = 30 }));
+        Assert.True(Show(arilou with { Crew = 6, Arrival = 31 }));
     }
 
     [Fact]

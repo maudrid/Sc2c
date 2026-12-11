@@ -141,9 +141,13 @@ public sealed class BattleGalaxy
         WrapStarBlock(0, cam.ScrollX, cam.ScrollY);
 
         short dx = (short)cam.OrgX, dy = (short)cam.OrgY;
+        // Every plane placed again on a scroll of a whole near plane or more (F42's review): the near plane may come
+        // round to where it was, unmoved on the screen, the farther ones not (UQM's loop stops at the first plane
+        // that didn't move, its scroll always less than a plane).
+        bool all = cam.ViewState == 2 || Math.Abs(cam.ScrollX) >= LogSpaceWidth || Math.Abs(cam.ScrollY) >= LogSpaceHeight;
         int red = (ushort)(cam.Step ? reduction + BattleCamera.OneShift : reduction << BattleCamera.OneShift);
         int wrapAround = LogSpaceWidth;
-        for (int plane = 0, p = 0; plane < 3 && (cam.ViewState == 2 || Moved(p, dx, dy, red, cam.Step));
+        for (int plane = 0, p = 0; plane < 3 && (all || Moved(p, dx, dy, red, cam.Step));
              ++plane, wrapAround <<= 1, dx = (short)(dx << 1), dy = (short)(dy << 1))
         {
             for (int i = StarCounts[plane]; i > 0; --i, ++p)
