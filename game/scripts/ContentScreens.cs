@@ -443,6 +443,18 @@ public partial class AddonRow : VBoxContainer
         Refresh();
     }
 
+    /// <summary>
+    /// The buttons for the mouse alone: over the game (the about screen),
+    /// one clicked would otherwise hold the keyboard's focus and take the
+    /// game's Enter or Space (their key-ups: the lander report's, audit
+    /// finding F33).
+    /// </summary>
+    public void MouseOnly()
+    {
+        foreach (var b in new[] { _download, _useFile, _cancelButton })
+            b.FocusMode = FocusModeEnum.None;
+    }
+
     public AddonRow() : this(OfficialPackages.Music, "")
     {
     }
@@ -565,7 +577,10 @@ public partial class AboutScreen : PanelContainer
                 "Nothing plays them yet: they're kept for when the game has sound."));
             var rows = OfficialPackages.Addons.Select(package => new AddonRow(package, userFolder)).ToList();
             foreach (var row in rows)
+            {
+                row.MouseOnly();
                 box.AddChild(row);
+            }
             // The first-run screen may have fetched one since this screen was made.
             VisibilityChanged += () =>
             {
