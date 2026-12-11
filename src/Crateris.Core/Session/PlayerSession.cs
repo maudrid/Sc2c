@@ -1498,12 +1498,14 @@ public sealed class PlayerSession
                 Log((picked.Slot is int slot ? $"Picked the {picked.Ship} in slot {slot + 1}" : "Picked the flagship") + $", crew {picked.Crew}");
             return;
         }
-        if (Me?.Activity == Activity.Starbase && !StoryPaused)
+        // The commander's talk shown from the starbase's menu, its snapshot still at the starbase (the one that
+        // shows the talk lost): the talk's keys, as the screen is the talk's (audit finding F52).
+        if (Me?.Activity == Activity.Starbase && !StoryPaused && !TalkShown)
         {
             _starbaseKeys.Enqueue(key);
             return;
         }
-        if (Me?.Activity == Activity.Talk || StoryPaused)
+        if (Me?.Activity == Activity.Talk || StoryPaused || TalkShown)
         {
             if (!StoryPaused && Meeting is { OffersChoice: true })
                 PressEncounter(key);
@@ -1934,7 +1936,7 @@ public sealed class PlayerSession
         }
         else if (TalklessSkip && StoryPaused)
             lines.Add("Time passes...");   // no talk: nothing to answer or page
-        else if (Talk is { } talk && (Me?.Activity == Activity.Talk || StoryPaused))
+        else if (Talk is { } talk && (Me?.Activity == Activity.Talk || StoryPaused || TalkShown))
         {
             if (!Replying && talk.Script != "")
             {

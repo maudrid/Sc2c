@@ -357,6 +357,37 @@ public class TradingTests
         }
     }
 
+    // Audit finding F52: the commander's talk shown from the starbase's menu, the snapshot that shows it lost (the
+    // last still at the starbase): the keys and the status lines are the talk's, as the screen is.
+    [ContentFact]
+    public void TheCommandersTalkShownAheadOfItsSnapshotTakesTheKeys()
+    {
+        var world = TwoPlayers(sameSystem: true);
+        world.TalkLibrary = TestContent.With(p => Comm.TalkLibrary.Load(p, Data.ConversationScripts.Load(DataDir)));
+        world.DialogueLocks = Comm.DialogueLocks.Load(DataDir);
+        var story = world.Story!;
+        foreach (var f in new[] { "STARBASE_AVAILABLE", "RADIOACTIVES_PROVIDED", "MOONBASE_DESTROYED" })
+            story.Set(f, 1);
+        story.Set32("STARBASE_BULLETS0", 0xFFFFFFFF);
+        world.CommanderMet = true;
+        world.PutInOrbit("host", Sol, Earth, Luna);
+        world.Host.Ship.Ip!.ReturnFromOrbit();
+        world.VisitStarbase(world.Host);
+        var me = new PlayerSession(Systems, null, "host", TestContent.Shapes.HyperFlagship.Count);
+        me.Observe(world.Snapshot());
+        me.ShowStarbase(world.StarbaseFor("host"));
+        world.StarbaseKey("host", MenuKey.Select, out _);   // talking to the commander
+        world.Step();
+        me.ShowStarbase(world.StarbaseFor("host"));
+        me.ShowTalk(world.TalkFor("host"));                  // the talk's view come, the snapshot of it lost
+        Assert.Equal(Activity.Starbase, me.Me!.Activity);
+        Assert.True(me.TalkShown && me.Replying);
+        Assert.Equal(PlayerScreen.Comm, me.Screen);
+        me.PressMenu(MenuKey.Cancel);
+        Assert.Empty(me.TakeStarbaseKeys());
+        Assert.Contains(me.StatusLines(), l => l.StartsWith("Esc: skip the lines"));
+    }
+
     [ContentFact]
     public void TheGivingScreenDoesntOpenInATalkAndClosesWhenOneShows()
     {
