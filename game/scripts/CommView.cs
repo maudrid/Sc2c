@@ -180,7 +180,7 @@ public partial class CommView : Node2D
         if ((!_holding && _screen.Update(Now)) || _window is null)
         {
             var w = _screen.Window;
-            var image = Image.CreateFromData(AlienWindow.Width, w.Height, false, Image.Format.Rgba8, w.Pixels);
+            using var image = Image.CreateFromData(AlienWindow.Width, w.Height, false, Image.Format.Rgba8, w.Pixels);
             if (_window is null)
                 _window = ImageTexture.CreateFromImage(image);
             else

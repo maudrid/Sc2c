@@ -238,7 +238,7 @@ public partial class EndingView : Node2D
         }
         if (_screen.Changed || _texture == null)
         {
-            var image = Image.CreateFromData(ScreenRaster.Width, ScreenRaster.Height, false, Image.Format.Rgba8, _screen.Displayed);
+            using var image = Image.CreateFromData(ScreenRaster.Width, ScreenRaster.Height, false, Image.Format.Rgba8, _screen.Displayed);
             if (_texture == null)
                 _texture = ImageTexture.CreateFromImage(image);
             else

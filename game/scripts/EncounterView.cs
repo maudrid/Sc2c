@@ -222,7 +222,7 @@ public partial class EncounterView : Node2D
             return;
         if (_changed || _texture is null)
         {
-            var image = Image.CreateFromData(ScreenRaster.Width, ScreenRaster.Height, false, Image.Format.Rgba8, _raster.Rgba);
+            using var image = Image.CreateFromData(ScreenRaster.Width, ScreenRaster.Height, false, Image.Format.Rgba8, _raster.Rgba);
             if (_texture is null)
                 _texture = ImageTexture.CreateFromImage(image);
             else

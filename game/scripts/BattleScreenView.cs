@@ -149,7 +149,7 @@ public partial class BattleScreenView : Node2D
             _raster.Paint(space);
             _raster.Paint(_screen.Status);
             _screen.Status.Clear();
-            var image = Image.CreateFromData(ScreenRaster.Width, ScreenRaster.Height, false, Image.Format.Rgba8, _raster.Rgba);
+            using var image = Image.CreateFromData(ScreenRaster.Width, ScreenRaster.Height, false, Image.Format.Rgba8, _raster.Rgba);
             if (_texture is null)
                 _texture = ImageTexture.CreateFromImage(image);
             else

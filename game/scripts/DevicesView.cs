@@ -97,7 +97,7 @@ public partial class DevicesView : Node2D
             _drawn = canvas.Drawn;
             var raster = new ScreenRaster((_, i) => Frame(i), f => _fonts[f]);
             raster.Paint(_drawn);
-            var image = Image.CreateFromData(ScreenRaster.Width, ScreenRaster.Height, false, Image.Format.Rgba8, raster.Rgba);
+            using var image = Image.CreateFromData(ScreenRaster.Width, ScreenRaster.Height, false, Image.Format.Rgba8, raster.Rgba);
             if (_texture is null)
                 _texture = ImageTexture.CreateFromImage(image);
             else
