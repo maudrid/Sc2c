@@ -710,5 +710,21 @@ public class ShipDevicesTests
         var east = EdgeMarkers.Place(targets.Single(t => t.Label.StartsWith("Guest 1")), IpGeometry.ScreenWidth, IpGeometry.ScreenHeight, 4)!;
         Assert.True(east.AtEdge && east.DirX > 0.9);
         Assert.Contains(": hyperspace ", east.Label);
+
+        // Audit finding F48: another player in orbit of (or landed on) the world whose inner view this is: drawn at
+        // its world by the view, no label of its own; from the outer view likewise; flying in it, not drawn there.
+        var orbiting = snapshot with
+        {
+            Ships = snapshot.Ships.Select(s => s.Id == "g2"
+                ? s with { SystemStar = sol, Activity = Activity.Orbit, InnerPlanet = 2, OrbitPlanet = 2, Entry = null }
+                : s).ToList(),
+        };
+        foreach (var (activity, inner) in new[] { (Activity.Orbit, (int?)2), (Activity.Planetside, 2), (Activity.Orbit, null) })
+        {
+            var shot = orbiting with { Ships = orbiting.Ships.Select(s => s.Id == "g2" ? s with { Activity = activity } : s).ToList() };
+            var g = EdgeMarkers.InSystem(shot, "host", system, inner, world.Host.Ship.Ip!.ZoomRadius, Systems.Map, s => "Sol",
+                p => $"planet {p}").Single(t => t.Label.StartsWith("Guest 2"));
+            Assert.True(g.Drawn, $"{activity} seen from {(inner is null ? "the outer view" : "the inner view")}: {g}");
+        }
     }
 }

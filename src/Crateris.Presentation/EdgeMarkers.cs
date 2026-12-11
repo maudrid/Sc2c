@@ -180,7 +180,10 @@ public static class EdgeMarkers
             var (kind, name) = Named(s);
             if (s.SystemStar == star)
                 list.Add(Here(kind, name, s.InnerPlanet, s.IpX, s.IpY,
-                    drawnInView: s.Entry is null && s.Activity is Activity.OuterSystem or Activity.InnerSystem or Activity.Battle,
+                    // In orbit or landed it's drawn at its world in the inner view as in the outer (the view's orbit
+                    // markers): no label of its own there either (audit finding F48).
+                    drawnInView: s.Entry is null && s.Activity is Activity.OuterSystem or Activity.InnerSystem or Activity.Battle
+                        || s.Activity is Activity.Orbit or Activity.Planetside,
                     drawnAtWorld: innerPlanet is null && s.Activity is Activity.Orbit or Activity.Planetside));
             else if (s.InQuasiSpace)
             {
