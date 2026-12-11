@@ -707,4 +707,34 @@ public class CommScreenTests
         heir.Follow("b", new[] { TalkPage.Skip });
         Assert.False(heir.Talking);
     }
+
+    // Audit finding F47: the replier's page refused (the replies passed on to another meanwhile), the new replier's
+    // pages are followed all the same, none taken for the refused one's echo.
+    [ContentFact]
+    public void ARefusedPageOfTheRepliersLeavesTheNextRepliersPagesFollowed()
+    {
+        var was = Starbase(out _);
+        was.Show(new[] { First, Second }, "", new[] { "Hello." }, 1, 0);
+        was.Follow("a", Array.Empty<TalkPage>());
+        was.Update(10);
+        was.Press(MenuKey.Cancel, out _);   // skipped here; the host refuses it (no longer the replier)
+        Assert.False(was.Talking);
+        was.Follow("a", Array.Empty<TalkPage>());
+        // The new replier plays the lines again, then skips: both followed.
+        was.Follow("a", new[] { TalkPage.Replay });
+        Assert.True(was.Talking);
+        was.Follow("a", new[] { TalkPage.Replay, TalkPage.Skip });
+        Assert.False(was.Talking);
+        // The new replier's page the same as the refused one: followed too (here the same either way).
+        var same = Starbase(out _);
+        same.Show(new[] { First, Second }, "", new[] { "Hello." }, 1, 0);
+        same.Follow("a", Array.Empty<TalkPage>());
+        same.Update(10);
+        same.Press(MenuKey.Left, out _);     // played again here, refused
+        same.Press(MenuKey.Cancel, out _);   // and skipped, refused
+        same.Follow("a", new[] { TalkPage.Replay });   // the other's replay: taken for the echo of this one's
+        Assert.False(same.Talking);
+        same.Follow("a", new[] { TalkPage.Replay, TalkPage.Replay });   // the other's next: not this one's skip, followed
+        Assert.True(same.Talking);
+    }
 }

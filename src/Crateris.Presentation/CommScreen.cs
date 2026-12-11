@@ -359,7 +359,11 @@ public sealed class CommScreen
         if (paged is { } p)
         {
             Page(p);
-            _applied++;   // the host keeps it after those already followed (sent in order); counted even if refused (an ordinary talk, past the cap), where nothing more comes to follow
+            // Applied here at once; the host's echo of it does nothing (Follow). Refused (an ordinary talk, past
+            // the cap, or the replies passed on meanwhile: audit finding F47), no echo comes: another's page in its
+            // place is followed.
+            if (_pending.Count < TalkView.MostPaging)
+                _pending.Add(p);
             return CommKeyResult.Used;
         }
         return _summary is null && !_talking && key is MenuKey.Up or MenuKey.Down or MenuKey.Select
@@ -480,24 +484,39 @@ public sealed class CommScreen
     }
 
     private string _followKey = "";
-    private int _applied;
+    private int _applied;   // the host's pages followed
+    private readonly List<TalkPage> _pending = new();   // this screen's own pages, applied, their echo not yet seen
 
     /// <summary>
     /// The replier's paging of the lines shown (<paramref name="linesKey"/>,
     /// the talk's <see cref="TalkView.LinesKey"/>; call after
     /// <see cref="Show"/>), as the host keeps it: everyone's screen follows
     /// what it hasn't applied yet (decision 7). The replier's own pages
-    /// (<see cref="Press(MenuKey, out TalkPage?)"/>) count as applied, so
-    /// the host's echo of them does nothing; a screen opened afresh (a
-    /// player joining, the replier's screen reopened) or a watcher who has
-    /// just become the replier follows all that came before.
+    /// (<see cref="Press(MenuKey, out TalkPage?)"/>) are applied as pressed,
+    /// so the host's echo of them does nothing; a page of the host's that
+    /// isn't the next of them says they were refused (the host keeps pages
+    /// in order: the replies passed on to another meanwhile), and it's
+    /// followed (audit finding F47). A screen opened afresh (a player
+    /// joining, the replier's screen reopened) or a watcher who has just
+    /// become the replier follows all that came before.
     /// </summary>
     public void Follow(string linesKey, IReadOnlyList<TalkPage> paging)
     {
         if (linesKey != _followKey)
+        {
             (_followKey, _applied) = (linesKey, 0);
+            _pending.Clear();
+        }
         for (; _applied < paging.Count; ++_applied)
+        {
+            if (_pending.Count > 0 && _pending[0] == paging[_applied])
+            {
+                _pending.RemoveAt(0);   // this screen's own, already applied
+                continue;
+            }
+            _pending.Clear();
             Page(paging[_applied]);
+        }
     }
 
     /// <summary>GetTrackPosition (sliderSpace): how far the button is along the slider.</summary>
