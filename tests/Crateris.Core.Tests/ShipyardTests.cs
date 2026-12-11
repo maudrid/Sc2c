@@ -250,9 +250,13 @@ public partial class ShipyardTests
         Assert.Equal((1, 5003u, 1), (fleet.InSlot(0)!.Crew, ship.ResourceUnits, story.CrewPurchased));
         Assert.Equal(OutfitOutcome.Acted, yard.Key(MenuKey.Up));      // then the crew price
         Assert.Equal((2, 5000u), (fleet.InSlot(0)!.Crew, ship.ResourceUnits));
-        // Bought back with less than its cost but the crew price: the wallet emptied (DeltaSISGauges), as UQM's.
+        // With less than its cost but the crew price (the RU given away meanwhile, which UQM's one player can't):
+        // refused, not bought back for what's left as UQM's check would (audit finding F14); its cost buys it.
         Press(yard, MenuKey.Down, MenuKey.Down);
         ship.ResourceUnits = 10;
+        Assert.Equal(OutfitOutcome.Refused, yard.Key(MenuKey.Up));
+        Assert.Equal((0, 10u), (fleet.InSlot(0)!.Crew, ship.ResourceUnits));
+        ship.ResourceUnits = 1800;
         Assert.Equal(OutfitOutcome.Acted, yard.Key(MenuKey.Up));
         Assert.Equal((1, 0u), (fleet.InSlot(0)!.Crew, ship.ResourceUnits));
     }

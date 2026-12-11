@@ -446,18 +446,22 @@ public sealed class Outfitting
     /// wallet has the crew price and the ship is below its most and its
     /// race's starting crew (the template's crew_level: a Syreen takes 12
     /// here, not its 42). Hiring for a ship of no crew buys it back at its
-    /// cost instead of the crew price (the wallet still checked against the
-    /// crew price, and emptied if short, as DeltaSISGauges does); either way
-    /// it counts as crew bought.
+    /// cost instead of the crew price; either way it counts as crew bought.
+    /// UQM checks the wallet against the crew price even then (and empties a
+    /// short one, as DeltaSISGauges does), harmless with one player, whose
+    /// wallet holds the cost the last crew's dismissal just gave back; here
+    /// RU can be given away between the two, so buying it back needs its
+    /// cost (audit finding F14: differences.md row 65).
     /// </summary>
     private bool HireFleetCrew(int slot)
     {
         if (Fleet?.InSlot(slot) is not { } ship)
             return false;
         var race = Story.Rules.RaceShip(ship.Race);
-        if (Ship.ResourceUnits < (uint)Story.CrewCost || ship.Crew >= race.MaxCrew || ship.Crew >= race.Crew)
+        int cost = ship.Crew > 0 ? Story.CrewCost : race.Cost;
+        if (Ship.ResourceUnits < (uint)cost || ship.Crew >= race.MaxCrew || ship.Crew >= race.Crew)
             return false;
-        DeltaResourceUnits(-(ship.Crew > 0 ? Story.CrewCost : race.Cost));
+        DeltaResourceUnits(-cost);
         Fleet.SetCrew(Story.Rules, slot, ship.Crew + 1);
         Story.CrewTransaction(1);
         return true;

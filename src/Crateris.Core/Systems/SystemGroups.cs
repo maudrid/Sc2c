@@ -824,7 +824,7 @@ public sealed class SystemGroups
         }
         if (battleRace >= 0)
             d.EncounterRace = battleRace;
-        if (d.Defined == "SOL_DEFINED" && story?.Get("CHMMR_BOMB_STATE") == 3)
+        if (d.Special == "SOL_DEFINED" && story?.Get("CHMMR_BOMB_STATE") == 3)   // by the star, not its defined group (none once the probe is dead: audit finding F15)
         {
             ClearAfterBomb(d);   // GenerateSol_reinitNpcs after the bomb: no group, no probe check
             return;

@@ -607,8 +607,9 @@ public class ChmmrTests
     public void AfterTheBombSolsGroupsAreGoneAsAMeetingThereEnds()
     {
         // GenerateSol_reinitNpcs as the game comes back from a meeting in Sol: with CHMMR_BOMB_STATE 3 no group is
-        // left (no probe check), before it the default reinit (the groups stay).
-        foreach (int bomb in new[] { 2, 3 })
+        // left (no probe check), before it the default reinit (the groups stay). The same once the probe is dead
+        // and Sol has no defined group (d.Defined null: UQM clears by the star's generator, audit finding F15).
+        foreach (var (bomb, probeDead) in new[] { (2, false), (3, false), (2, true), (3, true) })
         {
             var world = NewGame();
             world.EncounterRaces = Rules.Races.ToHashSet();
@@ -619,6 +620,8 @@ public class ChmmrTests
             world.AddEncounterNear("g", Rules.RaceIndex("SPATHI_SHIP"), 2);
             var sg = world.SystemGroups!;
             var d = sg.Systems[sol];
+            if (probeDead)
+                d.Defined = null;   // as DefaultInit leaves it with the probe's group gone
             int before = d.Groups.Count;
             Assert.True(before >= 2);
             sg.EndMeeting(d, d.Groups[^1], null, -1, world.Story);
