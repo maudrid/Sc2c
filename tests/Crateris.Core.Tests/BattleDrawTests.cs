@@ -176,6 +176,27 @@ public class BattleDrawTests
         Assert.Equal(drawn.Count - 1, frames);
     }
 
+    // Audit finding F42: a scroll of more than a whole star plane in one frame (both ships entering at once in a
+    // bigger arena) moves the stars as placing them afresh from the scroll so far does.
+    [Theory]
+    [InlineData(9000, 8000)]
+    [InlineData(-20000, -31000)]
+    [InlineData(40000, 100)]
+    public void AScrollOfMoreThanAPlaneMovesTheStarsAsAFreshPlacing(int sx, int sy)
+    {
+        var arena = ArenaSize.Scaled(3.0);
+        int zoom = 1 << 10;
+        var (ox, oy) = Battle.SpaceOrg(BattleZoom.Smooth, arena, zoom);
+        var start = new BattleCamera(2, 0, 0, zoom, ox, oy, false, 1, 0, 0);
+        var moved = new BattleCamera(1, sx, sy, zoom, ox, oy, false, 2, sx, sy);
+        var galaxy = new BattleGalaxy(Battle.Galaxy(7));
+        galaxy.Place(start);
+        galaxy.Move(moved);
+        var placed = new BattleGalaxy(Battle.Galaxy(7));
+        placed.Place(moved);
+        Assert.Equal(placed.Prims, galaxy.Prims);
+    }
+
     [ContentTheory]
     [MemberData(nameof(Battles))]
     public void TheSpaceIsUqms(string name)

@@ -136,9 +136,9 @@ public sealed class BattleGalaxy
                 }
         }
 
-        WrapStarBlock(2, (short)cam.ScrollX, (short)cam.ScrollY);
-        WrapStarBlock(1, (short)cam.ScrollX, (short)cam.ScrollY);
-        WrapStarBlock(0, (short)cam.ScrollX, (short)cam.ScrollY);
+        WrapStarBlock(2, cam.ScrollX, cam.ScrollY);
+        WrapStarBlock(1, cam.ScrollX, cam.ScrollY);
+        WrapStarBlock(0, cam.ScrollX, cam.ScrollY);
 
         short dx = (short)cam.OrgX, dy = (short)cam.OrgY;
         int red = (ushort)(cam.Step ? reduction + BattleCamera.OneShift : reduction << BattleCamera.OneShift);
@@ -172,8 +172,12 @@ public sealed class BattleGalaxy
     // WrapStarBlock: a plane's stars moved by the scroll, those past the
     // plane's edge (its height times 2^plane) wrapped round, the block kept
     // sorted by y through its least star's index.
-    private void WrapStarBlock(int plane, short dx, short dy)
+    // A scroll of a whole plane or more (both ships entering at once in a bigger arena, which UQM's one arena
+    // never has: audit finding F42) is taken round the plane first, as the stars would come round: UQM's wrap
+    // moves a star round once.
+    private void WrapStarBlock(int plane, int scrollX, int scrollY)
     {
+        short dx = (short)(scrollX % (LogSpaceWidth << plane)), dy = (short)(scrollY % (LogSpaceHeight << plane));
         int first0 = FirstOf[plane], n = StarCounts[plane];
         int i = _min[plane];
         int P(int k) => first0 + k;
