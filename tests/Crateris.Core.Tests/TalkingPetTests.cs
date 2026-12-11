@@ -403,6 +403,13 @@ public class TalkingPetTests
         Assert.True(saved.Find("g")!.Ship.Hypnotized);
         Assert.Null(saved.Find("g")!.Ship.Journey);
         Assert.DoesNotContain(saved.Encounters!.List, x => x.Race == e.Race && x.LocX == e.LocX && x.LocY == e.LocY);
+        // Another player in hyperspace far off: the group stays for the meeting, neither dropped nor through its
+        // vortex (audit finding F25: the guest was never in hyperspace, so nothing keeps it for them).
+        world.PutInHyperspace("h");
+        host.Flight.PlaceAtUniverse(500, 500);
+        Frames(world, 30);
+        Assert.Contains(e, world.Encounters!.List);
+        Assert.False(e.Element is { InVortex: true });
         // Their talk's end clears it (post_urquan_enc); every way out a fight with their one ship.
         Choose(world, "g", "bye_init_hypno");
         Assert.False(guest.Hypnotized);

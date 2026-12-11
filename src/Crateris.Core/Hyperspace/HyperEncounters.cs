@@ -348,8 +348,11 @@ public sealed class HyperEncounters
 
             ushort reach = (ushort)(e.Radius + (GridOffset >> 1));
             short ox = (short)Math.Abs(e.LocX - e.OriginX), oy = (short)Math.Abs(e.LocY - e.OriginY);
-            if ((ushort)ox >= reach || (ushort)oy >= reach
-                || (uint)ox * (uint)ox + (uint)oy * (uint)oy >= (uint)reach * reach)
+            // A group a player is meeting stays for the meeting (the hypnotised captain's Ur-Quan, put where the
+            // ship came back, maybe out of their sphere and away from everyone: audit finding F25).
+            if (e.MeetingPlayer is null
+                && ((ushort)ox >= reach || (ushort)oy >= reach
+                    || (uint)ox * (uint)ox + (uint)oy * (uint)oy >= (uint)reach * reach))
             {
                 // Out of its sphere: it goes, through its vortex if it isn't in one.
                 el.Nonsolid = true;
@@ -388,7 +391,8 @@ public sealed class HyperEncounters
         else
         {
             el.Nonsolid = true;
-            if (!players.Any(p => InSpan(e, p.X, p.Y)) && !e.KeptFor.Values.Any(k => InSpan(e, k.X, k.Y)))
+            if (e.MeetingPlayer is null && !players.Any(p => InSpan(e, p.X, p.Y))
+                && !e.KeptFor.Values.Any(k => InSpan(e, k.X, k.Y)))
             {
                 el.LifeSpan = 0;
                 el.InVortex = false;
