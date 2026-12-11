@@ -82,8 +82,27 @@ public sealed class OrzShip : IShipCode
     /// </summary>
     internal static bool IsMarineAboard(Element e) => e.Tag is Aboard;
 
-    // A marine aboard a ship: the ship it boarded (Element.Tag).
-    private sealed record Aboard(Element Ship);
+    // A marine aboard a ship: the ship it boarded (Element.Tag), and whether its mark in that ship's captain's
+    // window has been erased. However the marine ends aboard (its fight, its ship's death, a Glory Device's blast,
+    // its player leaving the battle), the mark goes once (audit finding F23: Unmark).
+    private sealed class Aboard(Element ship) : IAboardMark
+    {
+        public Element Ship { get; } = ship;
+        public bool Unmarked;
+
+        public void Unmark(Battle battle, Element marine)
+        {
+            if (Unmarked)
+                return;
+            Unmarked = true;
+            if (Ship.InList && Ship.Parent != null && (Ship.StateFlags & ElementFlags.PlayerShip) != 0
+                && Ship.PlayerNr != marine.PlayerNr)
+            {
+                var (x, y) = Slot(marine.TurnWait);
+                battle.ModifySilhouette(Ship, marine.Next.Frame, x, y, erase: true);
+            }
+        }
+    }
 
     // orz.c's #defines.
     private sealed record Defines(int TurretOffset, int TurretWait, int MarineMaxThrust, int MarineThrustIncrement,
@@ -319,7 +338,7 @@ public sealed class OrzShip : IShipCode
             if (ship.CrewLevel == 0 || e.LifeSpan == 0)
             {
                 aboard = false;
-                battle.ModifySilhouette(ship, e.Next.Frame, x, y, erase: true);
+                ((Aboard)e.Tag!).Unmark(battle, e);
             }
             else if (e.ThrustWait == 0)
             {
@@ -331,7 +350,7 @@ public sealed class OrzShip : IShipCode
                     e.LifeSpan = 0;
                     e.StateFlags |= ElementFlags.Disappearing;
                     // The marine's death sound.
-                    battle.ModifySilhouette(ship, e.Next.Frame, x, y, erase: true);
+                    ((Aboard)e.Tag!).Unmark(battle, e);
                 }
                 else if (randval < 0x0100 / 2 + 0x0100 / 16)
                 {
@@ -348,6 +367,7 @@ public sealed class OrzShip : IShipCode
         if (!aboard && e.LifeSpan != 0)
         {
             e.Tag = null;
+            e.DeathFunc = null;
             e.StateFlags &= ~ElementFlags.NonSolid;
             e.StateFlags |= ElementFlags.Changing | ElementFlags.CrewObject;
             e.Prim = PrimType.Stamp;
@@ -608,6 +628,8 @@ public sealed class OrzShip : IShipCode
                         e0.Prim = PrimType.None;
                         e0.PreprocessFunc = x => IntruderPreprocess(battle, x, f);
                         e0.Tag = new Aboard(e1);
+                        // Its mark erased as it dies however it dies (a Glory Device's blast skips its preprocess).
+                        e0.DeathFunc = x => ((Aboard)x.Tag!).Unmark(battle, x);
 
                         var (x, y) = Slot(e0.TurnWait);
                         battle.ModifySilhouette(e1, e0.Next.Frame, x, y);

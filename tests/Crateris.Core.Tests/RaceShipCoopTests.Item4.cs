@@ -478,6 +478,30 @@ public partial class RaceShipCoopTests
         Assert.Equal(21, marine.Current.Frame.Index);
     }
 
+    // Audit finding F23: a marine aboard that ends without its own preprocess (killed outright, as a Shofixti's
+    // Glory Device kills one aboard a surviving teammate; or stripped as its Orz's player leaves the battle) has
+    // its mark erased from the boarded ship's captain's window all the same, once.
+    [ContentFact]
+    public void AMarinesMarkGoesHoweverItEndsAboard()
+    {
+        // Killed outright: the next frame's death erases its mark.
+        var (battle, orz, team) = Crowd("orz", 2);
+        var boarded = team[0];
+        var marine = Board(battle, orz, boarded.Ship!);
+        marine.LifeSpan = 0;   // SelfDestructKillObjects' blow
+        battle.Step(_ => BattleInput.None);
+        Assert.Single(boarded.Silhouette, m => m.Erase && m.Frame.Index == 22);
+        battle.Step(_ => BattleInput.None);
+        Assert.Single(boarded.Silhouette, m => m.Erase && m.Frame.Index == 22);
+
+        // Its player's Orz leaving the battle: the marine aboard the enemy goes, its mark erased.
+        var (battle2, enemy, orzs) = Crowd("ilwrath", 2, race: "orz");
+        var marine2 = Board(battle2, orzs[1], enemy.Ship!);
+        Assert.Contains(enemy.Silhouette, m => !m.Erase && m.Frame.Index == marine2.Next.Frame.Index);
+        battle2.Leave(orzs[1]);
+        Assert.Contains(enemy.Silhouette, m => m.Erase && m.Frame.Index == marine2.Next.Frame.Index);
+    }
+
     [ContentFact]
     public void AMarineBoardingAShipWithOneCrewKillsIt()
     {

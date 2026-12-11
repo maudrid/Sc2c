@@ -525,6 +525,8 @@ public sealed partial class Battle
         {
             if (e.Parent != ship)
                 continue;
+            if (e.Tag is IAboardMark mark)
+                mark.Unmark(this, e);   // a marine aboard another ship: its mark there erased (audit finding F23)
             e.Parent = null;
             if ((e.StateFlags & ElementFlags.CrewObject) == 0 || e.PreprocessFunc != (ElementProcess)CrewPreprocess)
             {
@@ -783,4 +785,14 @@ public sealed partial class Battle
 
     /// <summary>build.h's NAME_OFFSET and NUM_CAPTAINS_NAMES: where a race's captains' names start in its strings, and how many.</summary>
     public const int CaptainNameOffset = 5, NumCaptainsNames = 16;
+}
+
+/// <summary>
+/// An element aboard another ship with a mark in that ship's captain's
+/// window (an Orz marine), erased once as it ends there, whatever ends it
+/// (audit finding F23).
+/// </summary>
+internal interface IAboardMark
+{
+    void Unmark(Battle battle, Element e);
 }
