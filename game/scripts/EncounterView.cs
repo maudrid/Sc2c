@@ -67,6 +67,7 @@ public partial class EncounterView : Node2D
         StarMap map)
     {
         _content = content;
+        _failed = null;   // new content: tried afresh
         _sheets = sheets;
         _ships = ships;
         _planets = planets;
@@ -101,6 +102,9 @@ public partial class EncounterView : Node2D
 
     private bool HasContent => _content is not null;
 
+    // The meeting (and well) whose screen couldn't be drawn: not tried again until another.
+    private (int Id, int Well)? _failed;
+
     /// <summary>
     /// The player's meeting at its encounter screen: drawn once a meeting
     /// (and again for another). False if it can't be (no content, or a
@@ -112,6 +116,8 @@ public partial class EncounterView : Node2D
             return false;
         if (_drawnMeeting is { } d && d.Id == meeting.Id && d.Well == meeting.Well && _texture is not null)
             return true;
+        if (_failed == (meeting.Id, meeting.Well))
+            return false;   // tried once and logged, not again each frame (audit finding F39)
         try
         {
             if (meeting.Ships.Count == 0)
@@ -136,6 +142,7 @@ public partial class EncounterView : Node2D
         {
             GD.PrintErr($"The encounter screen couldn't be drawn: {e.Message}");
             _drawnMeeting = null;
+            _failed = (meeting.Id, meeting.Well);
             return false;
         }
     }
