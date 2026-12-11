@@ -1513,6 +1513,36 @@ public class OpeningTests
         Assert.Equal(0u, guest.Ship.Hold.ResourceUnits);
     }
 
+    // Audit finding F29: "new devices" offered for the guest's ship, the replies passed to the host whose ship has
+    // none: nothing said of devices (no head and tail with nothing between), as a sale offered so isn't made.
+    [ContentFact]
+    public void NewDevicesOfferedForAShipLeftAreNotTalkedOfForTheNextReplier()
+    {
+        var world = WithTalks(guest: true);
+        var guest = world.Find("guest")!;
+        world.PutInOrbit("guest", Sol, Earth, Luna);
+        guest.Ship.Ip!.ReturnFromOrbit();
+        world.SetDevice("guest", "TALKING_PET_ON_SHIP");   // the guest's ship's alone
+        var story = world.Story!;
+        story.Set("STARBASE_AVAILABLE", 1);
+        story.Set("MOONBASE_ON_SHIP", 1);
+        world.VisitStarbase(guest);
+        var visit = world.Visit!;
+        Run(world, StarbaseVisit.TimePassingFrames);
+        Say(world, "starbas", "need_info");
+        Say(world, "starbas", "no_need_info");
+        Assert.Same(guest, visit.Replier);
+        Assert.Contains(Scripts["starbas"].PhraseNumber("new_devices"), visit.Talk!.Replies.Select(r => r.Phrase));
+        world.Leave("guest");
+        Assert.Same(world.Host, visit.Replier);
+        Say(world, "starbas", "new_devices");
+        var talk = visit.Talk!;
+        var head = Scripts["starbas"].PhraseNumber("DEVICE_HEAD");
+        Assert.DoesNotContain(talk.Events.OfType<LineQueued>(), l => l.Phrase == head);
+        Assert.DoesNotContain(Scripts["starbas"].PhraseNumber("new_devices"), talk.Replies.Select(r => r.Phrase));
+        Assert.Contains(Scripts["starbas"].PhraseNumber("goodbye_commander"), talk.Replies.Select(r => r.Phrase));
+    }
+
     [ContentFact]
     public void AStarterBackDocksAndAnswersItsOwnMenuTalks()
     {

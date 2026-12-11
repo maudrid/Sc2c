@@ -807,7 +807,13 @@ public sealed class StarbaseScript : CommScript
         if (PlayerSaid(r, "no_need_info"))
             NPCPhrase("OK_NO_NEED_INFO");
         else if (PlayerSaid(r, "new_devices"))
-            DiscussDevices(true);
+        {
+            // Co-op: offered for a ship with a device not yet discussed, and the replies passed to another
+            // player whose ship has none (the talk is the answerer's ship's): nothing said, as SellMinerals
+            // sells nothing (audit finding F29). UQM never offers it so.
+            if (DiscussDevices(false))
+                DiscussDevices(true);
+        }
         else if (PlayerSaid(r, "repeat_bulletins"))
             CheckBulletins(true);
         else if (r == 0)
