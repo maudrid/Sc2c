@@ -478,6 +478,32 @@ public partial class RaceShipCoopTests
         Assert.Equal(21, marine.Current.Frame.Index);
     }
 
+    // Audit finding F24: an Orz left without its turret (one couldn't be made in a full list) has one made again
+    // the next frame, and turning or firing never acts on whatever element follows the ship instead (UQM's
+    // GetSuccElement would).
+    [ContentFact]
+    public void AnOrzWithoutItsTurretMakesOneAgainAndTouchesNothingElse()
+    {
+        var (battle, enemy, orzs) = Crowd("ilwrath", 1, race: "orz");
+        var orz = orzs[0];
+        Assert.Same(orz, orz.Ship!.Successor!.Parent);
+        while (orz.Ship.Successor is { } own && own.Parent == orz)   // its turret (and the one dying)
+        {
+            battle.List.Remove(own);
+            battle.List.Free(own);
+        }
+        // Another element just after the ship, standing where a turret would.
+        var stranger = orz.Ship.Successor ?? throw new Xunit.Sdk.XunitException("nothing after the ship");
+        Assert.NotSame(orz, stranger.Parent);
+        var waits = (stranger.TurnWait, stranger.ThrustWait);
+        orz.WeaponCounter = orz.SpecialCounter = 0;
+        battle.Step(s => s == orz ? BattleInput.Special | BattleInput.Right | BattleInput.Weapon : BattleInput.None);
+        Assert.Equal(waits, (stranger.TurnWait, stranger.ThrustWait));
+        // Its turret again just after it (the one made this frame, behind the one dying, as every frame).
+        Assert.Contains(battle.List.Elements.SkipWhile(e => e != orz.Ship).Skip(1).TakeWhile(e => e.Parent == orz),
+            e => ReferenceEquals(e.Current.FrameArray, orz.RaceDesc!.Special) && e.LifeSpan == 1);
+    }
+
     // Audit finding F23: a marine aboard that ends without its own preprocess (killed outright, as a Shofixti's
     // Glory Device kills one aboard a surviving teammate; or stripped as its Orz's player leaves the battle) has
     // its mark erased from the boarded ship's captain's window all the same, once.

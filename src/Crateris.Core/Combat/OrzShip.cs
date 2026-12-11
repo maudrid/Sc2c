@@ -148,8 +148,9 @@ public sealed class OrzShip : IShipCode
         block.Cy = ship.Next.Y;
         block.FrameArray = starShip.RaceDesc!.Weapon!;
 
-        var turret = ship.Successor!;
-        if (turret.TurnWait == 0
+        // Without its turret (none could be made: a full list, audit finding F24), the shell goes the ship's way.
+        var turret = TurretOf(ship);
+        if (turret is { TurnWait: 0 }
             && (starShip.CurStatusFlags & StatusFlags.Special) != 0
             && (starShip.CurStatusFlags & (StatusFlags.Left | StatusFlags.Right)) != 0)
         {
@@ -159,7 +160,7 @@ public sealed class OrzShip : IShipCode
                 --turret.ThrustWait;
             turret.TurnWait = (byte)(f.TurretWait + 1);
         }
-        block.Face = block.Index = (ushort)UqmMath.NormalizeFacing(starShip.ShipFacing + turret.ThrustWait);
+        block.Face = block.Index = (ushort)UqmMath.NormalizeFacing(starShip.ShipFacing + (turret?.ThrustWait ?? 0));
 
         block.Sender = ship.PlayerNr;
         var shell = battle.InitializeMissile(block);
@@ -219,11 +220,15 @@ public sealed class OrzShip : IShipCode
     private static void Intelligence(Battle battle, Element ship, EvaluateDesc[] concerns, int concernCounter,
         Defines f)
     {
-        var turret = ship.Successor!;
+        // On its first frame (appearing, the turret not made yet) UQM's AI takes whatever follows the ship, as
+        // here; after, only its turret (none, a full list having kept one from being made: audit finding F24).
+        var turret = TurretOf(ship) ?? ((ship.StateFlags & ElementFlags.Appearing) != 0 ? ship.Successor : null);
 
-        ++turret.TurnWait;
+        if (turret != null)
+            ++turret.TurnWait;
         battle.ShipIntelligence(ship, concerns, concernCounter);
-        --turret.TurnWait;
+        if (turret != null)
+            --turret.TurnWait;
 
         var starShip = ship.Parent!;
         var rd = starShip.RaceDesc!;
@@ -249,7 +254,7 @@ public sealed class OrzShip : IShipCode
             starShip.ShipInputState &= ~StatusFlags.Special;
             if (ship.TurnWait == 0
                 && (starShip.ShipInputState & (StatusFlags.Left | StatusFlags.Right | StatusFlags.Weapon)) == 0
-                && turret.TurnWait == 0)
+                && turret is { TurnWait: 0 })
             {
                 ushort facing = (ushort)UqmMath.NormalizeFacing(starShip.ShipFacing + turret.ThrustWait);
                 short deltaFacing;
@@ -734,6 +739,7 @@ public sealed class OrzShip : IShipCode
 
             turret.PostprocessFunc = e.PostprocessFunc;
             turret.Parent = starShip;
+            turret.Tag = TurretMark.Instance;
             battle.List.Insert(turret, e.Successor);
         }
 
@@ -799,22 +805,42 @@ public sealed class OrzShip : IShipCode
                 && (starShip.CurStatusFlags & StatusFlags.Weapon) != 0
                 && starShip.WeaponCounter == 0)
                 ++starShip.WeaponCounter;
+
+            if (TurretOf(e) == null)
+                MakeTurret(battle, e, f);
         }
         else
-        {
-            var turret = battle.List.Alloc();
-            if (turret != null)
-            {
-                turret.PlayerNr = e.PlayerNr;
-                turret.StateFlags = ElementFlags.FiniteLife | ElementFlags.NonSolid | ElementFlags.IgnoreSimilar;
-                turret.LifeSpan = 1;
-                var special = starShip.RaceDesc!.Special!;
-                turret.Current.FrameArray = special;
-                turret.Current.Frame = special[0].SetAbs(starShip.ShipFacing);
-                turret.PostprocessFunc = x => TurretPostprocess(battle, x, f);
-                turret.Parent = starShip;
-                battle.List.Insert(turret, e.Successor);
-            }
-        }
+            MakeTurret(battle, e, f);
     }
+
+    // The turret made on warping in (orz_preprocess), just after the ship; and made again, a frame its ship has
+    // none (one couldn't be made in a full list: audit finding F24), as UQM's never is.
+    private static void MakeTurret(Battle battle, Element e, Defines f)
+    {
+        var starShip = e.Parent!;
+        var turret = battle.List.Alloc();
+        if (turret == null)
+            return;
+        turret.PlayerNr = e.PlayerNr;
+        turret.StateFlags = ElementFlags.FiniteLife | ElementFlags.NonSolid | ElementFlags.IgnoreSimilar;
+        turret.LifeSpan = 1;
+        var special = starShip.RaceDesc!.Special!;
+        turret.Current.FrameArray = special;
+        turret.Current.Frame = special[0].SetAbs(starShip.ShipFacing);
+        turret.PostprocessFunc = x => TurretPostprocess(battle, x, f);
+        turret.Parent = starShip;
+        turret.Tag = TurretMark.Instance;
+        battle.List.Insert(turret, e.Successor);
+    }
+
+    // The turret's mark (Element.Tag): UQM takes the element after the ship for it (GetSuccElement), which without
+    // one is whatever follows (audit finding F24).
+    private sealed class TurretMark
+    {
+        public static readonly TurretMark Instance = new();
+    }
+
+    // The ship's turret: the element after it, if that's its turret; else none.
+    private static Element? TurretOf(Element ship) =>
+        ship.Successor is { Tag: TurretMark } t && t.Parent == ship.Parent ? t : null;
 }
