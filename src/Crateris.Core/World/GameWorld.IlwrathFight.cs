@@ -86,7 +86,10 @@ public sealed partial class GameWorld
     /// </summary>
     private void AfterTheFight()
     {
-        if (GameOver || Visit is not { Step: VisitStep.IlwrathFight, Fight: { Outcome: not null } fight } visit)
+        // The host's flagship exploding in another battle: the game over comes first, no talk shown before it
+        // (audit finding F28).
+        if (GameOver || Visit is not { Step: VisitStep.IlwrathFight, Fight: { Outcome: not null } fight } visit
+            || FlagshipDying() is not null)
             return;
         var starter = visit.Starter;
         bool killed = fight.Enemy.CrewLevel == 0;

@@ -1217,6 +1217,32 @@ public class OpeningTests
         Assert.Equal(1, world.Story!.Get("STARBASE_AVAILABLE"));
     }
 
+    // Audit finding F28: a guest wins the Ilwrath's fight while the host's flagship is exploding in another
+    // battle: the alliance talk isn't started (it waits, the game over coming first).
+    [ContentFact]
+    public void TheIlwrathKilledWhileTheFlagshipExplodesElsewhereStartsNoAllianceTalk()
+    {
+        var world = Reported(2);
+        var other = world.StartBattle("host", WorldBattleTests.Ilwrath);
+        var wb = ToTheFight(world, "g1");
+        var visit = world.Visit!;
+        for (int i = 0; i < 60 && !WorldBattleTests.Warped(other.Battle); ++i)
+            Run(world, 1);
+        // The Ilwrath killed, then the flagship: its crew run out as the Ilwrath's fight ends (each's end 109 frames on).
+        WorldBattleTests.Kill(wb.Battle, wb.Enemy);
+        Run(world, 20);
+        WorldBattleTests.Kill(other.Battle, other.FighterOf("host")!.Starship);
+        bool talked = false;
+        for (int i = 0; i < 600 && !world.GameOver; ++i)
+        {
+            Run(world, 1);
+            talked |= visit.Step == VisitStep.Alliance || world.TalkFor("g1")?.Step == VisitStep.Alliance;
+        }
+        Assert.NotNull(wb.Outcome);
+        Assert.True(world.GameOver);
+        Assert.False(talked);
+    }
+
     [ContentFact]
     public void TheIlwrathsTalkEndsInItsFightByEarthAndWinningItGoesOnToTheAlliance()
     {
