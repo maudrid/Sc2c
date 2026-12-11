@@ -328,11 +328,13 @@ public class MelnormeTests
                 Assert.True(rules["PLANET_LANDER"] > 0 && rules["STORAGE_BAY"] > 0);
             }
             var guest = world.Find("g")!.Ship;
-            Assert.True(guest.Hold.Landers > 0);
+            int landers = guest.Hold.Landers;
+            Assert.True(landers > 0);
             Assert.Contains(ShipModules.StorageBay, guest.Modules.ModuleSlots);
             Choose(world, "g", "yes_help");
             Assert.True(Said(m.Talk!, "RESCUE_OFFER"));
             Choose(world, "g", "take_it");
+            Assert.True(guest.Hold.Landers < landers);   // the strip takes landers: their price counts
             var saved = guest.Modules.Save();
             return (guest.Hold.Landers, string.Join(",", saved.Drives!) + "|" + string.Join(",", saved.Jets!) + "|"
                 + string.Join(",", saved.Modules!), string.Join(",", m.Talk!.Events.OfType<LineQueued>().Select(l => l.Phrase)));
