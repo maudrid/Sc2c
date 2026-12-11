@@ -373,6 +373,7 @@ public partial class Main : Node2D
                 StartGame();
         };
         _screens.AddChild(_firstRun);
+        AboutOnTop();
         foreach (string addon in _options.FirstRunTick)
             _firstRun.Tick(addon);
         if (_options.FirstRunUse is { } file)
@@ -451,6 +452,7 @@ public partial class Main : Node2D
             {
                 _contentError = new ContentErrorScreen(message);
                 _screens.AddChild(_contentError);
+                AboutOnTop();
             }
             return false;
         }
@@ -576,6 +578,7 @@ public partial class Main : Node2D
         _saveError = new SaveErrorScreen(message, offerNewGame: !chosen);
         _saveError.NewGame += NewGame;
         _screens.AddChild(_saveError);
+        AboutOnTop();
         if (_options.BadSaveNewGame && !chosen)
             NewGame();
 
@@ -1474,6 +1477,7 @@ public partial class Main : Node2D
                 && (_player is null || !PlayerSession.CoversAbout(_player.Screen) || _about.Visible))
         {
             _about.Visible = k.Keycode == Key.F1 && !_about.Visible;
+            AboutOnTop();
             _taken.Take((long)k.Keycode);
             GetViewport().SetInputAsHandled();
             return;
@@ -1843,8 +1847,17 @@ public partial class Main : Node2D
     private void TradeClosed() =>
         _taken.TakeHeld(_down.Select(d => ((long)d.Key, (long)d.Value)), shut: true, except: (long)Key.F1);
 
+    // The about screen, shown, is over every other: the first-run, content and save error screens are added
+    // after it, and it would otherwise show unseen behind them, then over the game as they go (audit finding F34).
+    private void AboutOnTop()
+    {
+        if (_about.Visible && _about.GetIndex() != _screens.GetChildCount() - 1)
+            _screens.MoveChild(_about, -1);
+    }
+
     private void UpdateHud()
     {
+        AboutOnTop();
         if (_player != null)
             _player.Status = _status;
         _hud.Text = _player == null ? _status : string.Join("\n", _player.StatusLines());
