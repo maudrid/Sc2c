@@ -85,6 +85,21 @@ public class RescueScreenTests
         Assert.Null(session.TakeRevive());
     }
 
+    // Audit finding F49: the wreck chosen revived by another player while another is still here: the screen goes on
+    // to that one, Enter giving it crew, not a blank target.
+    [Fact]
+    public void TheWreckChosenRevivedByAnotherLeavesTheScreenOnTheOneLeft()
+    {
+        var rescue = new RescueScreen("w1");
+        var both = World(1, Ship("me", 10, 0), Ship("w1", 0, 6, wreck: true), Ship("w2", 0, 20, wreck: true));
+        Assert.Equal("w1", rescue.Follow(both, "me").Wreck);
+        var revived = World(2, Ship("me", 10, 0), Ship("w1", 3, 6), Ship("w2", 0, 20, wreck: true));
+        var shown = rescue.Follow(revived, "me");
+        Assert.Equal(("w2", "w2's ship", 1, 9), (shown.Wreck, shown.WreckName, shown.WrecksHere, shown.Most));
+        Assert.Equal("w2", rescue.Wreck);
+        Assert.Equal(("w2", 1), rescue.Press(MenuKey.Select, revived, "me"));
+    }
+
     [ContentFact]
     public void TheRescueScreenClosesWithNothingLeftToRescue()
     {

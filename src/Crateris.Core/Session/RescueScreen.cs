@@ -60,6 +60,11 @@ public sealed class RescueScreen
     {
         var wrecks = WrecksHere(snapshot, me);
         var wreck = wrecks.FirstOrDefault(w => w.Id == Wreck);
+        if (wreck is null && wrecks.Count > 0)
+        {   // the wreck chosen revived (another player's) or gone, another still here: that one (audit finding F49)
+            wreck = wrecks[0];
+            Wreck = wreck.Id;
+        }
         int have = snapshot?.Ships.FirstOrDefault(s => s.Id == me)?.Hold?.Crew ?? 0;
         int room = wreck is null ? 0 : Room(wreck);
         int most = Math.Max(0, Math.Min(have - 1, room));
