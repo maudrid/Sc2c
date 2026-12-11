@@ -4,7 +4,7 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 
 **Reach** says who can make it happen: **Play** in normal play (one player or several); **Co-op** only with several players; **Mod** only a modified client from an invited guest; **Host** only a hostile or broken host (the client trusts the host); **Save** only a hand-edited or corrupt save; **Content** only a damaged content package; **Test** only a testing option; **Latent** nothing in the game reaches it today. **rare** means it needs an unlikely timing or setup.
 
-**Status:** F01, F02 and F16 fixed (`c3ccaf8`), F03 and F09 (`7e22585`), F04 (`50682cd`), F05 (`1c470a6`), F06 (`e41a413`), F07 (`f77e8d9`); the rest open. F72 to F74 were added after the merge (F72 and F73 by the sweep F16 asked for, F74 by F03's review), out of severity order to keep the numbers. Mark an item done here (with its commit) as it's fixed.
+**Status:** F01, F02 and F16 fixed (`c3ccaf8`), F03 and F09 (`7e22585`), F04 (`50682cd`), F05 (`1c470a6`), F06 (`e41a413`), F07 (`f77e8d9`), F08 (`1fc2db4`), F10 (`ae42faf`), F11 (`ae42faf`); the rest open. F72 to F74 were added after the merge (F72 and F73 by the sweep F16 asked for, F74 by F03's review), out of severity order to keep the numbers. Mark an item done here (with its commit) as it's fixed.
 
 ## High
 
@@ -22,10 +22,10 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 | F05 | **Fixed** (`1c470a6`): During the Earth opening's Ilwrath fight, an ordinary Ilwrath talk throws uncaught and the host's world stops: the visit's starter rejoining and meeting an Ilwrath, or anyone using the broadcaster (a third path, a hyperspace spin finishing, can't happen) | 06-02, 09-02, L06-1, L09-2 | Co-op, rare |
 | F06 | **Fixed** (`e41a413`): Orbiting the Yehat homeworld again while the fleeing royalist groups are in the system sets their destination to a stale facing (UQM's `NotifyOthers`); a save during that talk (the autosave is enough) is refused on load, giving F03 | 12-01 | Play, rare |
 | F07 | **Fixed** (`f77e8d9`): After the Chmmr's bomb, the Melnorme's rescue strip and ship worth price a guest's landers and storage bays at 0 (the shared module cost), though the guest's escort still buys and sells them: a stranded guest loses them for nothing | 10-01, L10-3 | Co-op, rare |
-| F08 | A failed save write isn't caught: a bare `--save name.json` always fails and hangs `--quit-after`/`--quit-after-join`, a starbase save aborts, and writes aren't atomic (temporary file and rename). The game-over and credits quits don't hang (nothing is saved then) | GDS-02, 01-03 (part) | Play |
+| F08 | **Fixed** (`1fc2db4`): A failed save write isn't caught: a bare `--save name.json` always fails and hangs `--quit-after`/`--quit-after-join`, a starbase save aborts, and writes aren't atomic (temporary file and rename). The game-over and credits quits don't hang (nothing is saved then) | GDS-02, 01-03 (part) | Play |
 | F09 | **Fixed** (`7e22585`): `--load` naming a missing file silently starts a new game, whose autosave overwrites the default save | GDS-03, 01-03 (part) | Play |
-| F10 | A connection that never completes a valid hello (silent, malformed, an older client) holds one of the three guest slots for good (the reviewers split Medium/Low) | NET-01, GDS-07, 01-04 (part) | Play |
-| F11 | A guest whose connection dies without a clean disconnect stays in the game repeating its last input until ENet times out; a quick rejoin meanwhile is refused | NET-02, 01-04 (part) | Play |
+| F10 | **Fixed** (`ae42faf`): A connection that never completes a valid hello (silent, malformed, an older client) holds one of the three guest slots for good (the reviewers split Medium/Low) | NET-01, GDS-07, 01-04 (part) | Play |
+| F11 | **Fixed** (`ae42faf`): A guest whose connection dies without a clean disconnect stays in the game repeating its last input until ENet times out; a quick rejoin meanwhile is refused | NET-02, 01-04 (part) | Play |
 | F12 | The system view's stamp cache ignores the story: the Chmmr world keeps its shield after the Chmmr are freed, Spathiwa never gains one (the orbit view is fine) | GDS-05, 01-02 | Play |
 | F13 | The first-run download's step callback sets Godot nodes from a pool thread (Download with an add-on ticked, or "Use a file" with both add-ons); one-time path, could be Low | GDS-04, 01-01, L01-1 | Play |
 
