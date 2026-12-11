@@ -250,7 +250,11 @@ public static class Protocol
     /// (TalkView.LinesRound), a set of replies offered afresh under the same
     /// lines (the Melnorme's "buy" once credits are given, audit finding F18)
     /// keeping them from being played again.
-    public const int Version = 48;
+    /// 49: a battle ship's status carries its arrival (each spawn, a
+    /// Pkunk's rebirth: BattleShipStatus.Arrival), so a client tells a ship
+    /// come in afresh though every snapshot through the change was lost
+    /// (audit finding F44).
+    public const int Version = 49;
     public const int DefaultPort = 24642;
 
     /// <summary>

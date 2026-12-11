@@ -622,6 +622,7 @@ public class SnapshotCodecTests
         Assert.Equal(status, status with { Marks = new[] { mark } });
         Assert.NotEqual(status, status with { Marks = new[] { mark with { Erase = true } } });
         Assert.NotEqual(status, status with { CaptainSpecial = 13 });
+        Assert.NotEqual(status, status with { Arrival = 2 });   // audit finding F44
         Assert.Equal(status with { Marks = null }, status with { Marks = Array.Empty<SilhouetteMarkSnapshot>() });
         var ship = new BattleFleetShipSnapshot(1, "spathi", 5, 6, 30, null, false, true);
         var armada = new BattleArmadaSnapshot(new[] { ship }, new BattlePickSnapshot(1, 2));
@@ -707,7 +708,7 @@ public class SnapshotCodecTests
         var mark = new SilhouetteMarkSnapshot("ship.vux.graphics.limpets.large", 5, -3, 40, false);
         var good = Battle() with
         {
-            Fighters = new[] { Battle().Fighters[0] with { Armada = armada, Status = Battle().Fighters[0].Status with { Marks = new[] { mark }, CaptainSpecial = 12 } } },
+            Fighters = new[] { Battle().Fighters[0] with { Armada = armada, Status = Battle().Fighters[0].Status with { Marks = new[] { mark }, CaptainSpecial = 12, Arrival = 300 } } },
             Elements = Array.Empty<BattleElementSnapshot>(),
         };
         byte[] Of(BattleSnapshot b) { var w = new WireWriter(16); SnapshotCodec.Encode(w, new WorldSnapshot(10, 2155, 1, 1, Array.Empty<ShipSnapshot>(), Battles: new[] { b }), null, "a"); return w.Written.ToArray(); }

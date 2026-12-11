@@ -154,6 +154,14 @@ public class BattleScreenTests
         Show(Status with { Ship = "pkunk", Captain = 6, Crew = 8, LifeSpan = 4 });
         Show(Status with { Ship = "pkunk", Captain = 6, Crew = 8, LifeSpan = 3 });
         Assert.Equal(new[] { ("pkunk", 6), ("pkunk", 6) }, shown.Skip(4));
+
+        // Audit finding F44: every snapshot through a death lost, the next ship of the same race and captain (or a
+        // Pkunk reborn), seen with crew already: its arrival tells it's another, drawn afresh.
+        Show(Status with { Ship = "ilwrath", Captain = 2, Crew = 7, Arrival = 20 });
+        Show(Status with { Ship = "ilwrath", Captain = 2, Crew = 5, Arrival = 20 });
+        Assert.Equal(7, shown.Count);
+        Show(Status with { Ship = "ilwrath", Captain = 2, Crew = 22, Arrival = 21 });
+        Assert.Equal(8, shown.Count);
     }
 
     // The stars a frame draws, in the space window.

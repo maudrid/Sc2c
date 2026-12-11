@@ -102,6 +102,7 @@ public static partial class SnapshotCodec
         w.UInt((ulong)s.LifeSpan);
         w.Byte(s.Gone ? (byte)1 : (byte)0);
         w.UInt((ulong)s.CaptainSpecial);
+        w.UInt((ulong)s.Arrival);   // protocol 49
         var marks = s.Marks ?? Array.Empty<SilhouetteMarkSnapshot>();
         int count = 0;
         foreach (var m in marks)
@@ -134,7 +135,8 @@ public static partial class SnapshotCodec
             ToInt((long)Math.Min(r.UInt(), int.MaxValue)), ToInt((long)Math.Min(r.UInt(), int.MaxValue)),
             Small(r.UInt(), byte.MaxValue, "captain"), (StatusFlags)Small(r.UInt(), ushort.MaxValue, "status flags"),
             Small(r.UInt(), ushort.MaxValue, "element crew"), Small(r.UInt(), ushort.MaxValue, "life span"), Flag(r.Byte()),
-            Small(r.UInt(), ushort.MaxValue, "captain's window frame"));
+            Small(r.UInt(), ushort.MaxValue, "captain's window frame"),
+            Arrival: Small(r.UInt(), int.MaxValue, "arrival"));
         var marks = new SilhouetteMarkSnapshot[Count(r.UInt(), MostSilhouetteMarks)];
         for (int i = 0; i < marks.Length; ++i)
         {

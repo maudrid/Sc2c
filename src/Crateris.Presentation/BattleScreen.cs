@@ -191,12 +191,14 @@ public sealed class BattleScreen
     private bool _enemyShown, _mineShown;
     // The enemy ship whose status is shown: its ship and captain (another is shown afresh; so is the same one seen with
     // crew after none, StatusFrame).
-    private (string Ship, int Captain) _enemyShownAs;
+    // The ship, captain and arrival (BattleShipStatus.Arrival: a ship come in afresh, its snapshots through the
+    // change lost, the same race and captain: audit finding F44) the slot was drawn for.
+    private (string Ship, int Captain, int Arrival) _enemyShownAs;
     // The enemy's crew last seen (0 while gone): 0 to more is a ship back.
     private int _enemyCrewSeen;
     // The player's own ship as its slot shows it, and its crew last seen (0 while gone), as the enemy's: the host's
     // fleet ship or flagship picked after another (stage 4b item 10) is shown afresh.
-    private (string Ship, int Captain) _mineShownAs;
+    private (string Ship, int Captain, int Arrival) _mineShownAs;
     private int _mineCrewSeen;
 
     /// <param name="canvas">Where the status panel's calls go (<see cref="Status"/>), and the pick screen's.</param>
@@ -331,7 +333,7 @@ public sealed class BattleScreen
         // afresh, in the frame it's first seen: another ship or captain, or one with crew after frames seen without (an
         // infinite fleet's back with its element, its new captain maybe the old one's; a Pkunk reborn, new_pkunk's
         // APPEARING, whether its status stopped or frames missed through its death and rebirth left it running).
-        bool fresh = !_enemyShown || _enemyShownAs != (b.Enemy.Ship, b.Enemy.Captain)
+        bool fresh = !_enemyShown || _enemyShownAs != (b.Enemy.Ship, b.Enemy.Captain, b.Enemy.Arrival)
             || _enemyCrewSeen == 0 && b.Enemy.Crew > 0 && !b.Enemy.Gone;
         _enemyCrewSeen = b.Enemy.Gone ? 0 : b.Enemy.Crew;   // a ship gone is none there
         if (!fresh)
@@ -344,7 +346,7 @@ public sealed class BattleScreen
             else
                 _status.Init(BattleStatus.EnemySlot, _statusShip(b.Enemy, null), State(b.Enemy));
             _enemyShown = true;
-            _enemyShownAs = (b.Enemy.Ship, b.Enemy.Captain);
+            _enemyShownAs = (b.Enemy.Ship, b.Enemy.Captain, b.Enemy.Arrival);
         }
     }
 
@@ -355,7 +357,7 @@ public sealed class BattleScreen
         // The player's slot likewise: a ship of theirs coming in after another (the host's next pick: another ship or
         // captain, or one with crew after frames of their last gone; while they choose, the snapshot keeps the last
         // ship's status, gone) is drawn afresh as it comes in.
-        bool mineFresh = !_mineShown || _mineShownAs != (me.Status.Ship, me.Status.Captain)
+        bool mineFresh = !_mineShown || _mineShownAs != (me.Status.Ship, me.Status.Captain, me.Status.Arrival)
             || _mineCrewSeen == 0 && me.Status.Crew > 0 && !me.Status.Gone;
         _mineCrewSeen = me.Status.Gone ? 0 : me.Status.Crew;
         if (!_mineShown && me.Status.Gone)
@@ -364,7 +366,7 @@ public sealed class BattleScreen
         {
             _status.Init(BattleStatus.PlayerSlot, _statusShip(me.Status, viewer), State(me.Status));
             _mineShown = true;
-            _mineShownAs = (me.Status.Ship, me.Status.Captain);
+            _mineShownAs = (me.Status.Ship, me.Status.Captain, me.Status.Arrival);
         }
         else
             _status.Update(BattleStatus.PlayerSlot, State(me.Status));

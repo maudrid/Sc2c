@@ -39,7 +39,7 @@ public sealed record BattleMarkerSnapshot(int Id, int? Star, int? InnerPlanet, i
 /// </summary>
 public sealed record BattleShipStatus(string Ship, int Crew, int MaxCrew, int Energy, int MaxEnergy, int Captain = 0,
     StatusFlags Flags = StatusFlags.None, int ElementCrew = 0, int LifeSpan = 0, bool Gone = false,
-    int CaptainSpecial = BattleShipStatus.DrawnSpecial, IReadOnlyList<SilhouetteMarkSnapshot>? Marks = null)
+    int CaptainSpecial = BattleShipStatus.DrawnSpecial, IReadOnlyList<SilhouetteMarkSnapshot>? Marks = null, int Arrival = 0)
 {
     /// <summary>
     /// The captain's window's frame DrawCaptainsWindow gives the special
@@ -50,9 +50,9 @@ public sealed record BattleShipStatus(string Ship, int Crew, int MaxCrew, int En
     public const int DrawnSpecial = 1 + 5 + 3 + 3;
 
     public bool Equals(BattleShipStatus? other) =>
-        other is not null && (Ship, Crew, MaxCrew, Energy, MaxEnergy, Captain, Flags, ElementCrew, LifeSpan, Gone, CaptainSpecial)
+        other is not null && (Ship, Crew, MaxCrew, Energy, MaxEnergy, Captain, Flags, ElementCrew, LifeSpan, Gone, CaptainSpecial, Arrival)
             == (other.Ship, other.Crew, other.MaxCrew, other.Energy, other.MaxEnergy, other.Captain, other.Flags, other.ElementCrew,
-                other.LifeSpan, other.Gone, other.CaptainSpecial)
+                other.LifeSpan, other.Gone, other.CaptainSpecial, other.Arrival)
         && (Marks ?? Array.Empty<SilhouetteMarkSnapshot>()).SequenceEqual(other.Marks ?? Array.Empty<SilhouetteMarkSnapshot>());
 
     public override int GetHashCode() => HashCode.Combine(Ship, Crew, Energy, Captain, Flags, Marks?.Count ?? 0);

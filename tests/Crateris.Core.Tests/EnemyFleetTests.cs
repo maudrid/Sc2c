@@ -342,6 +342,24 @@ public class EnemyFleetTests
         return (world, wb);
     }
 
+    // Audit finding F44: a Pkunk reborn is a ship come in afresh, its arrival a new one, as the next ship's is; the
+    // status sent says so.
+    [Fact]
+    public void APkunkRebornAndTheNextShipEachComeInAsANewArrival()
+    {
+        int before = 0;
+        var (world, wb) = FirstPkunkReborn((_, b) =>
+        {
+            if (b.Enemy.RaceDesc is { CrewLevel: > 0 } && before == 0)
+                before = b.Enemy.Arrival;
+        });
+        int reborn = wb.Enemy.Arrival;
+        Assert.True(before > 0 && reborn > before, $"before {before}, reborn {reborn}");
+        Assert.Equal(reborn, GameWorld.StatusSnapshot("pkunk", wb.Enemy).Arrival);
+        var second = KillAndNextWith(world, wb, () => { });
+        Assert.True(second.Arrival > reborn);
+    }
+
     [Fact]
     public void EachPkunkOfAFleetStartsItsInsultsAfresh()
     {

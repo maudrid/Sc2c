@@ -223,8 +223,14 @@ public sealed partial class Battle
     // everything, facing a random way, warping in on its first frame; the
     // Sa-Matra at the arena's centre, facing 0, beyond weapons' damage
     // (life_span NORMAL_LIFE + 1), with no random draws.
+    private int _arrivals;
+
+    /// <summary>The next ship coming in's number (<see cref="Starship.Arrival"/>).</summary>
+    internal int NextArrival() => ++_arrivals;
+
     private bool SpawnShip(Starship starShip)
     {
+        starShip.Arrival = NextArrival();
         var rd = starShip.Code.Load(this, starShip);
         starShip.RaceDesc = rd;
         starShip.ShipInputState = starShip.CurStatusFlags = starShip.OldStatusFlags = StatusFlags.None;

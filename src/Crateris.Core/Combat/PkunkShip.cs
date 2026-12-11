@@ -174,6 +174,7 @@ public sealed class PkunkShip : IShipCode
         var starShip = e.Parent!;
         var rd = p.Rd;
         var d = p.D;
+        starShip.Arrival = battle.NextArrival();   // reborn: come in afresh
 
         e.StateFlags = ElementFlags.Appearing | ElementFlags.PlayerShip | ElementFlags.IgnoreSimilar;
         e.MassPoints = (byte)d.Define("SHIP_MASS");

@@ -187,6 +187,14 @@ public sealed class Starship
 
     /// <summary>Its element in the battle (hShip), or none.</summary>
     public Element? Ship;
+
+    /// <summary>
+    /// Its coming in, numbered in the battle (<see cref="Battle.NextArrival"/>):
+    /// each spawn, and a Pkunk's rebirth. A client's battle status tells a
+    /// ship come in afresh by it, its snapshots through the change lost
+    /// (audit finding F44).
+    /// </summary>
+    public int Arrival;
     public ushort ShipFacing;
 
     /// <summary>Its side: 0 the player's (RPG_PLAYER_NUM), 1 the enemy's (NPC_PLAYER_NUM).</summary>
