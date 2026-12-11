@@ -613,20 +613,47 @@ public class ChmmrTests
         {
             var world = NewGame();
             world.EncounterRaces = Rules.Races.ToHashSet();
-            world.Story!.Set("CHMMR_BOMB_STATE", bomb);
             int sol = Star(world, "SOL_DEFINED");
+            world.PutInHyperspace("h");   // out of Sol (where a new game starts it), so the system can be made afresh
             world.PutInSystem("g", sol);
+            var sg = world.SystemGroups!;
+            if (probeDead)
+            {
+                // The drone dead, Sol made afresh: DefaultInit finds no defined group and draws random ones.
+                Frames(world, 1);
+                foreach (var ships in sg.Defined["SOL_DEFINED"])
+                    ships.Kill();
+                Remake(world, sol);
+            }
+            // Set now: at 2, frames would have the bomb ship's visit pause the game (StepBomb).
+            world.Story!.Set("CHMMR_BOMB_STATE", bomb);
             world.AddEncounterNear("g", Rules.RaceIndex("SPATHI_SHIP"), 1);
             world.AddEncounterNear("g", Rules.RaceIndex("SPATHI_SHIP"), 2);
-            var sg = world.SystemGroups!;
             var d = sg.Systems[sol];
-            if (probeDead)
-                d.Defined = null;   // as DefaultInit leaves it with the probe's group gone
+            Assert.Equal(probeDead ? null : "SOL_DEFINED", d.Defined);
             int before = d.Groups.Count;
             Assert.True(before >= 2);
             sg.EndMeeting(d, d.Groups[^1], null, -1, world.Story);
             Assert.Equal(bomb == 3 ? 0 : before, d.Groups.Count);
+            if (probeDead && bomb == 3)
+            {
+                // The random draw's ships are dead with them: Sol made afresh within its week brings none back.
+                Assert.All(d.RandomGroups!, g => Assert.Empty(g.Ships));
+                Remake(world, sol);
+                Assert.Empty(sg.Systems[sol].Groups);
+            }
         }
+    }
+
+    // Everyone out of the system, then "g" back: its groups made afresh.
+    private static void Remake(GameWorld world, int star)
+    {
+        foreach (var id in world.SystemGroups!.Systems[star].Present.ToList())
+            world.PutInHyperspace(id);
+        Frames(world, 1);
+        Assert.False(world.SystemGroups.Systems.ContainsKey(star) && world.SystemGroups.Systems[star].Present.Count > 0);
+        world.PutInSystem("g", star);
+        Frames(world, 1);
     }
 
     [ContentFact]

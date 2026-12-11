@@ -758,8 +758,13 @@ public partial class Main : Node2D
     }
 
     // How long a guest's connection may leave the host's reliable packets unacknowledged before ENet lets it go
-    // (ENet's own default: 5 to 30 s).
-    private const int GuestTimeoutMs = 5000;
+    // (ENet's own default: 5 to 30 s). A guest that only stops sending input is let go sooner by the session
+    // (HostSession.DeadSeconds); this frees the slot of one gone altogether, longer than a stall of either game.
+    private const int GuestTimeoutMs = 10000;
+
+    // The host's last frame's time, and a gap since it that counts as the game held up (HostSession.HeldUp).
+    private ulong _lastHostFrameMs;
+    private const ulong HeldUpMs = 500;
 
     private void SetStatus(string text)
     {
@@ -1214,6 +1219,12 @@ public partial class Main : Node2D
                     // Connections with no hello in time, or not a hello, and a player's dead old connection a new
                     // one replaced, are closed (audit findings F10 and F11).
                     // Each still connected closed as usual (its slot freed as ENet lets it go: GuestTimeoutMs).
+                    // A frame long after the last (the host's game held up) read no input meanwhile: the guests'
+                    // silences are counted from now.
+                    ulong ticks = Time.GetTicksMsec();
+                    if (_lastHostFrameMs != 0 && ticks - _lastHostFrameMs > HeldUpMs)
+                        _host.HeldUp((ticks - _lastHostFrameMs) / 1000.0);
+                    _lastHostFrameMs = ticks;
                     var connected = Multiplayer.GetPeers();
                     foreach (long peer in _host.TakePeersToDrop())
                         if (Array.IndexOf(connected, (int)peer) >= 0)

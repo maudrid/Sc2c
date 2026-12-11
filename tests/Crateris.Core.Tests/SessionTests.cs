@@ -201,6 +201,15 @@ public class SessionTests
         Assert.Empty(host.TakePeersToDrop());
         host.GuestLeft(7);   // its closing finds nothing more to do
         Assert.Equal(1, host.Guests);
+
+        // The host's game held up longer than DeadSeconds (its input unread meanwhile): the silence counts from then.
+        now += HostSession.DeadSeconds / 2;
+        host.HeldUp(HostSession.DeadSeconds * 2);
+        now += HostSession.DeadSeconds * 2;
+        Assert.Empty(host.TakePeersToDrop());
+        Assert.True(host.InGame(8));
+        now += HostSession.DeadSeconds / 2;
+        Assert.Equal(new long[] { 8 }, host.TakePeersToDrop());
     }
 
     // The handshake as raw packets led by the version (protocol 47, the endgame plan's item 9, review round 1): a hello

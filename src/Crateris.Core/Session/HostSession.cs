@@ -1309,6 +1309,20 @@ public sealed class HostSession
     /// for <see cref="DeadSeconds"/> (F11). Their players, if any, have
     /// already left; their closing (ENet's peer disconnected) finds nothing more to do.
     /// </summary>
+    /// <summary>
+    /// The host's own game was held up <paramref name="seconds"/> (a
+    /// stall: a slow disk, a debugger), reading nothing meanwhile: the
+    /// connections' silences and hello waits start again from now, so input
+    /// still unread isn't taken for a dead guest (review of audit finding F11).
+    /// </summary>
+    public void HeldUp(double seconds)
+    {
+        foreach (var peer in _heard.Keys.ToList())
+            _heard[peer] += seconds;
+        foreach (var peer in _connected.Keys.ToList())
+            _connected[peer] += seconds;
+    }
+
     public IReadOnlyList<long> TakePeersToDrop()
     {
         double now = Clock();
