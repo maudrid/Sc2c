@@ -4,7 +4,7 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 
 **Reach** says who can make it happen: **Play** in normal play (one player or several); **Co-op** only with several players; **Mod** only a modified client from an invited guest; **Host** only a hostile or broken host (the client trusts the host); **Save** only a hand-edited or corrupt save; **Content** only a damaged content package; **Test** only a testing option; **Latent** nothing in the game reaches it today. **rare** means it needs an unlikely timing or setup.
 
-**Status:** F01, F02 and F16 fixed (`c3ccaf8`), F03 and F09 (`7e22585`), F04 (`50682cd`), F05 (`1c470a6`), F06 (`e41a413`), F07 (`f77e8d9`), F08 (`1fc2db4`), F10 (`ae42faf`), F11 (`ae42faf`); the rest open. F72 to F74 were added after the merge (F72 and F73 by the sweep F16 asked for, F74 by F03's review), out of severity order to keep the numbers. Mark an item done here (with its commit) as it's fixed.
+**Status:** F01, F02 and F16 fixed (`c3ccaf8`), F03 and F09 (`7e22585`), F04 (`50682cd`), F05 (`1c470a6`), F06 (`e41a413`), F07 (`f77e8d9`), F08 (`1fc2db4`), F10 (`ae42faf`), F11 (`ae42faf`), F12 (`42fbdc6`), F13 (`f01d9fb`); the rest open. F72 to F74 were added after the merge (F72 and F73 by the sweep F16 asked for, F74 by F03's review), out of severity order to keep the numbers. Mark an item done here (with its commit) as it's fixed.
 
 ## High
 
@@ -26,8 +26,8 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 | F09 | **Fixed** (`7e22585`): `--load` naming a missing file silently starts a new game, whose autosave overwrites the default save | GDS-03, 01-03 (part) | Play |
 | F10 | **Fixed** (`ae42faf`): A connection that never completes a valid hello (silent, malformed, an older client) holds one of the three guest slots for good (the reviewers split Medium/Low) | NET-01, GDS-07, 01-04 (part) | Play |
 | F11 | **Fixed** (`ae42faf`): A guest whose connection dies without a clean disconnect stays in the game repeating its last input until ENet times out; a quick rejoin meanwhile is refused | NET-02, 01-04 (part) | Play |
-| F12 | The system view's stamp cache ignores the story: the Chmmr world keeps its shield after the Chmmr are freed, Spathiwa never gains one (the orbit view is fine) | GDS-05, 01-02 | Play |
-| F13 | The first-run download's step callback sets Godot nodes from a pool thread (Download with an add-on ticked, or "Use a file" with both add-ons); one-time path, could be Low | GDS-04, 01-01, L01-1 | Play |
+| F12 | **Fixed** (`42fbdc6`): The system view's stamp cache ignores the story: the Chmmr world keeps its shield after the Chmmr are freed, Spathiwa never gains one (the orbit view is fine) | GDS-05, 01-02 | Play |
+| F13 | **Fixed** (`f01d9fb`): The first-run download's step callback sets Godot nodes from a pool thread (Download with an add-on ticked, or "Use a file" with both add-ons); one-time path, could be Low | GDS-04, 01-01, L01-1 | Play |
 
 ## Low: reachable in play
 
