@@ -209,6 +209,23 @@ public class GameWorldTests
         Assert.Equal(ShipInput.Right, buffer.Take(9));
     }
 
+    // Audit finding F11: the last input is repeated only RepeatFrames past the frame that last took one (a lost
+    // packet's cover), then let go: a client whose connection died doesn't hold its keys down until it times out.
+    [Fact]
+    public void Input_repeats_only_for_a_while_with_none_arriving()
+    {
+        var buffer = new InputBuffer();
+        buffer.Submit(5, ShipInput.Thrust);
+        Assert.Equal(ShipInput.Thrust, buffer.Take(5));
+        Assert.Equal(ShipInput.Thrust, buffer.Take(5 + InputBuffer.RepeatFrames));
+        Assert.Equal(ShipInput.None, buffer.Take(6 + InputBuffer.RepeatFrames));
+        // A late input (meant for frame 6, taken on frame 30) counts from when it's taken.
+        buffer.Submit(6, ShipInput.Left);
+        Assert.Equal(ShipInput.Left, buffer.Take(30));
+        Assert.Equal(ShipInput.Left, buffer.Take(30 + InputBuffer.RepeatFrames));
+        Assert.Equal(ShipInput.None, buffer.Take(31 + InputBuffer.RepeatFrames));
+    }
+
     [Fact]
     public void Clock_runs_at_the_constant_rate()
     {

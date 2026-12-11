@@ -244,7 +244,8 @@ public static class Protocol
     /// argument count, so with RPCs a hello whose arguments changed (46's
     /// intro flag) never reached the host's version check, and a welcome
     /// sent after an RPC was added (46's IntroShown) reached another method
-    /// or none. Clients before 47 still get no answer from a 47 host.
+    /// or none. Clients before 47 still get no answer from a 47 host; their
+    /// connections are closed after <see cref="Session.HostSession.HelloSeconds"/> (audit finding F10).
     public const int Version = 47;
     public const int DefaultPort = 24642;
 

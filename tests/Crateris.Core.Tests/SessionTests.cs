@@ -106,6 +106,74 @@ public class SessionTests
         Assert.Contains(logs, l => l == "guest left");
     }
 
+    // Audit finding F10: a connection that says nothing, something that isn't a hello, or a hello that doesn't put it
+    // in the game is closed (TakePeersToDrop), so it can't hold one of the game's slots; one in the game isn't.
+    [ContentFact]
+    public void AConnectionWithNoHelloInTimeIsClosed()
+    {
+        var host = NewHost();
+        double now = 100;
+        host.Clock = () => now;
+        host.Connected(5);   // silent (a client before protocol 47 says its hello as an RPC, which never arrives)
+        host.Connected(6);   // joins
+        host.Connected(7);   // sends junk
+        Assert.True(Protocol.Accepted(host.Hello(6, Protocol.EncodeHandshake(new Protocol.Hello("guest", "Guest", false)))!.Result));
+        Assert.Null(host.Hello(7, new byte[] { 1, 2 }));
+        Assert.Equal(new long[] { 7 }, host.TakePeersToDrop());   // not a hello: at once
+        Assert.Empty(host.TakePeersToDrop());   // each once
+        now += HostSession.HelloSeconds - 0.1;
+        Assert.Empty(host.TakePeersToDrop());
+        now += 0.1;
+        Assert.Equal(new long[] { 5 }, host.TakePeersToDrop());   // no hello in time; the joined guest stays
+        Assert.Empty(host.TakePeersToDrop());
+        Assert.True(host.InGame(6));
+        // A guest watching the intro is in the game too; a malformed hello on a connection in the game closes nothing.
+        host.Connected(8);
+        Assert.Equal(JoinResult.Intro, host.Hello(8, Protocol.EncodeHandshake(new Protocol.Hello("x", "X", true)))!.Result);
+        Assert.Null(host.Hello(6, new byte[] { 1, 2 }));
+        now += HostSession.HelloSeconds * 2;
+        Assert.Empty(host.TakePeersToDrop());
+        // One that left before its time is forgotten.
+        host.Connected(9);
+        host.GuestLeft(9);
+        now += HostSession.HelloSeconds;
+        Assert.Empty(host.TakePeersToDrop());
+    }
+
+    // Audit finding F11: a guest's connection that died without closing (no input for SilentSeconds) is replaced by
+    // the same player's new one, which joins (rejoins) at once; a live connection keeps its player (the same id from
+    // a second game on one computer is still refused).
+    [ContentFact]
+    public void ARejoinReplacesTheSamePlayersDeadConnection()
+    {
+        var host = NewHost();
+        double now = 100;
+        host.Clock = () => now;
+        byte[] hello = Protocol.EncodeHandshake(new Protocol.Hello("guest", "Guest", false));
+        host.Connected(5);
+        Assert.Equal(JoinResult.Joined, host.Hello(5, hello)!.Result);
+        host.GuestInput(5, host.World.Frame + 1, (int)ShipInput.Thrust, host.World.Frame);
+        // Live (input within SilentSeconds): another connection with its id is refused, the first kept.
+        now += HostSession.SilentSeconds - 0.1;
+        host.Connected(6);
+        Assert.Equal(JoinResult.AlreadyPresent, host.Hello(6, hello)!.Result);
+        Assert.True(host.InGame(5));
+        Assert.Empty(host.TakePeersToDrop());   // (6 is let go by the refusal's timer, as before)
+        host.GuestLeft(6);
+        // Silent: the new connection takes the player over, the old one let go and closed.
+        now += 0.1;
+        host.Connected(7);
+        Assert.Equal(JoinResult.Rejoined, host.Hello(7, hello)!.Result);
+        Assert.True(host.InGame(7));
+        Assert.False(host.InGame(5));
+        Assert.Equal(new long[] { 5 }, host.TakePeersToDrop());
+        Assert.True(host.World.Find("guest")!.Present);
+        // Its closing then changes nothing: the player stays on the new connection.
+        host.GuestLeft(5);
+        Assert.True(host.World.Find("guest")!.Present);
+        Assert.Equal(1, host.Guests);
+    }
+
     // The handshake as raw packets led by the version (protocol 47, the endgame plan's item 9, review round 1): a hello
     // of another version is refused saying so, its body not read, whatever its shape; the client reads a welcome of
     // another version as that refusal without reading its body either.

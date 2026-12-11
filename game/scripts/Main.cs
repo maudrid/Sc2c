@@ -644,6 +644,7 @@ public partial class Main : Node2D
         else
         {
             Multiplayer.MultiplayerPeer = peer;
+            Multiplayer.PeerConnected += peerId => _host.Connected(peerId);   // its hello awaited (audit finding F10)
             Multiplayer.PeerDisconnected += peerId => _host.GuestLeft(peerId);
             ((SceneMultiplayer)Multiplayer).PeerPacket += OnPeerPacket;
             SetStatus($"Hosting on port {_options.Port}.");
@@ -1192,8 +1193,13 @@ public partial class Main : Node2D
                 _player.ShowStarbase(_host.StarbaseFor(_host.HostId));
                 // Each guest gets its own: a delta from what it has, or in
                 // full; nothing once it has the latest (after the game over).
-                if (Multiplayer.MultiplayerPeer is ENetMultiplayerPeer)
+                if (Multiplayer.MultiplayerPeer is ENetMultiplayerPeer enet)
                 {
+                    // Connections with no hello in time, or not a hello, and a player's dead old connection a new
+                    // one replaced, are closed (audit findings F10 and F11).
+                    foreach (long peer in _host.TakePeersToDrop())
+                        if (enet.GetPeer((int)peer) is not null)
+                            enet.DisconnectPeer((int)peer);
                     foreach (long peer in _host.GuestPeers)
                         if (_host.SnapshotFor(peer) is { } message)   // none once it has the latest
                             RpcId(peer, MethodName.ReceiveSnapshot, message);

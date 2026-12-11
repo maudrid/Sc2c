@@ -15,13 +15,20 @@ namespace Crateris.Core.World;
 /// each input for "latest frame seen + input delay"; the host applies it on
 /// that frame. An input that arrives late is applied on the next frame; a
 /// frame with no input repeats the last one, so a lost packet doesn't stop
-/// the ship.
+/// the ship, but only for <see cref="RepeatFrames"/> frames: a client
+/// whose connection died without closing (a crash, a dropped network) has
+/// its keys let go then, not held until the host times the connection out
+/// (audit finding F11).
 /// </summary>
 public sealed class InputBuffer
 {
     private readonly SortedDictionary<long, ShipInput> _pending = new();
     private ShipInput _last;
+    private long _lastFrame = long.MinValue;   // the frame an input was last taken on (a late one's too)
     private long _droppedThrough = long.MinValue;
+
+    /// <summary>How many frames after the last one that took an input it's repeated: half a second at 24 frames a second.</summary>
+    public const int RepeatFrames = 12;
 
     public void Submit(long frame, ShipInput input)
     {
@@ -38,9 +45,10 @@ public sealed class InputBuffer
             if (first.Key > frame)
                 break;
             _last = first.Value;
+            _lastFrame = frame;
             _pending.Remove(first.Key);
         }
-        return _last;
+        return _last != ShipInput.None && frame - _lastFrame > RepeatFrames ? ShipInput.None : _last;   // _lastFrame set when _last isn't none
     }
 
     /// <summary>
@@ -61,6 +69,7 @@ public sealed class InputBuffer
     {
         _pending.Clear();
         _last = ShipInput.None;
+        _lastFrame = long.MinValue;
         _droppedThrough = long.MinValue;
     }
 }
