@@ -616,4 +616,40 @@ public class MelnormeTests
         Assert.Equal(guest.Modules.KitCrew + 45, guest.Hold.Crew);
         Assert.True(guest.Flight.Fuel <= Fuel.Reserve);
     }
+
+    // F07: ok_strip_me's "worth stripping" (ShipWorth, 4000 RU) prices a guest's landers and bays as its escort
+    // trades them after the Chmmr's bomb: an escort worth just that in them is stripped (worth nothing on the
+    // shared prices, it would be told it isn't worth it).
+    [ContentFact]
+    public void OkStripMeAfterTheBombCountsAGuestsLandersAndBaysAtTheirStartingCost()
+    {
+        var world = NewGame("g");
+        world.Story!.Set("MET_MELNORME", 1);
+        world.Story.Set("MELNORME_ANGER", 2);
+        world.Story.Set("MELNORME_YACK_STACK4", 2);
+        var guest = world.Find("g")!.Ship;
+        // Nothing but landers and bays: 5 * 10 + 2 * 15 = 80 at their starting cost, 4000 RU.
+        for (int i = 0; i < ShipModules.DriveSlotCount; ++i)
+            guest.Modules.SetDrive(i, ShipModules.EmptyDrive);
+        for (int i = 0; i < ShipModules.JetSlotCount; ++i)
+            guest.Modules.SetJet(i, ShipModules.EmptyJet);
+        for (int i = 0; i < guest.Modules.ModuleSlots.Count; ++i)
+            guest.Modules.SetModule(i, i < 2 ? ShipModules.StorageBay : ShipModules.EmptyModule);
+        guest.Refit();
+        guest.Hold.SetLanders(5);
+        guest.Hold.SetCrew(guest.Modules.KitCrew);   // no crew pod needed
+        var rules = world.Story.Rules.ModuleCost;
+        Assert.Equal(4000 / 50, 5 * rules["PLANET_LANDER"] + 2 * rules["STORAGE_BAY"]);
+        MelnormeBy(world, "g", 3000, 8000);
+        var m = Meet(world, "g");
+        world.Story.Set("CHMMR_BOMB_STATE", 2);
+        world.Story.SetModuleCost("PLANET_LANDER", 0);
+        world.Story.SetModuleCost("STORAGE_BAY", 0);
+        Choose(world, "g", "ok_strip_me");
+        Assert.False(Said(m.Talk!, "NOT_WORTH_STRIPPING"));
+        Assert.True(Said(m.Talk!, "FAIR_JUSTICE"));
+        Assert.Equal(0, world.Story.Get("MELNORME_ANGER"));
+        Assert.Equal(0, guest.Hold.Landers);
+        Assert.Equal(0, guest.Modules.Count(ShipModules.StorageBay));
+    }
 }
