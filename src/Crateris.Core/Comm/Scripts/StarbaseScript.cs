@@ -750,7 +750,10 @@ public sealed class StarbaseScript : CommScript
                     line = GetGameState("YEHAT_ABSORBED_PKUNK") != 0 ? "STARBASE_BULLETIN_18" : null;
                     break;
                 case 18:
-                    line = GetGameState("CHMMR_BOMB_STATE") == 2 ? "STARBASE_BULLETIN_19" : null;
+                    // The bomb ship's news ("this work is now complete"): the host's flagship's alone, as
+                    // PostEncounter's install is; a guest talking to him meanwhile neither hears nor uses it up
+                    // (audit finding F19). UQM's one player is the host.
+                    line = GetGameState("CHMMR_BOMB_STATE") == 2 && Sis.IsHost ? "STARBASE_BULLETIN_19" : null;
                     break;
                 case 21:
                     line = GetGameState("ZOQFOT_DISTRESS") == 2 ? "STARBASE_BULLETIN_22" : null;

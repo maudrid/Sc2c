@@ -4,7 +4,7 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 
 **Reach** says who can make it happen: **Play** in normal play (one player or several); **Co-op** only with several players; **Mod** only a modified client from an invited guest; **Host** only a hostile or broken host (the client trusts the host); **Save** only a hand-edited or corrupt save; **Content** only a damaged content package; **Test** only a testing option; **Latent** nothing in the game reaches it today. **rare** means it needs an unlikely timing or setup.
 
-**Status:** F01, F02 and F16 fixed (`c3ccaf8`), F03 and F09 (`7e22585`), F04 (`50682cd`), F05 (`1c470a6`), F06 (`e41a413`), F07 (`f77e8d9`), F08 (`1fc2db4`), F10 (`ae42faf`), F11 (`ae42faf`), F12 (`42fbdc6`), F13 (`f01d9fb`), F14 (`b6b98db`), F15 (`b6b98db`); the rest open. F72 to F74 were added after the merge (F72 and F73 by the sweep F16 asked for, F74 by F03's review), out of severity order to keep the numbers. Mark an item done here (with its commit) as it's fixed.
+**Status:** F01, F02 and F16 fixed (`c3ccaf8`), F03 and F09 (`7e22585`), F04 (`50682cd`), F05 (`1c470a6`), F06 (`e41a413`), F07 (`f77e8d9`), F08 (`1fc2db4`), F10 (`ae42faf`), F11 (`ae42faf`), F12 (`42fbdc6`), F13 (`f01d9fb`), F14 (`b6b98db`), F15 (`b6b98db`), F17 (`3d2d6e8`), F18 (`1d90d14`); the rest open. F72 to F74 were added after the merge (F72 and F73 by the sweep F16 asked for, F74 by F03's review), out of severity order to keep the numbers. Mark an item done here (with its commit) as it's fixed.
 
 ## High
 
@@ -36,8 +36,8 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 | F14 | **Fixed** (`b6b98db`): RU from nothing: dismiss a fleet ship's last crew member (full ship cost refunded), give the RU away, rehire for the crew price; each cycle makes the ship's cost less the crew price (2,997 RU for a Chmmr). The review rates it Low as a deliberate cheat between friends (`design.md`'s "money without end"); Claude's audit had Medium | SYS-01 | Co-op |
 | F15 | **Fixed** (`b6b98db`): Sol's groups aren't cleared after the bomb: `EndMeeting` tests `d.Defined` (null once the probe is dead) where UQM clears by the star's generator; test `d.Special` | 12-07 | Play |
 | F16 | **Fixed** (`c3ccaf8`): A Chmmr-freeing talk dropped mid-way leaves `CHMMR_EMERGING` set and skips `ChmmrFree`'s reply-driven writes (dialogue only; F01's class). The other 24 scripts were swept for this class with the fix: F72 and F73 are what it found, the rest clean | 09-04, L09-1 | Play |
-| F17 | A host fleet Pkunk about to be reborn is left out of a save written in the one-frame gap before `InterceptPkunkDeath` marks it (`FleetForSave`); only a load from that save loses it | L08-3 (its save part; new) | Play, rare |
-| F18 | The Melnorme's "buy" and "sell" stay hidden after credits given or a rainbow world found mid-talk | COM-03, 10-03 | Co-op |
+| F17 | **Fixed** (`3d2d6e8`): A host fleet Pkunk about to be reborn is left out of a save written in the one-frame gap before `InterceptPkunkDeath` marks it (`FleetForSave`); only a load from that save loses it | L08-3 (its save part; new) | Play, rare |
+| F18 | **Fixed** (`1d90d14`): The Melnorme's "buy" and "sell" stay hidden after credits given or a rainbow world found mid-talk | COM-03, 10-03 | Co-op |
 | F19 | A guest's commander talk while the bomb waits (`CHMMR_BOMB_STATE` 2): the guest hears and uses up the host's "bomb installed" bulletin; a guest opening the starbase burns 14 days without the bomb; the talk is classed as a story talk (only skips notices) | 10-02, 05-06, 09-03, L09-3, L10-1 | Co-op |
 | F20 | Another player's portal in reach sends a ship sitting on a portal back into QuasiSpace | 05-01 | Co-op, rare |
 | F21 | When a ship dies in the Last Battle, about half the sentinels chasing it skip the random retarget `differences.md` row 48 asks for | 07-02 | Play |

@@ -372,7 +372,9 @@ public sealed class StarbaseVisit : TalkSequence
     private void AfterAlliance()
     {
         var story = _world.Story!;
-        _bomb = story.Get("CHMMR_BOMB_STATE") == 2;
+        // The bomb ship's visit is the host's flagship's (StepBomb brings it): a guest opening the starbase
+        // meanwhile docks, its visit spending no two weeks without the bomb (audit finding F19).
+        _bomb = story.Get("CHMMR_BOMB_STATE") == 2 && Starter.IsHost;
         if (story.Get("MOONBASE_ON_SHIP") != 0 || _bomb)
         {
             Step = VisitStep.TimePassing;
@@ -410,7 +412,10 @@ public sealed class StarbaseVisit : TalkSequence
     {
         if (!AtMenu)
             return false;
-        StartTalk(VisitStep.MenuTalk, "starbas", new() { ["GLOBAL_FLAGS_AND_DATA"] = 0xFF, ["STARBASE_VISITED"] = _greeted });
+        // Ordinary, whatever the story (TalkRules' starbas rule is the arrival's): a guest's menu talk while the
+        // bomb waits (CHMMR_BOMB_STATE 2) isn't story, its effects told (audit finding F19).
+        StartTalk(VisitStep.MenuTalk, "starbas", new() { ["GLOBAL_FLAGS_AND_DATA"] = 0xFF, ["STARBASE_VISITED"] = _greeted },
+            story: false);
         return true;
     }
 

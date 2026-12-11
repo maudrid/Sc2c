@@ -731,6 +731,27 @@ public class ChmmrTests
         Assert.Null(world.Pause);   // once
     }
 
+    // Audit finding F19: a guest docked at the starbase who talks to the commander while the bomb waits
+    // (CHMMR_BOMB_STATE 2): the talk isn't story (its effects told as any menu talk's), and the guest neither hears
+    // nor uses up the bomb ship's bulletin ("this work is now complete"), the host's flagship's.
+    [ContentFact]
+    public void AGuestTalkingToTheCommanderWhileTheBombWaitsHearsNoBombNews()
+    {
+        var world = NewGame();
+        var story = world.Story!;
+        var guest = world.Find("g")!;
+        world.PutInOrbit("g", Star(world, "SOL_DEFINED"), GameWorld.EarthPlanet, 1);
+        world.VisitStarbase(guest);
+        var visit = guest.Ship.Visit!;
+        Assert.True(visit.AtMenu);
+        story.Set("CHMMR_BOMB_STATE", 2);
+        Assert.Equal(GameWorld.CommanderTalk.Started, world.TalkToCommander("g", out _));
+        Assert.False(visit.Story);
+        var talk = visit.Talk!;
+        Assert.False(Said(talk, "STARBASE_BULLETIN_19"));
+        Assert.Equal(0u, ((StarbaseScript)talk.Script).GivenBulletins & 1u << 18);
+    }
+
     [ContentFact]
     public void TheBombShipIsHeldByTheStarbaseWhileAnotherPlayerTalksToTheCommander()
     {

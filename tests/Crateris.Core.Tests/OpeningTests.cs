@@ -226,6 +226,33 @@ public class OpeningTests
         Assert.DoesNotContain(world.Visit.Talk.Events.OfType<StateSet>(), e => e.Field == "STARBASE_VISITED");
     }
 
+    // Audit finding F19: a guest's alliance while the bomb waits (CHMMR_BOMB_STATE 2, the Lunar base not aboard)
+    // docks: the bomb's two weeks are the bomb ship's (the host's flagship's), not spent for a guest without it.
+    [ContentFact]
+    public void AGuestsAllianceWhileTheBombWaitsDocksWithNoTwoWeeks()
+    {
+        var world = WithTalks(guest: true);
+        var story = world.Story!;
+        story.Set("RADIOACTIVES_PROVIDED", 1);
+        story.Set("MOONBASE_DESTROYED", 1);
+        story.Set("CHMMR_BOMB_STATE", 2);
+        world.CommanderMet = true;
+        world.PutInOrbit("guest", Sol, Earth, Luna);
+        world.Find("guest")!.Ship.Ip!.ReturnFromOrbit();
+        var date = (world.Clock.Year, world.Clock.Month, world.Clock.Day);
+        world.VisitStarbase(world.Find("guest")!);
+        var visit = world.Visit!;
+        Say(world, "comandr", "base_was_abandoned");
+        Say(world, "ilwrath", "surrender");
+        Say(world, "comandr", "cook_their_butts");
+        Say(world, "comandr", "name_2");
+        Assert.Equal(1, story.Get("STARBASE_AVAILABLE"));
+        Assert.Equal(VisitStep.Menu, visit.Step);
+        Assert.Null(visit.Skip);
+        Assert.Equal(date, (world.Clock.Year, world.Clock.Month, world.Clock.Day));
+        Assert.Equal(2, story.Get("CHMMR_BOMB_STATE"));
+    }
+
     [ContentFact]
     public void TheOpeningRunsFromTheBaseReportedToTheStarbaseReady()
     {
