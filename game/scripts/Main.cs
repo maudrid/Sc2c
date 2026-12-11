@@ -128,8 +128,18 @@ public partial class Main : Node2D
 
         _running = true;
         _dataDir = DataDirectory();
-        _systems = SystemCatalog.Load(_dataDir);
-        _ships = ShipDescriptions.Load(_dataDir);
+        try
+        {
+            _systems = SystemCatalog.Load(_dataDir);
+            _ships = ShipDescriptions.Load(_dataDir);
+        }
+        catch (Exception e)
+        {
+            // Nothing is built yet: no frame runs, and the screen saying why is the only one (audit finding F74).
+            _running = false;
+            CantStart(DataFault(e), new CanvasLayer { Layer = 10 });
+            return;
+        }
         // The backdrop covers the window as it is (audit finding F38). A control under this Node2D would be laid out on
         // its empty rect, so it sits on a layer of its own, below everything, laid out on the viewport.
         var backdropLayer = new CanvasLayer { Layer = -1 };
@@ -462,6 +472,13 @@ public partial class Main : Node2D
             }
             return false;
         }
+        catch (Exception e)
+        {
+            // The game's own data folder's loaders (the battle kit, the conversation scripts) and anything else:
+            // a broken install, shown or an exit code, not a dead screen (audit finding F74).
+            CantStart(DataFault(e), _screens);
+            return false;
+        }
         _systemView.Names = _orbitView.Names = _names;
         _view.Names = _names;   // the markers' stars (stage 3c item 5)
         // The Arilou's portal (stage 3c item 9): ARILOU_SPACE_COUNTER in the snapshot's story.
@@ -500,6 +517,33 @@ public partial class Main : Node2D
             StartClient();
         else
             StartHost();
+    }
+
+    /// <summary>The exit code of a run whose game's own data couldn't be read (a broken install: audit finding F74).</summary>
+    private const int DataExitCode = 6;
+
+    private string DataFault(Exception e) => $"The game's own data ({_dataDir}) couldn't be read: {e.Message}";
+
+    /// <summary>
+    /// The game can't start (its own data unreadable): a headless run prints
+    /// why and quits (<see cref="DataExitCode"/>); with a window a screen on
+    /// <paramref name="layer"/> says why, and Quit.
+    /// </summary>
+    private void CantStart(string message, CanvasLayer layer)
+    {
+        GD.PrintErr(message);
+        _log.Add($"[{_frames}] {message}");
+        if (Headless)
+        {
+            Quit(DataExitCode);
+            return;
+        }
+        if (layer.GetParent() is null)
+            AddChild(layer);
+        _contentError = new ContentErrorScreen(message, DataExitCode);
+        layer.AddChild(_contentError);
+        if (layer == _screens)
+            AboutOnTop();
     }
 
     private static string DataDirectory()
@@ -620,6 +664,20 @@ public partial class Main : Node2D
     /// <summary>The host's game: <paramref name="loaded"/> from <paramref name="load"/>, or a new one.</summary>
     private void StartHost(HostSession? loaded, string? load)
     {
+        // The game's own data the host's game reads as it starts: a fault there (a broken install) is shown, or an
+        // exit code, and no game starts (audit finding F74).
+        NewGameData? newGame;
+        DialogueLocks locks;
+        try
+        {
+            newGame = loaded == null ? NewGameData.Load(_dataDir, _systems.Map) : null;
+            locks = DialogueLocks.Load(_dataDir);
+        }
+        catch (Exception e)
+        {
+            CantStart(DataFault(e), _screens);
+            return;
+        }
         if (loaded != null)
         {
             _host = loaded;
@@ -631,7 +689,7 @@ public partial class Main : Node2D
             var settings = new GameSettings();
             if (_options.SecondsPerDay is { } spd)
                 settings = settings with { SecondsPerGameDay = spd };
-            _host = HostSession.New(settings, NewGameData.Load(_dataDir, _systems.Map), _playerId, _name, _systems, _shapes);
+            _host = HostSession.New(settings, newGame!, _playerId, _name, _systems, _shapes);
             Log("New game");
         }
         _host.Logged += Log;
@@ -642,7 +700,7 @@ public partial class Main : Node2D
         _host.World.TalkLibrary = _talks;
         _host.World.DeviceNames = d => _names?.Device(d);   // a container taken names its devices (stage 3c item 5)
         _host.World.BattleKit = _battleKit;
-        _host.World.DialogueLocks = DialogueLocks.Load(_dataDir);
+        _host.World.DialogueLocks = locks;
         if (_player != null)
         {
             _player.Fleet = _host.World.RosterFor(_host.HostId);   // the roster acts on the host's own fleet (stage 4b item 7)
@@ -1464,7 +1522,7 @@ public partial class Main : Node2D
         {
             // Under the about screen, every key going down is taken, its buttons' keys too (the GUI has
             // them first); and a key coming up is let go here, before a button can keep it.
-            if (k.Pressed && _about.Visible)
+            if (k.Pressed && _about?.Visible == true)   // none when the game couldn't start (F74)
                 _taken.Take((long)k.Keycode);
             if (!k.Pressed)
                 _taken.Up((long)k.Keycode);

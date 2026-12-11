@@ -306,12 +306,14 @@ public partial class FirstRunScreen : PanelContainer
 
 /// <summary>
 /// Shown when the official package is in place but the game couldn't read
-/// what it needs from it: what went wrong, and Quit. Offering the download
-/// again wouldn't help, since it would fetch the same file.
+/// what it needs from it, or the game's own data couldn't be read (a broken
+/// install: audit finding F74): what went wrong, and Quit, with
+/// <paramref name="exitCode"/>. Offering the download again wouldn't help,
+/// since it would fetch the same file.
 /// </summary>
 public partial class ContentErrorScreen : PanelContainer
 {
-    public ContentErrorScreen(string message)
+    public ContentErrorScreen(string message, int exitCode = 4)
     {
         NoticeLabels.Opaque(this);
         SetAnchorsPreset(LayoutPreset.FullRect);
@@ -325,7 +327,7 @@ public partial class ContentErrorScreen : PanelContainer
         box.AddChild(heading);
         box.AddChild(NoticeLabels.Paragraph(message + " Please report this, with the message above."));
         var quit = new Button { Text = "Quit", SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
-        quit.Pressed += () => GetTree().Quit(4);
+        quit.Pressed += () => GetTree().Quit(exitCode);
         box.AddChild(quit);
     }
 
