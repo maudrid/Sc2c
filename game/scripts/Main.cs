@@ -1529,7 +1529,7 @@ public partial class Main : Node2D
             return;
         }
         // Docked, outfitting: F2 and F3 rename the ship and the captain (not over the giving screen, which has the keys).
-        if (k.Keycode is Key.F2 or Key.F3 && _player.Starbase is { Screen: StarbaseScreen.Outfit } && _player.Trade is null)
+        if (k.Keycode is Key.F2 or Key.F3 && Naming(_player))
         {
             StartNaming(k.Keycode == Key.F2);
             GetViewport().SetInputAsHandled();
@@ -1567,6 +1567,11 @@ public partial class Main : Node2D
     }
 
     private LineEdit? _naming;
+
+    // Whether the name line may be up: docked, the outfit screen shown (not a story talk over it: audit finding
+    // F32), not the giving screen (which has the keys).
+    private static bool Naming(PlayerSession player) =>
+        player.Screen == PlayerScreen.Starbase && player.Starbase is { Screen: StarbaseScreen.Outfit } && player.Trade is null;
 
     // UQM's naming (NameCaptainOrShip): a line to type the name in, Enter
     // to keep it, Esc to leave it as it was.
@@ -1716,6 +1721,8 @@ public partial class Main : Node2D
             : screen == PlayerScreen.BattleWon && _encounterView.ShowTally(player,
                 !player.Scripted && !_about.Visible && _down.Count > 0, !player.Scripted && Held(Key.Escape)));
         _starbaseView.Visible = screen == PlayerScreen.Starbase;
+        if (_naming is not null && !Naming(player))
+            EndNaming();   // the screen changed under it (a story talk, the visit's end): put away, the name as it was
         _starbaseView.Show(player.Starbase);
         // The battle, drawn as the host sends each frame (said in the status lines if it can't be).
         if (screen == PlayerScreen.Battle && !Headless)
