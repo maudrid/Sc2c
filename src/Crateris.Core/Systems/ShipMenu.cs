@@ -174,9 +174,11 @@ public abstract class ShipMenu
                     return MenuOutcome.Moved;
                 case MenuKey.Select:
                     return MenuOutcome.DiscardCargo;
-                default:
+                case MenuKey.Cancel:
                     CargoOpen = false;
                     return MenuOutcome.Moved;
+                default:
+                    return MenuOutcome.None;   // only cancel closes it (audit finding F31)
             }
         }
         return null;

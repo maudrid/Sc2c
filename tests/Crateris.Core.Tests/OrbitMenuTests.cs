@@ -90,7 +90,12 @@ public class OrbitMenuTests
         Assert.True(OrbitMenu.Available(menu.Selected));                               // Cargo works since item 10
         Assert.Equal(MenuOutcome.Moved, menu.Press(MenuKey.Select, NothingTaken));
         Assert.True(menu.CargoOpen);
+        // Only cancel closes it (DoDiscardCargo; audit finding F31): the page keys do nothing.
+        Assert.Equal(MenuOutcome.None, menu.Press(MenuKey.PageUp, NothingTaken));
+        Assert.Equal(MenuOutcome.None, menu.Press(MenuKey.PageDown, NothingTaken));
+        Assert.True(menu.CargoOpen);
         menu.Press(MenuKey.Cancel, NothingTaken);
+        Assert.False(menu.CargoOpen);
         menu.Press(MenuKey.Down, NothingTaken);
         // Devices works since stage 3a's item 10: with nothing aboard, nothing opens.
         Assert.True(OrbitMenu.Available(menu.Selected));
