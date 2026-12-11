@@ -39,8 +39,7 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Next step
 
-Work through the rest of `docs/audits/findings.md` in order (F17 onward; F16 is done), committing each, marking it with `/tmp`-free steps (status line and row), and reviewing in batches until a round finds nothing. Then report everything. UQM 0.8.0's source is at `../uqm-0.8.0/sc2/src/uqm/` beside the repo, for checking behaviour. Run the suite with its exit code visible (not piped to `tail`: a pipe hid a failure once).
-Wait for the owner's go-ahead on the next findings item (each "do the next item" grants one: F06 and F07 are done). The list's order suggests F08, the failed save write, then F10 to F13. UQM 0.8.0's source is at `../uqm-0.8.0/sc2/src/uqm/` beside the repo, for checking behaviour.
+Work through the rest of `docs/audits/findings.md` in order (F17 onward; F16 is done), committing each, marking it fixed in findings.md (its row and the status line), and reviewing in batches until a round finds nothing. Then report everything. UQM 0.8.0's source is at `../uqm-0.8.0/sc2/src/uqm/` beside the repo, for checking behaviour. Run the suite with its exit code visible (not piped to `tail`: a pipe hid a failure once).
 
 Accuracy review 1 is reported (its round 5 question waits: *Decisions waiting*). The endgame plan's eleven items are built; item 11 (the docs) was reported after its fifth review round. The endgame is the plan's last item and `docs/design.md`'s build order names no stage after it (the plans leave the star map and radar, the game menu, the audio stage and the visual-fidelity pass; which comes next is the owner's choice: don't start a plan unasked). Everything in *Decisions waiting* waits on the owner: the audits' findings, item 11's and item 9's round 5 questions, item 8's, 9's and 10's readings, and the flaky network check.
 
