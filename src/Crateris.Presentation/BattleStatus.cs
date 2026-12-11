@@ -191,6 +191,9 @@ public sealed class BattleStatus
             if (state.Crew == 0)
             {
                 var old0 = _c.SetContext(_c.Status);
+                // Its gauges as they ended, the frames bringing them down all missed (every snapshot lost through
+                // its explosion: audit finding F43); nothing drawn when they were seen.
+                DeltaStatistics(slot, y, -slot.Crew, state.Gone ? 0 : state.Energy - slot.Energy);
                 FlashTo(slot, y, 0);
                 _c.SetContext(old0);
             }

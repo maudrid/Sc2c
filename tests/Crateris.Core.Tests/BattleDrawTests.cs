@@ -510,6 +510,34 @@ public class BattleDrawTests
             + $"{diff.Count} pixels differ, first at {diff.FirstOrDefault()}");
     }
 
+    // Audit finding F43: every snapshot from the ship's last alive frame through its explosion lost, its end seen
+    // alone: the panel is the one that saw it all, the crew gauge emptied too.
+    [ContentFact]
+    public void AnExplosionAllMissedLeavesThePanelAsIfSeen()
+    {
+        var pics = Pics.Value;
+        var d = BattleReplay.Ships[ShipDescriptions.Ilwrath];
+        var ship = new StatusShip(d.Graphics.Icons, d.Graphics.Captain, 22, 16, false, false, false, "string 1", "string 5");
+        ScreenRaster Run(bool seen)
+        {
+            var canvas = new UqmCanvas(pics.Count, (_, _) => default, Leading);
+            var status = new BattleStatus(canvas);
+            status.Init(BattleStatus.EnemySlot, ship, new StatusState(22, 16, StatusFlags.None, 22, 1));
+            if (seen)
+            {
+                status.Update(BattleStatus.EnemySlot, new StatusState(0, 16, StatusFlags.None, 0, 0));
+                foreach (int life in All)
+                    status.Update(BattleStatus.EnemySlot, new StatusState(0, 16, StatusFlags.None, 0, life));
+            }
+            status.Update(BattleStatus.EnemySlot, new StatusState(0, 16, StatusFlags.None, 0, 72));
+            var raster = pics.Raster();
+            raster.Paint(canvas.Drawn);
+            return raster;
+        }
+        var diff = Diff(Run(true), Run(false));
+        Assert.True(diff.Count == 0, $"{diff.Count} pixels differ, first at {diff.FirstOrDefault()}");
+    }
+
     private static readonly int[] All = Enumerable.Range(0, 36).Reverse().ToArray();   // every life of an explosion
 
     /// <summary>
