@@ -159,8 +159,8 @@ internal sealed class AnswererTalkShip : ITalkShip
     // opening, never calls it).
     public int RemoveEscorts(int race, int count)
     {
-        if (_world.Story is not { } story || race < 0 || race >= story.Rules.Races.Count)
-            return 0;
+        if (_world.Story is not { } story || race < 0 || race >= story.Rules.Races.Count || count <= 0)
+            return 0;   // none asked for, none removed (audit finding F54)
         var before = _world.Fleet.Ships.ToList();
         int removed = count - _world.Fleet.RemoveSome(story.Rules.Races[race], count);
         var gone = before.Except(_world.Fleet.Ships).ToList();

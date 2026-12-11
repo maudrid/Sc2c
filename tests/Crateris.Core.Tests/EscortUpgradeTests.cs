@@ -66,6 +66,17 @@ public class EscortUpgradeTests
         return bought;
     }
 
+    // Audit finding F54: a loadout of negative counts is refused, not taken as none.
+    [Fact]
+    public void ALoadoutOfNegativeCountsIsRefused()
+    {
+        var good = new GameSettings().EscortLoadout;
+        Assert.NotNull(ShipModules.FromLoadout(ShipKind.Escort, good));
+        foreach (var bad in new[] { good with { Thrusters = -1 }, good with { Jets = -2 }, good with { FuelTanks = -1 },
+                     good with { HighEfficiencyTanks = -1 }, good with { CrewCapacity = -1 } })
+            Assert.Throws<ArgumentException>(() => ShipModules.FromLoadout(ShipKind.Escort, bad));
+    }
+
     [Fact]
     public void TheCapsArePlaceholderSettings()
     {

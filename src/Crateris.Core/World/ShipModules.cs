@@ -101,11 +101,15 @@ public sealed class ShipModules
         var modules = Enumerable.Repeat(EmptyModule, ModuleSlotCount).ToArray();
         if (kind == ShipKind.Flagship && loadout.Guns != 0)
             throw new ArgumentException($"a flagship's gun is UQM's own, not {loadout.Guns} of its loadout's");
+        if (loadout.CrewCapacity < 0)
+            throw new ArgumentException($"a crew capacity of {loadout.CrewCapacity}");   // audit finding F54
         if (loadout.Guns < 0 || PutGuns(modules, loadout.Guns) != loadout.Guns)
             throw new ArgumentException($"no room for {loadout.Guns} guns in the {WeaponSlots.Count} weapon slots");
 
         static void Put(byte[] slots, byte empty, byte piece, int count, int first)
         {
+            if (count < 0)
+                throw new ArgumentException($"{count} {Names[piece]}s");   // not none (audit finding F54)
             for (int i = first; count > 0 && i < slots.Length + first; ++i)
                 if (slots[i % slots.Length] == empty)
                 {

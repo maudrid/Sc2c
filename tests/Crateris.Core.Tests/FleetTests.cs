@@ -251,6 +251,7 @@ public class FleetTests
         Assert.Equal(new[] { Arilou, Arilou, Spathi }, world.Fleet.Ships.Select(s => s.Race));
         Assert.Equal(0, guestShip.RemoveEscorts(Rules.Races.Count, 5));   // no such race
         Assert.Equal(0, guestShip.RemoveEscorts(-1, 5));
+        Assert.Equal(0, guestShip.RemoveEscorts(arilou, -3));   // none asked for: none (audit finding F54)
         Assert.Equal(2, guestShip.RemoveEscorts(arilou, 0xFFFF));
         Assert.Equal(new[] { spathi }, new PlayerTalkShip(world.Host, strings, world).EscortRaces);
 
@@ -261,6 +262,7 @@ public class FleetTests
         Assert.Equal(2, talks.AddEscorts(arilou, 2, Counting()));
         Assert.Equal(2, talks.EscortsAdded.Count);
         Assert.Equal(new[] { arilou, arilou, spathi }, talks.EscortRaces);   // into the free slots, before the Spathi's
+        Assert.Equal(0, talks.RemoveEscorts(spathi, -2));       // none asked for: none (audit finding F54)
         Assert.Equal(1, talks.RemoveEscorts(spathi, 0xFFFF));   // not one the talks gave
         Assert.Equal(2, talks.EscortsAdded.Count);
         // One whose crew changed since (a battle, the roster) is still told by its slot, race and captain.

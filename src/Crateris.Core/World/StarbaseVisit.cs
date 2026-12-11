@@ -532,6 +532,10 @@ public sealed class StarbaseVisit : TalkSequence
     public (int Year, int Month, int Day) DateWithout() =>
         _days?.DateWithout(_world.Clock) ?? (_world.Clock.Year, _world.Clock.Month, _world.Clock.Day);
 
+    /// <summary>The day's frames without the visit's days (<see cref="TimeSkip.FramesWithout"/>).</summary>
+    public int FramesWithout() =>
+        _days?.FramesWithout(_world.Clock, GameClock.FramesPerDay(_world.Settings.SecondsPerGameDay)) ?? _world.Clock.FramesIntoDay;
+
     /// <summary>
     /// A player's hold and fuel as they'd be without the visit's talks:
     /// what the talks changed on its ship taken back (the starter's, until
@@ -617,7 +621,8 @@ public sealed class StarbaseVisit : TalkSequence
             ip.EscapeCounter = 0;   // none before the visit: a ship with one can't touch the starbase (a settled one's is its own, from leaving the fight)
         _world.CommanderMet = MetBefore;
         var (y, m, d) = DateWithout();
-        (_world.Clock.Year, _world.Clock.Month, _world.Clock.Day) = (y, m, d);
+        int frames = FramesWithout();
+        (_world.Clock.Year, _world.Clock.Month, _world.Clock.Day, _world.Clock.FramesIntoDay) = (y, m, d, frames);
         _days?.Forget();
         Undone = true;
         Finish();

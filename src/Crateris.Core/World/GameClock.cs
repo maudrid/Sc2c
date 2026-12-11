@@ -51,13 +51,15 @@ public sealed class GameClock
         return month == 2 && IsLeapYear(year) ? 29 : days[month - 1];
     }
 
+    /// <summary>A day's frames at the given rate (at least one).</summary>
+    public static int FramesPerDay(double secondsPerDay) => Math.Max(1, (int)Math.Round(secondsPerDay * FramesPerSecond));
+
     /// <summary>Advance one frame at the given rate. Returns true when a day passes.</summary>
     public bool Tick(double secondsPerDay)
     {
         if (Paused)
             return false;
-        int framesPerDay = Math.Max(1, (int)Math.Round(secondsPerDay * FramesPerSecond));
-        if (++FramesIntoDay < framesPerDay)
+        if (++FramesIntoDay < FramesPerDay(secondsPerDay))
             return false;
         FramesIntoDay = 0;
         NextDay();

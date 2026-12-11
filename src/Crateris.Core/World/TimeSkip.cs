@@ -67,6 +67,7 @@ public sealed class TimeSkip
         FadeLeft = 0;
         var story = world.Story!;
         var before = story.Save();
+        FramesBefore = world.Clock.FramesIntoDay;
         world.MoveClockDays(Days);
         Changes = StoryState.Changes.Between(before, story.Save());
         Skipped = true;
@@ -91,6 +92,17 @@ public sealed class TimeSkip
         var d = new DateTime(clock.Year, clock.Month, clock.Day).AddDays(Skipped ? -Days : 0);
         return (d.Year, d.Month, d.Day);
     }
+
+    /// <summary>The day's frames gone as the days passed (MoveClockDays starts the day after afresh).</summary>
+    public int FramesBefore { get; private set; }
+
+    /// <summary>
+    /// The day's frames without the skip (audit finding F54): those gone
+    /// before it and those since, short of the day's end (a day the two
+    /// would have rolled over ends at the next frame).
+    /// </summary>
+    public int FramesWithout(GameClock clock, int framesPerDay) =>
+        Skipped ? Math.Min(FramesBefore + clock.FramesIntoDay, framesPerDay - 1) : clock.FramesIntoDay;
 
     /// <summary>The skip taken back for good (its days put back on the clock by its sequence): as if it never passed.</summary>
     internal void Forget()

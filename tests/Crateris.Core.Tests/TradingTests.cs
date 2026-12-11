@@ -112,6 +112,10 @@ public class TradingTests
         world.Find("guest")!.Ship.Hold.ResourceUnits = uint.MaxValue;
         Assert.Equal(TradeRefusal.TooMuch, world.Give(new Gift("host", "guest", 1, NoMinerals, 0)));
         world.Find("guest")!.Ship.Hold.ResourceUnits = 0;
+        // Bio data past an int (audit finding F54: play can't reach it, the giver's own amounts being an int).
+        world.Host.Ship.Hold.Restore(world.Host.Ship.Hold.Save() with { BioData = 10 });
+        world.Find("guest")!.Ship.Hold.Restore(world.Find("guest")!.Ship.Hold.Save() with { BioData = int.MaxValue - 5 });
+        Assert.Equal(TradeRefusal.TooMuch, world.Give(new Gift("host", "guest", 0, NoMinerals, 10)));
         world.Leave("guest");
         Assert.Equal(TradeRefusal.NoOne, world.Give(new Gift("host", "guest", 1, NoMinerals, 0)));
         Assert.Equal(100u, world.Host.Ship.Hold.ResourceUnits);

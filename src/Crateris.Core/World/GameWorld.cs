@@ -2023,11 +2023,13 @@ public sealed partial class GameWorld
         if (gift.Minerals.Any(m => m != 0)
             && taker.Ship.Meeting?.Talk is { Ended: false, Script: Comm.Scripts.MelnormeScript { StripOffered: true } })
             return TradeRefusal.StripOffered;
-        if (gift.Minerals.Sum() > to.RoomForCargo)
+        if (gift.Minerals.Sum(m => (long)m) > to.RoomForCargo)
             return TradeRefusal.NoRoom;
         if (gift.Fuel > TankRoom(taker.Ship))
             return TradeRefusal.NoTankRoom;
-        if ((ulong)to.ResourceUnits + gift.ResourceUnits > uint.MaxValue || (ulong)to.Credits + gift.Credits > uint.MaxValue)
+        // Past what a hold keeps (the bio data's int as well: audit finding F54, which play can't reach).
+        if ((ulong)to.ResourceUnits + gift.ResourceUnits > uint.MaxValue || (ulong)to.Credits + gift.Credits > uint.MaxValue
+                || (long)to.BioData + gift.BioData > int.MaxValue)
             return TradeRefusal.TooMuch;
         from.ResourceUnits -= gift.ResourceUnits;
         to.ResourceUnits += gift.ResourceUnits;

@@ -410,6 +410,23 @@ public class ClockEventsTests
         Assert.Contains(At("ARILOU_ENTRANCE_EVENT", 2155, 4, 17), world.Story.Events);
     }
 
+    // Audit finding F54: a skip taken back gives back the day's frames gone before it, with those since, short of the
+    // day's end.
+    [Fact]
+    public void ASkipTakenBackKeepsTheDaysFrames()
+    {
+        var world = NewWorld();
+        world.Clock.FramesIntoDay = 50;
+        var skip = new TimeSkip(StarbaseVisit.LostDays);
+        Assert.Equal(50, skip.FramesWithout(world.Clock, 1000));   // not skipped yet: as they are
+        for (int i = 0; i < TimeSkip.FadeFrames && !skip.Frame(world); ++i) { }
+        Assert.True(skip.Skipped);
+        Assert.Equal((0, 50), (world.Clock.FramesIntoDay, skip.FramesBefore));
+        world.Clock.FramesIntoDay = 30;
+        Assert.Equal(80, skip.FramesWithout(world.Clock, 1000));
+        Assert.Equal(59, skip.FramesWithout(world.Clock, 60));
+    }
+
     [Fact]
     public void SkippedDaysRunEachDaysEventsAndTheNextDayStartsAfresh()
     {

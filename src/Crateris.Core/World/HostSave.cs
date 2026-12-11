@@ -335,7 +335,7 @@ public static class HostSave
                 w.Value[ScanType.Mineral], w.Value[ScanType.Energy], w.Value[ScanType.Biological]))
             .ToList();
         var (year, month, day) = visit?.DateWithout() ?? (c.Year, c.Month, c.Day);
-        var save = new SaveFile(Version, world.Settings, new ClockState(year, month, day, c.FramesIntoDay, c.FramesIntoRoll),
+        var save = new SaveFile(Version, world.Settings, new ClockState(year, month, day, visit?.FramesWithout() ?? c.FramesIntoDay, c.FramesIntoRoll),
             world.Frame, players, worlds, visit is null ? (world.Story is null ? null : world.StoryForSave()) : visit.StoryWithout(),
             visit?.MetBefore ?? world.CommanderMet,
             // A fleet ship of no crew (the shipyard's, its crew all sent away and its cost given back) is saved

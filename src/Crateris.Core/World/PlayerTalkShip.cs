@@ -110,7 +110,7 @@ internal sealed class PlayerTalkShip : ITalkShip
 
     // Taken from the host's fleet, whoever answers (question 4), as gifts go to it.
     public int RemoveEscorts(int race, int count) =>
-        _world.Story is { } story && race >= 0 && race < story.Rules.Races.Count
+        _world.Story is { } story && race >= 0 && race < story.Rules.Races.Count && count > 0   // none asked: none (F54)
             ? count - _world.Fleet.RemoveSome(story.Rules.Races[race], count)
             : 0;
 
