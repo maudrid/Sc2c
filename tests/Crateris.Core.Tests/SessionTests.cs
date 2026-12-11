@@ -121,9 +121,18 @@ public class SessionTests
         Assert.Null(host.Hello(7, new byte[] { 1, 2 }));
         Assert.Equal(new long[] { 7 }, host.TakePeersToDrop());   // not a hello: at once
         Assert.Empty(host.TakePeersToDrop());   // each once
-        now += HostSession.HelloSeconds - 0.1;
+        // The joined guest sends its input as a live client does (else it's let go: DeadSeconds).
+        void Wait(double seconds)
+        {
+            for (double left = seconds; left > 0; left -= 1)
+            {
+                now += Math.Min(1, left);
+                host.GuestInput(6, host.World.Frame + 1, 0, host.World.Frame);
+            }
+        }
+        Wait(HostSession.HelloSeconds - 0.1);
         Assert.Empty(host.TakePeersToDrop());
-        now += 0.1;
+        Wait(0.1);
         Assert.Equal(new long[] { 5 }, host.TakePeersToDrop());   // no hello in time; the joined guest stays
         Assert.Empty(host.TakePeersToDrop());
         Assert.True(host.InGame(6));
@@ -131,12 +140,12 @@ public class SessionTests
         host.Connected(8);
         Assert.Equal(JoinResult.Intro, host.Hello(8, Protocol.EncodeHandshake(new Protocol.Hello("x", "X", true)))!.Result);
         Assert.Null(host.Hello(6, new byte[] { 1, 2 }));
-        now += HostSession.HelloSeconds * 2;
+        Wait(HostSession.HelloSeconds * 2);
         Assert.Empty(host.TakePeersToDrop());
         // One that left before its time is forgotten.
         host.Connected(9);
         host.GuestLeft(9);
-        now += HostSession.HelloSeconds;
+        Wait(HostSession.HelloSeconds);
         Assert.Empty(host.TakePeersToDrop());
     }
 
@@ -152,8 +161,10 @@ public class SessionTests
         byte[] hello = Protocol.EncodeHandshake(new Protocol.Hello("guest", "Guest", false));
         host.Connected(5);
         Assert.Equal(JoinResult.Joined, host.Hello(5, hello)!.Result);
+        now += HostSession.SilentSeconds * 0.8;
         host.GuestInput(5, host.World.Frame + 1, (int)ShipInput.Thrust, host.World.Frame);
-        // Live (input within SilentSeconds): another connection with its id is refused, the first kept.
+        // Live (input within SilentSeconds, though joined longer ago): another connection with its id is refused,
+        // the first kept.
         now += HostSession.SilentSeconds - 0.1;
         host.Connected(6);
         Assert.Equal(JoinResult.AlreadyPresent, host.Hello(6, hello)!.Result);
@@ -171,6 +182,24 @@ public class SessionTests
         // Its closing then changes nothing: the player stays on the new connection.
         host.GuestLeft(5);
         Assert.True(host.World.Find("guest")!.Present);
+        Assert.Equal(1, host.Guests);
+
+        // A connection silent DeadSeconds is let go on its own (its player leaves, as at a disconnect), without
+        // waiting for a rejoin; one sending input stays.
+        host.Connected(8);
+        Assert.Equal(JoinResult.Joined, host.Hello(8, Protocol.EncodeHandshake(new Protocol.Hello("other", "Other", false)))!.Result);
+        for (int i = 0; i < 10; ++i)
+        {
+            now += HostSession.DeadSeconds / 9;
+            host.GuestInput(8, host.World.Frame + 1, 0, host.World.Frame);
+            if (i < 8)
+                Assert.Empty(host.TakePeersToDrop());
+        }
+        Assert.Equal(new long[] { 7 }, host.TakePeersToDrop());   // "guest" said nothing since its rejoin
+        Assert.False(host.World.Find("guest")!.Present);
+        Assert.True(host.World.Find("other")!.Present);
+        Assert.Empty(host.TakePeersToDrop());
+        host.GuestLeft(7);   // its closing finds nothing more to do
         Assert.Equal(1, host.Guests);
     }
 

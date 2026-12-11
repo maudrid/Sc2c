@@ -504,9 +504,15 @@ public partial class Main : Node2D
 
     private static string LoadOrCreatePlayerId()
     {
-        // An empty or unreadable file is made again (never an empty id); written whole or not at all (SaveFiles).
+        // A missing or empty file is made again (never an empty id), written whole or not at all (SaveFiles).
         string path = ProjectSettings.GlobalizePath("user://player-id.txt");
-        if (SaveFiles.ReadTrimmed(path) is { } saved)
+        if (!SaveFiles.TryRead(path, out string? saved))
+        {
+            // There but unreadable (held by another program): this run's own id, the file kept for the next.
+            GD.PrintErr("The player id couldn't be read: a new one for this run only.");
+            return Guid.NewGuid().ToString("N");
+        }
+        if (saved is not null)
             return saved;
         string id = Guid.NewGuid().ToString("N");
         if (!SaveFiles.TryWrite(path, id, out string? error))
@@ -644,7 +650,13 @@ public partial class Main : Node2D
         else
         {
             Multiplayer.MultiplayerPeer = peer;
-            Multiplayer.PeerConnected += peerId => _host.Connected(peerId);   // its hello awaited (audit finding F10)
+            Multiplayer.PeerConnected += peerId =>
+            {
+                _host.Connected(peerId);   // its hello awaited (audit finding F10)
+                // A connection that stops acknowledging is let go within GuestTimeoutMs, not ENet's 30 s: a guest
+                // whose game or network died frees its slot for its own rejoin even in a full game (audit finding F11).
+                peer.GetPeer((int)peerId)?.SetTimeout(32, GuestTimeoutMs, GuestTimeoutMs);
+            };
             Multiplayer.PeerDisconnected += peerId => _host.GuestLeft(peerId);
             ((SceneMultiplayer)Multiplayer).PeerPacket += OnPeerPacket;
             SetStatus($"Hosting on port {_options.Port}.");
@@ -744,6 +756,10 @@ public partial class Main : Node2D
             return $"Port {port} opened on the router. Friends join with {upnp.QueryExternalAddress()}:{port}";
         }).ContinueWith(t => CallDeferred(MethodName.SetStatus, $"Hosting on port {port}. {t.Result}"));
     }
+
+    // How long a guest's connection may leave the host's reliable packets unacknowledged before ENet lets it go
+    // (ENet's own default: 5 to 30 s).
+    private const int GuestTimeoutMs = 5000;
 
     private void SetStatus(string text)
     {
@@ -1197,8 +1213,10 @@ public partial class Main : Node2D
                 {
                     // Connections with no hello in time, or not a hello, and a player's dead old connection a new
                     // one replaced, are closed (audit findings F10 and F11).
+                    // Each still connected closed as usual (its slot freed as ENet lets it go: GuestTimeoutMs).
+                    var connected = Multiplayer.GetPeers();
                     foreach (long peer in _host.TakePeersToDrop())
-                        if (enet.GetPeer((int)peer) is not null)
+                        if (Array.IndexOf(connected, (int)peer) >= 0)
                             enet.DisconnectPeer((int)peer);
                     foreach (long peer in _host.GuestPeers)
                         if (_host.SnapshotFor(peer) is { } message)   // none once it has the latest

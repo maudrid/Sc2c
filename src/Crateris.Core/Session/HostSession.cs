@@ -57,6 +57,16 @@ public sealed class HostSession
     /// </summary>
     public const double SilentSeconds = 1;
 
+    /// <summary>
+    /// How long a guest's connection may send no input before the host
+    /// lets it go on its own (its player leaves, as at a disconnect: out of
+    /// a battle, its ship waiting): a live client sends every frame, so it's
+    /// a connection that died without closing, let go well before ENet's
+    /// own timeout (up to 30 s), freeing its slot for the player's rejoin in
+    /// a full game (audit finding F11).
+    /// </summary>
+    public const double DeadSeconds = 5;
+
     /// <summary>The time in seconds the connections' limits are measured in (tests set their own).</summary>
     public Func<double> Clock { get; set; } = () => Environment.TickCount64 / 1000.0;
 
@@ -779,7 +789,6 @@ public sealed class HostSession
             result = JoinResult.AlreadyPresent;
             message = $"This connection is already in the game as {already}.";
         }
-
         else if (version != Version)
         {
             result = JoinResult.Full;
@@ -1268,6 +1277,7 @@ public sealed class HostSession
         _snapshots.Forget(peer);
         _connected.Remove(peer);
         _heard.Remove(peer);
+        _toDrop.Remove(peer);   // closed already (a drop for it is added after this when it's let go)
         if (_watching.Remove(peer, out var watcher))
         {
             // Gone mid-intro (the endgame plan's item 9): no ship was made; their next join is a first one again.
@@ -1294,13 +1304,23 @@ public sealed class HostSession
     /// <summary>
     /// The connections to close now (each once): those that said something
     /// that isn't a hello, or no hello that put them in the game within
-    /// <see cref="HelloSeconds"/> (audit finding F10), and a player's old
-    /// connection a new one replaced (F11). Their players, if any, have
+    /// <see cref="HelloSeconds"/> (audit finding F10), a player's old
+    /// connection a new one replaced, and a guest's that has sent no input
+    /// for <see cref="DeadSeconds"/> (F11). Their players, if any, have
     /// already left; their closing (ENet's peer disconnected) finds nothing more to do.
     /// </summary>
     public IReadOnlyList<long> TakePeersToDrop()
     {
         double now = Clock();
+        foreach (var (peer, id) in _peers.ToList())
+        {
+            if (now - _heard.GetValueOrDefault(peer, double.NegativeInfinity) >= DeadSeconds)
+            {
+                Logged?.Invoke($"{id}: peer {peer} silent {DeadSeconds} s, let go");
+                GuestLeft(peer);
+                Drop(peer);
+            }
+        }
         foreach (var (peer, since) in _connected.ToList())
         {
             if (InGame(peer))

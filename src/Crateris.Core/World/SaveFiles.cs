@@ -60,22 +60,25 @@ public static class SaveFiles
     }
 
     /// <summary>
-    /// The text of a file, trimmed; null if it's missing, empty or can't be
-    /// read (the player id: an empty or unreadable file is made again, never
-    /// an empty id).
+    /// The text of a file, trimmed, in <paramref name="text"/>: null if it's
+    /// missing or empty (the player id: made again, never an empty id).
+    /// False if it's there but can't be read (another program holding it):
+    /// then it mustn't be written over, the player's id being in it.
     /// </summary>
-    public static string? ReadTrimmed(string path)
+    public static bool TryRead(string path, out string? text)
     {
+        text = null;
         try
         {
             if (!File.Exists(path))
-                return null;
-            string text = File.ReadAllText(path).Trim();
-            return text.Length == 0 ? null : text;
+                return true;
+            string read = File.ReadAllText(path).Trim();
+            text = read.Length == 0 ? null : read;
+            return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return null;
+            return false;
         }
     }
 }

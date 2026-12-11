@@ -26,8 +26,9 @@ public class SaveFilesTests : IDisposable
     {
         foreach (var f in Directory.EnumerateFiles(_dir, "*", SearchOption.AllDirectories))
             File.SetAttributes(f, FileAttributes.Normal);
-        foreach (var d in Directory.EnumerateDirectories(_dir, "*", SearchOption.AllDirectories))
-            File.SetUnixFileMode(d, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        if (!OperatingSystem.IsWindows())
+            foreach (var d in Directory.EnumerateDirectories(_dir, "*", SearchOption.AllDirectories))
+                File.SetUnixFileMode(d, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         Directory.Delete(_dir, recursive: true);
     }
 
@@ -82,13 +83,23 @@ public class SaveFilesTests : IDisposable
     }
 
     [Fact]
-    public void AnEmptyOrMissingFileReadsAsNothing()
+    public void AnEmptyOrMissingFileReadsAsNothingAndAnUnreadableOneSaysSo()
     {
         string path = Path.Combine(_dir, "player-id.txt");
-        Assert.Null(SaveFiles.ReadTrimmed(path));
+        Assert.True(SaveFiles.TryRead(path, out string? text));
+        Assert.Null(text);
         File.WriteAllText(path, "  \n");
-        Assert.Null(SaveFiles.ReadTrimmed(path));   // an empty player id is never used: a new one is made
+        Assert.True(SaveFiles.TryRead(path, out text));
+        Assert.Null(text);   // an empty player id is never used: a new one is made
         File.WriteAllText(path, " abc \n");
-        Assert.Equal("abc", SaveFiles.ReadTrimmed(path));
+        Assert.True(SaveFiles.TryRead(path, out text));
+        Assert.Equal("abc", text);
+        // There but unreadable (here no permission to read it): false, so the caller doesn't write over it.
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root")
+            return;
+        File.SetUnixFileMode(path, UnixFileMode.None);
+        Assert.False(SaveFiles.TryRead(path, out text));
+        Assert.Null(text);
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
     }
 }
