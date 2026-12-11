@@ -62,7 +62,8 @@ public sealed partial class GameWorld
     /// have one, and the ship stay within its race's starting crew, the
     /// template's crew_level, as a Syreen's 12 of its most 42), or back
     /// (-1: the flagship must have room, and the ship keep one). In flight
-    /// (hyperspace, a system, orbit), not docked, in a battle, a talk, or
+    /// (hyperspace, a system, orbit), not docked, in a battle, a meeting
+    /// (its talk or encounter screen: audit finding F55), or
     /// with the lander down; not while the game waits. False, changing
     /// nothing, if refused. A ship with more than its starting crew (a
     /// Syreen's after a battle) may still send crew back, as UQM's.
@@ -70,7 +71,7 @@ public sealed partial class GameWorld
     public bool MoveRosterCrew(string id, int index, int delta)
     {
         if (StoryPaused || Held || Story is null
-                || Find(id) is not { InWorld: true, IsHost: true, Ship: { Visit: null, Battle: null, Lander: null, Destroyed: false } } host)
+                || Find(id) is not { InWorld: true, IsHost: true, Ship: { Visit: null, Battle: null, Meeting: null, Lander: null, Destroyed: false } } host)
             return false;
         var hold = host.Ship.Hold;
         if (!Fleet.MoveRosterCrew(FleetRules, index, delta, hold.Crew, hold.CrewCapacity))

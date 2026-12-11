@@ -291,6 +291,30 @@ public class DruugeMyconTests
         Assert.Equal(MeetingStep.Battle, m.Step);
     }
 
+    // Audit finding F55: in a meeting (its encounter screen or talk) the roster's crew moves and the cargo's discards
+    // are refused, as their docs say.
+    [ContentFact]
+    public void NoCrewMoveOrDiscardInAMeeting()
+    {
+        var world = NewGame();
+        world.Story!.Set("DRUUGE_MANNER", 1);
+        world.AddFleetShips("SPATHI_SHIP", 1);
+        world.Fleet.SetCrew(world.Story.Rules, 0, 5);
+        Assert.True(world.MoveRosterCrew("h", 0, 1));   // a move that goes, out of a meeting
+        Assert.True(world.MoveRosterCrew("h", 0, -1));
+        var hold = world.Host.Ship.Hold;
+        hold.Restore(hold.Save() with { Minerals = new[] { 5, 0, 0, 0, 0, 0, 0, 0 } });
+        int star = Star(world, "DRUUGE_DEFINED");
+        var m = Orbit(world, "h", star, 0);
+        Assert.Equal(MeetingStep.Encounter, m.Step);
+        Assert.False(world.MoveRosterCrew("h", 0, 1));
+        Assert.False(world.DiscardCargo("h", 0));
+        Assert.True(world.EncounterChoice("h", EncounterAction.Hail));
+        Assert.False(world.MoveRosterCrew("h", 0, 1));
+        Assert.False(world.DiscardCargo("h", 0));
+        Assert.Equal(5, hold.Minerals[0]);
+    }
+
     [ContentFact]
     public void AMaulerIsBoughtOnlyWhileTheHostsFleetHasRoomAndFuelFillsTheAnsweringShipsTanks()
     {

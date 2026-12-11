@@ -2140,10 +2140,11 @@ public sealed partial class GameWorld
     /// <summary>
     /// A present player drops a unit of an element category overboard (the
     /// Manifest's cargo display); false, changing nothing, if there's none
-    /// or no such category, or the ship is in a battle, a talk or a wreck.
+    /// or no such category, or the ship is in a battle, a meeting (its talk
+    /// or encounter screen: audit finding F55), docked, or a wreck.
     /// </summary>
     public bool DiscardCargo(string id, int category) =>
-        !StoryPaused && !Held && Find(id) is { InWorld: true, Ship: { Visit: null, Battle: null, Destroyed: false } } player
+        !StoryPaused && !Held && Find(id) is { InWorld: true, Ship: { Visit: null, Battle: null, Meeting: null, Destroyed: false } } player
         && player.Ship.Hold.Discard(category);
 
     // A player's ship as outfitting sees it.
