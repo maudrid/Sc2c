@@ -244,7 +244,7 @@ public sealed class Starship
 /// <summary>
 /// The marks ModifySilhouette made on a ship's captain's window since it
 /// was last drawn (<see cref="Starship.Silhouette"/>), in order, every one
-/// as UQM made it; and those of them still showing (<see cref="Shown"/>):
+/// as UQM made it (kept for tests only: <see cref="KeepAllByDefault"/>); and those of them still showing (<see cref="Shown"/>):
 /// each mark that a later one covers completely left out, so drawing them
 /// in order draws the same picture as drawing every mark. A later erase
 /// (the window drawn afresh within its rectangle) covers a mark whose
@@ -264,6 +264,20 @@ public sealed class SilhouetteMarks : IReadOnlyList<SilhouetteMark>
 {
     private readonly List<SilhouetteMark> _all = new();
     private readonly List<SilhouetteMark> _shown = new();
+
+    private readonly bool _keepAll;
+
+    /// <param name="keepAll">
+    /// Whether every mark is kept (the tests that check <see cref="Shown"/>
+    /// against them all): else only those shown, as a long battle's marks
+    /// (the Orz's marines' fights) would grow the list for nothing (audit
+    /// finding F57). The list (<see cref="Count"/>, the enumerator) is
+    /// empty when not kept. By default <see cref="KeepAllByDefault"/>.
+    /// </param>
+    public SilhouetteMarks(bool? keepAll = null) => _keepAll = keepAll ?? KeepAllByDefault;
+
+    /// <summary>Whether marks are kept all by default: false in the game, set by the tests' assembly.</summary>
+    internal static bool KeepAllByDefault { get; set; }
     private readonly List<int> _shownOrdinals = new();
     private int _made;
 
@@ -287,7 +301,8 @@ public sealed class SilhouetteMarks : IReadOnlyList<SilhouetteMark>
     /// <summary>A mark made: any shown mark it covers completely stops showing.</summary>
     public void Add(SilhouetteMark mark)
     {
-        _all.Add(mark);
+        if (_keepAll)
+            _all.Add(mark);
         for (int i = _shown.Count - 1; i >= 0; --i)
             if (Covers(mark, _shown[i]))
             {

@@ -55,7 +55,7 @@ public partial class CreditsView : Node2D
     private CommScreen? _comm;
     private bool _commOver;
     private long _start;
-    private int _logged, _events, _eventsLogged;
+    private int _events, _eventsLogged;
     private bool _runThroughLogged;
     private uint _seed = (uint)System.Environment.TickCount;
 
@@ -178,14 +178,16 @@ public partial class CreditsView : Node2D
     private void Follow(Credits credits)
     {
         credits.Advance(Now);
-        for (; _logged < credits.Calls.Count; ++_logged)
+        foreach (var c in credits.Calls)
         {
-            var c = credits.Calls[_logged];
             if (c.Name == "playmusic")
                 Log?.Invoke("Credits: the out-takes are over");
             else if (c.Name == "over")
                 Log?.Invoke("Credits: over");
         }
+        // Read: let go (the run-through credits wait for a key as long as the player likes, a record or two a
+        // second: audit finding F57). Only the golden tests keep them all.
+        credits.Calls.Clear();
         for (; _eventsLogged < _outTakes!.Events.Count; ++_eventsLogged)
         {
             var e = _outTakes.Events[_eventsLogged];

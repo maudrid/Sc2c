@@ -40,6 +40,22 @@ public class RaceShipBattleTests
                 .Where(name => RaceShips.Ported.Contains(name[..name.IndexOf('-')]))
                 .Select(name => new object[] { part + 1, name }));
 
+    // Audit finding F57: the game keeps only the marks shown, not every mark made (the tests' assembly keeps them all).
+    [Fact]
+    public void TheGameKeepsOnlyTheMarksShown()
+    {
+        var marks = new SilhouetteMarks(keepAll: false);
+        var at = new Frame(null, 3);
+        marks.Add(new SilhouetteMark(at, 4, 5, false));
+        marks.Add(new SilhouetteMark(at, 4, 5, true));
+        Assert.Empty(marks);
+        Assert.Equal(2, marks.Shown.Count);   // sizes unknown: neither covers the other
+        Assert.Equal(new[] { 0, 1 }, marks.ShownOrdinals);
+        var kept = new SilhouetteMarks();   // the tests' default: every mark kept
+        kept.Add(new SilhouetteMark(at, 4, 5, false));
+        Assert.Single(kept);
+    }
+
     [ContentTheory]
     [MemberData(nameof(Battles))]
     public void TheBattleIsUqms(int part, string name)

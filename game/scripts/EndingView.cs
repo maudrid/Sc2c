@@ -7,6 +7,7 @@
 // (at your option) any later version.
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Crateris.Core.Content;
 using Crateris.Core.World;
@@ -66,10 +67,10 @@ public partial class EndingView : Node2D
     }
 
     /// <summary>Whether the ending has started.</summary>
-    public bool Started => _player != null;
+    public bool Started => _player != null || _report != null;
 
     /// <summary>Whether it has played to its end (Victory, or Introduction, returned), or can't play (no content, or <see cref="Broken"/>).</summary>
-    public bool Over => Broken || (_player?.Done ?? _content == null);
+    public bool Over => Broken || _report is { Over: true } || (_player?.Done ?? _content == null);
 
     /// <summary>
     /// Whether the ending was given up: the slide show threw (a bad PNG or
@@ -89,7 +90,7 @@ public partial class EndingView : Node2D
     /// </summary>
     public void Start(ModulesState? flagship)
     {
-        if (_content == null || _sheets == null || _player != null || Broken)
+        if (_content == null || _sheets == null || Started || Broken)
             return;
         if (flagship == null)
         {
@@ -117,7 +118,7 @@ public partial class EndingView : Node2D
     /// </summary>
     public void StartIntro()
     {
-        if (_content == null || _sheets == null || _player != null || Broken)
+        if (_content == null || _sheets == null || Started || Broken)
             return;
         try
         {
@@ -139,7 +140,30 @@ public partial class EndingView : Node2D
     {
         Visible = false;
         _screen = null;
+        Release(over: false);
     }
+
+    // What the report says of a show let go: kept, and nothing else of it.
+    private sealed record Finished(bool Over, long Ticks, List<string> Shows, List<string> Words);
+
+    private Finished? _report;
+
+    // The show let go once it's over or stopped (audit finding F57): its slides' frames, screen and texture aren't
+    // held for the rest of the game (the intro's view lives as long as the game); only its report is kept.
+    private void Release(bool over)
+    {
+        if (_player is not { } player)
+            return;
+        _report = new Finished(over, player.Now, Shows(player), WordsOf(player));
+        _player = null;
+        _screen = null;
+        _texture = null;
+    }
+
+    private static List<string> Shows(SlidePresentation player) =>
+        player.Calls.Where(c => c.Name is "begin" or "end").Select(c => $"{c.Time} {c.Name} {string.Join(' ', c.Args)}").ToList();
+
+    private static List<string> WordsOf(SlidePresentation player) => player.Words.Select(w => $"{w.Time} {w.Text}").ToList();
 
     // As RescueView and DevicesView do with what they can't draw: logged, and not tried again.
     private void GiveUp(string why)
@@ -190,11 +214,14 @@ public partial class EndingView : Node2D
         }
         for (; _words < player.Words.Count; ++_words)
             Log?.Invoke($"{Label}: \"{player.Words[_words].Text}\"");
-        if (_screen == null)
-            return;
-        _screen.Follow(player.Calls);
-        Visible = !player.Done;
-        QueueRedraw();
+        if (_screen != null)
+        {
+            _screen.Follow(player.Calls);
+            Visible = !player.Done;
+            QueueRedraw();
+        }
+        if (player.Done)
+            Release(over: true);
     }
 
     public override void _Draw()
@@ -237,12 +264,12 @@ public partial class EndingView : Node2D
     /// the words put up (each TFI's lines and TEXT's, with their ticks);
     /// null before it starts (or is given up).
     /// </summary>
-    public object? Report() => _player == null && !Broken ? null : new
+    public object? Report() => _player == null && _report == null && !Broken ? null : new
     {
         over = Over,
         broken = Broken,
-        ticks = _player?.Now ?? 0,
-        shows = (_player?.Calls ?? Enumerable.Empty<SlideCall>()).Where(c => c.Name is "begin" or "end").Select(c => $"{c.Time} {c.Name} {string.Join(' ', c.Args)}").ToList(),
-        words = (_player?.Words ?? new()).Select(w => $"{w.Time} {w.Text}").ToList(),
+        ticks = _player?.Now ?? _report?.Ticks ?? 0,
+        shows = _player is { } p ? Shows(p) : _report?.Shows ?? new List<string>(),
+        words = _player is { } q ? WordsOf(q) : _report?.Words ?? new List<string>(),
     };
 }
