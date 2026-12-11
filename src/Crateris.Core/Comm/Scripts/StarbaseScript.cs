@@ -579,6 +579,11 @@ public sealed class StarbaseScript : CommScript
         Response("no_need_info", NormalStarbase);
     }
 
+    // Whether there's a device aboard not yet discussed (DiscussDevices(false)'s answer, writing nothing).
+    private bool AnyUndiscussedDevice() => Devices.Any(d =>
+        (d.OnShip is { } on ? GetGameState(on) != 0 : GetGameState("ULTRON_CONDITION") == d.Ultron)
+        && GetGameState(d.Discussed[0]) == 0);
+
     // DiscussDevices: whether there's a device aboard not yet discussed,
     // and with talkAbout, the commander talks about each (and marks them
     // discussed; without, UQM writes them not discussed, as here).
@@ -811,7 +816,7 @@ public sealed class StarbaseScript : CommScript
             // Co-op: offered for a ship with a device not yet discussed, and the replies passed to another
             // player whose ship has none (the talk is the answerer's ship's): nothing said, as SellMinerals
             // sells nothing (audit finding F29). UQM never offers it so.
-            if (DiscussDevices(false))
+            if (AnyUndiscussedDevice())
                 DiscussDevices(true);
         }
         else if (PlayerSaid(r, "repeat_bulletins"))
