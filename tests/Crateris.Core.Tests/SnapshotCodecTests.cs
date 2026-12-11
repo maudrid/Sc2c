@@ -810,4 +810,20 @@ public class SnapshotCodecTests
         var s = new WorldSnapshot(1, 2155, 1, 1, ships);
         AssertSame(s, SnapshotCodec.Decode(Encode(s)));
     }
+
+    // Audit finding F37: --join's HOST[:PORT] with IPv6 addresses, and ports checked.
+    [Fact]
+    public void AJoinTargetTakesIpv6AddressesAndChecksItsPort()
+    {
+        Assert.Equal(("192.168.1.5", (int?)5000), Protocol.ParseJoinTarget("192.168.1.5:5000"));
+        Assert.Equal(("example.org", (int?)null), Protocol.ParseJoinTarget("example.org"));
+        Assert.Equal(("::1", (int?)null), Protocol.ParseJoinTarget("::1"));
+        Assert.Equal(("fe80::1", (int?)null), Protocol.ParseJoinTarget("fe80::1"));
+        Assert.Equal(("::1", (int?)5000), Protocol.ParseJoinTarget("[::1]:5000"));
+        Assert.Equal(("2001:db8::7", (int?)null), Protocol.ParseJoinTarget("[2001:db8::7]"));
+        foreach (var bad in new[] { "host:0", "host:65536", "host:x", ":5000", "[::1", "[::1]5000", "[::1]:", "[]:5" })
+            Assert.Throws<ArgumentException>(() => Protocol.ParseJoinTarget(bad));
+        Assert.Equal(65535, Protocol.ParsePort("65535", "--port"));
+        Assert.Throws<ArgumentException>(() => Protocol.ParsePort("-1", "--port"));
+    }
 }

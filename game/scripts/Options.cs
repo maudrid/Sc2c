@@ -21,6 +21,8 @@ namespace Crateris.Game;
 /// Command line, given after "--":
 ///   godot --path game -- --host [--port N] [--name NAME] [--load FILE]
 ///   godot --path game -- --join ADDRESS[:PORT] [--name NAME]
+/// (an IPv6 ADDRESS bare, or in brackets with a port: [::1]:24642; a port
+/// is 1 to 65535)
 /// Both take --content PATH: the UQM content package (or its folder), if
 /// not the game's own downloaded copy.
 /// Testing options: --id ID (player id instead of the saved one),
@@ -272,17 +274,12 @@ public sealed class Options
                     break;
                 case "--join":
                     o.Join = true;
-                    string target = Next();
-                    int colon = target.LastIndexOf(':');
-                    if (colon > 0)
-                    {
-                        o.Address = target[..colon];
-                        o.Port = int.Parse(target[(colon + 1)..]);
-                    }
-                    else
-                        o.Address = target;
+                    var (address, joinPort) = Protocol.ParseJoinTarget(Next());
+                    o.Address = address;
+                    if (joinPort is int jp)
+                        o.Port = jp;
                     break;
-                case "--port": o.Port = int.Parse(Next()); break;
+                case "--port": o.Port = Protocol.ParsePort(Next(), "--port"); break;
                 case "--name": o.Name = Next(); break;
                 case "--id": o.PlayerId = Next(); break;
                 case "--load": o.LoadPath = Next(); break;
@@ -302,7 +299,9 @@ public sealed class Options
                 case "--guests-in-orbit": o.GuestsInOrbit = true; break;
                 case "--guests-in-battle": o.GuestsInBattle = true; break;
                 case "--seconds-per-day":
-                    o.SecondsPerDay = double.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture);
+                    o.SecondsPerDay = double.TryParse(Next(), System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out double spd) && double.IsFinite(spd) && spd > 0
+                        ? spd : throw new ArgumentException($"--seconds-per-day is a number of seconds above 0, not {args[i]}");
                     break;
                 case "--script": o.Script = InputScript.Parse(Next()); break;
                 case "--start-visit":
@@ -359,13 +358,13 @@ public sealed class Options
                 case "--show-report": o.ShowReport = ReportArg(Next()); break;
                 case "--start-orbit":
                 {
-                    var parts = Next().Split(':');
+                    var parts = Parts("--start-orbit", Next(), 2, 3, "STAR:PLANET[:MOON]");
                     o.StartOrbit = (int.Parse(parts[0]), int.Parse(parts[1]), parts.Length > 2 ? int.Parse(parts[2]) : null);
                     break;
                 }
                 case "--start-site":
                 {
-                    var parts = Next().Split(':');
+                    var parts = Parts("--start-site", Next(), 2, 2, "X:Y");
                     o.StartSite = (int.Parse(parts[0]), int.Parse(parts[1]));
                     if (o.StartSite.Value.X is < 0 or >= Crateris.Core.Systems.SurfaceMap.Width
                             || o.StartSite.Value.Y is < 0 or >= Crateris.Core.Systems.SurfaceMap.Height)
@@ -375,13 +374,13 @@ public sealed class Options
                 }
                 case "--start-at":
                 {
-                    var parts = Next().Split(':');
+                    var parts = Parts("--start-at", Next(), 2, 2, "X:Y");
                     o.StartAt = (short.Parse(parts[0]), short.Parse(parts[1]));
                     break;
                 }
                 case "--start-quasispace":
                 {
-                    var parts = Next().Split(':');
+                    var parts = Parts("--start-quasispace", Next(), 2, 2, "X:Y");
                     o.StartQuasiSpace = (short.Parse(parts[0]), short.Parse(parts[1]));
                     break;
                 }
@@ -399,6 +398,14 @@ public sealed class Options
         if (o.StartEncounter != null && (o.StartBattle != null || o.StartOrbit != null || o.StartVisit || o.StartDocked))
             throw new ArgumentException("--start-encounter can't be used with --start-battle, --start-orbit, --start-visit or --start-docked");
         return o;
+    }
+
+    // An option's colon-separated value, between min and max parts (audit finding F37: not indexed past its end).
+    private static string[] Parts(string option, string value, int min, int max, string form)
+    {
+        var parts = value.Split(':');
+        return parts.Length >= min && parts.Length <= max ? parts
+            : throw new ArgumentException($"{option} is {form}, not {value}");
     }
 
     // --show-report's RESOURCE[:ENTRY].

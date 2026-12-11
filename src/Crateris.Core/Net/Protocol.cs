@@ -254,6 +254,46 @@ public static class Protocol
     public const int DefaultPort = 24642;
 
     /// <summary>
+    /// A port's number from a command line: 1 to 65535, or an
+    /// <see cref="ArgumentException"/> naming <paramref name="what"/>.
+    /// </summary>
+    public static int ParsePort(string text, string what) =>
+        int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int port)
+        && port is >= 1 and <= 65535
+            ? port
+            : throw new ArgumentException($"{what}'s port is a number from 1 to 65535, not \"{text}\"");
+
+    /// <summary>
+    /// --join's HOST[:PORT] (audit finding F37): a name or IPv4 address with
+    /// an optional port after its colon; an IPv6 address bare (its colons
+    /// its own, no port) or in brackets with an optional port after them
+    /// (<c>[::1]:5000</c>). The port null when not given.
+    /// </summary>
+    public static (string Address, int? Port) ParseJoinTarget(string target)
+    {
+        if (target.StartsWith('['))
+        {
+            int close = target.IndexOf(']');
+            if (close < 2)
+                throw new ArgumentException($"--join's address \"{target}\" has no closing ]");
+            string inside = target[1..close], rest = target[(close + 1)..];
+            if (rest.Length == 0)
+                return (inside, null);
+            if (rest[0] != ':')
+                throw new ArgumentException($"--join's address \"{target}\" has something after its ] that isn't :PORT");
+            return (inside, ParsePort(rest[1..], "--join"));
+        }
+        int colon = target.IndexOf(':');
+        if (colon < 0)
+            return (target, null);
+        if (target.IndexOf(':', colon + 1) >= 0)
+            return (target, null);   // a bare IPv6 address: its colons are its own
+        if (colon == 0)
+            throw new ArgumentException($"--join's address \"{target}\" has no host before its port");
+        return (target[..colon], ParsePort(target[(colon + 1)..], "--join"));
+    }
+
+    /// <summary>
     /// "None" for a view sent by RPC (no talk, not docked): one zero byte,
     /// as Godot's RPC doesn't deliver an empty byte array (the call fails
     /// on arrival, "Method not found"). No view's encoding starts with 0.
