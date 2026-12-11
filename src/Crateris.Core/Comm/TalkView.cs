@@ -155,8 +155,9 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
             foreach (var (at, sold) in visit.Talks[t].Sales)
                 if (t > talkFrom || at >= eventFrom)
                     (sale, seller) = (sold, visit.SellerOf(t, at));
+            bool join = false;   // each talk's tracks its own
             foreach (var e in visit.Talks[t].Events.Skip(t == talkFrom ? eventFrom : 0))
-                AddLine(lines, speakers, e);
+                AddLine(lines, speakers, e, ref join);
         }
         var talk = visit.Talk;
         string script = (talk ?? visit.Talks.LastOrDefault())?.Script.Phrases.Name ?? "";
@@ -174,20 +175,30 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
     // speaker), or what's spliced into the last (its speaker the track's:
     // what's spliced on plays as the track's pages, the callback a line
     // without a clip names left to the track's own, as every script that
-    // has callbacks gives each line a clip).
-    private static void AddLine(List<string> lines, List<string> speakers, TalkEvent e)
+    // has callbacks gives each line a clip). A track after voiced words
+    // spliced on (SpliceMultiTrack's no_page_break: the Melnorme's
+    // NPCNumber between SOLD_LIFE_DATA1 and 2) joins the last line, its
+    // first page appended to the last subtitle (trackplayer.c's last_sub,
+    // audit finding F30); <paramref name="join"/> carries that between events.
+    private static void AddLine(List<string> lines, List<string> speakers, TalkEvent e, ref bool join)
     {
         switch (e)
         {
+            case LineQueued { Clip: not null } l when join && lines.Count > 0:
+                lines[^1] += l.Text;
+                join = false;
+                break;
             case LineQueued { Clip: not null } l:
                 lines.Add(l.Text);
                 speakers.Add(l.Callback ?? "");
+                join = false;
                 break;
             case LineQueued l when lines.Count > 0:
                 lines[^1] += l.Text;
                 break;
             case MultiTrackQueued m when lines.Count > 0:
                 lines[^1] += System.Text.Encoding.UTF8.GetString(m.TextBytes);
+                join |= m.ClipNames.Count > 0;
                 break;
         }
     }
@@ -232,8 +243,9 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
         }
         var lines = new List<string>();
         var speakers = new List<string>();
+        bool join = false;
         for (int i = from; i < events.Count; ++i)
-            AddLine(lines, speakers, events[i]);
+            AddLine(lines, speakers, events[i], ref join);
         // The bio data the player's last reply sold (the Melnorme's), counted down on their screen.
         BioSale? bioSale = null;
         foreach (var (at, sold) in talk.BioSales)
@@ -254,8 +266,9 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
     {
         var lines = new List<string>();
         var speakers = new List<string>();
+        bool join = false;
         foreach (var e in talk.Events)
-            AddLine(lines, speakers, e);
+            AddLine(lines, speakers, e, ref join);
         return new TalkView(VisitStep.Meeting, talk.Script.Phrases.Name, lines, new List<string>(),
             Speakers: SpeakersOf(speakers), Screen: TalkScreen.Of(talk, 0));
     }

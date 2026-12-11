@@ -337,6 +337,18 @@ public class SlylandroMeetingTests
         // "nine hundred fifty six": its three words' clips, the text one piece.
         Assert.Equal(4, m.Talk.Events.Skip(from).OfType<MultiTrackQueued>().ElementAt(1).Clips);
         Assert.Equal(3, world.Story.Get("SLYLANDRO_PROBE_ID"));
+        // The track after voiced words spliced on joins their page (no_page_break, audit finding F30): the view
+        // has a line for each track, the phrase after the number on the number's line.
+        var events = m.Talk.Events;
+        int joined = Enumerable.Range(from + 1, events.Count - from - 1)
+            .Count(i => events[i] is LineQueued { Clip: not null } && events[i - 1] is MultiTrackQueued { Clips: > 0 });
+        Assert.True(joined > 0);
+        var tracks = Enumerable.Range(from, events.Count - from).Where(i => events[i] is LineQueued { Clip: not null })
+            .Select(i => m.Talk.TrackOf(i)).Distinct().Count();
+        var view = TalkView.Of(m)!;
+        Assert.Equal(tracks, view.Lines.Count);
+        Assert.Contains(view.Lines, l => l.Contains("956.2"));
+        Assert.True(view.Screen is null || view.Screen.Changes.All(c => c.Line <= view.Lines.Count));
 
         // In hyperspace, the answerer's own place (a guest's).
         var hyper = NewGame("g");

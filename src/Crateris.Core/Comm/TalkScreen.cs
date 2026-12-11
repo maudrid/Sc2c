@@ -209,7 +209,9 @@ public sealed record TalkScreen(int ColorMap, IReadOnlyList<CommAnimationFlags> 
                     talking = t.Enabled;
                     break;
                 case LineQueued { Clip: not null } when shown:
-                    tracks.Add(talk.TrackOf(i));
+                    // A track joined to the last (no_page_break) is the last's line (TalkView.AddLine).
+                    if (talk.TrackOf(i) is var track && (tracks.Count == 0 || tracks[^1] != track))
+                        tracks.Add(track);
                     break;
                 case TalkWait w when shown && !finished:
                     // The lines up to the track have played: what the script
