@@ -1105,9 +1105,10 @@ public sealed class SystemGroups
                 {
                     // A fleeing group's 0 is its way out, not an intercept, and its OrbitPos
                     // a facing (0-15) that can be past the system's worlds: UQM turns it into
-                    // the destination, harmless there (reinitNpcs puts it back after the
-                    // talk), but here the groups fly on for others meanwhile and a save
-                    // then won't load. It keeps 0 (the draw is kept, for UQM's sequence).
+                    // the destination, harmless there (the royalists' talk always ends in a
+                    // battle, and DoMissions' IPNL_INTERCEPT_PLAYER puts 0 back), but here
+                    // the groups fly on for others meanwhile and a save then won't load.
+                    // It keeps 0 (the draw is kept, for UQM's sequence).
                     if ((g.Task & ~(IpGroup.IgnoreFlagship | IpGroup.ReformGroup)) != IpGroup.Flee)
                         g.DestLoc = g.OrbitPos;
                     g.OrbitPos = (byte)UqmMath.NormalizeFacing((int)R(d, "NotifyOthers"));

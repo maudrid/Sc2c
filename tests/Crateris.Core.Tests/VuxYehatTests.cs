@@ -270,9 +270,10 @@ public class VuxYehatTests
 
     // F06: the royalists fleeing after the revolt (the rebellion check: DestLoc 0, OrbitPos still a facing) while a
     // player orbits the Yehat homeworld. The talk's stand-down (NotifyOthers IPNL_ALL_CLEAR) turned UQM's fleeing
-    // group's destination into that facing, past the system's worlds; UQM's reinitNpcs puts it back after the talk,
-    // but the port saves during the talk (the autosave) and refused that save on load, and the groups flew on with
-    // it for the guest in the system. A fleeing group keeps its way out.
+    // group's destination into that facing, which can be past the system's worlds; in UQM the talk always ends in a
+    // battle and DoMissions' IPNL_INTERCEPT_PLAYER puts 0 back, but the port saves during the talk (the autosave) and
+    // refused that save on load, and the groups flew on with it for the guest in the system. A fleeing group keeps
+    // its way out, and its random facing is still drawn (UQM's sequence).
     [ContentFact]
     public void TheRoyalistsFleeingKeepTheirWayOutWhileTheHomeworldTalks()
     {
@@ -299,6 +300,7 @@ public class VuxYehatTests
         var m = Assert.IsType<Meeting>(world.MeetingOf("h"));
         Assert.IsType<YehatScript>(m.Talk!.Script);
         Assert.All(fleeing, g => Assert.Equal((IpGroup.Flee | IpGroup.IgnoreFlagship, (byte)0), (g.Task, g.DestLoc)));
+        Assert.Contains(fleeing, g => g.OrbitPos != 15);   // the draw made
 
         // A save during the talk loads.
         var loaded = HostSave.FromJson(HostSave.ToJson(world), SystemGroupTests.Systems.Value, TestContent.Shapes);
