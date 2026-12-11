@@ -615,6 +615,23 @@ public class WreckTests
         Assert.False(world.Snapshot().Ships.Single().Wrecked);
     }
 
+    // Audit finding F53: the flagship and the enemy's last ship dying together, a guest still flying: the game over,
+    // no win and no salvage for the guest (UQM's UninitEncounter not reached).
+    [Fact]
+    public void TheFlagshipDyingAsAGuestWinsPaysNoSalvage()
+    {
+        var world = NewWorld(2);
+        var wb = Started(world);
+        uint before = world.Find("g1")!.Ship.Hold.ResourceUnits;
+        Kill(wb.Battle, Fighter(wb, "host").Starship);
+        Kill(wb.Battle, wb.Enemy);
+        RunOut(world, wb);
+        Assert.True(world.GameOver);
+        Assert.Equal(BattleOutcome.Lost, wb.Outcome);
+        Assert.Equal((0u, 0u), (wb.SalvagePaid, Fighter(wb, "g1").Salvage));
+        Assert.Equal(before, world.Find("g1")!.Ship.Hold.ResourceUnits);
+    }
+
     [Fact]
     public void AGuestsDeathIsntTheGameOver()
     {

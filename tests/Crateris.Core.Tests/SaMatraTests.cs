@@ -98,8 +98,12 @@ public class SaMatraTests
     // The player retreats from their meeting's battle.
     private static void Retreat(GameWorld world, string id)
     {
-        for (int i = 0; i < 600 && world.Find(id)!.Ship.Battle is not null; ++i)
+        for (int i = 0; i < 600 && world.Find(id)!.Ship.Battle is { } wb; ++i)
         {
+            // Its crew kept up: a retreat, not a death (the guards can kill it first, and after the game over no
+            // meeting ends: audit finding F53).
+            if (wb.FighterOf(id)?.Starship.RaceDesc is { } rd)
+                rd.CrewLevel = rd.MaxCrew;
             foreach (var p in world.Players.Where(p => p.Present))
                 world.SubmitInput(p.Id, world.Frame + 1, p.Id == id ? ShipInput.TakeOff : ShipInput.None);
             world.Step();

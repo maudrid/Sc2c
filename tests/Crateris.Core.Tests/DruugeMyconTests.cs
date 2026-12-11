@@ -270,6 +270,27 @@ public class DruugeMyconTests
         Assert.True(Said(m.Talk!, "HSTL_TRADE_WORLD_HELLO_2"));
     }
 
+    // Audit finding F53: a meeting's battle in which the flagship is lost: the game over, the meeting isn't ended
+    // after it (no group written back, no notices, no talk after it), the world stopped.
+    [ContentFact]
+    public void AMeetingsBattleLostWithTheFlagshipEndsNoMeetingAfter()
+    {
+        var world = NewGame();
+        world.Story!.Set("DRUUGE_MANNER", 1);
+        var m = Orbit(world, "h", Star(world, "DRUUGE_DEFINED"), 0);
+        Assert.True(world.EncounterChoice("h", EncounterAction.Hail));
+        MeetingTests.HearClosing(world, "h");
+        Assert.Equal(MeetingStep.Battle, m.Step);
+        var wb = m.Battle!;
+        for (int i = 0; i < 200 && !WorldBattleTests.Warped(wb.Battle); ++i)
+            world.Step();
+        WorldBattleTests.Kill(wb.Battle, WorldBattleTests.Fighter(wb, "h").Starship);
+        for (int i = 0; i < 400 && !world.GameOver; ++i)
+            world.Step();
+        Assert.True(world.FlagshipLost);
+        Assert.Equal(MeetingStep.Battle, m.Step);
+    }
+
     [ContentFact]
     public void AMaulerIsBoughtOnlyWhileTheHostsFleetHasRoomAndFuelFillsTheAnsweringShipsTanks()
     {

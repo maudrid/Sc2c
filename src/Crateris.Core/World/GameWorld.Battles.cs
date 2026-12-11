@@ -802,7 +802,9 @@ public sealed partial class GameWorld
         // needs the flagship's crew (comm.c: CrewEnlisted not ~0); a carrier whose last crew went in the
         // frame it reached the gate is lost, the game over (endgame item 3); won, it is the victory (item 6: below).
         bool gateWon = battle.GateReachedBy is { } carrier && survivors.Any(f => f.Starship == carrier);
-        bool won = survivors.Count > 0 && (battle.BattleCounter[1] == 0 || gateWon);
+        // The game over (the flagship lost here or in another battle this frame): no win, no salvage (UQM's
+        // UninitEncounter isn't reached: audit finding F53).
+        bool won = !GameOver && survivors.Count > 0 && (battle.BattleCounter[1] == 0 || gateWon);
         wb.Outcome = won ? BattleOutcome.Won : BattleOutcome.Lost;
         // UninitEncounter's npc_built_ship_q: those destroyed are gone (on a win, every
         // one), the rest keeping the crew recorded (UpdateShipFragCrew, as each died,

@@ -813,6 +813,8 @@ public sealed partial class GameWorld
     /// </summary>
     private void AfterMeetingBattles()
     {
+        if (GameOver)
+            return;   // the world stops (decision 12): no meeting ends after it (audit finding F53)
         foreach (var p in _players)
         {
             if (p.Ship.Meeting is not { Step: MeetingStep.Battle, Battle: { } wb } m)
