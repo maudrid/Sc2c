@@ -757,9 +757,10 @@ public partial class Main : Node2D
         }).ContinueWith(t => CallDeferred(MethodName.SetStatus, $"Hosting on port {port}. {t.Result}"));
     }
 
-    // How long a guest's connection may leave the host's reliable packets unacknowledged before ENet lets it go
-    // (ENet's own default: 5 to 30 s). A guest that only stops sending input is let go sooner by the session
-    // (HostSession.DeadSeconds); this frees the slot of one gone altogether, longer than a stall of either game.
+    // How long either end of a guest's connection may leave the other's reliable packets unacknowledged before ENet
+    // lets it go (ENet's own default: 5 to 30 s; set on both ends). A guest that only stops sending input is let go
+    // sooner by the session (HostSession.DeadSeconds); this frees the slot of one gone altogether, and outlasts a
+    // stall of either game shorter than it.
     private const int GuestTimeoutMs = 10000;
 
     // The host's last frame's time, and a gap since it that counts as the game held up (HostSession.HeldUp).
@@ -1035,8 +1036,13 @@ public partial class Main : Node2D
         // The hello, a raw packet led by this client's version (protocol 47), says whether this client plays the intro
         // at a first join (the endgame plan's item 9).
         Multiplayer.ConnectedToServer += () =>
+        {
+            // The host's packets may go unacknowledged as long as the host lets this guest's (GuestTimeoutMs), so a
+            // stall of the host's game short of that keeps the connection from this side too.
+            peer.GetPeer(1)?.SetTimeout(32, GuestTimeoutMs, GuestTimeoutMs);
             ((SceneMultiplayer)Multiplayer).SendBytes(Protocol.EncodeHandshake(new Protocol.Hello(_playerId, _name, !_options.SkipIntro), _handshakeVersion),
                 1, MultiplayerPeer.TransferModeEnum.Reliable);
+        };
         Multiplayer.ConnectionFailed += () => Fail($"Could not reach {_options.Address}:{_options.Port}.");
         Multiplayer.ServerDisconnected += () =>
         {
@@ -1219,8 +1225,9 @@ public partial class Main : Node2D
                     // Connections with no hello in time, or not a hello, and a player's dead old connection a new
                     // one replaced, are closed (audit findings F10 and F11).
                     // Each still connected closed as usual (its slot freed as ENet lets it go: GuestTimeoutMs).
-                    // A frame long after the last (the host's game held up) read no input meanwhile: the guests'
-                    // silences are counted from now.
+                    // A frame long after the last (the host's game held up) read no input meanwhile: the stall is
+                    // left out of the guests' silences. (A host whose every frame takes that long excuses every gap:
+                    // only ENet's GuestTimeoutMs lets a dead guest go then.)
                     ulong ticks = Time.GetTicksMsec();
                     if (_lastHostFrameMs != 0 && ticks - _lastHostFrameMs > HeldUpMs)
                         _host.HeldUp((ticks - _lastHostFrameMs) / 1000.0);

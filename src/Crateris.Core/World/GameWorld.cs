@@ -685,6 +685,12 @@ public sealed partial class GameWorld
             foreach (var (id, action, meeting) in choices)
                 EncounterChoice(id, action, meeting);
         }
+        // Co-op: a Melnorme talk's "buy" or "sell" offered again once a gift or another's find gives something
+        // to trade (audit finding F18). Not during a pause, whose held replies are for the set offered.
+        if (!paused)
+            foreach (var p in _players)
+                if (p.Ship.Meeting?.Talk?.Script is Comm.Scripts.MelnormeScript melnorme)
+                    melnorme.TradeChanged();
         if (!paused && _heldClosings.Count > 0)
         {
             // Meetings' closing lines gone through during a pause: their

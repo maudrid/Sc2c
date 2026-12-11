@@ -1302,18 +1302,11 @@ public sealed class HostSession
     public void Connected(long peer) => _connected[peer] = Clock();
 
     /// <summary>
-    /// The connections to close now (each once): those that said something
-    /// that isn't a hello, or no hello that put them in the game within
-    /// <see cref="HelloSeconds"/> (audit finding F10), a player's old
-    /// connection a new one replaced, and a guest's that has sent no input
-    /// for <see cref="DeadSeconds"/> (F11). Their players, if any, have
-    /// already left; their closing (ENet's peer disconnected) finds nothing more to do.
-    /// </summary>
-    /// <summary>
     /// The host's own game was held up <paramref name="seconds"/> (a
     /// stall: a slow disk, a debugger), reading nothing meanwhile: the
-    /// connections' silences and hello waits start again from now, so input
-    /// still unread isn't taken for a dead guest (review of audit finding F11).
+    /// stall's time is left out of the connections' silences and hello
+    /// waits, so input still unread isn't taken for a dead guest (review of
+    /// audit finding F11).
     /// </summary>
     public void HeldUp(double seconds)
     {
@@ -1323,6 +1316,14 @@ public sealed class HostSession
             _connected[peer] += seconds;
     }
 
+    /// <summary>
+    /// The connections to close now (each once): those that said something
+    /// that isn't a hello, or no hello that put them in the game within
+    /// <see cref="HelloSeconds"/> (audit finding F10), a player's old
+    /// connection a new one replaced, and a guest's that has sent no input
+    /// for <see cref="DeadSeconds"/> (F11). Their players, if any, have
+    /// already left; their closing (ENet's peer disconnected) finds nothing more to do.
+    /// </summary>
     public IReadOnlyList<long> TakePeersToDrop()
     {
         double now = Clock();

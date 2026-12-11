@@ -791,10 +791,17 @@ public class FleetBattleTests
             if (phoenix)
             {
                 sawPhoenix = true;
+                // Warping out (DoRunAway's mass): no rebirth, so it's dying (review round 1).
+                var mass = pkunk.Ship!.MassPoints;
+                pkunk.Ship.MassPoints = Battle.MaxShipMass * 10;
+                Assert.False(pkunk.RebirthPending());
+                Assert.Empty(SavedFleet(world));
+                pkunk.Ship.MassPoints = mass;
                 // The phoenix's frame: it marks the ship (the save's same answer from then on).
                 RunDisarmed(world, wb, 1);
                 Assert.Equal(Battle.MaxShipMass + 1, pkunk.Ship!.MassPoints);
                 Assert.Equal(new[] { ("PKUNK_SHIP", 8, 0) }, SavedFleet(world));
+                Assert.False(pkunk.RebirthPending());   // the phoenix gone with its frame: the mark says it now
             }
             else
                 sawNone = true;

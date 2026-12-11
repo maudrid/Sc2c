@@ -104,8 +104,10 @@ public sealed class PkunkShip : IShipCode
         rd.Postprocess = e => Postprocess(battle, e, p);
         rd.Intelligence = (ship, concerns, count) => Intelligence(battle, ship, concerns, count, p);
         battle.ShipState<Insults>().LastSound = 0;
-        // The phoenix still in the battle: the ship is reborn when its crew runs out (F17: GameWorld.FleetForSave).
-        starship.RebirthPending = () => p.Phoenix is { } phoenix && battle.List.Elements.Contains(phoenix);
+        // The phoenix still in the battle and the ship not warping out: the ship is reborn when its crew runs out
+        // (F17: GameWorld.FleetForSave). A fleeing Pkunk dies for good (intercept_pkunk_death's GRAVITY_MASS test).
+        starship.RebirthPending = () => p.Phoenix is { } phoenix && battle.List.Elements.Contains(phoenix)
+            && starship.Ship is { } ship && !Battle.GravityMass(ship.MassPoints + 1);
         return rd;
     }
 
@@ -236,6 +238,8 @@ public sealed class PkunkShip : IShipCode
             return;
         }
 
+        // The phoenix dies now: no longer watching (its element's slot may be handed out again: RebirthPending).
+        p.Phoenix = null;
         var ship = starShip.Ship!;
         if (!Battle.GravityMass(ship.MassPoints + 1))
         {

@@ -258,22 +258,36 @@ public class MelnormeTests
         var m = Meet(world, "g");
         world.PutInSystem("h", NoSphereStar);   // near enough to give bio data
         Frames(world, 1);
+        world.Story!.Set("WHY_MELNORME_PURPLE", 1);   // asked already (anyone): "why_turned_purple" not offered
         Choose(world, "g", "buy");
         Assert.True(Said(m.Talk!, "NEED_CREDIT"));
         Assert.False(Offered(m.Talk!, "buy"));
-        world.Host.Ship.Hold.Credits = 100;
-        Assert.Equal(TradeRefusal.None, world.Give(Credits("h", "g", 100)));
         Choose(world, "g", "sell");   // nothing to sell: "sell" gone, back to business
         Assert.True(Said(m.Talk!, "NOTHING_TO_SELL"));
-        Assert.False(Offered(m.Talk!, "sell"));
-        Assert.True(Offered(m.Talk!, "buy"));   // the credits given count
+        // Both tried with nothing: only goodbye is left (UQM's).
+        Assert.Equal(new[] { Scripts["melnorm"].PhraseNumber("goodbye") }, m.Talk!.Replies.Select(r => r.Phrase));
+        Frames(world, 3);
+        Assert.Equal(new[] { Scripts["melnorm"].PhraseNumber("goodbye") }, m.Talk.Replies.Select(r => r.Phrase));
+
+        // Credits given: "buy" offered again at once, a fresh set (a choice from the old one refused).
+        int round = m.Round;
+        world.Host.Ship.Hold.Credits = 100;
+        Assert.Equal(TradeRefusal.None, world.Give(Credits("h", "g", 100)));
+        Frames(world, 1);
+        Assert.True(Offered(m.Talk, "buy"));
+        Assert.False(Offered(m.Talk, "sell"));
+        Assert.NotEqual(round, m.Round);
+        Assert.False(world.ChooseReply("g", 0, round));   // the old set's
+        Frames(world, 3);
+        Assert.Equal(2, m.Talk.Replies.Count);   // once
+
+        // Bio data given: "sell" too, and it's sold.
         world.Host.Ship.Hold.SetBioData(5);
         Assert.Equal(TradeRefusal.None, world.Give(new Gift("h", "g", 0, new int[8], 5)));
-        Choose(world, "g", "buy");
-        Choose(world, "g", "done_buying");
-        Assert.True(Offered(m.Talk!, "sell"));   // the bio data given can be sold
+        Frames(world, 1);
+        Assert.True(Offered(m.Talk, "sell"));
         Choose(world, "g", "sell");
-        Assert.True(Offered(m.Talk!, "sell_life_data"));
+        Assert.True(Offered(m.Talk, "sell_life_data"));
     }
 
     // The guest stranded (no fuel, bio data, credits or rainbow worlds) by a Melnorme ship, down to business.

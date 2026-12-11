@@ -4,7 +4,7 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 
 **Reach** says who can make it happen: **Play** in normal play (one player or several); **Co-op** only with several players; **Mod** only a modified client from an invited guest; **Host** only a hostile or broken host (the client trusts the host); **Save** only a hand-edited or corrupt save; **Content** only a damaged content package; **Test** only a testing option; **Latent** nothing in the game reaches it today. **rare** means it needs an unlikely timing or setup.
 
-**Status:** F01, F02 and F16 fixed (`c3ccaf8`), F03 and F09 (`7e22585`), F04 (`50682cd`), F05 (`1c470a6`), F06 (`e41a413`), F07 (`f77e8d9`), F08 (`1fc2db4`), F10 (`ae42faf`), F11 (`ae42faf`), F12 (`42fbdc6`), F13 (`f01d9fb`), F14 (`b6b98db`), F15 (`b6b98db`), F17 (`3d2d6e8`), F18 (`1d90d14`), F19 (`4c83cec`), F20 (`7b947c6`), F21 (`19d01a9`), F22 (`2a9c360`); the rest open. F72 to F74 were added after the merge (F72 and F73 by the sweep F16 asked for, F74 by F03's review), out of severity order to keep the numbers. Mark an item done here (with its commit) as it's fixed.
+**Status:** F01, F02 and F16 fixed (`c3ccaf8`), F03 and F09 (`7e22585`), F04 (`50682cd`), F05 (`1c470a6`), F06 (`e41a413`), F07 (`f77e8d9`), F08 (`1fc2db4`), F10 (`ae42faf`), F11 (`ae42faf`), F12 (`42fbdc6`), F13 (`f01d9fb`), F14 (`b6b98db`), F15 (`b6b98db`), F17 (`3d2d6e8`), F18 (`1d90d14`), F19 (`4c83cec`), F20 (`7b947c6`), F21 (`19d01a9`), F22 (`2a9c360`), F23 (`66b265c`); the rest open. F72 to F74 were added after the merge (F72 and F73 by the sweep F16 asked for, F74 by F03's review), out of severity order to keep the numbers. Mark an item done here (with its commit) as it's fixed.
 
 ## High
 
@@ -42,7 +42,7 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 | F20 | **Fixed** (`7b947c6`): Another player's portal in reach sends a ship sitting on a portal back into QuasiSpace | 05-01 | Co-op, rare |
 | F21 | **Fixed** (`19d01a9`): When a ship dies in the Last Battle, about half the sentinels chasing it skip the random retarget `differences.md` row 48 asks for | 07-02 | Play |
 | F22 | **Fixed** (`2a9c360`): The Sa-Matra's sentinel bounce angle and home distances aren't seam-aware in the 1.5× arena, the one place row 49's conversions miss (UQM uses the same raw deltas): record in row 49 or convert | 07-03 | Play, rare |
-| F23 | Orz marines' marks are left in the enemy captain's window: when a Shofixti's Glory Device kills them aboard a surviving teammate (and, latent, when a fleet Orz leaves) | 08-02, CMB-03, L08-2 | Co-op |
+| F23 | **Fixed** (`66b265c`): Orz marines' marks are left in the enemy captain's window: when a Shofixti's Glory Device kills them aboard a surviving teammate (and, latent, when a fleet Orz leaves) | 08-02, CMB-03, L08-2 | Co-op |
 | F24 | The Orz finds its turret as "the element after the ship"; when a turret can't be allocated it acts on whatever follows (inherited from UQM, likelier with co-op's fuller lists) | CMB-02, 08-01 | Play, rare |
 | F25 | The hypnotised captain's Ur-Quan group can be dropped or vortexed early for other players (cosmetic; Gemini's suggested radius fix would depart from UQM: see *Dropped*) | 12-03 | Co-op |
 | F26 | A guest's devices left in a container at the Umgah world, not where the journey ship waits, when the guest's closing starts the hypnosis journey in the save's copy (cosmetic: the owner gets them back on rejoin) | 05-02 | Co-op, rare |

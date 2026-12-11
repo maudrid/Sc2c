@@ -583,6 +583,25 @@ public sealed class Talk : ITalkStory
     private bool _dropped;
 
     /// <summary>
+    /// Co-op: the replies offered, while the player has yet to choose,
+    /// replaced by those <paramref name="offer"/> adds: a fresh set, its own
+    /// round, so a choice made from the old one is refused. For a reply
+    /// that co-op makes possible mid-talk (the Melnorme's "buy" once another
+    /// player has given credits: audit finding F18); UQM's one player can't.
+    /// Nothing if no replies are offered.
+    /// </summary>
+    public void Reoffer(Action offer)
+    {
+        if (!Started || Ended || _dropped || _offered.Count == 0)
+            return;
+        _offered.Clear();
+        offer();
+        if (_offered.Count == 0)
+            throw new InvalidOperationException("a talk offered again offers a reply");
+        EndIfSilent();
+    }
+
+    /// <summary>
     /// Whether the talk, dropped now before its end, would leave something
     /// of what it has done unsettled (<see cref="CommScript.SettlesWhenDropped"/>):
     /// started, not ended, not dropped already.
