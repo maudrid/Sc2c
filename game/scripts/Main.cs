@@ -130,10 +130,13 @@ public partial class Main : Node2D
         _dataDir = DataDirectory();
         _systems = SystemCatalog.Load(_dataDir);
         _ships = ShipDescriptions.Load(_dataDir);
-        // The backdrop covers the window as it is (audit finding F38): a control under no control is laid out on the viewport.
-        var backdrop = new ColorRect { Color = new Color(0.03f, 0.03f, 0.05f) };
+        // The backdrop covers the window as it is (audit finding F38). A control under this Node2D would be laid out on
+        // its empty rect, so it sits on a layer of its own, below everything, laid out on the viewport.
+        var backdropLayer = new CanvasLayer { Layer = -1 };
+        AddChild(backdropLayer);
+        var backdrop = new ColorRect { Color = new Color(0.03f, 0.03f, 0.05f), MouseFilter = Control.MouseFilterEnum.Ignore };
         backdrop.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        AddChild(backdrop);
+        backdropLayer.AddChild(backdrop);
         // The system screen sits on the right; the status and menus on the left.
         var systemScreenAt = new Vector2(1024 - SisScreen.Size.X - 12, (768 - SisScreen.Size.Y) / 2);
         _view = new HyperspaceView(_systems.Map) { Position = systemScreenAt };
@@ -753,6 +756,7 @@ public partial class Main : Node2D
     // The router's forwarding this game opened (OpenPortWithUpnp), taken back as the game ends (audit finding F36).
     private Upnp? _upnp;
     private int _upnpPort;
+    private bool _upnpClosed;   // the game ending: a forwarding made after it is taken back at once
     private readonly object _upnpLock = new();
 
     // Ask the router to forward the port (OpenRA-style). Runs in the
@@ -767,12 +771,23 @@ public partial class Main : Node2D
             int result = upnp.Discover(2000, 2, "");
             if (result != (int)Upnp.UpnpResult.Success || upnp.GetGateway() is not { } gw || !gw.IsValidGateway())
                 return "No UPnP router found; forward the port by hand if friends can't connect.";
-            if (upnp.AddPortMapping(port, port, "Attack on Crateris", "UDP") != (int)Upnp.UpnpResult.Success)
-                return "The router refused to open the port; forward it by hand.";
             lock (_upnpLock)
+            {
+                // The game ending while the router was found (or as it opens the port: the lock held through it, so
+                // the ending waits for it and then takes it back): no forwarding left behind.
+                if (_upnpClosed)
+                    return "";
+                if (upnp.AddPortMapping(port, port, "Attack on Crateris", "UDP") != (int)Upnp.UpnpResult.Success)
+                    return "The router refused to open the port; forward it by hand.";
                 (_upnp, _upnpPort) = (upnp, port);
-            return $"Port {port} opened on the router. Friends join with {upnp.QueryExternalAddress()}:{port}";
-        }).ContinueWith(t => CallDeferred(MethodName.SetStatus, $"Hosting on port {port}. {t.Result}"));
+            }
+            return $"Port {port} opened on the router. Friends join with {Protocol.AddressText(upnp.QueryExternalAddress())}:{port}";
+        }).ContinueWith(t =>
+        {
+            string said = t.IsFaulted ? "Couldn't ask the router to open the port; forward it by hand." : t.Result;
+            if (IsInstanceValid(this) && !_upnpClosed)
+                CallDeferred(MethodName.SetStatus, $"Hosting on port {port}. {said}");
+        });
     }
 
     // The port's forwarding taken back from the router (once; it blocks while the router answers).
@@ -780,7 +795,10 @@ public partial class Main : Node2D
     {
         Upnp? upnp;
         lock (_upnpLock)
+        {
+            _upnpClosed = true;
             (upnp, _upnp) = (_upnp, null);
+        }
         if (upnp is not null && upnp.DeletePortMapping(_upnpPort, "UDP") is var r && r != (int)Upnp.UpnpResult.Success)
             Log($"The router didn't take back port {_upnpPort}'s forwarding ({(Upnp.UpnpResult)r})");
     }
@@ -1056,7 +1074,7 @@ public partial class Main : Node2D
         var err = peer.CreateClient(_options.Address, _options.Port);
         if (err != Error.Ok)
         {
-            Fail($"Could not connect to {_options.Address}:{_options.Port} ({err}).");
+            Fail($"Could not connect to {Protocol.AddressText(_options.Address)}:{_options.Port} ({err}).");
             return;
         }
         Multiplayer.MultiplayerPeer = peer;
@@ -1071,7 +1089,7 @@ public partial class Main : Node2D
             ((SceneMultiplayer)Multiplayer).SendBytes(Protocol.EncodeHandshake(new Protocol.Hello(_playerId, _name, !_options.SkipIntro), _handshakeVersion),
                 1, MultiplayerPeer.TransferModeEnum.Reliable);
         };
-        Multiplayer.ConnectionFailed += () => Fail($"Could not reach {_options.Address}:{_options.Port}.");
+        Multiplayer.ConnectionFailed += () => Fail($"Could not reach {Protocol.AddressText(_options.Address)}:{_options.Port}.");
         Multiplayer.ServerDisconnected += () =>
         {
             if (_player?.GameOver == true)
@@ -1089,7 +1107,7 @@ public partial class Main : Node2D
                 GetTree().CreateTimer(1.0).Timeout += () => Finish(1);
             }
         };
-        SetStatus($"Connecting to {_options.Address}:{_options.Port}...");
+        SetStatus($"Connecting to {Protocol.AddressText(_options.Address)}:{_options.Port}...");
     }
 
     // A welcome from the host (a raw packet, protocol 47): one from a host of another version is a refusal saying so.
@@ -1118,7 +1136,7 @@ public partial class Main : Node2D
         _inputDelay = _welcome.InputDelayFrames;
         _connected = true;
         _introJoinAsked = false;
-        _status = $"Playing in the game at {_options.Address}:{_options.Port}.";
+        _status = $"Playing in the game at {Protocol.AddressText(_options.Address)}:{_options.Port}.";
         _player?.Notify(_welcome.Message);
         // A first join's intro (the endgame plan's item 9): on this screen alone, the ship joining when it ends.
         if (welcome.Result == JoinResult.Intro && _player != null)

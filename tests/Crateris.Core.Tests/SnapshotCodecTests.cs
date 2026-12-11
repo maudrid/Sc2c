@@ -826,5 +826,9 @@ public class SnapshotCodecTests
             Assert.Throws<ArgumentException>(() => Protocol.ParseJoinTarget(bad));
         Assert.Equal(65535, Protocol.ParsePort("65535", "--port"));
         Assert.Throws<ArgumentException>(() => Protocol.ParsePort("-1", "--port"));
+        // Shown back as --join takes it (the review of F37).
+        Assert.Equal("[fe80::1]", Protocol.AddressText("fe80::1"));
+        Assert.Equal("example.org", Protocol.AddressText("example.org"));
+        Assert.Equal(("fe80::1", 7), Protocol.ParseJoinTarget($"{Protocol.AddressText("fe80::1")}:7"));
     }
 }

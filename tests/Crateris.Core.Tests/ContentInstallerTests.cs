@@ -385,6 +385,8 @@ public sealed class ContentInstallerTests : IDisposable
                 ContentInstaller.Download(http, _base + path, Destination, expectedSha256: _hash,
                     expectedSize: _package.Length - 1));
             Assert.Contains("not kept", e.Message);
+            // A size said up front is refused before anything's written; one not said, as it grows past it.
+            Assert.Equal(path == "package", e.Message.StartsWith("The download is "));
             Assert.False(File.Exists(Destination));
             Assert.False(File.Exists(Destination + ContentInstaller.PartialSuffix));
         }

@@ -268,6 +268,13 @@ public static class Protocol
             : throw new ArgumentException($"{what}'s port is a number from 1 to 65535, not \"{text}\"");
 
     /// <summary>
+    /// An address as a message shows it before ":port": an IPv6 address in
+    /// brackets, so it reads back as --join takes it (audit finding F37's
+    /// review).
+    /// </summary>
+    public static string AddressText(string address) => address.Contains(':') ? $"[{address}]" : address;
+
+    /// <summary>
     /// --join's HOST[:PORT] (audit finding F37): a name or IPv4 address with
     /// an optional port after its colon; an IPv6 address bare (its colons
     /// its own, no port) or in brackets with an optional port after them
