@@ -268,6 +268,50 @@ public class VuxYehatTests
         Assert.NotEqual(Activity.Orbit, world.Host.Ship.Activity);
     }
 
+    // F06: the royalists fleeing after the revolt (the rebellion check: DestLoc 0, OrbitPos still a facing) while a
+    // player orbits the Yehat homeworld. The talk's stand-down (NotifyOthers IPNL_ALL_CLEAR) turned UQM's fleeing
+    // group's destination into that facing, past the system's worlds; UQM's reinitNpcs puts it back after the talk,
+    // but the port saves during the talk (the autosave) and refused that save on load, and the groups flew on with
+    // it for the guest in the system. A fleeing group keeps its way out.
+    [ContentFact]
+    public void TheRoyalistsFleeingKeepTheirWayOutWhileTheHomeworldTalks()
+    {
+        var world = NewGame("g");
+        var story = world.Story!;
+        story.Set("YEHAT_CIVIL_WAR", 1);
+        int star = Star(world, "YEHAT_DEFINED");
+        world.PutInSystem("h", star);
+        world.PutInSystem("g", star);
+        Frames(world, 1);
+        var d = world.SystemGroups!.Systems[star];
+        var fleeing = d.Groups.Where(g => g.Race == Race(world, "YEHAT_SHIP") && g.InSystem).ToList();
+        Assert.NotEmpty(fleeing);
+        int planets = world.Systems![star].Planets.Count;
+        foreach (var g in fleeing)
+        {
+            g.Task = IpGroup.Flee | IpGroup.IgnoreFlagship;   // as the rebellion check leaves them
+            g.DestLoc = 0;
+            g.OrbitPos = 15;
+        }
+        Assert.True(planets < 15);
+
+        world.PutInOrbit("h", star, 0);
+        var m = Assert.IsType<Meeting>(world.MeetingOf("h"));
+        Assert.IsType<YehatScript>(m.Talk!.Script);
+        Assert.All(fleeing, g => Assert.Equal((IpGroup.Flee | IpGroup.IgnoreFlagship, (byte)0), (g.Task, g.DestLoc)));
+
+        // A save during the talk loads.
+        var loaded = HostSave.FromJson(HostSave.ToJson(world), SystemGroupTests.Systems.Value, TestContent.Shapes);
+        Assert.All(loaded.SystemGroups!.Systems[star].Groups.Where(g => g.Race == Race(world, "YEHAT_SHIP")),
+            g => Assert.InRange(g.DestLoc, 0, planets));
+
+        // Meanwhile they fly out of the system past the guest there.
+        for (int i = 0; i < 3000 && fleeing.Any(g => g.InSystem); ++i)
+            Frames(world, 1);
+        Assert.All(fleeing, g => Assert.False(g.InSystem));
+        Assert.Null(world.MeetingOf("g"));
+    }
+
     [ContentFact]
     public void AGuestOffersTheHostsShofixtiAndTheYehatRevolt()
     {
