@@ -163,6 +163,30 @@ public class FlightMenuTests
         Assert.Contains("The hyperspace menu: arrows choose, Enter selects, Esc goes back", me.StatusLines());
     }
 
+    // Audit finding F51: a talk's instant victory (its notice for no battle), a snapshot of the talk sent before the
+    // notice reordered past it: the tally stays; a talk after the player's out of it ends it.
+    [Fact]
+    public void AnInstantVictorysTallyOutlastsASnapshotOfItsTalkReorderedPastIt()
+    {
+        var world = NewGame();
+        var me = Session(world, "guest");
+        var snap = world.Snapshot();
+        WorldSnapshot At(long frame, Activity? activity) => snap with
+        {
+            Frame = snap.Frame + frame,
+            Ships = snap.Ships.Select(s => s.Id == "guest" && activity is { } a ? s with { Activity = a } : s).ToList(),
+        };
+        me.Observe(At(1, Activity.Talk));
+        me.ShowBattleNotice(new BattleNotice(BattleNoticeKind.Ended, 0, WorldBattleTests.Ilwrath, BattleOutcome.Won, BattleExit.Fought,
+            Salvage: 30, Destroyed: 1, Bounty: 30));
+        me.Observe(At(2, Activity.Talk));   // sent before the notice, come after it
+        Assert.NotNull(me.Tally);
+        me.Observe(At(3, null));            // out of the talk
+        Assert.NotNull(me.Tally);
+        me.Observe(At(4, Activity.Talk));   // another talk
+        Assert.Null(me.Tally);
+    }
+
     [Fact]
     public void EscOnTheBattleWonScreenEndsItsTallyAndOpensNoMenu()
     {

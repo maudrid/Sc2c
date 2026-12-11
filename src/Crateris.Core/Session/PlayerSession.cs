@@ -430,9 +430,12 @@ public sealed class PlayerSession
         if (Me is not null && Journey is null)
             _lastJourney = null;   // the ship back in the world: the log is over (JourneyShown)
         // A tally waits for the player out of its battle; a talk or battle after that ends it.
-        if (Tally is not null)
+        if (Tally is { } tally)
         {
-            if (Me?.Activity is not Activity.Battle)
+            // Out of what it came from: its battle, or for a talk's instant victory (no battle) the talk, so a
+            // snapshot of the talk sent before the notice and reordered past it isn't taken for a new one (audit
+            // finding F51).
+            if (Me?.Activity != (tally.Battle == 0 ? Activity.Talk : Activity.Battle))
                 _tallyOut = true;
             if (_tallyOut && Me?.Activity is Activity.Talk or Activity.Starbase or Activity.Battle)
                 Tally = null;
