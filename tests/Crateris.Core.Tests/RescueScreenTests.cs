@@ -100,6 +100,29 @@ public class RescueScreenTests
         Assert.Equal(("w2", 1), rescue.Press(MenuKey.Select, revived, "me"));
     }
 
+    // Audit finding F50: every snapshot since the rescuer reached the wreck's place lost, the offer comes with the
+    // last one held showing it elsewhere: the screen waits for a newer one to judge the place by.
+    [ContentFact]
+    public void AnOfferAheadOfItsSnapshotsWaitsForThemToJudgeThePlace()
+    {
+        var session = new PlayerSession(WorldBattleTests.Systems.Value, null, "me", TestContent.Shapes.HyperFlagship.Count);
+        var before = World(1, Ship("me", 10, 0, star: 3), Ship("w1", 0, 6, wreck: true));   // still in a system
+        session.Observe(before);
+        session.ShowBattleNotice(new BattleNotice(BattleNoticeKind.RescueOffer, Other: "w1"));
+        Assert.NotNull(session.Rescue);
+        session.Observe(before);   // the same again: still open
+        Assert.NotNull(session.Rescue);
+        session.Observe(World(2, Ship("me", 10, 0), Ship("w1", 0, 6, wreck: true)));   // there: open
+        Assert.NotNull(session.Rescue);
+        session.Observe(World(3, Ship("me", 10, 0, star: 3), Ship("w1", 0, 6, wreck: true)));   // gone on: closed
+        Assert.Null(session.Rescue);
+        // An offer with nothing seen since: a newer snapshot showing the ship elsewhere closes it.
+        session.ShowBattleNotice(new BattleNotice(BattleNoticeKind.RescueOffer, Other: "w1"));
+        Assert.NotNull(session.Rescue);
+        session.Observe(World(4, Ship("me", 10, 0, star: 3), Ship("w1", 0, 6, wreck: true)));
+        Assert.Null(session.Rescue);
+    }
+
     [ContentFact]
     public void TheRescueScreenClosesWithNothingLeftToRescue()
     {

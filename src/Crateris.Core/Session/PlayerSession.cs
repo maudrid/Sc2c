@@ -1309,6 +1309,7 @@ public sealed class PlayerSession
                 if (Trade is not null)
                     CloseTrade();   // the rescue's keys now
                 Rescue = new RescueScreen(notice.Other);
+                _rescueOfferedAt = Snapshot?.Frame;
                 RescueOpened?.Invoke();
                 break;
             case BattleNoticeKind.Revived when notice.Other == RescueOffer:
@@ -1369,12 +1370,19 @@ public sealed class PlayerSession
     /// </summary>
     public event Action? RescueOpened;
 
+    // The snapshot's frame held as the rescue was offered: one older than the offer when every snapshot since the
+    // ship reached the wreck's place was lost (audit finding F50), so the place isn't judged by it.
+    private long? _rescueOfferedAt;
+
     private void FollowRescue()
     {
         if (Rescue is null)
             return;
-        if (GameOver || StoryPaused || TalkShown || Me is not { Activity: Activity.Hyperspace or Activity.OuterSystem or Activity.InnerSystem }
-            || Me.Wrecked || RescueScreen.WrecksHere(Snapshot, PlayerId).Count == 0)
+        bool placeKnown = Snapshot is { } now && (_rescueOfferedAt is not long at || now.Frame > at
+            || RescueScreen.WrecksHere(now, PlayerId).Count > 0);
+        if (GameOver || StoryPaused || TalkShown || Me?.Wrecked == true
+            || placeKnown && (Me is not { Activity: Activity.Hyperspace or Activity.OuterSystem or Activity.InnerSystem }
+                || RescueScreen.WrecksHere(Snapshot, PlayerId).Count == 0))
             CloseRescue();
     }
 
