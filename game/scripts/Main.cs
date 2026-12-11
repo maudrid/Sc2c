@@ -747,8 +747,15 @@ public partial class Main : Node2D
         }
     }
 
+    // The router's forwarding this game opened (OpenPortWithUpnp), taken back as the game ends (audit finding F36).
+    private Upnp? _upnp;
+    private int _upnpPort;
+    private readonly object _upnpLock = new();
+
     // Ask the router to forward the port (OpenRA-style). Runs in the
     // background; failure just leaves the port closed to the internet.
+    // The forwarding is taken back as the game ends (ClosePortWithUpnp);
+    // a game that crashes leaves it, as a router's own setting would be.
     private void OpenPortWithUpnp(int port)
     {
         Task.Run(() =>
@@ -759,8 +766,20 @@ public partial class Main : Node2D
                 return "No UPnP router found; forward the port by hand if friends can't connect.";
             if (upnp.AddPortMapping(port, port, "Attack on Crateris", "UDP") != (int)Upnp.UpnpResult.Success)
                 return "The router refused to open the port; forward it by hand.";
+            lock (_upnpLock)
+                (_upnp, _upnpPort) = (upnp, port);
             return $"Port {port} opened on the router. Friends join with {upnp.QueryExternalAddress()}:{port}";
         }).ContinueWith(t => CallDeferred(MethodName.SetStatus, $"Hosting on port {port}. {t.Result}"));
+    }
+
+    // The port's forwarding taken back from the router (once; it blocks while the router answers).
+    private void ClosePortWithUpnp()
+    {
+        Upnp? upnp;
+        lock (_upnpLock)
+            (upnp, _upnp) = (_upnp, null);
+        if (upnp is not null && upnp.DeletePortMapping(_upnpPort, "UDP") is var r && r != (int)Upnp.UpnpResult.Success)
+            Log($"The router didn't take back port {_upnpPort}'s forwarding ({(Upnp.UpnpResult)r})");
     }
 
     // How long either end of a guest's connection may leave the other's reliable packets unacknowledged before ENet
@@ -1883,7 +1902,10 @@ public partial class Main : Node2D
     public override void _Notification(int what)
     {
         if (what == NotificationWMCloseRequest)
+        {
             SaveGame();
+            ClosePortWithUpnp();
+        }
         else if (what == NotificationApplicationFocusOut)
         {
             _reportView?.LetGo();   // the keys held come up elsewhere
@@ -1903,6 +1925,7 @@ public partial class Main : Node2D
     private void Quit(int code)
     {
         _running = false;
+        ClosePortWithUpnp();
         GetTree().Quit(code);
     }
 
