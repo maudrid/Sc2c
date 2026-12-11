@@ -30,7 +30,14 @@ public class ShipyardGoldenTests
     private static StoryRules Rules => OutfitTests.Rules;
 
     public static IEnumerable<object[]> Scenarios() =>
-        Recorded.EnumerateArray().Select(s => new object[] { s.GetProperty("name").GetString()! });
+        Recorded.EnumerateArray().Select(s => s.GetProperty("name").GetString()!).Where(n => !Departures.Contains(n))
+            .Select(n => new object[] { n });
+
+    // Recorded scenarios the port departs from on purpose (each recorded in differences.md and tested where the
+    // rule lives): buy-back-short, a crewless fleet ship bought back with less than its cost in the wallet, which
+    // UQM allows for the crew price and the port refuses (audit finding F14: row 65, ShipyardTests); one UQM player
+    // never reaches it, the dismissal's refund always covering the cost.
+    private static readonly HashSet<string> Departures = new() { "buy-back-short" };
 
     // The roster's fleet, as a test gives it: the fleet's rules, the test ship's crew.
     private sealed class TestRoster : IRosterFleet
