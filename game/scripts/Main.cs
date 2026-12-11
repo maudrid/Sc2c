@@ -504,12 +504,13 @@ public partial class Main : Node2D
 
     private static string LoadOrCreatePlayerId()
     {
+        // An empty or unreadable file is made again (never an empty id); written whole or not at all (SaveFiles).
         string path = ProjectSettings.GlobalizePath("user://player-id.txt");
-        if (File.Exists(path))
-            return File.ReadAllText(path).Trim();
+        if (SaveFiles.ReadTrimmed(path) is { } saved)
+            return saved;
         string id = Guid.NewGuid().ToString("N");
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, id);
+        if (!SaveFiles.TryWrite(path, id, out string? error))
+            GD.PrintErr($"The player id couldn't be kept ({error}): a new one next time.");
         return id;
     }
 
@@ -972,13 +973,28 @@ public partial class Main : Node2D
 
     // The host's save; none once the flagship is lost or has surrendered (the
     // save before its battle or talk is kept, decision 12), nor over the default save from a testing start.
+    // A save that can't be made or written is logged and false (the file as it was: SaveFiles writes whole
+    // or not at all), never thrown: the frame, the starbase's keys and a quit go on (audit finding F08).
     private bool SaveGame()
     {
-        if (_keepDefaultSave || _host?.SaveJson() is not { } json)
+        if (_keepDefaultSave || _host == null)
             return false;
-        Directory.CreateDirectory(Path.GetDirectoryName(_savePath)!);
-        File.WriteAllText(_savePath, json);
-        return true;
+        string? json;
+        try
+        {
+            json = _host.SaveJson();
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException)
+        {
+            Log($"The game couldn't be saved: {e.Message}");
+            return false;
+        }
+        if (json is null)
+            return false;
+        if (SaveFiles.TryWrite(_savePath, json, out string? error))
+            return true;
+        Log($"The game couldn't be saved to {_savePath}: {error}");
+        return false;
     }
 
     // ----------------------------------------------------------- client
@@ -1895,7 +1911,9 @@ public partial class Main : Node2D
                 // The host's fleet, on the host (stage 4b item 6; the wire sends it in the host's ship since item 9).
                 fleet = _host?.World.Fleet.Ships.Select(f => new { race = f.Race, crew = f.Crew, captain = f.Captain, slot = f.Slot }).ToList(),
             };
-            File.WriteAllText(_options.ReportPath, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
+            if (!SaveFiles.TryWrite(_options.ReportPath, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }),
+                    out string? error))
+                Log($"The report couldn't be written to {_options.ReportPath}: {error}");   // the quit goes on
         }
         Multiplayer.MultiplayerPeer?.Close();
         Quit(code);

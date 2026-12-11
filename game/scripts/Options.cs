@@ -32,7 +32,8 @@ namespace Crateris.Game;
 /// pause is the host's pause key),
 /// --first-run-use FILE (the first-run screen acts as if the player chose
 /// that file), --quit-after FRAMES, --quit-after-join FRAMES (host), --report FILE (write what happened as JSON),
-/// --save FILE, --no-upnp, --skip-intro (the endgame plan's item 9: a new game, not a loaded one nor a testing start
+/// --save FILE (a relative path, a bare name too, is from Godot's working folder: the project's under --path;
+/// written whole or not at all, a failed write logged: audit finding F08), --no-upnp, --skip-intro (the endgame plan's item 9: a new game, not a loaded one nor a testing start
 /// such as --start-at, starts with UQM's intro on the host's screen, the game waiting under the host's pause until it
 /// ends, and a player's first join in a game plays it on their screen alone before their ship joins, a rejoin not;
 /// Esc ends it; with --skip-intro a host starts without it, and a guest's first join is at once, as before the intro),
