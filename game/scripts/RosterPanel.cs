@@ -74,7 +74,7 @@ public sealed class RosterPanel
             return;
         _raster.Paint(canvas.Drawn);
         canvas.Drawn.Clear();
-        var image = Image.CreateFromData(ScreenRaster.Width, ScreenRaster.Height, false, Image.Format.Rgba8, _raster.Rgba);
+        using var image = Image.CreateFromData(ScreenRaster.Width, ScreenRaster.Height, false, Image.Format.Rgba8, _raster.Rgba);
         if (_texture is null)
             _texture = ImageTexture.CreateFromImage(image);
         else

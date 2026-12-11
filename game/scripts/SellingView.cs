@@ -181,7 +181,7 @@ public partial class SellingView : Node2D
         }
         if (_changed)
         {
-            var image = Image.CreateFromData(ScreenRaster.Width, ScreenRaster.Height, false, Image.Format.Rgba8, _raster.Rgba);
+            using var image = Image.CreateFromData(ScreenRaster.Width, ScreenRaster.Height, false, Image.Format.Rgba8, _raster.Rgba);
             if (_texture is null)
                 _texture = ImageTexture.CreateFromImage(image);
             else

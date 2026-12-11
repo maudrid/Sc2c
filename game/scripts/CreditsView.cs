@@ -240,7 +240,7 @@ public partial class CreditsView : Node2D
         if (_comm != null && !_commOver && (_comm.Update(Clock) || _window == null))
         {
             var w = _comm.Window;
-            var image = Image.CreateFromData(AlienWindow.Width, w.Height, false, Image.Format.Rgba8, w.Pixels);
+            using var image = Image.CreateFromData(AlienWindow.Width, w.Height, false, Image.Format.Rgba8, w.Pixels);
             if (_window == null)
                 _window = ImageTexture.CreateFromImage(image);
             else
@@ -248,7 +248,7 @@ public partial class CreditsView : Node2D
         }
         if (_screen!.Show(credits.Shown))
         {
-            var image = Image.CreateFromData(Credits.Width, Credits.Height, false, Image.Format.Rgba8, _screen.Rgba);
+            using var image = Image.CreateFromData(Credits.Width, Credits.Height, false, Image.Format.Rgba8, _screen.Rgba);
             if (_texture == null)
                 _texture = ImageTexture.CreateFromImage(image);
             else

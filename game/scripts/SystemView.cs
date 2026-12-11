@@ -719,7 +719,7 @@ public partial class OrbitView : Control
         long steps = PlanetSphere.StepAt(_clock.Time);
         if (steps != _sphereStep)
         {
-            var image = Image.CreateFromData(PlanetSphere.Diameter, PlanetSphere.Diameter, false, Image.Format.Rgba8,
+            using var image = Image.CreateFromData(PlanetSphere.Diameter, PlanetSphere.Diameter, false, Image.Format.Rgba8,
                 _sphere!.Render(_sphere.Offset(steps)));
             if (_sphereTexture == null)
                 _sphereTexture = ImageTexture.CreateFromImage(image);

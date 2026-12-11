@@ -157,6 +157,7 @@ public partial class EndingView : Node2D
         _report = new Finished(over, player.Now, Shows(player), WordsOf(player));
         _player = null;
         _screen = null;
+        _texture?.Dispose();
         _texture = null;
     }
 
