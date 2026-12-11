@@ -508,6 +508,30 @@ public class TalkingPetTests
         Assert.Null(loaded.MeetingOf("h"));
     }
 
+    // Audit finding F26: a save at the Pet's closing lines writes its copy with the guest away, its devices left
+    // where its ship is, by the Umgah's world, before the closing's end starts its journey and takes the ship out of
+    // the system: the devices go with it, to where it waits, as a guest leaving at the closing lines leaves them.
+    [ContentFact]
+    public void ASaveAtThePetsClosingHasTheGuestsDevicesWhereItsShipWaits()
+    {
+        var world = NewGame("g");
+        world.Story!.Set("UMGAH_ZOMBIE_BLOBBIES", 1);
+        world.PutInSystem("h", Sol);
+        var m = Orbit(world, "g");
+        world.SetDevice("g", "EGG_CASE0_ON_SHIP");
+        Choose(world, "g", "bye_at_umgah");
+        Assert.Equal(MeetingStep.Closing, m.Step);
+        var loaded = HostSave.FromJson(HostSave.ToJson(world), world.Systems!, TestContent.Shapes);
+        var ship = loaded.Find("g")!.Ship;
+        Assert.Null(ship.SystemStar);
+        var c = Assert.Single(loaded.Containers, c => c.Owner == "g");
+        Assert.Equal(new BattlePlace(null, null, ship.Flight.LogX, ship.Flight.LogY), c.Place);
+        // The same as the guest leaving there instead.
+        world.Leave("g");
+        Frames(world, 2);
+        Assert.Equal(c.Place, Assert.Single(world.Containers, c => c.Owner == "g").Place);
+    }
+
     [ContentFact]
     public void AGuestBackBeforeTheJourneysEndIsShownTheLogSoFarAndGoesOn()
     {

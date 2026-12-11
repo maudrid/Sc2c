@@ -177,6 +177,7 @@ public sealed partial class GameWorld
     private void LeaveForJourney(Player player)
     {
         var ship = player.Ship;
+        var placeBefore = PlaceOf(ship);
         ship.Journey!.EndFade(Clock);
         ship.Ip = null;
         ship.SystemStar = null;
@@ -186,6 +187,14 @@ public sealed partial class GameWorld
         // (SystemTransition.Leave), so nothing copying its place falls back in (review round 1).
         ship.Flight.StarJustLeft = ship.Journey.From;
         ship.ArilouSpaceSide = 0;
+        // An away player's devices, left where the ship was (a save's copy loading it away, its closing then
+        // starting the journey), go where it waits now, as a player leaving mid-fade leaves them (audit finding F26).
+        if (!player.Present)
+            foreach (var c in _containers.Where(c => c.Owner == player.Id && c.Place == placeBefore))
+            {
+                c.Place = PlaceOf(ship);
+                _seenOutOfContainer.RemoveWhere(t => t.Container == c.Id);
+            }
         _journeyNews.Add((Frame, player.Id, JourneyNews.Gone));
     }
 

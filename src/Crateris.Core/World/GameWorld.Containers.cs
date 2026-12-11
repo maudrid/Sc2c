@@ -39,8 +39,8 @@ public sealed class DeviceContainer
     /// <summary>The leaver's name as they left, for the status panel and the markers.</summary>
     public string OwnerName { get; }
 
-    /// <summary>Where it is.</summary>
-    public BattlePlace Place { get; }
+    /// <summary>Where it is (moved only with an away owner's ship as its journey takes it out: GameWorld.LeaveForJourney).</summary>
+    public BattlePlace Place { get; internal set; }
 
     /// <summary>The devices in it, by globdata.h's numbers.</summary>
     public IReadOnlyCollection<int> Devices => _devices;
