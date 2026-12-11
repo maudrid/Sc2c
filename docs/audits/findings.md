@@ -4,7 +4,7 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 
 **Reach** says who can make it happen: **Play** in normal play (one player or several); **Co-op** only with several players; **Mod** only a modified client from an invited guest; **Host** only a hostile or broken host (the client trusts the host); **Save** only a hand-edited or corrupt save; **Content** only a damaged content package; **Test** only a testing option; **Latent** nothing in the game reaches it today. **rare** means it needs an unlikely timing or setup.
 
-**Status:** F01, F02 and F16 fixed (`c3ccaf8`), F03 and F09 (`7e22585`), F04 (`50682cd`), F05 (`1c470a6`), F06 (`e41a413`), F07 (`f77e8d9`), F08 (`1fc2db4`), F10 (`ae42faf`), F11 (`ae42faf`), F12 (`42fbdc6`), F13 (`f01d9fb`), F14 (`b6b98db`), F15 (`b6b98db`), F17 (`3d2d6e8`), F18 (`1d90d14`), F19 (`4c83cec`), F20 (`7b947c6`), F21 (`19d01a9`), F22 (`2a9c360`), F23 (`66b265c`), F24 (`61ac7c0`), F25 (`03e0cf7`), F26 (`0a5c23f`), F27 (`4ac0bfb`), F28 (`b52eadc`), F29 (`cdfd370`), F30 (`1694585`), F31 (`bb279f1`), F32 (`309cc91`), F33 (`58c5f54`); the rest open. F72 to F74 were added after the merge (F72 and F73 by the sweep F16 asked for, F74 by F03's review), out of severity order to keep the numbers. Mark an item done here (with its commit) as it's fixed.
+**Status:** F01, F02 and F16 fixed (`c3ccaf8`), F03 and F09 (`7e22585`), F04 (`50682cd`), F05 (`1c470a6`), F06 (`e41a413`), F07 (`f77e8d9`), F08 (`1fc2db4`), F10 (`ae42faf`), F11 (`ae42faf`), F12 (`42fbdc6`), F13 (`f01d9fb`), F14 (`b6b98db`), F15 (`b6b98db`), F17 (`3d2d6e8`), F18 (`1d90d14`), F19 (`4c83cec`), F20 (`7b947c6`), F21 (`19d01a9`), F22 (`2a9c360`), F23 (`66b265c`), F24 (`61ac7c0`), F25 (`03e0cf7`), F26 (`0a5c23f`), F27 (`4ac0bfb`), F28 (`b52eadc`), F29 (`cdfd370`), F30 (`1694585`), F31 (`bb279f1`), F32 (`309cc91`), F33 (`58c5f54`), F34 (`9c42f7d`); the rest open. F72 to F74 were added after the merge (F72 and F73 by the sweep F16 asked for, F74 by F03's review), out of severity order to keep the numbers. Mark an item done here (with its commit) as it's fixed.
 
 ## High
 
@@ -53,7 +53,7 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 | F31 | **Fixed** (`bb279f1`): PageUp/PageDown close the cargo display; UQM's only closes on cancel | 12-09 | Play |
 | F32 | **Fixed** (`309cc91`): The starbase rename line (F2/F3) can open during a story talk and isn't ended when the screen changes | 01-05 | Play |
 | F33 | **Fixed** (`58c5f54`): The report view's key-up can be swallowed by a mouse-focused About button (focus-out recovers) | 01-06 | Play |
-| F34 | The About screen turns visible behind the first-run, content-error and save-error screens, then shows over the game | 01-11 | Play |
+| F34 | **Fixed** (`9c42f7d`): The About screen turns visible behind the first-run, content-error and save-error screens, then shows over the game | 01-11 | Play |
 | F35 | A would-be fifth player gets "Could not reach host" after a timeout, never "The game is full": ENet refuses the connection first | 01-04 (part) | Play |
 | F36 | UPnP opens a permanent port mapping and never removes it | GDS-06, 01-09 (1) | Play |
 | F37 | `--join` can't take an IPv6 address; the options have no port range or argument-count checks | GDS-08, 01-12 | Play |

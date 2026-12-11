@@ -410,6 +410,14 @@ public class TalkingPetTests
         Frames(world, 30);
         Assert.Contains(e, world.Encounters!.List);
         Assert.False(e.Element is { InVortex: true });
+        // The other player by it (in its span, shown it) and the group out of its sphere: it stays, not sent
+        // through its vortex (review).
+        host.Flight.PlaceAtUniverse(e.LocX, e.LocY);
+        e.OriginX = (short)(e.LocX + 4 * e.Radius + 100);
+        Frames(world, 30);
+        Assert.Contains(e, world.Encounters!.List);
+        Assert.NotNull(e.Element);
+        Assert.False(e.Element!.InVortex);
         // Their talk's end clears it (post_urquan_enc); every way out a fight with their one ship.
         Choose(world, "g", "bye_init_hypno");
         Assert.False(guest.Hypnotized);
@@ -862,6 +870,35 @@ public class TalkingPetTests
         var reward = Orbit(world, "g");
         Assert.IsType<UmgahScript>(reward.Talk!.Script);
         Assert.Equal(new[] { "POST_ZOMBIE_HWLD_HELLO" }, Lines(reward.Talk));
+    }
+
+    // Audit finding F27 (review): the Pet used in orbit of the Umgah's world (the Umgah gone, the Pet taken: the
+    // world orbited), saved at its closing lines: the end carried is the device's (AfterCaster), not the world's
+    // talk guessed from the place, and the copy's ship is kept in orbit.
+    [ContentFact]
+    public void APetTalkInOrbitOfTheUmgahsWorldSavedAtItsClosingEndsAsTheDevicesInTheCopy()
+    {
+        var world = NewGame("g");
+        Extinct(world, "UMGAH_SHIP");
+        world.Story!.Set("TALKING_PET", 1);
+        world.SetDevice("h", "TALKING_PET_ON_SHIP");
+        Leave(world, "h");
+        world.PutInOrbit("h", PetStar(world), 0);
+        Assert.Null(world.MeetingOf("h"));
+        Assert.Equal(Activity.Orbit, world.Host.Ship.Activity);
+        Assert.Equal(DeviceOutcome.Used, world.UseDevice("h", PetDevice));
+        var m = world.MeetingOf("h")!;
+        Assert.True(m.PetDevice);
+        Choose(world, "h", "bye_onboard");
+        Assert.Equal(MeetingStep.Closing, m.Step);
+        // The end the save carries is the device's: its kind, no world talk.
+        var end = Assert.Single(world.ClosingEndsForSave());
+        Assert.True(end.Kinds.PetDevice);
+        Assert.Null(end.WorldTalk);
+        var loaded = HostSave.FromJson(HostSave.ToJson(world), world.Systems!, TestContent.Shapes);
+        Assert.Null(loaded.Host.Ship.Meeting);
+        Assert.Equal(Activity.Orbit, loaded.Host.Ship.Activity);
+        Assert.NotNull(loaded.Host.Ship.Orbit);
     }
 
     [ContentFact]

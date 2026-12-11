@@ -119,7 +119,7 @@ public partial class CommView : Node2D
         if (linesFrom < 0)
         {
             // SellMinerals counts the hold down after the reply said, before the lines.
-            _screen?.Show(Array.Empty<string>(), talk.Said, Array.Empty<string>(), talk.Round, Now);
+            _screen?.Show(Array.Empty<string>(), talk.Said, Array.Empty<string>(), talk.LinesSet, Now);
             _cursor = -1;
             _holding = true;
             return;

@@ -118,7 +118,9 @@ Differences that last only until a later stage provides what's missing. Numbered
 
 ## Bug and crash fixes
 
-None yet.
+| # | Topic | UQM 0.8.0 | Crateris | Why | Status |
+| --- | --- | --- | --- | --- | --- |
+| B1 | The Orz's turret when none could be made | `orz.c`: the turret is made at the ship's warp-in (`:1045`), and each frame the one dying makes the next (`turret_postprocess`, `:851`); once a full element list (`AllocElement` failing) keeps one from being made, none is again, and from then on the ship aims its turret, fires along and runs its AI off whatever element follows it in the list (`GetSuccElement`), turning that element's waits | The turret is marked as the ship's own; the ship's preprocess makes one again whenever it has none, and until it can, the howitzer fires along the ship's facing and nothing else is touched as its turret | Another element after the ship (another player's, with several ships in one battle) was turned and aimed as a turret (audit finding F24); with one ship it happens only with a full list | Done |
 
 ## Change history
 
@@ -126,6 +128,7 @@ Newest first. Row numbers stay fixed so review notes keep pointing at the right 
 
 | Date | Rows | Change |
 | --- | --- | --- |
+| 2026-12-11 | B1 | Audit finding F24: the Orz's turret is its own, made again if it's missing (B1) |
 | 2026-12-11 | 49 | Audit finding F22: the sentinels' bounce and home distances measured across the seam (49) |
 | 2026-12-11 | 93 | Audit finding F20: a ship on a portal stays on it with another player's portal in reach (93) |
 | 2026-12-11 | 87 | Audit finding F19: a guest's starbase talks while the bomb waits tell no bomb news, aren't story, and spend no two weeks (87) |

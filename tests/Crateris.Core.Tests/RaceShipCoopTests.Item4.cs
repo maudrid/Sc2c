@@ -502,6 +502,39 @@ public partial class RaceShipCoopTests
         // Its turret again just after it (the one made this frame, behind the one dying, as every frame).
         Assert.Contains(battle.List.Elements.SkipWhile(e => e != orz.Ship).Skip(1).TakeWhile(e => e.Parent == orz),
             e => ReferenceEquals(e.Current.FrameArray, orz.RaceDesc!.Special) && e.LifeSpan == 1);
+
+        // The list full, so none can be made (review): turning the turret and firing find no turret and leave the
+        // element after the ship alone; the AI (past its first frame) runs without one.
+        while (orz.Ship.Successor is { } own2 && own2.Parent == orz)
+        {
+            battle.List.Remove(own2);
+            battle.List.Free(own2);
+        }
+        // An inert element of nobody's just after the ship, its waits nothing of its own changes.
+        stranger = battle.List.Alloc()!;
+        stranger.LifeSpan = 1000;
+        stranger.StateFlags = ElementFlags.NonSolid | ElementFlags.FiniteLife;
+        battle.List.Insert(stranger, orz.Ship.Successor);
+        Assert.Same(stranger, orz.Ship.Successor);
+        stranger.TurnWait = 0;
+        stranger.ThrustWait = 3;
+        var target = stranger.Target;
+        while (battle.List.Alloc() is { } filler)
+            filler.LifeSpan = 1000;   // held out of the list, so the slots stay taken
+        Assert.True(battle.List.Full);
+        Assert.Equal((ElementFlags)0, orz.Ship.StateFlags & ElementFlags.Appearing);
+        orz.WeaponCounter = orz.SpecialCounter = 0;
+        battle.Step(s => s == orz ? BattleInput.Special | BattleInput.Right : BattleInput.None);
+        orz.WeaponCounter = 0;
+        battle.Step(s => s == orz ? BattleInput.Weapon : BattleInput.None);
+        Assert.Equal((0, 3), (stranger.TurnWait, stranger.ThrustWait));
+        for (int i = 0; i < 6; ++i)
+        {
+            battle.ComputerIntelligence(orz);
+            battle.Step(s => s == orz ? battle.ComputerIntelligence(orz) & ~BattleInput.Weapon : BattleInput.None);
+        }
+        Assert.Equal((0, 3), (stranger.TurnWait, stranger.ThrustWait));
+        Assert.Same(target, stranger.Target);
     }
 
     // Audit finding F23: a marine aboard that ends without its own preprocess (killed outright, as a Shofixti's
