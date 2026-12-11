@@ -442,8 +442,9 @@ public sealed class SaMatraShip : IShipCode
         {
             var home = starShip.Ship;
             var enemy = e.Target;
-            short dx0 = (short)(home.Current.X - e.Current.X), dy0 = (short)(home.Current.Y - e.Current.Y);
-            short dx1 = (short)(home.Current.X - enemy.Current.X), dy1 = (short)(home.Current.Y - enemy.Current.Y);
+            // UQM's raw differences, measured across the seam where contact is (row 49, audit finding F22).
+            short dx0 = battle.SeamDeltaX(home.Current.X - e.Current.X), dy0 = battle.SeamDeltaY(home.Current.Y - e.Current.Y);
+            short dx1 = battle.SeamDeltaX(home.Current.X - enemy.Current.X), dy1 = battle.SeamDeltaY(home.Current.Y - enemy.Current.Y);
             target = (long)dx0 * dx0 + (long)dy0 * dy0 > (long)dx1 * dx1 + (long)dy1 * dy1 ? home : enemy;
         }
 
@@ -487,7 +488,8 @@ public sealed class SaMatraShip : IShipCode
                 && (e0.StateFlags & ElementFlags.DefyPhysics) == 0
                 && (at0.X != e0.Intersect.OriginX || at0.Y != e0.Intersect.OriginY))
             {
-                int angle = UqmMath.ArcTan((short)(at0.X - at1.X), (short)(at0.Y - at1.Y));
+                // The contact points across the seam where contact is tested so (row 49, audit finding F22).
+                int angle = UqmMath.ArcTan(battle.SeamDisplayDeltaX(at0.X - at1.X), battle.SeamDisplayDeltaY(at0.Y - at1.Y));
                 int speed = Velocity.WorldToVelocity(k.SentinelSpeed);
                 e0.Velocity.SetComponents(UqmMath.Cosine(angle, speed), UqmMath.Sine(angle, speed));
                 e0.TurnWait = (byte)k.TrackWait;

@@ -266,12 +266,13 @@ public class SaMatraBattleTests
     // The last battle of several players' ships: the host's armada (a Chmmr picked first, its flagship, the
     // bomb's carrier, waiting) and a guest's flagship joined, every ship warped in.
     private static (Battle Battle, Starship Escort, Starship Carrier, Starship Guest) SeveralPlayers(
-        Func<IReadOnlyList<string?>, Views?> views, BattleArena arena, uint seed)
+        Func<IReadOnlyList<string?>, Views?> views, BattleArena arena, uint seed, ArenaSize? size = null)
     {
         var escort = RaceShip(views, "chmmr", 0);
         var carrier = Flagship(views, bomb: true);
         var armada = new Armada(new[] { escort }, carrier);
-        var battle = new Battle(arena, new[] { armada.Ships, new[] { RaceShip(views, SaMatraShip.Id, 1) } }, seed, lastBattle: true);
+        var battle = new Battle(arena, new[] { armada.Ships, new[] { RaceShip(views, SaMatraShip.Id, 1) } }, seed, size: size,
+            lastBattle: true);
         Assert.True(battle.Pick(escort));
         var guest = Flagship(views, bomb: false);
         Assert.True(battle.Join(guest));
@@ -475,6 +476,25 @@ public class SaMatraBattleTests
         Assert.Same(escort.Ship, Steer());
         Assert.DoesNotContain("sentinel_preprocess", places);
         battle.Random.Places = null;
+    }
+
+    // Audit finding F22: in an arena bigger than UQM's (contact across the seam, row 49), two sentinels touching
+    // across the seam bounce away from each other the short way round, not the long way (UQM's raw difference).
+    [Fact]
+    public void SentinelsTouchingAcrossTheSeamBounceApart()
+    {
+        var (battle, _, _, _) = SeveralPlayers(Graphics.Views, Graphics.Arena(0), 3, ArenaSize.Scaled(1.5));
+        Assert.True(battle.AcrossSeam);
+        for (int i = 0; i < 2000 && Sentinels(battle).Count() < 2; ++i)
+            battle.Step(_ => BattleInput.None);
+        var (s0, s1) = (Sentinels(battle).First(), Sentinels(battle).Skip(1).First());
+        s0.StateFlags &= ~ElementFlags.DefyPhysics;
+        int width = battle.Size.Width >> Units.OneShift;
+        // s0 just right of the seam, s1 just left of it: s1 is s0's neighbour to the left.
+        (short X, short Y) at0 = (2, 100), at1 = ((short)(width - 2), 100);
+        s0.Intersect.OriginX = 50;
+        s0.CollisionFunc!(s0, at0, s1, at1);
+        Assert.True(s0.Velocity.Current().dx > 0, $"bounced {s0.Velocity.Current()}");
     }
 
     [Fact]
