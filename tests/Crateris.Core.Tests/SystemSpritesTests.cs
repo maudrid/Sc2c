@@ -87,6 +87,29 @@ public class SystemSpritesTests
         Assert.True(wrong.Count == 0, $"{wrong.Count} backgrounds differ from UQM's, such as star {wrong.FirstOrDefault()}");
     }
 
+    // Audit finding F12: the system view's stamps are kept by the systems' story too, so the Chmmr's world seen
+    // shielded is drawn unshielded once they're free (and back, for a story taken back), not as first seen.
+    [Fact]
+    public void TheViewsStampsFollowTheSystemsStory()
+    {
+        int star = Catalog.Map.Stars.First(s => s.Special == "CHMMR_DEFINED").Number;
+        var shielded = SystemStoryState.NewGame;
+        var free = new SystemStoryState(ChmmrUnleashed: true);
+        var before = Catalog.ForStory(shielded)[star];
+        int planet = Enumerable.Range(0, before.Planets.Count)
+            .Single(p => SystemSprites.Inner(before, p)[0].Frame == SystemSprites.ShieldFrame);
+        var cache = new SystemStampCache();
+        Assert.Equal(SystemSprites.ShieldFrame, cache.Inner(shielded, star, before, planet).Stamps[0].Frame);
+        var after = Catalog.ForStory(free)[star];
+        Assert.NotEqual(SystemSprites.ShieldFrame, cache.Inner(free, star, after, planet).Stamps[0].Frame);
+        Assert.Equal(SystemSprites.ShieldFrame, cache.Inner(shielded, star, before, planet).Stamps[0].Frame);
+        // The outer view the same way, and each made once.
+        int zoom = IpGeometry.MaxZoomRadius;
+        Assert.Same(cache.Outer(free, star, after, zoom), cache.Outer(free, star, after, zoom));
+        Assert.NotSame(cache.Outer(shielded, star, before, zoom), cache.Outer(free, star, after, zoom));
+        Assert.Equal(SystemSprites.Outer(after, zoom), cache.Outer(free, star, after, zoom));
+    }
+
     [Fact]
     public void ShieldsStarbasesAndColoursAreUqms()
     {

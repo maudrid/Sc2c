@@ -172,3 +172,31 @@ public static class SystemSprites
         return IpGeometry.LocationToDisplay(new IpPoint((short)g.X, (short)g.Y), view == 0 ? zoomRadius : IpGeometry.MaxZoomRadius);
     }
 }
+
+/// <summary>
+/// The system view's stamps, made once a view (an outer view by star and
+/// zoom, an inner one by star and planet) and the systems' story: the
+/// story changes a system's worlds (stage 3c item 11: the Chmmr's world
+/// loses its shield once they're free, Spathiwa gains one), so a view seen
+/// before the change is made again after it (audit finding F12).
+/// </summary>
+public sealed class SystemStampCache
+{
+    private readonly Dictionary<(SystemStoryState Story, int Star, int Planet, int Zoom), (List<SystemStamp> Stamps, WorldDesc[] Moons)> _views = new();
+
+    /// <summary>The inner view round a planet, and its moons (<see cref="SystemSprites.Inner"/>).</summary>
+    public (List<SystemStamp> Stamps, WorldDesc[] Moons) Inner(SystemStoryState story, int star, SolarSystem system, int planet)
+    {
+        if (!_views.TryGetValue((story, star, planet, 0), out var view))
+            _views[(story, star, planet, 0)] = view = (SystemSprites.Inner(system, planet), system.Moons(planet));
+        return view;
+    }
+
+    /// <summary>The outer view at a zoom (<see cref="SystemSprites.Outer"/>).</summary>
+    public List<SystemStamp> Outer(SystemStoryState story, int star, SolarSystem system, int zoom)
+    {
+        if (!_views.TryGetValue((story, star, -1, zoom), out var view))
+            _views[(story, star, -1, zoom)] = view = (SystemSprites.Outer(system, zoom), Array.Empty<WorldDesc>());
+        return view.Stamps;
+    }
+}

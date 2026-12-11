@@ -182,8 +182,8 @@ public partial class SystemView : Control
 
     private (int Star, List<SystemStamp> Stamps)? _background;
 
-    // Each view's stamps, made once: by star and zoom (outer, planet -1) or star and planet (inner, zoom 0).
-    private readonly Dictionary<(int Star, int Planet, int Zoom), (List<SystemStamp> Stamps, WorldDesc[] Moons)> _views = new();
+    // Each view's stamps, made once a view and the systems' story (audit finding F12).
+    private readonly SystemStampCache _views = new();
 
     /// <summary>The names of stars and worlds (set once the content is open, before the game starts).</summary>
     public Names Names { get; set; } = null!;
@@ -249,7 +249,8 @@ public partial class SystemView : Control
         if (Sprites == null || me?.SystemStar is not int star || me.Activity is not (Activity.OuterSystem or Activity.InnerSystem or Activity.Talk or Activity.Starbase or Activity.Battle))
             return;
         // The system as the host's story makes it (stage 3c item 11: Procyon's world once the Chmmr are free).
-        SolarSystem system = _systems.ForStory(SystemStoryState.Of(_snapshot!.Story, _systems.StoryRules?.Table))[star];
+        var story = SystemStoryState.Of(_snapshot!.Story, _systems.StoryRules?.Table);
+        SolarSystem system = _systems.ForStory(story)[star];
         var font = ThemeDB.FallbackFont;
 
         // DrawSystem: the star background, the orbits, then the sun and worlds.
@@ -266,9 +267,7 @@ public partial class SystemView : Control
             WorldDesc pl = system.Planets[planet];
             Color orbitColor = SisScreen.ToColor(SystemLayout.OrbitColors[system.OrbitColor(planet)]);
             SisScreen.Ellipse(this, SystemLayout.InnerPlanetOrbit(pl), orbitColor);
-            if (!_views.TryGetValue((star, planet, 0), out var view))
-                _views[(star, planet, 0)] = view = (SystemSprites.Inner(system, planet), system.Moons(planet));
-            var (stamps, moons) = view;
+            var (stamps, moons) = _views.Inner(story, star, system, planet);
             foreach (var moon in moons)
                 SisScreen.Ellipse(this, SystemLayout.InnerMoonOrbit(moon), orbitColor);
 
@@ -291,11 +290,10 @@ public partial class SystemView : Control
                 SisScreen.Ellipse(this, SystemLayout.OuterOrbit(system.Planets[p], zoom),
                     SisScreen.ToColor(SystemLayout.OrbitColors[system.OrbitColor(p)]));
 
-            if (!_views.TryGetValue((star, -1, zoom), out var view))
-                _views[(star, -1, zoom)] = view = (SystemSprites.Outer(system, zoom), Array.Empty<WorldDesc>());
-            foreach (var stamp in view.Stamps)
+            var outer = _views.Outer(story, star, system, zoom);
+            foreach (var stamp in outer)
                 Sprites.Draw(this, stamp);
-            foreach (var stamp in view.Stamps.Where(s => s.World >= 0))
+            foreach (var stamp in outer.Where(s => s.World >= 0))
                 Markers(orbiting.Where(s => s.OrbitPlanet == stamp.World), stamp);
             // UQM's message line is the star's name, its title the star's coordinates.
             DrawString(font, new Vector2(8, 18), $"{Names.Cluster(system.Star)}   {system.Star.X / 10.0:0.0} : {system.Star.Y / 10.0:0.0}",
