@@ -250,6 +250,15 @@ public sealed class Element
     public Element? Target;
 
     /// <summary>
+    /// Co-op: its <see cref="Target"/> was a player's ship whose crew ran
+    /// out, let go as it died (Untarget) before the tracker next looked at
+    /// it; the Sa-Matra's sentinels then take one at random as for a dead
+    /// target still kept (<see cref="Battle.RetargetAfterDeadTarget"/>,
+    /// audit finding F21). UQM has no such field.
+    /// </summary>
+    internal bool TargetDied;
+
+    /// <summary>
     /// A ship's code's own state for the element, not UQM's: what UQM's
     /// code tells by comparing callbacks, which are closures here (an Orz
     /// marine aboard a ship, ORZ_MARINE in shofixti.c, keeps the ship it
@@ -352,6 +361,7 @@ public sealed class Element
         Next = src.Next;
         Parent = src.Parent;
         Target = src.Target;
+        TargetDied = src.TargetDied;
         Tag = src.Tag;
         BlastOf = src.BlastOf;
         Intersect.Frame = src.Intersect.Frame;
@@ -381,6 +391,7 @@ public sealed class Element
         Current = Next = default;
         Parent = null;
         Target = null;
+        TargetDied = false;
         Tag = null;
         BlastOf = null;
     }

@@ -426,6 +426,7 @@ public sealed class SaMatraShip : IShipCode
         // Co-op: a kept target whose crew is gone gives way to a player's ship with crew chosen at random
         // (the owner's decision on endgame reading (q)); with only one, it is dropped and tracked again below.
         battle.RetargetDeadTargetAtRandom(e, "sentinel_preprocess");
+        battle.RetargetAfterDeadTarget(e, "sentinel_preprocess");
         if (e.Target == null)
         {
             ushort f = (ushort)facing;

@@ -823,11 +823,16 @@ public sealed partial class Battle
         PostProcessQueue(viewState, scrollX, scrollY);
     }
 
-    // Untarget: nothing homes in on or follows this element any more.
+    // Untarget: nothing homes in on or follows this element any more. A player's ship whose crew ran out leaves
+    // its trackers knowing it died (Element.TargetDied, audit finding F21).
     internal void Untarget(Element e)
     {
+        bool died = (e.StateFlags & ElementFlags.PlayerShip) != 0 && e.Parent?.RaceDesc is { CrewLevel: 0 };
         foreach (var l in List.Elements)
             if (l.Target == e)
+            {
                 l.Target = null;
+                l.TargetDied = died;
+            }
     }
 }

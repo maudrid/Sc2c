@@ -337,6 +337,28 @@ public sealed partial class Battle
         return true;
     }
 
+    /// <summary>
+    /// <see cref="RetargetDeadTargetAtRandom"/> for a tracker whose target
+    /// died and was let go before it looked (Untarget in the dying ship's
+    /// own frame, the sentinels acting every other frame: audit finding
+    /// F21): with two or more opposing ships it could take, one at random,
+    /// else nothing (tracking takes the nearest). The mark is spent.
+    /// </summary>
+    internal void RetargetAfterDeadTarget(Element tracker, string place)
+    {
+        if (!tracker.TargetDied)
+            return;
+        tracker.TargetDied = false;
+        if (tracker.Target != null)
+            return;
+        List<Element>? others = null;
+        for (var e = List.Head; e != null; e = e.Succ)
+            if (TakenForDeadTarget(tracker, e))
+                (others ??= new List<Element>()).Add(e);
+        if (others is { Count: >= 2 })
+            tracker.Target = others[(int)(Random.Next(place) % (uint)others.Count)];
+    }
+
     // A kept target that is a player's ship whose crew is gone.
     private static bool TargetDead(Element tracker) =>
         tracker.Target is { } target && (target.StateFlags & ElementFlags.PlayerShip) != 0 && !TrackedAlive(target);

@@ -414,9 +414,17 @@ public class SaMatraBattleTests
         Assert.Equal(0, escort.RaceDesc!.CrewLevel);
         var places = new List<string>();
         battle.Random.Places = places;
+        // died: the escort let go as it dies (Untarget, in its own frame) before the sentinel steers (audit finding
+        // F21: the sentinels steer every other frame, so about half see their target only once it's gone).
+        bool died = false;
         Element? Steer()
         {
             sentinel.Target = escort.Ship;
+            if (died)
+            {
+                battle.Untarget(escort.Ship!);
+                Assert.Null(sentinel.Target);
+            }
             sentinel.TurnWait = 0;
             sentinel.StateFlags &= ~ElementFlags.NonSolid;
             places.Clear();
@@ -441,6 +449,9 @@ public class SaMatraBattleTests
             Assert.Equal(candidates.ToHashSet(), picked);
         }
         AtRandom(InList(guest, guest2, guest3));
+        died = true;
+        AtRandom(InList(guest, guest2, guest3));
+        died = false;
 
         // A cloaked ship is never taken (as stage 4b's rule and TrackShip leave it): two left to pick from.
         var prim = guest3.Ship!.Prim;
@@ -454,6 +465,10 @@ public class SaMatraBattleTests
         battle.DeltaCrew(guest3.Ship!, (short)-guest3.Ship!.CrewLevel);
         Assert.Same(guest.Ship, Steer());
         Assert.DoesNotContain("sentinel_preprocess", places);
+        died = true;
+        Assert.Same(guest.Ship, Steer());
+        Assert.DoesNotContain("sentinel_preprocess", places);
+        died = false;
 
         // With none, the target is kept, as UQM's, nothing drawn.
         battle.DeltaCrew(guest.Ship!, (short)-guest.Ship!.CrewLevel);
