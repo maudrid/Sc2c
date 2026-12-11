@@ -186,6 +186,50 @@ public sealed class ContentInstallerTests : IDisposable
         Assert.Equal((DownloadOutcome.Done, 0), (done.Outcome, done.Problems.Count));
     }
 
+    // Audit finding F13: each step's starting callback (the first-run screen's label and bar, Godot nodes) runs on
+    // the caller's synchronization context, the second step's too, not on a pool thread.
+    [Fact]
+    public void EachStepStartsOnTheCallersContext()
+    {
+        var steps = new[] { Step("package", "content", required: true), Step("package", "music"), Step("package", "voice") };
+        var threads = new List<int>();
+        int pump = Environment.CurrentManagedThreadId;
+        var outcome = PumpContext.Run(async () =>
+        {
+            using var http = new HttpClient();
+            return (await PackageDownloads.Run(http, steps, _ => threads.Add(Environment.CurrentManagedThreadId))).Outcome;
+        });
+        Assert.Equal(DownloadOutcome.Done, outcome);
+        Assert.Equal(new[] { pump, pump, pump }, threads);
+    }
+
+    // A single-threaded synchronization context, as Godot's main thread is: what's posted to it runs on the thread that pumps it.
+    private sealed class PumpContext : SynchronizationContext
+    {
+        private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback, object?)> _queue = new();
+
+        public override void Post(SendOrPostCallback d, object? state) => _queue.Add((d, state));
+
+        public static T Run<T>(Func<Task<T>> body)
+        {
+            var was = Current;
+            var context = new PumpContext();
+            SetSynchronizationContext(context);
+            try
+            {
+                var task = body();
+                task.ContinueWith(_ => context._queue.CompleteAdding(), TaskScheduler.Default);
+                foreach (var (d, state) in context._queue.GetConsumingEnumerable())
+                    d(state);
+                return task.GetAwaiter().GetResult();
+            }
+            finally
+            {
+                SetSynchronizationContext(was);
+            }
+        }
+    }
+
     [Fact]
     public async Task ARequiredPackageThatFailsStopsTheRun()
     {

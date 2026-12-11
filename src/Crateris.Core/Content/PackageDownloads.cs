@@ -34,7 +34,9 @@ public sealed record DownloadResult(DownloadOutcome Outcome, IReadOnlyList<strin
 /// The first-run screen's downloads, in order: the content, then each
 /// optional add-on the player ticked. A required package that fails stops
 /// the run; an optional one that fails is noted and the next is tried, as
-/// the game doesn't need it. Cancelling stops the whole run.
+/// the game doesn't need it. Cancelling stops the whole run. Each step's
+/// starting callback runs on the caller's synchronization context (the
+/// game's main thread), as the run's own code after each download does.
 /// </summary>
 public static class PackageDownloads
 {
@@ -51,7 +53,9 @@ public static class PackageDownloads
             starting?.Invoke(step);
             try
             {
-                await ContentInstaller.Download(http, step.Package, step.Destination, progress, cancel, stallTimeout).ConfigureAwait(false);
+                // Back on the caller's context (no ConfigureAwait(false)): the next step's starting callback sets the
+                // first-run screen's nodes, which Godot allows only on its main thread (audit finding F13).
+                await ContentInstaller.Download(http, step.Package, step.Destination, progress, cancel, stallTimeout);
                 installed.Add(step.Package);
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested)
