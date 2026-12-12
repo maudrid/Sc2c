@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-12-12. The audits' findings are done (every item fixed or decided) and accuracy review 1 is folded into both audits' files (the owner's go-ahead). The owner then asked for the plan for the remaining stages: `docs/plans/stage-6.md` (6a the menus, 6b the star map and radar, 6c audio) is drafted, from one research pass, with 35 questions, answered by the owner; reviewed in five rounds, more to come with part 6d (Super Melee) added. Nothing of it is built.
+**Last updated:** 2026-12-12. The audits' findings are done (every item fixed or decided) and accuracy review 1 is folded into both audits' files (the owner's go-ahead). The owner then asked for the plan for the remaining stages: `docs/plans/stage-6.md` (6a the menus, 6b the star map and radar, 6c audio, 6d Super Melee) is drafted from research passes, its 47 questions answered by the owner; reviewed in five rounds before the answers, and in rounds again since. Nothing of it is built.
 
 ## Where things are
 
@@ -41,7 +41,7 @@ Smaller items left for later stages are notes under the items that own them in t
 
 `docs/plans/stage-6.md` had five review rounds (20, 13, 6, 8 and 3 points, all fixed; the fifth's were small, in the fourth's areas, and the rounds stopped there by the five-round rule). The owner answered its 35 questions on 2026-12-12 (as recommended but for 3, 5, 29 and 30; recorded in the plan), adding Super Melee as a part 6d after audio. Part 6d is written into the plan from its research pass, and its questions 36-47 were answered as recommended. Next: more review rounds of the whole plan (the owner asked for them), then the owner's go-ahead for 6a item 1. No item of it is built before the owner's go-ahead for that item alone. UQM 0.8.0's source is at `../uqm-0.8.0/sc2/src/uqm/` beside the repo, for checking behaviour. Run the suite with its exit code visible (not piped to `tail`: a pipe hid a failure once).
 
-Accuracy review 1 is reported (its round 5 question waits: *Decisions waiting*). The endgame plan's eleven items are built; item 11 (the docs) was reported after its fifth review round. The endgame is the plan's last item; stage 6 (`docs/plans/stage-6.md`: the menus, the star map and radar, audio) is drafted at the owner's request and named in `docs/design.md`'s build order, its questions waiting on the owner; the visual-fidelity pass stays after it (don't start a plan unasked). Everything in *Decisions waiting* waits on the owner: the audits' findings, item 11's and item 9's round 5 questions, item 8's, 9's and 10's readings, and the flaky network check.
+Accuracy review 1 is reported (its round 5 question waits: *Decisions waiting*). The endgame plan's eleven items are built; item 11 (the docs) was reported after its fifth review round. The endgame is the plan's last item; stage 6 (`docs/plans/stage-6.md`: the menus, the star map and radar, audio, Super Melee) is drafted at the owner's request and named in `docs/design.md`'s build order, its 47 questions answered, its review rounds going on; the visual-fidelity pass stays after it (don't start a plan unasked). Everything in *Decisions waiting* waits on the owner: the audits' findings, item 11's and item 9's round 5 questions, item 8's, 9's and 10's readings, and the flaky network check.
 
 ## Decisions waiting on the owner
 
