@@ -217,9 +217,9 @@ Cover at least: ships and combat, hyperspace and QuasiSpace, solar systems and p
 
 5. The endgame: the Sa-Matra, the last battle and the ending. After 3c. **Built** (plan: `docs/plans/endgame.md`; see `docs/how-to-try/endgame.md`): the Sa-Matra's sixteen guards and the Talking Pet's compulsion with the host's bomb ship in the system; the Sa-Matra's touch, the endless fleet or (the bomb ship's, after the compulsion) the six remnants; the Sa-Matra as a ship (`lastbat.c`) and drawn; the finale in the world (the Yehat rebels' cavalry, the last battle's encounter screen, the Talking Pet's pep talk, the battle joined by its marker, the genocide held, the finale's saves); the victory for everyone, UQM's ending slides with their words, the credits and the fifteen out-takes on every client; UQM's intro at a new game and on a player's first join. It leaves the later stages the music and sounds, the visual-fidelity pass, the star map and radar and the game menu (the plan's "Left for the later stages").
 
-6. The menus, the star map and radar, and audio, in three parts: 6a the main menu, the game menu with its save slots, loading in a session and the settings; 6b the star map, the autopilot and the hyperspace radar; 6c music, sound effects and speech. **Planned** (plan: `docs/plans/stage-6.md`, drafted 2026-12-12 at the owner's request; its questions wait on the owner).
+6. The menus, the star map and radar, and audio, in three parts: 6a the main menu, the game menu with its save slots, loading in a session and the settings; 6b the star map, the autopilot and the hyperspace radar; 6c music, sound effects and speech; 6d Super Melee. **Planned** (plan: `docs/plans/stage-6.md`, drafted 2026-12-12 at the owner's request, its questions answered the same day).
 
-After stage 6 the plans leave the visual-fidelity pass (and Super Melee, if the owner wants it: stage 6's question 3); which comes next, and when, is the owner's to say.
+After stage 6 the plans leave the visual-fidelity pass; which comes next, and when, is the owner's to say.
 
 ### Working rules
 
