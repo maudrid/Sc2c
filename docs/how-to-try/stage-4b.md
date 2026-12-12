@@ -124,7 +124,7 @@ As in stages 3a and 4a (`docs/how-to-try/stage-3a.md`'s and `stage-4a.md`'s tabl
 | `--start-allied SHIP[,SHIP]` | These ships' races are allied, so the shipyard builds their ships |
 | `--script "STEP,STEP"` | As before; `menuleft` and `menuright` press the menus' left and right once; the menu keys work the pick screen, the shipyard's hangar and its list, and the roster too |
 
-`--start-fleet` and `--start-allied` with no option that puts the host somewhere change the game the host loads (the newest autosave in the saves folder) and are saved with it: give them a `--save` file when trying.
+`--start-fleet` and `--start-allied` with no option that puts the host somewhere change the game the host loads (the newest autosave in the saves folder, `user://saves` or `--saves DIR`, or a new game if it has none, autosaved there) and are saved with it: give them a `--save` file when trying.
 
 What should happen with each (each was run this way, headless, as the host, with a `--save` file but the first). The status and log lines number the hangar's slots from 1 ("slot 2" is the second); the `--report` file's and the save's `slot` count from 0:
 
