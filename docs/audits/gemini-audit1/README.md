@@ -1,10 +1,10 @@
 # Gemini audit 1: the game code (incomplete)
 
-**Status:** incomplete, and only its Critical and High findings verified. Gemini (antigravity-cli) was asked on 2026-12-08 for a full audit of the game code to be saved here; its run stopped part-way and wrote nothing to this folder. Its raw output was found in its session's scratch folder (`~/.gemini/antigravity-cli/brain/0486a86a-7373-4096-9f60-e877f75a89ab/scratch/audit_raw/*.json`, with its workflow script `run_audit.py` beside it) and converted here by Claude on 2026-12-09, with Gemini's text unedited. The code it read is the code at `8e5ee93`: its run started after that commit was pulled, and nothing under `src/` or `game/` has changed since.
+**Status:** incomplete, and only its Critical and High findings verified by the first check (`verification.md`); accuracy review 1 (2026-12-10) gives every finding a verdict, in its line. Gemini (antigravity-cli) was asked on 2026-12-08 for a full audit of the game code to be saved here; its run stopped part-way and wrote nothing to this folder. Its raw output was found in its session's scratch folder (`~/.gemini/antigravity-cli/brain/0486a86a-7373-4096-9f60-e877f75a89ab/scratch/audit_raw/*.json`, with its workflow script `run_audit.py` beside it) and converted here by Claude on 2026-12-09, with Gemini's text unedited. The code it read is the code at `8e5ee93`: its run started after that commit was pulled, and nothing under `src/` or `game/` has changed since.
 
 **Not done by Gemini:** of its 14 slices, 11 finished. Missing are slice 11 (the comm scripts Supox to Zoq-Fot-Pik, among them the Syreen, Ur-Quan, Utwig and Talking Pet scripts), slice 13 (planetside, starbase and story) and slice 14 (content, data and the UQM helpers), and its planned cross-cutting phase and final report. Claude's audit (`docs/audits/claude-audit1/`) covers all of these areas.
 
-**Accuracy review 1** ([its report](../accuracy-review1/README.md), 2026-12-10) re-traced all 118 findings and the 40 cross-module leads: 57 accurate, 39 partly, 5 inaccurate (03-03, 03-07, 04-07, 06-10, 09-06), 11 not defects and 6 UQM's own behaviour. Its severities are inflated: of the 2 Criticals and 23 Highs only 01-03 (its unloadable-save part) and 09-01 hold as High, and none of the 43 Mediums holds as Medium. Each finding carries the review's verdict, severity and corrections in a line under its own severity, each lead a note after it, each with the findings list's ([`findings.md`](../findings.md)) number; `verification.md`'s five corrected verdicts carry theirs too.
+**Accuracy review 1** ([its report](../accuracy-review1/README.md), 2026-12-10) re-traced all 118 findings (57 accurate, 39 partly, 5 inaccurate (03-03, 03-07, 04-07, 06-10, 09-06), 11 not defects and 6 UQM's own behaviour) and the 40 cross-module leads. Its severities are inflated: of the 2 Criticals and 23 Highs only 01-03 (its unloadable-save part) and 09-01 hold as High, and none of the 43 Mediums holds as Medium. Each finding carries the review's verdict, severity and corrections in a line under its own severity, each lead a note after it, each with where it went in the findings list ([`findings.md`](../findings.md)) number; `verification.md`'s five corrected verdicts carry theirs too.
 
 ## Slices
 
@@ -38,7 +38,7 @@ All 25 were checked against the code by two Claude agents; each verdict's eviden
 
 **Same defect as Claude's audit:** 01-01 (GDS-04), 01-02 (GDS-05; its OrbitView part doesn't hold), 01-03 (GDS-01, GDS-02, GDS-03), 01-04 (NET-01/GDS-07, NET-02), 04-02 (NET-05), 05-03 (WLD-01/NET-03), 05-04 (WLD-02, in part), 08-01 (CMB-02), 09-01 (COM-01).
 
-**Don't hold:** 04-01 (the giving screen is covered by the ending screens' opaque layers and their keys are taken first), 06-03, 06-04 and 07-01 (latent: they need the host to leave its own battle, which only tests do; 06-04 and 07-01 are CMB-01), 12-04 (UQM's own behaviour, recorded in `differences.md` row 70).
+**Don't hold:** 04-01 (the giving screen is covered by the ending screens' opaque layers and their keys are taken first), 06-03, 06-04 and 07-01 (latent: they need the host to leave its own battle, which only tests do; 06-04 and 07-01 are CMB-01; accuracy review 1 would put 07-01 as "holds, latent, Low", as `verification.md`'s note says), 12-04 (UQM's own behaviour, recorded in `differences.md` row 70).
 
 | ID | Gemini | Gemini's title | Verdict | Proposed | Claude audit |
 |---|---|---|---|---|---|
@@ -68,9 +68,9 @@ All 25 were checked against the code by two Claude agents; each verdict's eviden
 | [12-03](12-systems-and-hyperspace.md) | High | HyperEncounters.ProcessOne can vortex out or delete an encounter while a player is actively meeting it in co-op | Partly holds | Low | new |
 | [12-04](12-systems-and-hyperspace.md) | High | SystemGroups.Depart fabricates an empty cached RandomGroups draw, suppressing BuildGroups for 7 days on re-entry | Does not hold | — | new (none; report 05 says GetGroupInfo/BuildGroups match UQM) |
 
-## The Medium, Low and Info findings (not verified)
+## The Medium, Low and Info findings (not verified by the first check)
 
-Gemini's text for each is in its slice's file. None of these was checked; treat them as leads. Several match Claude-audit findings by title (for example the per-frame allocations, and 04-08, which is NET-04: the hello's id and name have no limits).
+Gemini's text for each is in its slice's file. None of these was checked by the first check; accuracy review 1 gives each a verdict (its line under the finding's severity), so they needn't be treated as leads any more. Several match Claude-audit findings by title (for example the per-frame allocations, and 04-08, which is NET-04: the hello's id and name have no limits).
 
 | ID | Gemini | Title |
 |---|---|---|

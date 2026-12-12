@@ -162,7 +162,7 @@ In `ColorFades.Step(long now)` (lines 105-119): (1) `int left = (int)(f.End - no
 ### 03-09: Missing `zoomRadius <= 0` and star/planet index guards in EdgeMarkers and SystemSprites
 
 - **Severity:** Low
-- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Low. Corrections: The `EdgeMarkers.InSystem` divide-by-zero claim is wrong: the caller guards it (`SystemView.cs:364`: `me.ZoomRadius > 0 \|\| me.InnerPlanet is not null`), and the cross-module lead's "passes me.ZoomRadius unguarded into EdgeMarkers.InSystem" is false. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F59 (fixed in `94fe4d2`).
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Low. Corrections: The `EdgeMarkers.InSystem` divide-by-zero claim is wrong: the caller guards it (`SystemView.cs:364`: `me.ZoomRadius > 0 || me.InnerPlanet is not null`), and the cross-module lead's "passes me.ZoomRadius unguarded into EdgeMarkers.InSystem" is false. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F59 (fixed in `94fe4d2`).
 - **Category:** Robustness / Security
 - **Where:** `src/Crateris.Presentation/EdgeMarkers.cs`, `src/Crateris.Presentation/SystemSprites.cs`, lines EdgeMarkers.cs:134,146,174,230,235,239,248; SystemSprites.cs:172
 - **Symbol:** `EdgeMarkers.InSystem / EdgeMarkers.InHyperspace / SystemSprites.Group`

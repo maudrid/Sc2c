@@ -108,7 +108,7 @@ In `BattleStatus.Update` (`BattleStatus.cs:186-199`), when `state.Gone || over |
 ### 02-06: Pick screen stays painted over space window when Armada.Pick closes while b.Camera.Frame is unchanged
 
 - **Severity:** Medium
-- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Medium → Low. Corrections: "Indefinitely while paused" is wrong: `PickShipKey` refuses keys while `StoryPaused \|\| HostPaused` (`GameWorld.FleetBattles.cs:75`). Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F45 (fixed in `80daa01`).
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Medium → Low. Corrections: "Indefinitely while paused" is wrong: `PickShipKey` refuses keys while `StoryPaused || HostPaused` (`GameWorld.FleetBattles.cs:75`). Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F45 (fixed in `80daa01`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Presentation/BattleScreen.cs`, lines 249-256,293-310
 - **Symbol:** `BattleScreen.Frame, BattleScreen.PickScreen`
