@@ -69,13 +69,35 @@ public sealed class ScreenRaster
             Paint(d);
     }
 
+    // SaveContextFrame's kept rectangles, the last kept on top: each its size and its pixels (RGBA, row by row).
+    private readonly Stack<(int W, int H, byte[] Rgba)> _kept = new();
+
     public void Paint(UqmDraw d)
     {
+        if (d.Kind == UqmDrawKind.Save)
+        {
+            // The screen's pixels kept as they stand (off the screen: black).
+            var px = new byte[Math.Max(0, d.Width) * Math.Max(0, d.Height) * 4];
+            for (int y = 0; y < d.Height; ++y)
+                for (int x = 0; x < d.Width; ++x)
+                {
+                    int sx = d.X + x, sy = d.Y + y, o = (y * d.Width + x) * 4;
+                    px[o + 3] = 255;
+                    if (sx >= 0 && sy >= 0 && sx < Width && sy < Height)
+                        Array.Copy(Rgba, (sy * Width + sx) * 4, px, o, 3);
+                }
+            _kept.Push((d.Width, d.Height, px));
+            return;
+        }
         // The clip rectangle, within the screen.
         int cx0 = Math.Max(0, d.Clip.X), cy0 = Math.Max(0, d.Clip.Y);
         int cx1 = Math.Min(Width, d.Clip.X + d.Clip.W), cy1 = Math.Min(Height, d.Clip.Y + d.Clip.H);
         if (cx0 >= cx1 || cy0 >= cy1)
+        {
+            if (d.Kind == UqmDrawKind.Restore && _kept.Count > 0)
+                _kept.Pop();   // put back nowhere, but put back
             return;
+        }
         var clip = (cx0, cy0, cx1, cy1);
         switch (d.Kind)
         {
@@ -165,6 +187,18 @@ public sealed class ScreenRaster
             }
             case UqmDrawKind.Text:
                 Text(clip, d);
+                break;
+            case UqmDrawKind.Restore:
+                if (_kept.Count == 0)
+                    break;
+                var (kw, kh, kpx) = _kept.Pop();
+                for (int y = 0; y < kh; ++y)
+                    for (int x = 0; x < kw; ++x)
+                    {
+                        int sx = d.X + x, sy = d.Y + y, o = (y * kw + x) * 4;
+                        if (sx >= cx0 && sx < cx1 && sy >= cy0 && sy < cy1)
+                            Array.Copy(kpx, o, Rgba, (sy * Width + sx) * 4, 3);
+                    }
                 break;
         }
     }

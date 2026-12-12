@@ -320,6 +320,47 @@ public sealed class UqmFont
         return (lastDelta > 0 ? width - 1 : width, charCount);
     }
 
+    /// <summary>
+    /// TextRect with a delta array (as DrawSaveNameString calls it): every
+    /// character up to the text's end (no MAX_DELTAS cut with the array
+    /// given), the count of them (TEXT.CharCount as TextRect leaves it),
+    /// each one's advance (its DispWidth, 0 for a character the font
+    /// hasn't; the last one less the spacing after it), the width, the
+    /// rectangle's top and height from the baseline, and whether there's
+    /// anything to draw (TextRect's result: false, the rectangle empty).
+    /// </summary>
+    public (bool Drawn, int Width, int Top, int Height, int CharCount, byte[] Deltas) TextRectDeltas(string text)
+    {
+        var deltas = new List<byte>();
+        int topY = 0, botY = 0, width = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (rune.Value == 0)
+                break;
+            int lastWidth = width;
+            if (Glyph(rune.Value) is { DispWidth: > 0 } g)
+            {
+                int y = -g.HotSpotY;
+                if (y < topY)
+                    topY = y;
+                y += g.DispHeight;
+                if (y > botY)
+                    botY = y;
+                width += g.DispWidth;
+            }
+            deltas.Add((byte)(width - lastWidth));
+        }
+        var d = deltas.ToArray();
+        if (width <= 0 || botY - topY <= 0)
+            return (false, 0, 0, 0, d.Length, d);
+        if (d[^1] > 0)
+        {   // subtract off default character spacing
+            --d[^1];
+            --width;
+        }
+        return (true, width, topY, botY - topY, d.Length, d);
+    }
+
     /// <summary>The width TextRect gives the text (0 for nothing drawn).</summary>
     public int Width(string text) => Layout(text, 0, 0).Width;
 

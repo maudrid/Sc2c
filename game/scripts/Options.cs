@@ -121,6 +121,11 @@ namespace Crateris.Game;
 /// --bad-save-new-game (a save that can't be loaded: the save error screen acts as if the player chose a new game,
 /// which it offers for the newest autosave only; a headless host quits with code 5 instead, as it does without it),
 /// --start-site X:Y (the landing site starts at this scan map pixel, not the middle: a script can't move it),
+/// --save-screen save|load[:FRAME] (host: the Save or Load screen opens at that frame, 48 if not given, as the game
+/// menu will open it, stage 6a item 3; stage 6a item 2), --save-screen-keys KEYS (its keys, one a frame from the frame
+/// after: up, down, left, right, pageup, pagedown, select, cancel, escape, home, end, delete, backspace and type:TEXT,
+/// TEXT's characters typed one a frame, separated by commas; a save goes to the --saves folder's slot, or fails as
+/// UQM's does, "Unable to save game!", from a testing start without --saves),
 /// --show-report RESOURCE[:ENTRY] (shows that lander report, its first entry or the one given, as if the player's lander had found it: on the screen when the game starts in orbit, with --start-orbit; else a notice).
 /// --start-at, --start-quasispace, --start-orbit, --start-visit, --start-docked, --start-battle, --start-encounter and --start-ending never load an autosave:
 /// a new game unless --load names one (then they apply to it), saved only to a --save file or a --saves folder (none in the user folder);
@@ -175,6 +180,9 @@ public sealed class Options
     public double? SecondsPerDay { get; private set; }
     /// <summary>--script: scripted input instead of keys (<see cref="InputScript"/>).</summary>
     public InputScript? Script { get; private set; }
+
+    /// <summary>--save-screen and --save-screen-keys: the host's save/load screen opened and given keys (testing; stage 6a item 2).</summary>
+    public SaveScreenScript? SaveScreen { get; private set; }
 
     /// <summary>--start-orbit star:planet[:moon]: a new game starts in orbit there (testing and debugging).</summary>
     public (int Star, int Planet, int? Moon)? StartOrbit { get; private set; }
@@ -271,6 +279,7 @@ public sealed class Options
     public static Options Parse(string[] args)
     {
         var o = new Options();
+        string? saveScreen = null, saveScreenKeys = null;
         for (int i = 0; i < args.Length; i++)
         {
             string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{args[i]} needs a value");
@@ -312,6 +321,8 @@ public sealed class Options
                         ? spd : throw new ArgumentException($"--seconds-per-day is a number of seconds above 0 and at most {GameSettings.MostSeconds}, not {args[i]}");
                     break;
                 case "--script": o.Script = InputScript.Parse(Next()); break;
+                case "--save-screen": saveScreen = Next(); break;
+                case "--save-screen-keys": saveScreenKeys = Next(); break;
                 case "--start-visit":
                     o.StartVisit = true;
                     // An optional step: the next argument, unless it's an option.
@@ -394,6 +405,14 @@ public sealed class Options
                 }
                 default: throw new ArgumentException($"Unknown option {args[i]}");
             }
+        }
+        if (saveScreenKeys is not null && saveScreen is null)
+            throw new ArgumentException("--save-screen-keys needs --save-screen");
+        if (saveScreen is not null)
+        {
+            if (o.Join)
+                throw new ArgumentException("--save-screen is the host's");
+            o.SaveScreen = SaveScreenScript.Parse(saveScreen, saveScreenKeys);
         }
         if (o.StartAt != null && o.StartOrbit != null)
             throw new ArgumentException("--start-at and --start-orbit can't be used together");

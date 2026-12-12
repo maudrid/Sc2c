@@ -1010,13 +1010,29 @@ public sealed class StarbaseScreens
         ClearSisRect(clearRadar: false);
     }
 
-    // sis.c's ClearSISRect: DRAW_SIS_DISPLAY, or CLEAR_SIS_RADAR.
-    private void ClearSisRect(bool clearRadar)
+    /// <summary>
+    /// gameopt.c's DrawSavegameSummary's status area (stage 6a item 2):
+    /// ClearSISRect (DRAW_SIS_DISPLAY) with <see cref="Ship"/> a save's
+    /// flagship, its status message <paramref name="modeMessage"/> (what
+    /// DrawStatusMessage (NULL) shows in the game's message mode as it
+    /// stands: the game's date, or the save's resource units), then the
+    /// save's date over it (DrawStatusMessage with the date). The status
+    /// context's clip rectangle is the caller's to place.
+    /// </summary>
+    public void SummaryStatus(string modeMessage, string date)
+    {
+        ClearSisRect(false, modeMessage);
+        StatusMessage(_c, date);
+    }
+
+    // sis.c's ClearSISRect: DRAW_SIS_DISPLAY, or CLEAR_SIS_RADAR; DrawStatusMessage (NULL) showing message if given,
+    // else the resource units (SMM_RES_UNITS, as at the starbase).
+    private void ClearSisRect(bool clearRadar, string? message = null)
     {
         var old = _c.SetContext(_c.Status);
         var oldColor = _c.SetForeground(C(0x0A, 0x0A, 0x0A));
         if (!clearRadar)
-            Gauges(ScreenOp.Undefined, ScreenOp.Undefined, ScreenOp.Undefined);
+            Gauges(ScreenOp.Undefined, ScreenOp.Undefined, ScreenOp.Undefined, message);
         else
             MenuStateStrings(0xFF, 1);
         _c.SetForeground(oldColor);
@@ -1026,7 +1042,7 @@ public sealed class StarbaseScreens
     // sis.c's DeltaSISGauges: each gauge whose change isn't 0 drawn (with the ship as it stands after the change),
     // UNDEFINED_DELTA drawing it afresh (the crew's: the whole status area); the fuel's number only if its whole
     // units changed.
-    private void Gauges(int crewDelta, int fuelDelta, int ruDelta)
+    private void Gauges(int crewDelta, int fuelDelta, int ruDelta, string? message = null)
     {
         const int U = ScreenOp.Undefined;
         if (crewDelta == 0 && fuelDelta == 0 && ruDelta == 0)
@@ -1095,7 +1111,10 @@ public sealed class StarbaseScreens
                 _c.SetForeground(C(0x00, 0x08, 0x00));
                 _c.FillRect(new URect(2, 130, StatusMessageWidth, StatusMessageHeight));
             }
-            StatusMessage();
+            if (message is not null)
+                StatusMessage(_c, message);
+            else
+                StatusMessage();
         }
         _c.SetContext(old);
     }

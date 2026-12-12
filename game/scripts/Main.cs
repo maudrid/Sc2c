@@ -231,6 +231,7 @@ public partial class Main : Node2D
             Visible = false,
         };
         AddChild(_devicesView);
+        MakeSaveView(systemScreenAt);   // over the other views
         var layer = new CanvasLayer();
         AddChild(layer);
         // Left of the system screen; long lines wrap.
@@ -412,6 +413,7 @@ public partial class Main : Node2D
             var sheets = new AnimationSheets(content);   // decoded once, for the shapes and the sprites
             _endingView.UseContent(content, sheets);   // the ending runs headless too (drawing nothing)
             _introView.UseContent(content, sheets);   // the intro too
+            _saveView.UseContent(content, sheets);   // the save/load screen too (a testing run's saves)
             _names = Names.Load(content);
             _shapes = ContactShapes.Load(sheets);
             // The battle's shapes, for every ship a battle can have and every planet, headless too.
@@ -1291,7 +1293,7 @@ public partial class Main : Node2D
                           || (_player.Won && !_connected);
             // No ship keys while the about screen is up (its Esc mustn't take off).
             // Nor while the lander report has them (UQM waits for its keys).
-            var keys = _about.Visible || ReportHasKeys || SellingHasKeys ? ShipInput.None
+            var keys = _about.Visible || ReportHasKeys || SellingHasKeys || SaveScreenUp ? ShipInput.None
                 : ReadKeys(_player.Screen == PlayerScreen.Planetside, _player.Me?.Activity == Activity.Battle);
             var input = inGame ? _player.NextInput(keys) : ShipInput.None;
             if (_player.TakePauseKey() && _host != null)
@@ -1423,6 +1425,7 @@ public partial class Main : Node2D
                     RpcId(1, MethodName.UndockShown);
             }
             FollowIntro(_player);
+            FollowSaveScreen();
             ShowViews(_player);
         }
         UpdateHud();
@@ -1602,6 +1605,13 @@ public partial class Main : Node2D
         }
         if (_about.Visible || _player == null || _player.Scripted || _naming is not null)
             return;
+        // The save/load screen up takes every key (stage 6a item 2).
+        if (SaveScreenUp)
+        {
+            SaveScreenKey(k);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         // Held since it went down into the about screen or the report (its Esc mustn't leave orbit).
         if (!_taken.Pass((long)k.Keycode, k.Echo))
         {

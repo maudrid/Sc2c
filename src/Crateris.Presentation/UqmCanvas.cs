@@ -42,6 +42,19 @@ public enum UqmDrawKind
 
     /// <summary>DrawLine: from (X, Y) to (<see cref="UqmDraw.Width"/>, <see cref="UqmDraw.Height"/>), both ends drawn (line_prim).</summary>
     Line,
+
+    /// <summary>
+    /// SaveContextFrame (util.c): the screen's rectangle (X, Y, Width,
+    /// Height) kept as it stands, to be put back by a <see cref="Restore"/>.
+    /// </summary>
+    Save,
+
+    /// <summary>
+    /// DrawStamp of a kept rectangle: the one last kept (and not put back
+    /// yet) drawn at (X, Y), its size Width by Height, within the clip
+    /// rectangle.
+    /// </summary>
+    Restore,
 }
 
 /// <summary>
@@ -223,6 +236,21 @@ public sealed class UqmCanvas
     public void Text(int x, int y, TextAlign align, string text, int count = -1) =>
         Drawn.Add(new UqmDraw(UqmDrawKind.Text, Ox + x, Oy + y, Color: _cur.Fg, Font: _cur.Font, Align: align, Count: count,
             Text: text, Effect: _cur.Effect, Clip: ClipRect, EffectSheet: _cur.Effect >= 0 ? _cur.EffectSheet : ""));
+
+    /// <summary>
+    /// SaveContextFrame (util.c): the rectangle (in the context; null its
+    /// clip rectangle) kept as the screen has it, for <see cref="Restore"/>.
+    /// </summary>
+    public URect SaveRect(URect? r)
+    {
+        var at = r is URect k ? new URect(Ox + k.X, Oy + k.Y, k.W, k.H) : ClipRect;
+        Drawn.Add(new UqmDraw(UqmDrawKind.Save, at.X, at.Y, at.W, at.H, Clip: ClipRect));
+        return at;
+    }
+
+    /// <summary>The rectangle last kept (<paramref name="kept"/>, as <see cref="SaveRect"/> gave it) put back where it was.</summary>
+    public void Restore(URect kept) =>
+        Drawn.Add(new UqmDraw(UqmDrawKind.Restore, kept.X, kept.Y, kept.W, kept.H, Clip: ClipRect));
 
     /// <summary>DrawStarConBox (util.c).</summary>
     public void StarConBox(URect r, int border, Rgb topLeft, Rgb bottomRight, bool fill, Rgb interior)

@@ -72,6 +72,13 @@ them once the host lets it go.
 
 A full game: with three guests in, a fifth player is told the game is
 full and let go (the host keeps a connection spare for telling it).
+
+The save/load screen (stage 6a item 2): a host docked at the starbase
+opens the Save screen (--save-screen), names slot 2 and saves to it in a
+--saves folder, whose summary reads back; then the Load screen refuses an
+empty slot and, on slot 2, says loading into the running game comes with
+item 4; a testing start without --saves can't save to a slot ("Unable to
+save game!"), writing nothing.
 """
 
 import json
@@ -764,6 +771,49 @@ def main():
     check(r5.get("welcome") is None and r5["status"] == "The game is full (4 players)." and fifth.returncode == 1,
           "a fifth player was told the game is full, not that the host couldn't be reached")
     check(any("Fifth (guest-fifth): Full" in l for l in hl15), "the host refused the fifth player as full")
+
+    # The save/load screen (stage 6a item 2): the host's, opened by the
+    # testing entry; a save to slot 2 of a --saves folder, named in place
+    # (a Backspace and a character typed after), its summary read back; the
+    # Load screen on it; a testing start with nowhere to save refused.
+    saves = os.path.join(out, "saves16")
+    host16 = start(out, "host16", "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
+                   "--start-docked", "--saves", saves, "--save-screen", "save:30",
+                   "--save-screen-keys", "down,down,select,type:My first save,backspace,type:E,select",
+                   "--quit-after", "120")
+    host16.wait(timeout=90)
+    hl16 = [line.split("] ", 1)[1] for line in report(out, "host16")["log"]]
+    slot2 = os.path.join(saves, "slot-02.json")
+    summary16 = None
+    if os.path.exists(slot2):
+        with open(slot2) as f:
+            summary16 = json.load(f).get("summary")
+    check(host16.returncode == 0 and 'Saved the game in slot 2, named "My first savE"' in hl16
+          and "The Save screen closed, the game saved" in hl16,
+          "the host saved to slot 2 from the Save screen, the name typed in place")
+    check(summary16 is not None and summary16["name"] == "My first savE" and summary16["activity"] == "starbase"
+          and summary16["players"] == ["Host"],
+          "slot 2's summary reads back: its name, the starbase, the host")
+    host17 = start(out, "host17", "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
+                   "--start-docked", "--saves", saves, "--save-screen", "load:30",
+                   "--save-screen-keys", "select,down,down,select", "--quit-after", "120")
+    host17.wait(timeout=90)
+    r17 = report(out, "host17")
+    hl17 = [line.split("] ", 1)[1] for line in r17["log"]]
+    check(host17.returncode == 0 and "The Load screen opened on slot 0" in hl17
+          and "Loading slot 2 into the running game comes with stage 6a item 4" in hl17
+          and not any("Loading slot 0" in l for l in hl17),
+          "the Load screen refused the empty slot 0 and, on slot 2, said loading comes with item 4")
+    xdg = os.path.join(out, "xdg18")
+    host18 = start(out, "host18", "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
+                   "--start-docked", "--save-screen", "save:30", "--save-screen-keys", "select,select,escape,escape",
+                   "--quit-after", "120", env=dict(os.environ, XDG_DATA_HOME=xdg))
+    host18.wait(timeout=90)
+    hl18 = [line.split("] ", 1)[1] for line in report(out, "host18")["log"]]
+    check(host18.returncode == 0 and any(l.startswith("The game couldn't be saved in slot 0: a testing start") for l in hl18)
+          and not any(os.path.exists(os.path.join(root, f)) for root, _, files in os.walk(xdg) for f in files
+                      if f.startswith("slot-")),
+          "a testing start without --saves can't save to a slot, and writes none")
 
     print(f"\nlogs and reports in {out}")
     if failures:
