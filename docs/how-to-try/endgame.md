@@ -20,7 +20,7 @@ Each item says what to try, the headless runs that show it (each run as the item
 
 ## Set up
 
-As for stage 3c (`docs/how-to-try/stage-3c.md`): build the game (`dotnet build game/Crateris.Game.csproj`) and point `CRATERIS_CONTENT` (or `--content PATH`) at the UQM content package. The commands below are written `godot-mono --headless --path game -- ...`: the Godot 4 .NET (mono) build. Each run is a host: give it `--host --no-upnp --id host --name Host --save FILE`, the save a scratch file of its own (without a `--save`, `--start-state`, `--start-devices` and the like given with no `--start-*` place change the default game). The runs below kept the default clock, 45 s a game day.
+As for stage 3c (`docs/how-to-try/stage-3c.md`): build the game (`dotnet build game/Crateris.Game.csproj`) and point `CRATERIS_CONTENT` (or `--content PATH`) at the UQM content package. The commands below are written `godot-mono --headless --path game -- ...`: the Godot 4 .NET (mono) build. Each run is a host: give it `--host --no-upnp --id host --name Host --save FILE`, the save a scratch file of its own (without a `--save`, `--start-state`, `--start-devices` and the like given with no `--start-*` place change the game the host loads, the newest autosave in `user://saves`). The runs below kept the default clock, 45 s a game day.
 
 The testing options the endgame adds or uses (`game/scripts/Options.cs`'s summary lists them all):
 

@@ -317,6 +317,15 @@ public class SaveSummaryTests
         Assert.Equal(400, HostSave.ReadSummary(new EndlessAfter(Encoding.UTF8.GetBytes(node.ToJsonString()), chunk: 1000))?.Players.Count);
     }
 
+    [Fact]
+    public void ASummaryThatNeverEndsIsNoneOnceItPassesTheCap()
+    {
+        // An edited file whose summary never closes: the reading gives up at 1 MiB, not reading on without end.
+        var endless = new EndlessAfter(Encoding.UTF8.GetBytes("{\"version\":20,\"summary\":{\"players\":[\""), chunk: 64 * 1024);
+        Assert.Null(HostSave.ReadSummary(endless));
+        Assert.InRange(endless.Position, 1024 * 1024, 2 * 1024 * 1024);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]

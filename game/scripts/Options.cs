@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Crateris.Core.Hyperspace;
 using Crateris.Core.Net;
@@ -407,6 +408,20 @@ public sealed class Options
         // An id or name no host would take (audit finding F62).
         if ((o.PlayerId is not null || o.Name is not null) && Protocol.PlayerProblem(o.PlayerId ?? "x", o.Name ?? "") is { } problem)
             throw new ArgumentException($"--id or --name: {problem}");
+        // A saves folder .NET won't take (empty, a bad character) is a command-line error, not a throw from Main's _Ready.
+        if (o.SavesPath is not null)
+        {
+            try
+            {
+                if (o.SavesPath.Trim().Length == 0)
+                    throw new ArgumentException("it's empty");
+                Path.GetFullPath(o.SavesPath);
+            }
+            catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                throw new ArgumentException($"--saves {o.SavesPath} isn't a folder: {e.Message}");
+            }
+        }
         return o;
     }
 
