@@ -1609,6 +1609,7 @@ public partial class Main : Node2D
         if (SaveScreenUp)
         {
             SaveScreenKey(k);
+            _taken.Take((long)k.Keycode);   // held on once the screen is gone, it doesn't act for the game
             GetViewport().SetInputAsHandled();
             return;
         }

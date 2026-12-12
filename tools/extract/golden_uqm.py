@@ -10688,7 +10688,10 @@ def record_gameopt(uqm, exe, fonts_exe, strings_exe, package):
         "(the star FindStar finds there, universe units, or null), credits, "
         "flags (shields bits 0-3, lander upgrades 4-6, the bomb 7), fleet "
         "(races.h's names), devices (globdata.h's numbers), bio, planet "
-        "(SS.PlanetName). The place's cluster reads {cluster}.",
+        "(SS.PlanetName). The place's cluster reads {cluster}, and the "
+        "game's strings {gs:N} (GAME_STRING's index), measured as they read "
+        "where the text's width counts (the naming line, the "
+        "\"Saving . . .\" box).",
         "steps: save and load open PickGame; u d l r s c pu pd home end del "
         "bs a key (KEY_MENU_...); esc Escape (KEY_MENU_CANCEL and "
         "KEY_MENU_EDIT_CANCEL); ch:HEX a character typed. drawn: each "
