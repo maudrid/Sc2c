@@ -97,9 +97,11 @@ public sealed class SaveScreenDrawing
     private readonly Func<SaveSummary, SummaryPlace> _place;
     private readonly Func<string, int> _raceIndex;
     private readonly StarbaseScreens _status;
-    private readonly SaveScreenGame _game;
     private readonly Func<(IReadOnlyList<SaveSummary?> Slots, IReadOnlyList<SaveSummary> Autosaves)> _read;
     private URect? _screenKept, _messageKept;
+
+    /// <summary>The game the screen is over (the date, RU or date, the bomb), as it is now: the next drawing uses it.</summary>
+    public SaveScreenGame Game { get; set; }
 
     /// <param name="canvas">What the screen is drawn on.</param>
     /// <param name="screen">The screen's keys and state (its <see cref="SaveScreen.NameChanged"/> set here: the name's line drawn, or refused).</param>
@@ -116,7 +118,7 @@ public sealed class SaveScreenDrawing
     {
         _c = canvas;
         Screen = screen;
-        _game = game;
+        Game = game;
         _gs = gameString;
         _font = font;
         _place = place;
@@ -275,11 +277,11 @@ public sealed class SaveScreenDrawing
         var m = s.Modules;
         var fleet = s.Fleet.Select((race, i) => new HangarShip(i, _raceIndex(race), 0)).ToArray();
         _status.Ship = new SisState(m.Modules ?? Array.Empty<byte>(), m.Drives ?? Array.Empty<byte>(), m.Jets ?? Array.Empty<byte>(),
-            s.Crew, s.Fuel, s.Landers, s.ResourceUnits, s.ElementMass, s.ShipName ?? _game.FlagshipName,
-            s.CaptainName ?? _game.CommanderName, _game.BombState, 0, 0, 0, _ => 0, Fleet: fleet);
-        string modeMessage = _game.Mode == StatusMessageMode.Date
-            ? DateString(_game.Month, _game.Day, _game.Year)
-            : _game.BombState < 2
+            s.Crew, s.Fuel, s.Landers, s.ResourceUnits, s.ElementMass, s.ShipName ?? Game.FlagshipName,
+            s.CaptainName ?? Game.CommanderName, Game.BombState, 0, 0, 0, _ => 0, Fleet: fleet);
+        string modeMessage = Game.Mode == StatusMessageMode.Date
+            ? DateString(Game.Month, Game.Day, Game.Year)
+            : Game.BombState < 2
                 ? string.Create(CultureInfo.InvariantCulture, $"{s.ResourceUnits} {_gs(GameStrings.StatusBase + 1)}")
                 : $"{_gs(GameStrings.StatusBase + 2)} {_gs(GameStrings.StatusBase + 1)}";
         _status.SummaryStatus(modeMessage, DateString(s.Month, s.Day, s.Year));
@@ -441,7 +443,7 @@ public sealed class SaveScreenDrawing
     /// </summary>
     private bool DrawSaveName(string name, int cursor, bool edit, bool joystick)
     {
-        string dateStr = DateString(_game.Month, _game.Day, _game.Year) + ": ";
+        string dateStr = DateString(Game.Month, Game.Day, Game.Year) + ": ";
         string full = dateStr + name;
         int slot = Screen.Cursor.Index;
         _c.SetForeground(Selected);

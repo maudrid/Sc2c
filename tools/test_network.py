@@ -77,7 +77,7 @@ The save/load screen (stage 6a item 2): a host docked at the starbase
 opens the Save screen (--save-screen), names slot 2 and saves to it in a
 --saves folder, whose summary reads back; then the Load screen refuses an
 empty slot and, on slot 2, says loading into the running game comes with
-item 4; a testing start without --saves can't save to a slot ("Unable to
+item 4; a testing start without --saves (with or without --save) can't save to a slot ("Unable to
 save game!"), writing nothing.
 """
 
@@ -814,6 +814,17 @@ def main():
           and not any(os.path.exists(os.path.join(root, f)) for root, _, files in os.walk(xdg) for f in files
                       if f.startswith("slot-")),
           "a testing start without --saves can't save to a slot, and writes none")
+    xdg = os.path.join(out, "xdg19")
+    host19 = start(out, "host19", "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
+                   "--start-docked", "--save", os.path.join(out, "host19-save.json"), "--save-screen", "save:30",
+                   "--save-screen-keys", "select,select,escape,escape", "--quit-after", "120",
+                   env=dict(os.environ, XDG_DATA_HOME=xdg))
+    host19.wait(timeout=90)
+    hl19 = [line.split("] ", 1)[1] for line in report(out, "host19")["log"]]
+    check(host19.returncode == 0 and any(l.startswith("The game couldn't be saved in slot 0: a testing start") for l in hl19)
+          and not any(os.path.exists(os.path.join(root, f)) for root, _, files in os.walk(xdg) for f in files
+                      if f.startswith("slot-")),
+          "a testing start with --save but no --saves can't save to a slot either, and writes none")
 
     print(f"\nlogs and reports in {out}")
     if failures:

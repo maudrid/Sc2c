@@ -1560,6 +1560,7 @@ public partial class Main : Node2D
         if (e is InputEventKey { Pressed: false } up)
         {
             _taken.Up((long)up.Keycode);
+            SaveScreenKeyUp(up.Keycode);
             if (_reportView.Active)
                 _reportView.KeyUp(up.PhysicalKeycode);   // the key itself, whatever the layout
             if (_sellingView.Active)

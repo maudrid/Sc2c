@@ -65,18 +65,24 @@ public partial class Main
             return false;
         var autosaves = saving ? Array.Empty<SaveSummary>() : _saves.ListAutosaves().Select(a => a.Summary).ToArray();
         var model = new SaveScreen(saving, _lastSaveSlot, _saves.ListSlots(), autosaves, _saveView.Joystick);
-        var clock = _host.World.Clock;
-        int bomb = _host.World.Story?.Get("CHMMR_BOMB_STATE") ?? 0;
-        var game = new SaveScreenGame(clock.Year, clock.Month, clock.Day,
-            _player.Screen == PlayerScreen.Starbase ? StatusMessageMode.ResourceUnits : StatusMessageMode.Date, bomb,
-            ShipNames.FlagshipDefault(strings), ShipNames.CommanderDefault(strings));
-        _saveScreen = new SaveScreenDrawing(canvas, model, game, i => strings[i], _saveView.Font, SummaryPlace, YardRace,
+        _saveScreen = new SaveScreenDrawing(canvas, model, SaveScreenGameNow(strings), i => strings[i], _saveView.Font, SummaryPlace, YardRace,
             race => _systems.StoryRules?.RaceIndex(race) ?? -1,
             () => (_saves.ListSlots(), saving ? Array.Empty<SaveSummary>() : _saves.ListAutosaves().Select(a => a.Summary).ToArray()));
         _saveScreen.Open();
         _saveView.Open(_saveScreen);
         Log($"The {(saving ? "Save" : "Load")} screen opened on {Pick(model.Cursor)}");
         return true;
+    }
+
+    // The game the screen draws over (the date, RU or date, the bomb): taken each frame, as the world runs on under the
+    // screen (UQM's stands still), so the naming line's date is the date the save gets.
+    private SaveScreenGame SaveScreenGameNow(GameStrings strings)
+    {
+        var clock = _host!.World.Clock;
+        int bomb = _host.World.Story?.Get("CHMMR_BOMB_STATE") ?? 0;
+        return new SaveScreenGame(clock.Year, clock.Month, clock.Day,
+            _player?.Screen == PlayerScreen.Starbase ? StatusMessageMode.ResourceUnits : StatusMessageMode.Date, bomb,
+            ShipNames.FlagshipDefault(strings), ShipNames.CommanderDefault(strings));
     }
 
     private static string Pick(SavePick p) => p.Autosave ? $"autosave {p.Index + 1}" : $"slot {p.Index}";
@@ -111,9 +117,10 @@ public partial class Main
             error = "not the host";
             return false;
         }
-        if (_savesNothing)
+        if (_options.StartsNewGame && _options.SavesPath is null)
         {
-            error = "a testing start saves only to a --saves folder or a --save file";
+            // Its autosave may go to a --save file, but its slots only to a --saves folder: never the user folder's.
+            error = "a testing start saves to a slot only in a --saves folder";
             return false;
         }
         string? json;
@@ -170,6 +177,8 @@ public partial class Main
     /// <summary>Each frame: a load's "Loading . . ." taken down, and --save-screen's screen opened and given its keys.</summary>
     private void FollowSaveScreen()
     {
+        if (_saveScreen is { } up && _host is not null && _saveView.Strings is { } gs)
+            up.Game = SaveScreenGameNow(gs);
         if (_saveScreen is { } screen && _loadingFrames >= 0 && --_loadingFrames < 0)
         {
             // Loading into the running game is item 4's: back to the list, as UQM's after a load that fails.
@@ -196,42 +205,33 @@ public partial class Main
         SaveScreenPress(key, typed);
     }
 
-    /// <summary>
-    /// A key going down while the screen is up: the list's keys as the
-    /// game's menus take them (Enter and Space select, Esc and Backspace
-    /// leave), the naming's as a line's (characters typed, Space too;
-    /// Backspace, Delete, Home, End, the arrows; Enter keeps the name, Esc
-    /// gives it up; Up, Down, PageUp and PageDown the joystick alphabet's).
-    /// </summary>
+    private readonly SaveScreenKeys _saveKeys = new();
+
+    /// <summary>A key going down while the screen is up, as <see cref="SaveScreenKeys"/> takes it.</summary>
     private void SaveScreenKey(InputEventKey k)
     {
-        var state = _saveScreen?.Screen.State;
-        bool naming = state == SaveScreenState.Naming;
-        SaveKey? key = k.Keycode switch
-        {
-            Key.Up => SaveKey.Up,
-            Key.Down => SaveKey.Down,
-            Key.Left => SaveKey.Left,
-            Key.Right => SaveKey.Right,
-            Key.Pageup => SaveKey.PageUp,
-            Key.Pagedown => SaveKey.PageDown,
-            Key.Enter or Key.KpEnter => SaveKey.Select,
-            Key.Escape => SaveKey.Escape,
-            Key.Home => SaveKey.Home,
-            Key.End => SaveKey.End,
-            Key.Delete => SaveKey.Delete,
-            Key.Backspace => naming ? SaveKey.Backspace : SaveKey.Cancel,
-            Key.Space when !naming => SaveKey.Select,
-            _ => null,
-        };
-        // Characters for the name; and the save problem's message takes any key at all.
-        string? typed = (naming || state == SaveScreenState.Problem) && key is null && k.Unicode >= 0x20
-            && System.Text.Rune.IsValid((int)k.Unicode) ? char.ConvertFromUtf32((int)k.Unicode) : null;
-        if (key is null && typed is null)
-            return;
-        // A held key's repeats move and type, as UQM's menus repeat; Select and Escape only once.
-        if (k.Echo && key is SaveKey.Select or SaveKey.Escape or SaveKey.Cancel)
-            return;
-        SaveScreenPress(key, typed);
+        if (_saveKeys.Down(SaveInput(k.Keycode), (int)k.Unicode, k.Echo, _saveScreen?.Screen.State) is { } press)
+            SaveScreenPress(press.Key, press.Typed);
     }
+
+    /// <summary>A key coming up, wherever the screen is (a select key held on is let go).</summary>
+    private void SaveScreenKeyUp(Key key) => _saveKeys.Up(SaveInput(key));
+
+    private static SaveInputKey SaveInput(Key key) => key switch
+    {
+        Key.Up => SaveInputKey.Up,
+        Key.Down => SaveInputKey.Down,
+        Key.Left => SaveInputKey.Left,
+        Key.Right => SaveInputKey.Right,
+        Key.Pageup => SaveInputKey.PageUp,
+        Key.Pagedown => SaveInputKey.PageDown,
+        Key.Enter or Key.KpEnter => SaveInputKey.Enter,
+        Key.Escape => SaveInputKey.Escape,
+        Key.Home => SaveInputKey.Home,
+        Key.End => SaveInputKey.End,
+        Key.Delete => SaveInputKey.Delete,
+        Key.Backspace => SaveInputKey.Backspace,
+        Key.Space => SaveInputKey.Space,
+        _ => SaveInputKey.Other,
+    };
 }
