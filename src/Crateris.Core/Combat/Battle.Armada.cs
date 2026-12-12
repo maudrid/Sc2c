@@ -182,7 +182,8 @@ public sealed partial class Battle
     /// decision 10), between frames: the ships waiting go uncounted and
     /// can't fight again in this battle, the pick screen closes, and the
     /// ship flown, if it has crew, leaves as <see cref="Leave"/> takes a
-    /// ship out (one dying stays: its death stands). With no ship of a side
+    /// ship out (one dying stays: its death stands; a Pkunk to be reborn
+    /// leaves with the full crew it would come back with). With no ship of a side
     /// left able to fight, the battle ends (one dying ends it as new_ship
     /// frees it).
     /// </summary>
@@ -205,6 +206,13 @@ public sealed partial class Battle
         armada.Picking = false;
         if (flying is { RaceDesc.CrewLevel: > 0 })
             LeaveNow(flying);
+        else if (flying is { RaceDesc: { } rd } && (flying.Ship?.MassPoints == MaxShipMass + 1 || flying.RebirthPending?.Invoke() == true))
+        {
+            // A Pkunk to be reborn (its phoenix caught its death) isn't dying: it would come back with full crew, and
+            // nobody would fly it. It leaves as it would come back (audit finding F65).
+            rd.CrewLevel = rd.MaxCrew;
+            LeaveNow(flying);
+        }
         else if (flying is null && (BattleCounter[0] == 0 || BattleCounter[1] == 0))
             InBattle = false;
     }

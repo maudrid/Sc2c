@@ -558,6 +558,43 @@ public class FleetBattleTests
         Assert.True(wb.Battle.InBattle);
     }
 
+    // Audit finding F65: a fleet Pkunk being reborn when the host leaves isn't left in the battle with nobody to fly
+    // it once it's back: it leaves with the full crew it would come back with, its side's count down.
+    [Fact]
+    public void AFleetPkunkBeingRebornLeavesWithTheHost()
+    {
+        // Marked to be reborn (its explosion under way), or with crew 0 and its phoenix still to catch the death.
+        bool phoenixSeen = false;
+        foreach (bool marked in new[] { true, false })
+            for (int wait = 0; wait < 40; ++wait)
+            {
+                var world = WithFleet(2, ("PKUNK_SHIP", 5));
+                for (int k = 0; k < wait; ++k)
+                    world.Step();   // another battle seed (the frame's)
+                var wb = world.StartBattle("host", Ilwrath);
+                PickAt(world, 0);
+                FlyIn(world, "g1");
+                WarpIn(world, wb);
+                var host = Fighter(wb, "host");
+                var pkunk = host.Starship;
+                pkunk.RaceDesc!.CrewLevel = 0;
+                if (marked)
+                    pkunk.Ship!.MassPoints = Battle.MaxShipMass + 1;   // intercept_pkunk_death's mark
+                else if (pkunk.RebirthPending!())
+                    phoenixSeen = true;
+                else
+                    continue;   // no phoenix with this seed: a death that stands
+                world.Leave("host");
+                Assert.Null(pkunk.RaceDesc);
+                Assert.Equal(BattleExit.Retreated, host.FleetShips[0].Exit);
+                Assert.Equal(new[] { ("PKUNK_SHIP", 8) }, world.Fleet.Ships.Select(s => (s.Race, s.Crew)));
+                Assert.Equal(1, wb.Battle.BattleCounter[0]);   // the guest's
+                Assert.True(wb.Battle.InBattle);
+                break;
+            }
+        Assert.True(phoenixSeen);
+    }
+
     [Fact]
     public void AShipATalkTookFromTheFleetCantBePicked()
     {
