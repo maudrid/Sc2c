@@ -98,4 +98,4 @@ Other findings rated Accurate and worth keeping at Low: 05-01, 05-06, 10-02, 12-
 
 - The owner's list of real defects stays as Claude's audit has it, plus Gemini's five new Mediums, four defects (06-01, 06-02/09-02 with two paths, 10-01, 12-01) and the Lows above (12-07, 09-04 among them).
 - Gemini's unverified Mediums and Lows needn't be treated as leads any more: each now has a verdict in its area's table.
-- Neither audit's files were edited; this review stands beside them.
+- Folded into both audits' files (the owner's go-ahead, 2026-12-12): a line under each finding with its verdict, severity, corrections and the findings list's number; a note after each of Gemini's leads; the corrections above in the two READMEs, `verification.md` and Claude's report 05.

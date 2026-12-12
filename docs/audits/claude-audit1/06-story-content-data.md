@@ -13,6 +13,7 @@ Every file was read in full. The area is in good health. The story code is a car
 
 ### STY-01: A content package that can't be read (permissions, I/O error) escapes as a raw exception and leaves the game stuck
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Corrections: None. `FileStream` is at :183, the bare `catch` at :201, `PrepareContent` starts at Main.cs:315 (its try at 321-332), and the call is at :298. Evidence: [its row](../accuracy-review1/07-systems.md). In the findings list as F40 (fixed in `29a2d9a`).
 - **Category:** robustness
 - **Confidence:** Confirmed
 - **Where:** `src/Crateris.Core/Content/ContentPackage.cs:177-206`; caller `game/scripts/Main.cs:321-332` (`PrepareContent`, called last in `_Ready`, `Main.cs:298`)
@@ -22,6 +23,7 @@ Every file was read in full. The area is in good health. The story code is a car
 
 ### STY-02: The story's restore checks the fuel price as a byte; the price is a COUNT that must not be 0
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Low. Corrections: "UQM's `FuelCost` is a COUNT" is wrong: it's a `BYTE` (`globdata.h:925`, saved with `write_8`/`read_8`). So `Restore`'s byte check (StoryState.cs:1361) matches UQM, and the out-of-line one is `SetFuelCost`'s 65,535 limit (and its comment). `SetFuelCost` also has no callers at all. Evidence: [its row](../accuracy-review1/07-systems.md). In the findings list as F60 (fixed in `da85d9e`).
 - **Category:** correctness
 - **Confidence:** Confirmed
 - **Where:** `src/Crateris.Core/Story/StoryState.cs:1361` (`story.FuelCost = Byte(saved.FuelCost, "fuel cost")`) against `StoryState.cs:475-484` (`SetFuelCost`: 1 to 65,535, "not 0 (ChangeFuelQuantity divides by it)"); divisor at `src/Crateris.Core/Starbase/Outfitting.cs:241`
@@ -31,6 +33,7 @@ Every file was read in full. The area is in good health. The story code is a car
 
 ### STY-03: `CheckRaceGrowth`'s comments say a fleet's arrival runs with no location gate; the code applies the gates
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Corrections: None. The refs are at :1230, :1275, :1278 and :801-811. Evidence: [its row](../accuracy-review1/07-systems.md). In the findings list as F56 (fixed in `a771cc3`).
 - **Category:** docs
 - **Confidence:** Confirmed
 - **Where:** `src/Crateris.Core/Story/StoryState.cs:1229-1232` (summary: "runs its arrival event (EventHandler, with no location gate: ...)") and `:1275` ("Run at once (gameev.c's own EventHandler call: no location gate)"); the code at `:1278` passes `playerInSystem`, and `:801-810` holds `KOHR_AH_GENOCIDE_EVENT` on `InTheFinale`
@@ -40,6 +43,7 @@ Every file was read in full. The area is in good health. The story code is a car
 
 ### STY-04: Downloads have no size cap: a bad mirror can fill the disk before the hash check
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Corrections: Minor: when `Content-Length` is present, .NET stops reading at it, so an unbounded stream needs chunked encoding or no length. A file that is merely too big still fills the disk. Evidence: [its row](../accuracy-review1/07-systems.md). In the findings list as F41 (fixed in `f3333ed`).
 - **Category:** robustness
 - **Confidence:** Confirmed
 - **Where:** `src/Crateris.Core/Content/ContentInstaller.cs:100-162` (`Install`), `:42-68` (`Download`)

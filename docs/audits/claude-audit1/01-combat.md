@@ -27,6 +27,7 @@ The three findings below are all on rare co-op paths: the host disconnecting mid
 
 ### CMB-01: A host's fleet Pkunk that is being reborn when the host disconnects stays in the battle uncontrolled
 - **Severity:** Low (latent; the auditor rated it Medium)
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low (latent). Evidence: [its row](../accuracy-review1/05-combat.md). In the findings list as F65 (fixed in `5f38e3e`).
 - **Verification note (2026-12-08):** not reachable in play. `GameWorld.Leave` is called only from `HostSession.GuestLeft` (`HostSession.cs:1218`, `:1227`) with a guest peer's id; the host is never among the peers, and a peer claiming the host's id is refused (`GameWorld.cs:457-458`). So `DisconnectFromBattle` → `LeaveArmada` (`GameWorld.Battles.cs:704`, its only caller) runs for the host only in tests; in play the host leaving ends the process. The defect is in the API's behaviour, which `differences.md` row 4 describes for a host disconnect, and would surface if the host ever became a client of its own world.
 - **Category:** correctness / networking
 - **Confidence:** Confirmed (latent)
@@ -56,6 +57,7 @@ The three findings below are all on rare co-op paths: the host disconnecting mid
 
 ### CMB-02: The Orz finds its turret as "the element after the ship"; a full element list breaks this for the rest of the ship's life
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Corrections: Minor omission: besides `++`/`--TurnWait`, the AI's `TrackShip(turret, …)` (OrzShip.cs:237) also sets the following element's `Target`. The audit also doesn't mention the first AI frame, which 08-01 adds. Evidence: [its row](../accuracy-review1/05-combat.md). In the findings list as F24 (fixed in `61ac7c0`).
 - **Category:** robustness
 - **Confidence:** Plausible
 - **Where:**
@@ -81,6 +83,7 @@ The three findings below are all on rare co-op paths: the host disconnecting mid
 
 ### CMB-03: A fleet Orz that leaves the battle leaves its marines' marks on the enemy's captain's window
 - **Severity:** Low (latent)
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low (latent). Evidence: [its row](../accuracy-review1/05-combat.md). In the findings list as F23 (fixed in `66b265c`).
 - **Category:** correctness (display state sent to clients)
 - **Confidence:** Confirmed (latent)
 - **Where:**

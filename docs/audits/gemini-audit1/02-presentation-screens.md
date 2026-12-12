@@ -18,6 +18,7 @@ Audited all 20 Crateris.Presentation screen/UI controller files (~7,085 lines) a
 ### 02-01: BattleGalaxy.Move and WrapStarBlock corrupt star planes when |Scroll| exceeds UQM space size in scaled co-op arenas
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Medium → Low. Corrections: Overstates how often it happens. On ordinary frames the per-frame scroll is the midpoint's movement, which is small. "At default 1.5× for non-followed players" needs both cameras' scrolls large in the same frame. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F42 (fixed in `5a28a94`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Presentation/BattleSpace.cs`, `src/Crateris.Presentation/BattleScreen.cs`, lines BattleSpace.cs:139-151,175-246; BattleScreen.cs:104-130
 - **Symbol:** `BattleGalaxy.Move, BattleGalaxy.WrapStarBlock, BattleView.Follow`
@@ -35,6 +36,7 @@ In `Battle.Process.cs:302-317` (`CalcView`) and `BattleView.Follow` (`BattleScre
 ### 02-02: Unhandled DivideByZeroException in BattleGalaxy.Move/Moved on malformed smooth-zoom BattleCamera
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Medium → Low. Corrections: "Crashing the client process immediately" is overstated: the exception isn't in `BattleScreenView`'s catch, but Godot logs it per frame; the battle view's frame and the rest of `ShowViews` are skipped. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F59 (fixed in `94fe4d2`).
 - **Category:** Robustness / Security
 - **Where:** `src/Crateris.Presentation/BattleSpace.cs`, lines 144,159-160,163,170
 - **Symbol:** `BattleGalaxy.Move, BattleGalaxy.Moved`
@@ -52,6 +54,7 @@ In `Battle.Process.cs:302-317` (`CalcView`) and `BattleView.Follow` (`BattleScre
 ### 02-03: Infinite loop and OOM crash in CommText.LineWithinWidth and its callers when a single word >= maxWidth
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Medium → Low. Corrections: Inherited from UQM (`comm.c:308`: "ASSUMPTION: there are no words in the text wider than maxWidth"), which Gemini doesn't say. Its ushort example is muddled: after a failed line `charCount` is the previous line's count, not 7. A first-line overlong word in the `valign 0` paths ends at once (`maxChars` becomes 0). Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F59 (fixed in `94fe4d2`).
 - **Category:** Robustness / Security
 - **Where:** `src/Crateris.Presentation/CommText.cs`, lines 121-160,173-198,225-237,268-280,297-307,328-364
 - **Symbol:** `CommText.LineWithinWidth, CommText.Subtitle, CommText.Summary, CommText.Replies, CommText.FeedbackPhrase, CommText.ReplyEnd`
@@ -69,6 +72,7 @@ In `CommText.LineWithinWidth` (lines 147–152), if the very first word on a lin
 ### 02-04: Unbounded mineral/bio gauge loops in LanderGauges.Draw allow OOM crash from malformed SurfaceSnapshot
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Medium → Low. Corrections: "Allocate up to 2 billion" is right in kind; the real effect is a hang, then OOM. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F59 (fixed in `94fe4d2`).
 - **Category:** Robustness / Security
 - **Where:** `src/Crateris.Presentation/PlanetsideScreen.cs`, lines 401-404
 - **Symbol:** `LanderGauges.Draw`
@@ -86,6 +90,7 @@ In `CommText.LineWithinWidth` (lines 147–152), if the very first word on a lin
 ### 02-05: BattleStatus.Update skips DeltaStatistics when a ship reaches Gone/over, leaving stale crew and energy gauges after missed frames
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Medium → Low. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F43 (fixed in `abe8a19`).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Presentation/BattleStatus.cs`, lines 186-199,209
 - **Symbol:** `BattleStatus.Update`
@@ -103,6 +108,7 @@ In `BattleStatus.Update` (`BattleStatus.cs:186-199`), when `state.Gone || over |
 ### 02-06: Pick screen stays painted over space window when Armada.Pick closes while b.Camera.Frame is unchanged
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Medium → Low. Corrections: "Indefinitely while paused" is wrong: `PickShipKey` refuses keys while `StoryPaused \|\| HostPaused` (`GameWorld.FleetBattles.cs:75`). Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F45 (fixed in `80daa01`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Presentation/BattleScreen.cs`, lines 249-256,293-310
 - **Symbol:** `BattleScreen.Frame, BattleScreen.PickScreen`
@@ -120,6 +126,7 @@ In `BattleScreen.Frame` (`BattleScreen.cs:249-256`), when `!Fresh && b.Camera.Fr
 ### 02-07: RosterFollower/RosterDrawing leaves blank status message and stale flash when a guest's talk shrinks the host's fleet while Roster is open
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Medium → Low. Corrections: none (the gap is acknowledged in `ShipMenu.cs:88-92`'s comment; this is its drawing side). Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F46 (fixed in `7cd66f6`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Presentation/FleetScreens.cs`, lines 223-258,428-457
 - **Symbol:** `RosterFollower.Update, RosterDrawing.Open, RosterDrawing.Select, RosterDrawing.CrewMessage`
@@ -137,6 +144,7 @@ In co-op, a guest's conversation can remove ships from the host's fleet while th
 ### 02-08: CommScreen._applied paging counter is not reset in Show and desynchronizes on Press-before-Follow or rejected co-op TalkPage
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Medium → Low. Corrections: The "Press after Show, before Follow" case doesn't arise: `CommView.Show` calls `_screen.Follow` right after `_screen.Show` in the same call (`CommView.cs:124-133`). The only exception is the count-down's early return, when the selling view has the keys. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F47 (fixed in `3ebcb7a`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Presentation/CommScreen.cs`, lines 173-191,356-367,482-501
 - **Symbol:** `CommScreen.Show, CommScreen.Press, CommScreen.Follow`
@@ -154,6 +162,7 @@ In co-op, a guest's conversation can remove ships from the host's fleet while th
 ### 02-09: CommScreen.Draw re-wraps subtitles and replies and recomputes TotalTicks via LINQ on every 60Hz render frame
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Medium → Low. Corrections: Duplicate of PRS-01; "60 Hz" means the render rate. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F58 (done in `5e323a2`).
 - **Category:** Performance
 - **Where:** `src/Crateris.Presentation/CommScreen.cs`, `src/Crateris.Presentation/CommText.cs`, lines CommScreen.cs:220,504-513,525-566
 - **Symbol:** `CommScreen.Draw, CommScreen.SliderOffset, CommScreen.TotalTicks`
@@ -171,6 +180,7 @@ In co-op, a guest's conversation can remove ships from the host's fleet while th
 ### 02-10: Avoidable per-frame LINQ and collection allocations in the 24Hz battle frame hot path
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F58 (done in `5e323a2`).
 - **Category:** Performance
 - **Where:** `src/Crateris.Presentation/BattleScreen.cs`, `src/Crateris.Presentation/BattleSpace.cs`, lines BattleScreen.cs:83,274-277; BattleSpace.cs:113-114,249,275-277
 - **Symbol:** `BattleScreen.Frame, BattleView.Follow, BattleGalaxy.Prims, BattleSpace.SizeOf`
@@ -188,6 +198,7 @@ In the 24Hz battle render path: `BattleGalaxy.Prims` (`BattleSpace.cs:249`) uses
 ### 02-11: EnemyStatus/MineStatus fail to re-initialize slot if a ship dies and respawns with the same (Ship, Captain) across missed frames
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Low. Corrections: The Pkunk half is wrong. A reborn Pkunk keeps its `Starship` (`PkunkShip.NewPkunk`), and mark ordinals are per `Starship` and never reset (`Starship.cs:250-289`), so its new marks aren't dropped; only its old marks stay drawn. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F44 (fixed in `cb2cd9b`).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Presentation/BattleScreen.cs`, lines 330-336,355-360
 - **Symbol:** `BattleScreen.EnemyStatus, BattleScreen.MineStatus`
@@ -205,6 +216,7 @@ In the 24Hz battle render path: `BattleGalaxy.Prims` (`BattleSpace.cs:249`) uses
 ### 02-12: CommScreen.MakeChanges omits lower-bound (>= 0) check on ambient animation index
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low → Info. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F71 (Info, no action).
 - **Category:** Robustness / Security
 - **Where:** `src/Crateris.Presentation/CommScreen.cs`, lines 336-341
 - **Symbol:** `CommScreen.MakeChanges`
@@ -222,6 +234,7 @@ In `CommScreen.MakeChanges` (`CommScreen.cs:336, 339`), the guards `when c.Value
 ### 02-13: Unused local variable and redundant ShipOf lookups in BattleLooks.StatusShip
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low → Info. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F70 (Info, no action).
 - **Category:** Architecture / Maintainability
 - **Where:** `src/Crateris.Presentation/FleetScreens.cs`, lines 496-505
 - **Symbol:** `BattleLooks.StatusShip`
@@ -239,6 +252,7 @@ In `BattleLooks.StatusShip` (`FleetScreens.cs:500`), `var ship = ShipOf(player);
 ### 02-14: StarbaseScreens.ShowShipCrew relies implicitly on Space context font already being set to "tiny"
 
 - **Severity:** Info
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Info. Corrections: none (but it mirrors UQM, which also relies on the context's font set by `DoShipyard`). Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F70 (Info, no action).
 - **Category:** Architecture / Maintainability
 - **Where:** `src/Crateris.Presentation/StarbaseScreens.cs`, lines 355-369,586
 - **Symbol:** `StarbaseScreens.ShowShipCrew`
@@ -255,8 +269,8 @@ In `BattleLooks.StatusShip` (`FleetScreens.cs:500`), `var ship = ShipOf(player);
 
 ## Cross-module leads
 
-- src/Crateris.Core/Net/BattleCodec.cs (ReadCamera, line 243): only checks `zoom < 0 || (step && zoom > 2)`, allowing `step == false` with `zoom == 0` or `(ushort)`-overflowing values (4096, 8192, 16384), which trigger an unhandled `DivideByZeroException` in `BattleGalaxy.Move` (and `game/scripts/BattleScreenView.cs:160` does not catch `DivideByZeroException`). Also audit `BattleCamera.Display` for `ZoomOut == 0`.
-- src/Crateris.Core/Net/SurfaceCodec.cs (LanderFromNumbers, lines 286-291): does not validate bounds on `v[LMinerals]` or `v[LBio]`, allowing values up to `int.MaxValue` that cause unbounded loop / OOM in `LanderGauges.Draw` (`PlanetsideScreen.cs:401-404`).
-- src/Crateris.Core/Comm/TalkScreen.cs (AfterChanges, lines 248-249): checks `c.Value < ambient.Length` without checking `c.Value >= 0` (same defensive gap as `CommScreen.MakeChanges`).
-- game/scripts/CommView.cs (Show, lines 119-126): when `linesFrom < 0` during `MineralSelling`, `Show` returns early before updating `_watching`, `_talk`, `_round`, `_lines`, `_linesKey`, or calling `_screen.Follow(...)`. Also `CommView._Process` (line 189) calls `QueueRedraw()` unconditionally every 60Hz frame, amplifying `CommScreen.Draw` per-frame wrapping cost.
-- game/scripts/StarbaseScreenView.cs (UseContent, lines 76-87): does not clear `_loaded` or `_frames` caches when `UseContent` is called again (unlike `DevicesView.cs:51-52`). Also multiple Godot view scripts (`BattleScreenView`, `CommView`, `ReportView`, `SellingView`, `StarbaseScreenView`, `RosterPanel`) allocate a new `Godot.Image` on every texture update without disposing it.
+- src/Crateris.Core/Net/BattleCodec.cs (ReadCamera, line 243): only checks `zoom < 0 || (step && zoom > 2)`, allowing `step == false` with `zoom == 0` or `(ushort)`-overflowing values (4096, 8192, 16384), which trigger an unhandled `DivideByZeroException` in `BattleGalaxy.Move` (and `game/scripts/BattleScreenView.cs:160` does not catch `DivideByZeroException`). Also audit `BattleCamera.Display` for `ZoomOut == 0`. *(Accuracy review 1, L02-1: Same as 02-02 (Accurate). Severity: Low. In the findings list as F59 (fixed in `94fe4d2`).)*
+- src/Crateris.Core/Net/SurfaceCodec.cs (LanderFromNumbers, lines 286-291): does not validate bounds on `v[LMinerals]` or `v[LBio]`, allowing values up to `int.MaxValue` that cause unbounded loop / OOM in `LanderGauges.Draw` (`PlanetsideScreen.cs:401-404`). *(Accuracy review 1, L02-2: Same as 02-04 (Accurate). Severity: Low. In the findings list as F59 (fixed in `94fe4d2`).)*
+- src/Crateris.Core/Comm/TalkScreen.cs (AfterChanges, lines 248-249): checks `c.Value < ambient.Length` without checking `c.Value >= 0` (same defensive gap as `CommScreen.MakeChanges`). *(Accuracy review 1, L02-3: Accurate (defensive only; the same pattern as 02-12). Severity: Info. In the findings list as F71 (Info, no action).)*
+- game/scripts/CommView.cs (Show, lines 119-126): when `linesFrom < 0` during `MineralSelling`, `Show` returns early before updating `_watching`, `_talk`, `_round`, `_lines`, `_linesKey`, or calling `_screen.Follow(...)`. Also `CommView._Process` (line 189) calls `QueueRedraw()` unconditionally every 60Hz frame, amplifying `CommScreen.Draw` per-frame wrapping cost. *(Accuracy review 1, L02-4: Partly accurate (the early return is not a defect; the redraw is the same as PRS-01 / 02-09). Severity: Low. In the findings list as F71 (Info, no action).)*
+- game/scripts/StarbaseScreenView.cs (UseContent, lines 76-87): does not clear `_loaded` or `_frames` caches when `UseContent` is called again (unlike `DevicesView.cs:51-52`). Also multiple Godot view scripts (`BattleScreenView`, `CommView`, `ReportView`, `SellingView`, `StarbaseScreenView`, `RosterPanel`) allocate a new `Godot.Image` on every texture update without disposing it. *(Accuracy review 1, L02-5: Partly accurate (the cache part is latent; the Image part is the same as 01-08). Severity: Low. In the findings list as F58 (done in `5e323a2`).)*

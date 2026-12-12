@@ -4,6 +4,8 @@
 
 **Not done by Gemini:** of its 14 slices, 11 finished. Missing are slice 11 (the comm scripts Supox to Zoq-Fot-Pik, among them the Syreen, Ur-Quan, Utwig and Talking Pet scripts), slice 13 (planetside, starbase and story) and slice 14 (content, data and the UQM helpers), and its planned cross-cutting phase and final report. Claude's audit (`docs/audits/claude-audit1/`) covers all of these areas.
 
+**Accuracy review 1** ([its report](../accuracy-review1/README.md), 2026-12-10) re-traced all 118 findings and the 40 cross-module leads: 57 accurate, 39 partly, 5 inaccurate (03-03, 03-07, 04-07, 06-10, 09-06), 11 not defects and 6 UQM's own behaviour. Its severities are inflated: of the 2 Criticals and 23 Highs only 01-03 (its unloadable-save part) and 09-01 hold as High, and none of the 43 Mediums holds as Medium. Each finding carries the review's verdict, severity and corrections in a line under its own severity, each lead a note after it, each with the findings list's ([`findings.md`](../findings.md)) number; `verification.md`'s five corrected verdicts carry theirs too.
+
 ## Slices
 
 | Slice | Files | Critical | High | Medium | Low | Info |
@@ -28,7 +30,7 @@ All 25 were checked against the code by two Claude agents; each verdict's eviden
 **New, not in Claude's audit, worth acting on (Medium):**
 
 - **06-01**: a group can touch a ship in the very frame it enters orbit; UQM lets the encounter win, the port puts the ship in orbit and starts a meeting anyway. If it turns hostile, `StartBattle` throws (`GameWorld.Battles.cs:224-227`), uncaught on the host's frame: the host crashes. Rare.
-- **06-02 / 09-02**: during the Earth opening's Ilwrath fight, starting an ordinary Ilwrath talk throws (`GameWorld.Meetings.cs:77-78`), uncaught, by three rare paths (the visit's starter reconnecting, a hyperspace spin finishing when the fight lifts the story pause, the broadcaster, which never checks the talk's holder): the host's world can't step on.
+- **06-02 / 09-02**: during the Earth opening's Ilwrath fight, starting an ordinary Ilwrath talk throws (`GameWorld.Meetings.cs:77-78`), uncaught, by two rare paths (the visit's starter reconnecting, the broadcaster, which never checks the talk's holder; accuracy review 1 found the third named here at first, a hyperspace spin finishing when the fight lifts the story pause, can't happen): the host's world can't step on.
 - **10-01**: after the Chmmr's bomb, the Melnorme's rescue strip and ship worth read the shared module cost, 0 for landers and storage bays, though a guest's escort still buys and sells them at their starting prices: a stranded guest loses them for no credit.
 - **12-01**: inherited from UQM's `NotifyOthers`, made worse by the port's save check: orbiting the Yehat homeworld again while the fleeing rebel groups are in the system sets their destination to a stale facing (0-15), which can be past the system's worlds; then a save during that talk (the autosave or quit-time save is enough) is refused on load (`HostSave.cs:814`), giving GDS-01's dead screen.
 

@@ -23,6 +23,7 @@ Health summary: the area is in good shape. Much of the screen logic follows UQM'
 ### PRS-01: The comm screen rebuilds its keys, layout and byte strings every frame
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Corrections: Minor: `Show` runs every physics frame (24 Hz), not every rendered frame; `Draw` is per rendered frame. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F58 (done in `5e323a2`).
 - **Category:** performance
 - **Confidence:** Confirmed
 - **Where:**
@@ -44,6 +45,7 @@ Health summary: the area is in good shape. Much of the screen logic follows UQM'
 ### PRS-02: The alien window's animation step allocates lists on every tick; AmbientFlags allocates on every access
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F58 (done in `5e323a2`).
 - **Category:** performance
 - **Confidence:** Confirmed
 - **Where:**
@@ -57,6 +59,7 @@ Health summary: the area is in good shape. Much of the screen logic follows UQM'
 ### PRS-03: Credits.Calls grows without bound while the run-through credits wait for a key
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F57 (fixed in `285b3ba`).
 - **Category:** robustness
 - **Confidence:** Confirmed
 - **Where:** `src/Crateris.Presentation/Credits.cs:239`, `:287`, `:374-404` (the input loop), `:461`, `:494` (the per-pass "render" and "show" records)
@@ -67,6 +70,7 @@ Health summary: the area is in good shape. Much of the screen logic follows UQM'
 ### PRS-04: The hyperspace edge markers are rebuilt every frame with LINQ and string formatting
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F58 (done in `5e323a2`).
 - **Category:** performance
 - **Confidence:** Confirmed
 - **Where:**

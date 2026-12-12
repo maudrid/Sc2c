@@ -15,6 +15,7 @@ I compared these against UQM 0.8.0's `outfit.c`, `shipyard.c` (`DMS_*`, `CrewTra
 
 ### SYS-01: Buying back a crewless fleet ship costs only the crew price if the host gives RU away first
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Medium → Low (arguable). Corrections: None. The refs are right: `Outfitting.cs:453/473/511`, `GameWorld.cs:1953`, `PlayerSession.cs:1111`, `GameWorld.Fleet.cs:49-55`. Evidence: [its row](../accuracy-review1/07-systems.md). In the findings list as F14 (fixed in `b6b98db`).
 - **Category:** correctness (economy, co-op)
 - **Confidence:** Confirmed
 - **Where:** `src/Crateris.Core/Starbase/Outfitting.cs:453-464` (`HireFleetCrew`), `:473-483` (`DismissFleetCrew`), `:511-517` (`DeltaResourceUnits`). The gift path is `src/Crateris.Core/World/GameWorld.cs:1953-2030` (`Give`, with no starbase or shipyard restriction) and `src/Crateris.Core/Session/PlayerSession.cs:1111-1146` (`ToggleTrade` opens over the shipyard). The crewless ship survives because of `src/Crateris.Core/World/GameWorld.Fleet.cs:48-55` (`ScrapUnmannedFleetShips` spares the slot being edited).
@@ -24,6 +25,7 @@ I compared these against UQM 0.8.0's `outfit.c`, `shipyard.c` (`DMS_*`, `CrewTra
 
 ### SYS-02: Rounding and truncating fractional fuel at the starbase creates fuel from small fuel gifts
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Low → Low. Corrections: "`Gift.Fuel` can be any amount in 1/100 units" is true on the wire, but the audit doesn't say that the giving screen gives only whole units: `TradeScreen.cs:107` multiplies by `Fuel.Scale`, and `differences.md` row 79 says "whole units from the giving screen, any amount in hundredths by the wire". Evidence: [its row](../accuracy-review1/07-systems.md). In the findings list as F63 (fixed in `8711ab1`).
 - **Category:** correctness (economy, co-op)
 - **Confidence:** Confirmed
 - **Where:** `src/Crateris.Core/Starbase/Outfitting.cs:223-228` (`Open`: rounds to the nearest whole unit), `:235-255` (`FuelChange`: `cost = incr / scale * FuelCost`, truncated), `src/Crateris.Core/Starbase/OutfitMenu.cs:180-187` (every opening rounds). Gifts come from `src/Crateris.Core/World/GameWorld.cs:1953-2030`, where `Gift.Fuel` can be any amount in 1/100 units and goes to a docked player in Sol (`CloseBy`, same system). `src/Crateris.Core/Starbase/StarbaseMenu.cs:496-505` shows that a gift reaching an open outfitting screen is expected.
@@ -46,7 +48,7 @@ Checked and found sound:
 - **Shared surface.** Only one lander can take a node in a frame (`TakenBy`). Another lander's bolts are ignored. A withdrawn lander's cargo goes back once (`LanderTrips` guard). A lander that dies drops its cargo, as in UQM. Partial pickups and the shields' random draw match UQM's `pickupMineralNode`, `pickupBioNode` and `DeltaLanderCrew`.
 - **Hyperspace.** Flight (`MoveSIS`'s fuel ticks, inertial thrust), encounter rolls (per-player "only one", the Melnorme and Slylandro chances) and `ProcessEncounter`'s steering, sphere exit, screen and span checks match UQM. The fuel counters are reset on load, as in UQM's `LoadHyperspace`. `BROADCASTER_RESPONSE` is shared, but nothing in UQM's comm code reads it.
 - **System groups.** `BuildGroups`, `GetGroupInfo` (GROUP_INIT_IP), `NotifyOthers`, the Yehat rebellion check, Shofixti loss marking and the drone check at Sol match UQM. No system has 0 planets (`FillOrbits` loops until at least 1), so the `% Planets.Count` in `NewTask` and `Fly` can't divide by zero. `BuildGroups`' `bestPercent >> 1` is at least 1, because the distance-based chance is at least 11 and the infinite-radius chance becomes 4.
-- **Wire decoders.** `StarbaseView`, `StarbaseShip` and `StarbaseDrawing` bound every field. The checked `short` cast in `StarContact.Display` only sees one frame's movement, so it can't overflow.
+- **Wire decoders.** `StarbaseView`, `StarbaseShip` and `StarbaseDrawing` bound every field. The checked `short` cast in `StarContact.Display` only sees one frame's movement, so it can't overflow. *(Accuracy review 1: contradicted by Gemini's 12-02: a hand-edited save reaches it with a far `StarJustLeft`; fixed with the findings list's F60.)*
 
 Not checked in depth:
 

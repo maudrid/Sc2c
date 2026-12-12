@@ -8,6 +8,7 @@ Health: this area is in good shape. Save and load are thorough. Every piece of p
 
 ### WLD-01: A guest can grow the host's input buffer without bound by sending far-future frames
 - **Severity:** Low (the auditor rated it Medium; lowered in the verification pass: it needs a modified client run by an invited guest, growth is one small node per packet, so bandwidth-bound, and `Clear` on leave frees it. NET-03 is the same defect, rated Low)
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Evidence: [its row](../accuracy-review1/04-world.md). In the findings list as F61 (fixed in `8f99118`).
 - **Category:** Co-op / networking (host trust of client input), robustness
 - **Confidence:** Confirmed
 - **Where:** `src/Crateris.Core/World/InputBuffer.cs:26-30`, `src/Crateris.Core/World/InputBuffer.cs:33-44`, `src/Crateris.Core/World/GameWorld.cs:609-613`; caller `src/Crateris.Core/Session/HostSession.cs:798-805`, wired to the Godot RPC at `game/scripts/Main.cs:696`
@@ -17,6 +18,7 @@ Health: this area is in good shape. Save and load are thorough. Every piece of p
 
 ### WLD-02: Load doesn't check the saved clock or several number settings; a bad month crashes the host later, in `Step`
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Corrections: none of substance. "Loads without error" isn't always so: with month 0, an overdue event that queues a relative event already throws during the load's `RunDayEvents` (EventQueue.cs:72-79 computes month 0, then `DaysInMonth(0)`). Evidence: [its row](../accuracy-review1/04-world.md). In the findings list as F60 (fixed in `da85d9e`).
 - **Category:** Robustness (save/load validation)
 - **Confidence:** Confirmed
 - **Where:** `src/Crateris.Core/World/HostSave.cs:398-411`; `src/Crateris.Core/World/GameClock.cs:48-52`; compare `src/Crateris.Core/World/HostSave.cs:537` and `:790`, which do check dates
@@ -26,6 +28,7 @@ Health: this area is in good shape. Save and load are thorough. Every piece of p
 
 ### WLD-03: `MoveRosterCrew` doesn't refuse a host in a meeting, though its doc says "not ... in a talk"
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Low → Info. Corrections: Failure scenario: the host's Manifest or Roster can't be open "while a meeting's encounter screen or talk is open". Evidence: [its row](../accuracy-review1/04-world.md). In the findings list as F55 (fixed in `c2e8a19`).
 - **Category:** Correctness (guard vs. documented contract), maintainability
 - **Confidence:** Plausible (the world allows it; I didn't check whether the host's client can reach the roster during a meeting)
 - **Where:** `src/Crateris.Core/World/GameWorld.Fleet.cs:57-80`, specifically the pattern at `:73`

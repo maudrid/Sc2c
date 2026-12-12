@@ -21,6 +21,7 @@ There is also a small class of one-way flags that assume credits or goods only c
 
 ### COM-01: A first Arilou homeworld talk left before its end loses the Umgah zombies and the Arilou's lasting friendship for good
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: High (keep; borderline Medium given the rare trigger and the recovery). Corrections: "For good" / "the post branch never fires again" is overstated: (1) after the portal reply (`KNOW_ARILOU_WANT_WRECK` 1, no spawner) the next homeworld visit takes the `NO_PORTAL_VISITS` greeting, leaves `ARILOU_HOME_VISITS` at 1, and its end sets the zombies; (2) `:475` is the angry branch, which sets the field to 1 on every visit, so a drop there heals; (3) attacking a hyperspace Arilou group (hostile at init while `ARILOU_MANNER` isn't 3) resets `ARILOU_HOME_VISITS` to 0 (`PostEncounter` :526-532), and the next homeworld talk sets the zombies and manner 3. The refs are right. Evidence: [its row](../accuracy-review1/06-comm.md). In the findings list as F01 (fixed in `c3ccaf8`).
 - **Category:** correctness
 - **Confidence:** Confirmed
 - **Where:**
@@ -47,6 +48,7 @@ There is also a small class of one-way flags that assume credits or goods only c
 
 ### COM-02: A Syreen talk left between the "horrible truth" and the shuttle makes the shuttle, and the Syreen's whole story, unobtainable
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: High. Corrections: None (the greeting says `FOUND_VAULT_YET_1/2` only on the first two visits, then nothing; immaterial). Evidence: [its row](../accuracy-review1/06-comm.md). In the findings list as F02 (fixed in `c3ccaf8`).
 - **Category:** correctness
 - **Confidence:** Confirmed
 - **Where:**
@@ -67,6 +69,7 @@ There is also a small class of one-way flags that assume credits or goods only c
 
 ### COM-03: The Melnorme's "buy" and "sell" latches ignore credits given and rainbow worlds found mid-talk
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Corrections: `:909` is `if (PhraseEnabled("sell"))`, not a `DisablePhrase` (the only `DisablePhrase("sell")` is :849). Evidence: [its row](../accuracy-review1/06-comm.md). In the findings list as F18 (fixed in `1d90d14`).
 - **Category:** correctness
 - **Confidence:** Confirmed ("buy"), Plausible ("sell")
 - **Where:**
@@ -85,6 +88,7 @@ There is also a small class of one-way flags that assume credits or goods only c
 
 ### COM-04: The Ur-Quan's memory of the hypnosis is shared, so a second hypnotised captain is greeted as a repeat victim (unrecorded)
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Low → Info. Corrections: The fields really are shared. But it's hardly "unrecorded": the general rule "story flags are shared" (owner, 2026-11-12, rows 10/36/87) covers it. The scenario leaves out its precondition: B can be compelled only once the zombies come back (row 94), which needs a homeworld talk with `ARILOU_HOME_VISITS` <= 1 again (practically the Arilou being enemies for good, manner 2). UQM has `SUBSEQUENT_URQUAN_WAKE_UP` for exactly a second hypnosis, so it fits the race's memory. Refs are slightly off: the reads are at :169/:222 and the writes at :86/:93/:100/:144. Evidence: [its row](../accuracy-review1/06-comm.md). In the findings list as F68 (decided by the owner (2026-12-12)).
 - **Category:** docs
 - **Confidence:** Plausible
 - **Where:**
@@ -104,6 +108,7 @@ There is also a small class of one-way flags that assume credits or goods only c
 
 ### COM-05: The Talking Pet's class doc contradicts the code
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Evidence: [its row](../accuracy-review1/06-comm.md). In the findings list as F56 (fixed in `a771cc3`).
 - **Category:** docs
 - **Confidence:** Confirmed
 - **Where:** `src/Crateris.Core/Comm/Scripts/TalkingPetScript.cs:18-19` and `:49-51`, against `:552-561` and `src/Crateris.Core/World/GameWorld.LastBattle.cs` (`StartPepTalk`).

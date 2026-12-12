@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-08 · **Commit audited:** `8e5ee93` (branch `claude/ac2c-coop-engine-setup-wuj7hq`) · **Scope:** the game code, not the tests and not `tools/`.
 
+**Accuracy review 1** ([its report](../accuracy-review1/README.md), 2026-12-10) re-traced every finding: all 37 hold, six of them in part (COM-01, GDS-02, WLD-03, COM-04, SYS-02, STY-02). Each finding carries the review's verdict, severity and corrections in a line under its own severity, and the findings list it fed ([`findings.md`](../findings.md)) by number. Smaller slips the review found in this audit's text: GDS-06's port is 24642 (Protocol.cs:249), not "5000-something"; COM-03's `DisablePhrase` is at `:849`, not `:909`; COM-04's line references are a few lines off; PRS-01's "every frame" is every physics frame (24 Hz); report 05's note that `StarContact.Display`'s cast can't overflow is contradicted by Gemini's 12-02 (noted there).
+
 ## How it was done
 
 The code was split into eight areas, about 97,000 lines in 284 files. One auditor agent read every file in each area, and several used helper agents to compare the ported code with UQM 0.8.0's C source branch by branch (`../uqm-0.8.0/sc2`). They looked first for correctness bugs and unrecorded departures from UQM, then co-op, networking and threading problems, robustness, per-frame performance, and docs that no longer match the code. Anything `docs/differences.md` or `docs/handoff.md` already records as deliberate or known was left out unless the code doesn't do what those files say. No code was changed and no tests were run; each finding was traced through the code by its auditor, and a second agent then checked every finding against the code; its corrections are in the reports and listed under *Verification* below.

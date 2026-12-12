@@ -19,6 +19,7 @@ Audited all 17 files in the session and networking slice (`Crateris.Core.csproj`
 ### 04-01: Giving screen (`Trade`) is not closed on Game Over or Victory, staying stuck over ending screens
 
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** Not a defect. Severity: High → none. Corrections: The claim "remains stuck visibly over the ending slides and credits" is wrong. Evidence: [its row](../accuracy-review1/03-net.md). In the findings list's *Dropped* section (nothing to fix).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Core/Session/PlayerSession.cs`, lines 1111-1147, 1183-1188, 1321-1331
 - **Symbol:** `PlayerSession.ShowBattleNotice / PlayerSession.FollowTalk / PlayerSession.ToggleTrade`
@@ -36,6 +37,7 @@ In `PlayerSession.ShowBattleNotice` (lines 1321-1331), `BattleNoticeKind.GameOve
 ### 04-02: Missing wire bounds checks in SnapshotCodec allow infinite-loop OOM and out-of-range crashes on malformed snapshots
 
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: High → Low. Corrections: "crashes": see NET-05; most likely logged by Godot, not a process crash. Evidence: [its row](../accuracy-review1/03-net.md). In the findings list as F59 (fixed in `94fe4d2`).
 - **Category:** Robustness / Security
 - **Where:** `src/Crateris.Core/Net/SnapshotCodec.cs`, `src/Crateris.Core/Net/SnapshotCodec.Story.cs`, `src/Crateris.Core/Session/StarEntryTracker.cs`, `src/Crateris.Core/Session/PlayerSession.cs`, lines SnapshotCodec.cs:458-468, 500-508, 537-562; SnapshotCodec.Story.cs:131; StarEntryTracker.cs:61-66; PlayerSession.cs:1534, 2073, 2120, 2143, 2199
 - **Symbol:** `SnapshotCodec.ReadEntryState / SnapshotCodec.ReadHold / SnapshotCodec.ReadStory / StarEntryTracker.Observe`
@@ -56,6 +58,7 @@ In `PlayerSession.ShowBattleNotice` (lines 1321-1331), `BattleNoticeKind.GameOve
 ### 04-03: Reliable `RescueOffer` arriving before unreliable `WorldSnapshot` immediately closes the rescue screen
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Medium → Low. Corrections: The premise is backwards. The offer frame's snapshot (ship stopped at the wreck) goes out before the notice in the same flush. The snapshots showing the new system or the new wreck went out frames earlier. Evidence: [its row](../accuracy-review1/03-net.md). In the findings list as F50 (fixed in `8f7bcaf`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Core/Session/PlayerSession.cs`, lines 1307-1313, 1331, 1372-1379
 - **Symbol:** `PlayerSession.ShowBattleNotice / PlayerSession.FollowRescue`
@@ -73,6 +76,7 @@ In `PlayerSession.ShowBattleNotice` (lines 1307-1313), receiving a reliable `Bat
 ### 04-04: Late out-of-order snapshot in `SnapshotReceiver.Receive` clobbers newer base slot, causing a 24-frame delta blackout
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Not a defect. Severity: Medium → none (hardening only). Corrections: "a delayed full snapshot … arrives late … decodes cleanly and overwrites": the packet never arrives. Evidence: [its row](../accuracy-review1/03-net.md). In the findings list's *Dropped* section (nothing to fix).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Core/Net/SnapshotStream.cs`, lines 142-154
 - **Symbol:** `SnapshotReceiver.Receive`
@@ -90,6 +94,7 @@ In `PlayerSession.ShowBattleNotice` (lines 1307-1313), receiving a reliable `Bat
 ### 04-05: `RescueScreen.Follow` leaves a blank, unresponsive target when another player revives the selected wreck while another wreck remains
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Medium → Low. Corrections: "unresponsive" is overstated. Up/Down to the wreck row (`Row` starts on the crew row), then Left/Right, picks the remaining wreck (i<0 → index 0); Esc closes. Evidence: [its row](../accuracy-review1/03-net.md). In the findings list as F49 (fixed in `36994b3`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Core/Session/RescueScreen.cs`, lines 59-69, 95-98
 - **Symbol:** `RescueScreen.Follow`
@@ -107,6 +112,7 @@ In `RescueScreen.Follow` (`RescueScreen.cs:59-69`), line 62 resolves `var wreck 
 ### 04-06: Instant-victory `BattleWon` tally can be immediately cleared if a trailing `Activity.Talk` snapshot arrives after the reliable `Ended` notice
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Medium → Low. Corrections: "if the reliable Ended notice arrives ahead of the post-meeting snapshot": that snapshot goes out first in the same flush. What's needed is an older, pre-Done snapshot (Activity.Talk) arriving after the notice, i.e. UDP datagrams reordered across frames. Line refs are one off (the flag is set at 436, cleared at 438). Evidence: [its row](../accuracy-review1/03-net.md). In the findings list as F51 (fixed in `0e5c5e0`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Core/Session/PlayerSession.cs`, lines 433-439, 1317-1320
 - **Symbol:** `PlayerSession.Observe / PlayerSession.ShowBattleNotice`
@@ -124,6 +130,7 @@ In `PlayerSession.ShowBattleNotice` (lines 1317-1320), receiving `BattleNoticeKi
 ### 04-07: `_landingAsked` is not cleared when leaving orbit, risking a permanent orbit-menu lockup
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Inaccurate. Severity: Medium → none. Corrections: The trigger ("packet loss during a brief landing or an external teleport") doesn't work. Evidence: [its row](../accuracy-review1/03-net.md). In the findings list's *Dropped* section (nothing to fix).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Core/Session/PlayerSession.cs`, lines 106, 476, 498, 1510, 1550, 2189-2213
 - **Symbol:** `PlayerSession.UpdateOrbitMenu`
@@ -141,6 +148,7 @@ In `PlayerSession.ShowBattleNotice` (lines 1317-1320), receiving `BattleNoticeKi
 ### 04-08: Handshake decoding accepts empty/unbounded `PlayerId`/`Name` in `Hello` and unvalidated null/enum fields in `Welcome`
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Medium → Low. Corrections: The "sentinel" breakages don't happen. `TalkView.Replier == ""` appears only in the client-only out-take view, which has no replies (TalkView.cs:238). `BattleNotice.Other == ""` only changes text that doesn't use Other (PlayerSession.cs:1333, BattleNotice.cs:187-189). "rebroadcast in every snapshot" is wrong: the name goes out only in full snapshots and when it changes (SnapshotCodec.cs:144, 165). Evidence: [its row](../accuracy-review1/03-net.md). In the findings list as F59 (fixed in `94fe4d2`), F62 (fixed in `c1bc877`).
 - **Category:** Robustness / Security
 - **Where:** `src/Crateris.Core/Session/HostSession.cs`, `src/Crateris.Core/Net/Protocol.cs`, lines HostSession.cs:691-693, 723-756; Protocol.cs:314-327
 - **Symbol:** `HostSession.Hello / Protocol.ReadWelcome`
@@ -159,6 +167,7 @@ In `PlayerSession.ShowBattleNotice` (lines 1317-1320), receiving `BattleNoticeKi
 ### 04-09: Wire codec edge cases: 10th-byte LEB128 overflow bits, unchecked `ulong` wrap in `ReadMarkers`, and unclamped `baseGroups` lookup in `WriteGroups`
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low (Info). Evidence: [its row](../accuracy-review1/03-net.md). In the findings list as F59 (fixed in `94fe4d2`).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Core/Net/Wire.cs`, `src/Crateris.Core/Net/BattleCodec.cs`, `src/Crateris.Core/Net/SnapshotCodec.Groups.cs`, lines Wire.cs:99-110; BattleCodec.cs:84; SnapshotCodec.Groups.cs:71-78, 114-115
 - **Symbol:** `WireReader.UInt / SnapshotCodec.ReadMarkers / SnapshotCodec.WriteGroups`
@@ -178,6 +187,7 @@ In `PlayerSession.ShowBattleNotice` (lines 1317-1320), receiving `BattleNoticeKi
 ### 04-10: `PressMenu` and `StatusLines` route to Starbase instead of Comm during reliable-vs-unreliable commander talk transition
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Low → Low/Info. Corrections: "during the transient window where the reliable commander TalkView arrives ahead of the unreliable WorldSnapshot": normally there's no window. The key RPC changes the visit before the step, and that step's snapshot (Talk) goes out before the TalkView. Evidence: [its row](../accuracy-review1/03-net.md). In the findings list as F52 (fixed in `cb021e8`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Core/Session/PlayerSession.cs`, lines 646-648, 1490-1502, 1823, 1926-1949
 - **Symbol:** `PlayerSession.PressMenu / PlayerSession.StatusLines`
@@ -195,6 +205,7 @@ In `PlayerSession.ShowBattleNotice` (lines 1317-1320), receiving `BattleNoticeKi
 ### 04-11: Avoidable per-frame (24 Hz) allocations in snapshot broadcasting, battle encoding, and `StarEntryTracker.Observe`
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low (negligible). Evidence: [its row](../accuracy-review1/03-net.md). In the findings list as F58 (done in `5e323a2`).
 - **Category:** Performance
 - **Where:** `src/Crateris.Core/Net/SnapshotStream.cs`, `src/Crateris.Core/Net/BattleCodec.cs`, `src/Crateris.Core/Session/StarEntryTracker.cs`, lines SnapshotStream.cs:74-81; BattleCodec.cs:272-298; StarEntryTracker.cs:51-82
 - **Symbol:** `SnapshotSender.For / SnapshotCodec.WriteBattle / StarEntryTracker.Observe`
@@ -214,6 +225,7 @@ In `PlayerSession.ShowBattleNotice` (lines 1317-1320), receiving `BattleNoticeKi
 ### 04-12: Unchecked `uint` overflow in `StartWithFuel` and orbit scans continuing after `GameOver`
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low (Info). Evidence: [its row](../accuracy-review1/03-net.md). In the findings list as F64 (fixed in `fa8e544`).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Core/Session/HostSession.cs`, `src/Crateris.Core/Session/PlayerSession.cs`, lines HostSession.cs:214-219; PlayerSession.cs:1721-1730
 - **Symbol:** `HostSession.StartWithFuel / PlayerSession.Advance`
@@ -231,6 +243,6 @@ In `PlayerSession.ShowBattleNotice` (lines 1317-1320), receiving `BattleNoticeKi
 
 ## Cross-module leads
 
-- GameWorld.SubmitInput / InputBuffer.Submit (called from HostSession.GuestInput at HostSession.cs:802): HostSession passes the guest's `frame` argument directly to World.SubmitInput without range checks; verify InputBuffer bounds future/past frame keys so a misbehaving guest cannot grow memory unboundedly.
-- game/scripts/Main.cs:1661: `_givingView.Visible = !Headless && _givingView.Show(player)` renders the giving screen without checking `screen != PlayerScreen.GameOver` or `PlayerScreen.Intro`, compounding finding 04-01 when PlayerSession.Trade remains open at game end.
-- src/Crateris.Core/Hyperspace/StarEntry.cs:104-124: `StarEntry.Animate` loops infinitely and allocates unboundedly if called with `facing >= frameCount`; hardening Animate alongside SnapshotCodec.ReadEntryState (finding 04-02) provides defense in depth.
+- GameWorld.SubmitInput / InputBuffer.Submit (called from HostSession.GuestInput at HostSession.cs:802): HostSession passes the guest's `frame` argument directly to World.SubmitInput without range checks; verify InputBuffer bounds future/past frame keys so a misbehaving guest cannot grow memory unboundedly. *(Accuracy review 1, L04-1: Same as NET-03 / WLD-01 / 05-03 (Accurate). Severity: Low. In the findings list as F61 (fixed in `8f99118`).)*
+- game/scripts/Main.cs:1661: `_givingView.Visible = !Headless && _givingView.Show(player)` renders the giving screen without checking `screen != PlayerScreen.GameOver` or `PlayerScreen.Intro`, compounding finding 04-01 when PlayerSession.Trade remains open at game end. *(Accuracy review 1, L04-2: Same as 04-01 (Not a defect). Severity: —.)*
+- src/Crateris.Core/Hyperspace/StarEntry.cs:104-124: `StarEntry.Animate` loops infinitely and allocates unboundedly if called with `facing >= frameCount`; hardening Animate alongside SnapshotCodec.ReadEntryState (finding 04-02) provides defense in depth. *(Accuracy review 1, L04-3: Same as NET-05 (Accurate). Severity: Low. In the findings list as F59 (fixed in `94fe4d2`).)*

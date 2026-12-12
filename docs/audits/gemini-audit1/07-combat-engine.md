@@ -18,6 +18,7 @@ Audited all 18 files in the 07-combat-engine slice (Battle core, Armada, Collide
 ### 07-01: LeaveArmada and Leave fail to remove or stop a reincarnating Pkunk, leaving a ghost ship in battle after disconnect
 
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** Partly accurate (mechanism right; the impact assumes a host disconnect that can't happen in play). Same defect as CMB-01. Severity: High → Low (latent). Corrections: Presents a host disconnect as reachable. "Battle.Leave also throws on a reincarnating Pkunk" is true of the API but unreachable: a Pkunk can only be an armada ship, and `Leave` refuses armada ships before its crew test (Battle.cs:508-511). Evidence: [its row](../accuracy-review1/05-combat.md). In the findings list as F65 (fixed in `5f38e3e`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Core/Combat/Battle.Armada.cs`, `src/Crateris.Core/Combat/Battle.cs`, lines Battle.Armada.cs:189-210; Battle.cs:500-513
 - **Symbol:** `Battle.LeaveArmada, Battle.Leave`
@@ -35,6 +36,7 @@ Battle.Armada.cs:197-209 checks `if (flying is { RaceDesc.CrewLevel: > 0 }) Leav
 ### 07-02: PreProcess/LeaveNow Untarget clears sentinel.Target before SentinelPreprocess runs, bypassing random retargeting in co-op Last Battle
 
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: High → Low. Corrections: "Nearly all deaths" and "only a sentinel positioned after the killer element…" are wrong. Sentinels are `Put` at the tail (SaMatraShip.cs:576), so every sentinel whose `TurnWait` is 0 in the frame of the fatal damage sees `TargetDead` and draws at random: about half, since they act every other frame with `TRACK_WAIT` 1 (lastbat.c:66). Retreats and disconnects aren't covered by the rule (row 48: "crew is gone"). Evidence: [its row](../accuracy-review1/05-combat.md). In the findings list as F21 (fixed in `19d01a9`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Core/Combat/Battle.Process.cs`, `src/Crateris.Core/Combat/Battle.cs`, `src/Crateris.Core/Combat/Battle.Weapon.cs`, `src/Crateris.Core/Combat/SaMatraShip.cs`, lines Battle.Process.cs:178-181, 827-832; Battle.cs:523; Battle.Weapon.cs:326-343; SaMatraShip.cs:428-433
 - **Symbol:** `Battle.PreProcess, Battle.Untarget, Battle.RetargetDeadTargetAtRandom, SaMatraShip.SentinelPreprocess`
@@ -52,6 +54,7 @@ Player ships are inserted at `List.Head` (`Battle.Ship.cs:245`), whereas Sa-Matr
 ### 07-03: Sa-Matra sentinel bounce angle and home-distance check omit AcrossSeam wrapping
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Medium → Low. Corrections: Impact overstated. The bounce only goes wrong for two sentinels touching across the seam (rare). The home-or-chase check only changes which way an AI sentinel heads. The text doesn't say that UQM uses the same raw deltas (lastbat.c:527-538, 614). Evidence: [its row](../accuracy-review1/05-combat.md). In the findings list as F22 (fixed in `2a9c360`).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Core/Combat/SaMatraShip.cs`, lines SaMatraShip.cs:444-446, 489
 - **Symbol:** `SaMatraShip.SentinelPreprocess, SaMatraShip.SentinelCollision`
@@ -69,6 +72,7 @@ In `SaMatraShip.SentinelCollision` (SaMatraShip.cs:489), the bounce angle betwee
 ### 07-04: LeaveNow fails to spawn the next standalone ship, leaks RaceDesc, and softlocks when DisplayList is full
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Partly accurate (real in the `Battle` API, unreachable in the game). Severity: Medium → Low (latent). Corrections: The text doesn't say the scenario needs a side with a waiting ship that isn't an armada's and a ship of that side calling `Leave`. The game never has that: side 0 starts with one fighter or the armada (GameWorld.Battles.cs:281-285), guests `Join` and spawn at once (Battle.cs:460-466), and `Leave` is only called for side-0 SisShips. The load-before-`Alloc` order is UQM's own (ship.c:385-419). Evidence: [its row](../accuracy-review1/05-combat.md). In the findings list as F66 (fixed in `1658718`).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Core/Combat/Battle.cs`, `src/Crateris.Core/Combat/Battle.Ship.cs`, lines Battle.cs:516-552, 767-777; Battle.Ship.cs:226-249
 - **Symbol:** `Battle.LeaveNow, Battle.SpawnShip`
@@ -86,6 +90,7 @@ In `SaMatraShip.SentinelCollision` (SaMatraShip.cs:489), the bounce angle betwee
 ### 07-05: Battle.Camera exposes out-of-range sentinel ZoomOut before frame 1 and BattleCamera divides by zero on ZoomOut == 0
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Medium → Low. Corrections: "Happens in live play" holds only for the smooth zoom. No game path selects `BattleZoom.Step`: the constructor defaults to `Smooth` (Battle.cs:256), and the world passes no zoom (GameWorld.Battles.cs:282-285). So the step-zoom `Size` 3 and the "Bad zoom" throw can't happen. The divide-by-zero needs a malformed host snapshot, the NET-05 class. Evidence: [its row](../accuracy-review1/05-combat.md). In the findings list as F59 (fixed in `94fe4d2`).
 - **Category:** Robustness / Security
 - **Where:** `src/Crateris.Core/Combat/Battle.Process.cs`, `src/Crateris.Core/Combat/BattleCamera.cs`, lines Battle.Process.cs:148-161, 357-358; BattleCamera.cs:32-41
 - **Symbol:** `Battle.InitDisplayList, Battle.Camera, BattleCamera.Display, BattleCamera.Scale, BattleCamera.Size`
@@ -103,6 +108,7 @@ In `SaMatraShip.SentinelCollision` (SaMatraShip.cs:489), the bounce angle betwee
 ### 07-06: UninitShips pools Ur-Quan fighters and Orz marines into shared floating crew and distributes them to teammates
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Not a defect (recorded). Severity: Medium → none. Corrections: The text doesn't say that `differences.md` row 53 records exactly this sharing, naming "the Orz's marines flying free" as floating crew. UQM's `CountCrewElements` likewise counts every `CREW_OBJECT`, fighters included (init.c:246-266, 284-312). Evidence: [its row](../accuracy-review1/05-combat.md). In the findings list's *Dropped* section (nothing to fix).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Core/Combat/Battle.cs`, lines Battle.cs:576-612
 - **Symbol:** `Battle.UninitShips`
@@ -120,6 +126,7 @@ In `SaMatraShip.SentinelCollision` (SaMatraShip.cs:489), the bounce angle betwee
 ### 07-07: RunningAway and Fighting misclassify the Sa-Matra because its ShipMass equals MaxShipMass * 10
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low → Info. Evidence: [its row](../accuracy-review1/05-combat.md). In the findings list as F71 (Info, no action).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Core/Combat/Battle.cs`, lines Battle.cs:475-483
 - **Symbol:** `Battle.RunningAway, Battle.Fighting`
@@ -137,6 +144,7 @@ In `SaMatraShip.SentinelCollision` (SaMatraShip.cs:489), the bounce angle betwee
 ### 07-08: Hot-path per-frame allocations from uncached instance delegate conversions and per-shot closures
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Evidence: [its row](../accuracy-review1/05-combat.md). In the findings list as F58 (done in `5e323a2`).
 - **Category:** Performance
 - **Where:** `src/Crateris.Core/Combat/Battle.Cyborg.cs`, `src/Crateris.Core/Combat/Battle.Process.cs`, `src/Crateris.Core/Combat/SisShip.cs`, lines Battle.Cyborg.cs:239, 288, 814; Battle.Process.cs:594; SisShip.cs:512, 524
 - **Symbol:** `Battle.TacticalIntelligence, Battle.LeavesThisFrame, SisShip.InitializeBlasters`
@@ -154,6 +162,7 @@ In `SaMatraShip.SentinelCollision` (SaMatraShip.cs:489), the bounce angle betwee
 ### 07-09: ShipWeapons throws NullReferenceException on SaMatraShip if TacticalIntelligence is called in LastBattle
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** UQM's own behaviour (unreachable). Severity: Low → Info. Corrections: The text doesn't say UQM is identical: samatra_desc has `IMMEDIATE_WEAPON` and a NULL `init_weapon_func` (lastbat.c:149), and cyborg.c:362 calls it unchecked. The scenario's "Cyborg mode on a player ship" doesn't exist in the game: side 0 always uses `PlayerBattleInput` (GameWorld.Battles.cs:518). Evidence: [its row](../accuracy-review1/05-combat.md). In the findings list's *Dropped* section (nothing to fix).
 - **Category:** Robustness / Security
 - **Where:** `src/Crateris.Core/Combat/Battle.Cyborg.cs`, `src/Crateris.Core/Combat/SaMatraShip.cs`, lines Battle.Cyborg.cs:217, 633; SaMatraShip.cs:165
 - **Symbol:** `Battle.ShipWeapons, Battle.TacticalIntelligence, SaMatraShip.Load`
@@ -171,6 +180,7 @@ In `SaMatraShip.SentinelCollision` (SaMatraShip.cs:489), the bounce angle betwee
 ### 07-10: ModifySilhouette lacks guards against undersized or blank icon silhouettes in malformed content packages
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** UQM's own behaviour (robustness against malformed content). Severity: Low → Info. Corrections: The text doesn't say UQM's `ModifySilhouette` is the same uncapped loop (weapon.c:277-284). Evidence: [its row](../accuracy-review1/05-combat.md). In the findings list's *Dropped* section (nothing to fix).
 - **Category:** Robustness / Security
 - **Where:** `src/Crateris.Core/Combat/Battle.Weapon.cs`, `src/Crateris.Core/Combat/BattleContent.cs`, lines Battle.Weapon.cs:193-205; BattleContent.cs:107-124
 - **Symbol:** `Battle.ModifySilhouette, BattleShapes.Load`
@@ -188,6 +198,7 @@ In `SaMatraShip.SentinelCollision` (SaMatraShip.cs:489), the bounce angle betwee
 ### 07-11: SilhouetteMarks._all grows unboundedly during battle despite game code only reading Shown
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low → Info. Evidence: [its row](../accuracy-review1/05-combat.md). In the findings list as F57 (fixed in `285b3ba`).
 - **Category:** Resource / Memory
 - **Where:** `src/Crateris.Core/Combat/Starship.cs`, lines Starship.cs:248-282
 - **Symbol:** `SilhouetteMarks.Add`
@@ -204,6 +215,6 @@ In `SaMatraShip.SentinelCollision` (SaMatraShip.cs:489), the bounce angle betwee
 
 ## Cross-module leads
 
-- src/Crateris.Core/Net/BattleCodec.cs:243 (ReadCamera): checks `if (zoom < 0 || (step && zoom > 2))`, which permits `step == false && zoom == 0` (triggering DivideByZeroException in BattleCamera.Display and BattleCamera.Scale on crafted/malformed network packets) and rejects `step == true && zoom == 3` (which Battle.Camera emits before frame 1 when BattleZoom.Step is used with an armada on the pick screen).
-- src/Crateris.Core/World/GameWorld.Battles.cs:697-708 (DisconnectFromBattle): calls Battle.LeaveArmada(armada) and then settles the host out of the battle via LeaveBattle. When the host disconnects while flying a Pkunk fleet ship that is dying/exploding to reincarnate (finding 07-01), LeaveArmada leaves the Pkunk alive and counted in BattleCounter[0], so the battle continues with an uncontrolled ghost ship after the host has exited.
-- src/Crateris.Core/Combat/PkunkShip.cs:227-246 (InterceptPkunkDeath, ReincarnationDeath): sets ship.MassPoints = MaxShipMass + 1 and swaps DeathFunc to ReincarnationDeath/NewPkunk without calling RecordShipDeath. Any fix for 07-01 in Battle.LeaveArmada / Battle.Leave must coordinate with PkunkShip so both a pending phoenix (before InterceptPkunkDeath runs) and an in-progress reincarnation explosion are properly cancelled/removed on disconnect.
+- src/Crateris.Core/Net/BattleCodec.cs:243 (ReadCamera): checks `if (zoom < 0 || (step && zoom > 2))`, which permits `step == false && zoom == 0` (triggering DivideByZeroException in BattleCamera.Display and BattleCamera.Scale on crafted/malformed network packets) and rejects `step == true && zoom == 3` (which Battle.Camera emits before frame 1 when BattleZoom.Step is used with an armada on the pick screen). *(Accuracy review 1, L07-1: Same as 02-02 / 07-05 (Partly accurate). Severity: Low. In the findings list as F59 (fixed in `94fe4d2`).)*
+- src/Crateris.Core/World/GameWorld.Battles.cs:697-708 (DisconnectFromBattle): calls Battle.LeaveArmada(armada) and then settles the host out of the battle via LeaveBattle. When the host disconnects while flying a Pkunk fleet ship that is dying/exploding to reincarnate (finding 07-01), LeaveArmada leaves the Pkunk alive and counted in BattleCounter[0], so the battle continues with an uncontrolled ghost ship after the host has exited. *(Accuracy review 1, L07-2: Same as CMB-01 / 07-01 (Accurate, latent). Severity: Low (latent). In the findings list as F65 (fixed in `5f38e3e`).)*
+- src/Crateris.Core/Combat/PkunkShip.cs:227-246 (InterceptPkunkDeath, ReincarnationDeath): sets ship.MassPoints = MaxShipMass + 1 and swaps DeathFunc to ReincarnationDeath/NewPkunk without calling RecordShipDeath. Any fix for 07-01 in Battle.LeaveArmada / Battle.Leave must coordinate with PkunkShip so both a pending phoenix (before InterceptPkunkDeath runs) and an in-progress reincarnation explosion are properly cancelled/removed on disconnect. *(Accuracy review 1, L07-3: Same as CMB-01 / 07-01 (Accurate as a note on the fix; latent). Severity: Low (latent). In the findings list as F65 (fixed in `5f38e3e`).)*

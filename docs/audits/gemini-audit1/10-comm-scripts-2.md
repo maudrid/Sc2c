@@ -18,6 +18,7 @@ Audited all 10 comm scripts from Melnorme through Starbase (MelnormeScript, Myco
 ### 10-01: Melnorme rescue strip and ship valuation price guest landers and storage bays at 0 RU after Chmmr bomb rebuild
 
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: High → Medium (verification.md right). Evidence: [its row](../accuracy-review1/06-comm.md). In the findings list as F07 (fixed in `f77e8d9`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Core/Comm/Scripts/MelnormeScript.cs`, lines 194-208, 294-343, 444-455
 - **Symbol:** `MelnormeScript.ShipWorth, MelnormeScript.StripForRescue, MelnormeScript.ExitConversation`
@@ -35,6 +36,7 @@ After ChmmrScript sets shared ModuleCost[PLANET_LANDER] = 0 and ModuleCost[STORA
 ### 10-02: Guest commander talk while CHMMR_BOMB_STATE == 2 prematurely fires and consumes STARBASE_BULLETIN_19
 
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: High → Low (verification.md right). Evidence: [its row](../accuracy-review1/06-comm.md). In the findings list as F19 (fixed in `4c83cec`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Core/Comm/Scripts/StarbaseScript.cs`, lines 116-121, 752-754, 911-919
 - **Symbol:** `StarbaseScript.CheckBulletins, StarbaseScript.ByeBye, StarbaseScript.PostEncounter`
@@ -52,6 +54,7 @@ StarbaseScript.PostEncounter() (lines 917-918) and SellMinerals() (line 878) exp
 ### 10-03: Melnorme DoBuy/NatureOfConversation do not recover cleanly from mid-talk co-op credit and fuel gifts
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Corrections: It says "silently re-prompting": the re-prompt does say `HOW_MUCH_FUEL` again (:746). Evidence: [its row](../accuracy-review1/06-comm.md). In the findings list as F18 (fixed in `1d90d14`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Core/Comm/Scripts/MelnormeScript.cs`, lines 587-594, 607-650, 831, 907-908
 - **Symbol:** `MelnormeScript.DoBuy, MelnormeScript.NatureOfConversation`
@@ -69,6 +72,7 @@ Co-op players can gift Melnorme credits and fuel to a player who is currently in
 ### 10-04: StarbaseScript.DiscussDevices lacks replier-handoff guard when answering ship has no undiscussed devices
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Evidence: [its row](../accuracy-review1/06-comm.md). In the findings list as F29 (fixed in `cdfd370`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Core/Comm/Scripts/StarbaseScript.cs`, lines 585-626, 806-807, 852-853
 - **Symbol:** `StarbaseScript.DiscussDevices, StarbaseScript.NormalStarbase`
@@ -86,6 +90,7 @@ During the starbase opening (VisitStep.StarbaseReady, backed by AnswererTalkShip
 ### 10-05: Unchecked narrowing cast `(int)addedCredit` in MelnormeScript.DoSell can pass negative value to NPCNumber
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Corrections: It cites Talk.cs:855; the indexing is at :856. Evidence: [its row](../accuracy-review1/06-comm.md). In the findings list as F60 (fixed in `da85d9e`).
 - **Category:** Robustness / Security
 - **Where:** `src/Crateris.Core/Comm/Scripts/MelnormeScript.cs`, lines 788-797
 - **Symbol:** `MelnormeScript.DoSell`
@@ -102,6 +107,6 @@ In MelnormeScript.DoSell (lines 790-796), `bio` is read as `int`, `addedCredit` 
 
 ## Cross-module leads
 
-- src/Crateris.Core/Comm/TalkRules.cs:34 + src/Crateris.Core/World/StarbaseVisit.cs:409-415 + src/Crateris.Core/World/GameWorld.cs:1244-1256: TalkRules.IsStory("starbas", story) returns true whenever CHMMR_BOMB_STATE == 2, regardless of VisitStep or whether the host is talking. A docked guest starting VisitStep.MenuTalk while CHMMR_BOMB_STATE == 2 (before StepBomb launches the host's visit) turns a guest's ordinary MenuTalk into a game-pausing story talk. Check how GameWorld.Leave handles a disconnecting guest in a story-flagged MenuTalk (if replies pass to the host instead of abandoning, StarbaseScript.PostEncounter would also advance CHMMR_BOMB_STATE to 3 without the 14-day install).
-- src/Crateris.Core/Comm/Talk.cs:813-857: Talk.NumberTracks does not guard negative integers (indexes dig!.Words![number], throwing IndexOutOfRangeException on negative inputs such as overflowed casts from scripts).
-- src/Crateris.Core/Comm/Talk.cs:1389-1393 vs src/Crateris.Core/Starbase/Outfitting.cs:164-175: Talk.ModuleCost always reads shared StoryState.ModuleCost, whereas Outfitting.CostFor restores starting prices for PLANET_LANDER and STORAGE_BAY on non-flagship escorts when CHMMR_BOMB_STATE >= 2. Aligning these or providing a ship-aware module cost on ITalkShip/Talk would prevent scripts like MelnormeScript from diverging from Starbase outfitting prices.
+- src/Crateris.Core/Comm/TalkRules.cs:34 + src/Crateris.Core/World/StarbaseVisit.cs:409-415 + src/Crateris.Core/World/GameWorld.cs:1244-1256: TalkRules.IsStory("starbas", story) returns true whenever CHMMR_BOMB_STATE == 2, regardless of VisitStep or whether the host is talking. A docked guest starting VisitStep.MenuTalk while CHMMR_BOMB_STATE == 2 (before StepBomb launches the host's visit) turns a guest's ordinary MenuTalk into a game-pausing story talk. Check how GameWorld.Leave handles a disconnecting guest in a story-flagged MenuTalk (if replies pass to the host instead of abandoning, StarbaseScript.PostEncounter would also advance CHMMR_BOMB_STATE to 3 without the 14-day install). *(Accuracy review 1, L10-1: Partly accurate (the misclassification is 09-03; the pause and `Leave` claims don't hold). Severity: Low. In the findings list as F19 (fixed in `4c83cec`).)*
+- src/Crateris.Core/Comm/Talk.cs:813-857: Talk.NumberTracks does not guard negative integers (indexes dig!.Words![number], throwing IndexOutOfRangeException on negative inputs such as overflowed casts from scripts). *(Accuracy review 1, L10-2: Same as 10-05 (Accurate). Severity: Low. In the findings list as F60 (fixed in `da85d9e`).)*
+- src/Crateris.Core/Comm/Talk.cs:1389-1393 vs src/Crateris.Core/Starbase/Outfitting.cs:164-175: Talk.ModuleCost always reads shared StoryState.ModuleCost, whereas Outfitting.CostFor restores starting prices for PLANET_LANDER and STORAGE_BAY on non-flagship escorts when CHMMR_BOMB_STATE >= 2. Aligning these or providing a ship-aware module cost on ITalkShip/Talk would prevent scripts like MelnormeScript from diverging from Starbase outfitting prices. *(Accuracy review 1, L10-3: Same as 10-01 (Accurate). Severity: Medium. In the findings list as F07 (fixed in `f77e8d9`).)*

@@ -8,6 +8,7 @@ Summary: the layer is thin and mostly careful. The views keep game logic out of 
 
 ### GDS-01: A save that won't load (an older save version, a damaged file) leaves the host on a dead screen at every start
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: High. Corrections: none (calling every bad save an `InvalidDataException` is slightly broad; the main cases are). Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F03 (fixed in `7e22585`), F74 (fixed in `f5254c6`).
 - **Category:** robustness
 - **Confidence:** Confirmed
 - **Where:** game/scripts/Main.cs:522-527 (StartHost: `HostSession.Load(File.ReadAllText(load), ...)` with no try/catch); called from Main.cs:336-337 and 371-372 (PrepareContent and the first-run screen's Installed handler, through StartGame, Main.cs:490-493); src/Crateris.Core/World/HostSave.cs:380-386 (every bad save is an `InvalidDataException`, any version other than 19 included)
@@ -17,6 +18,7 @@ Summary: the layer is thin and mostly careful. The views keep game logic out of 
 
 ### GDS-02: A save write that fails is never caught: quitting hangs, a bare `--save` filename always fails, and writes aren't atomic
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Medium. Corrections: Says the game-over Enter (Main.cs:1370-1371) and the credits' end (1641-1642) hang, and the failure scenario says "pressing Enter at the game over does nothing". Wrong: by then `World.GameOver` holds, which means `GameLost` or `Won` (GameWorld.Battles.cs:626-631, LastBattle.cs:151-158). `SaveJson` is then null (HostSession.cs:131-132), so SaveGame does no I/O and Finish reaches Quit. Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F08 (fixed in `1fc2db4`).
 - **Category:** robustness
 - **Confidence:** Confirmed
 - **Where:** game/scripts/Main.cs:891-898 (SaveGame), 1747-1752 (Finish), 1223-1228 (autosave), 538-541 (SaveRequested), 1078-1079, 1723-1724
@@ -30,6 +32,7 @@ Summary: the layer is thin and mostly careful. The views keep game logic out of 
 
 ### GDS-03: `--load` naming a missing file silently starts a new game, which then overwrites the default save
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Medium. Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F09 (fixed in `7e22585`).
 - **Category:** correctness
 - **Confidence:** Confirmed
 - **Where:** game/scripts/Main.cs:521-536, 296
@@ -39,6 +42,7 @@ Summary: the layer is thin and mostly careful. The views keep game logic out of 
 
 ### GDS-04: The first-run download's step callback touches Godot nodes from a thread-pool thread
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Medium (Low would also be defensible: one-time first-run path). Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F13 (fixed in `f01d9fb`).
 - **Category:** concurrency
 - **Confidence:** Confirmed (the thread path); the exact symptom is engine-dependent
 - **Where:** game/scripts/ContentScreens.cs:188-190 (`step => { _status.Text = ...; _bar.Value = 0; }`); src/Crateris.Core/Content/PackageDownloads.cs:47-54
@@ -48,6 +52,7 @@ Summary: the layer is thin and mostly careful. The views keep game logic out of 
 
 ### GDS-05: The system view's stamp cache ignores the story: the Chmmr world keeps its shield after the Chmmr are freed (and Spathiwa never gains one)
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Medium. Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F12 (fixed in `42fbdc6`).
 - **Category:** correctness
 - **Confidence:** Confirmed
 - **Where:** game/scripts/SystemView.cs:186, 269-270, 294-295 (the cache `_views` keyed by `(Star, Planet, Zoom)`), against 252 (`system = _systems.ForStory(...)[star]`); src/Crateris.Presentation/SystemSprites.cs:119-121 (the inner view draws the shield frame for a shielded planet); src/Crateris.Core/Systems/SystemGenerator.cs:210-211, 231-232
@@ -57,6 +62,7 @@ Summary: the layer is thin and mostly careful. The views keep game logic out of 
 
 ### GDS-06: UPnP opens a permanent port mapping on the router and never removes it
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Corrections: "UDP 5000-something": the default port is 24642 (Protocol.cs:249). Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F36 (fixed in `f7c79a1`).
 - **Category:** robustness
 - **Confidence:** Confirmed
 - **Where:** game/scripts/Main.cs:648-660 (`upnp.AddPortMapping(port, port, "Attack on Crateris", "UDP")`), 1747-1818 (Finish has no cleanup)
@@ -66,6 +72,7 @@ Summary: the layer is thin and mostly careful. The views keep game logic out of 
 
 ### GDS-07: A connection that never sends a valid hello keeps one of the three guest slots indefinitely
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low (NET-01 has it as Medium; Low is right for an invite-only game). Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F10 (fixed in `ae42faf`).
 - **Category:** networking
 - **Confidence:** Confirmed (the path); whether it's hit depends on misbehaving clients
 - **Where:** game/scripts/Main.cs:556 (`CreateServer(port, MaxPlayers - 1)`), 685-693; src/Crateris.Core/Session/HostSession.cs:676-677, 691-692 (a malformed hello returns null: no welcome, no disconnect)
@@ -75,6 +82,7 @@ Summary: the layer is thin and mostly careful. The views keep game logic out of 
 
 ### GDS-08: `--join` can't take an IPv6 address
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F37 (fixed in `6b3ae10`).
 - **Category:** correctness
 - **Confidence:** Confirmed
 - **Where:** game/scripts/Options.cs:267-278
@@ -84,6 +92,7 @@ Summary: the layer is thin and mostly careful. The views keep game logic out of 
 
 ### GDS-09: The game-over fade and the captain's log cover a fixed 1024 x 768, not the window
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F38 (fixed in `888c374`).
 - **Category:** correctness
 - **Confidence:** Confirmed
 - **Where:** game/scripts/GameOverView.cs:74, 99-105; game/scripts/HypnosisLogView.cs:32, 50; game/project.godot:13-14 (no stretch mode, so the window can be resized larger than the base viewport)
@@ -93,6 +102,7 @@ Summary: the layer is thin and mostly careful. The views keep game logic out of 
 
 ### GDS-10: An encounter screen that can't be drawn is retried, and logged, every physics frame
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F39 (fixed in `3bb81ea`).
 - **Category:** robustness
 - **Confidence:** Confirmed
 - **Where:** game/scripts/EncounterView.cs:134-140; Main.cs:1572-1573
@@ -102,6 +112,7 @@ Summary: the layer is thin and mostly careful. The views keep game logic out of 
 
 ### GDS-11: Per-frame allocations in a few always-on paths
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F58 (done in `5e323a2`).
 - **Category:** performance
 - **Confidence:** Confirmed (allocations); Plausible (the credits' hitch)
 - **Where:** game/scripts/GivingView.cs:97-106, DevicesView.cs:89-96, RescueView.cs:72-75 (a new UqmCanvas, a font dictionary, the whole draw list and a `SequenceEqual` every physics frame while open); CommView.cs:174-251 and CreditsView.cs:278, 288-316 (the layout at :290; every subtitle laid out again on every render frame, five times for traced text); Main.cs:991-996 (LINQ over every battle snapshot on guests, only for the report's statistics); CreditsView.cs:110 (all 15 out-takes' talks run synchronously in the frame the credits start)

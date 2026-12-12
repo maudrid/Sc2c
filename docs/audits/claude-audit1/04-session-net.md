@@ -15,6 +15,7 @@ On the client, the snapshot decoder lets through a few values that are later use
 
 ### NET-01: Connections that never complete a hello hold a player slot forever
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Medium. Evidence: [its row](../accuracy-review1/03-net.md). In the findings list as F10 (fixed in `ae42faf`).
 - **Category:** networking
 - **Confidence:** Confirmed
 - **Where:** `src/Crateris.Core/Session/HostSession.cs:674-694`, `game/scripts/Main.cs:556`, `game/scripts/Main.cs:685-693`; `src/Crateris.Core/Net/Protocol.cs:247` (the doc line "Clients before 47 still get no answer from a 47 host")
@@ -29,6 +30,7 @@ On the client, the snapshot decoder lets through a few values that are later use
 
 ### NET-02: A guest whose connection dies stays in the game, repeating its last input, and can't rejoin until ENet times out
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Medium. Evidence: [its row](../accuracy-review1/03-net.md). In the findings list as F11 (fixed in `ae42faf`).
 - **Category:** networking
 - **Confidence:** Plausible (the code paths are confirmed; the length of the window depends on ENet's peer timeout, by default about 5 to 30 s)
 - **Where:** `src/Crateris.Core/World/InputBuffer.cs:33-44` (`Take` repeats `_last` when no input comes), `src/Crateris.Core/World/GameWorld.cs:455-459` (`Join` refuses a player who is still `Present`), `src/Crateris.Core/Session/HostSession.cs:1212-1230` (`GuestLeft` runs only on `PeerDisconnected`)
@@ -45,6 +47,7 @@ On the client, the snapshot decoder lets through a few values that are later use
 
 ### NET-03: Guest input frames are unbounded, so a client can grow the host's input buffer without limit
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Evidence: [its row](../accuracy-review1/03-net.md). In the findings list as F61 (fixed in `8f99118`).
 - **Category:** robustness
 - **Confidence:** Confirmed
 - **Where:** `src/Crateris.Core/Session/HostSession.cs:798-805`, `src/Crateris.Core/World/GameWorld.cs:609-613`, `src/Crateris.Core/World/InputBuffer.cs:26-30`
@@ -54,6 +57,7 @@ On the client, the snapshot decoder lets through a few values that are later use
 
 ### NET-04: The hello's player id and name have no limits, while gifts refuse ids over 64 characters
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Evidence: [its row](../accuracy-review1/03-net.md). In the findings list as F62 (fixed in `c1bc877`).
 - **Category:** correctness
 - **Confidence:** Confirmed
 - **Where:** `src/Crateris.Core/Session/HostSession.cs:691-693` (only null is refused), `src/Crateris.Core/World/Trading.cs:158` and `:181` (`Gift.MaxId = 64`), `src/Crateris.Core/Session/HostSession.cs:1000-1013`, `game/scripts/Main.cs:887`
@@ -69,6 +73,7 @@ On the client, the snapshot decoder lets through a few values that are later use
 
 ### NET-05: Values from the host's snapshots that the decoder doesn't check can hang or throw on the client
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Corrections: none of substance. "throw in Main": the exception escapes `ReceiveSnapshot`'s catch (Main.cs:999), but Godot's C# glue most likely logs it rather than ending the program. The client is left broken (Observe aborts mid-way; `Where` throws every HUD frame), not closed. Evidence: [its row](../accuracy-review1/03-net.md). In the findings list as F59 (fixed in `94fe4d2`).
 - **Category:** robustness
 - **Confidence:** Confirmed (the host is trusted and sends good values; this is a corrupt or hostile host only)
 - **Where:**

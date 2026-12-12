@@ -18,6 +18,7 @@ Audited all 19 files in slice 09-comm-engine-and-scripts-1 covering the Comm con
 ### 09-01: Mid-talk disconnect or save on first Arilou homeworld visit permanently skips UMGAH_ZOMBIE_BLOBBIES (softlocking Talking Pet quest)
 
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** Partly accurate (= COM-01). Severity: High (keep). Corrections: The same overstatement as COM-01. It does name the attack-the-Arilou recovery, but calls it obscure rather than noting that it disproves "permanently". It doesn't notice the `GOT_PART_YET` branch (its own text names the condition `KNOW_ARILOU_WANT_WRECK` 0) or the angry branch. verification.md's "Holds, High, = COM-01" is right in substance but repeats "for good". Evidence: [its row](../accuracy-review1/06-comm.md). In the findings list as F01 (fixed in `c3ccaf8`).
 - **Category:** Save / Load
 - **Where:** `src/Crateris.Core/Comm/Scripts/ArilouScript.cs`, lines 452, 475, 507-509, 522-544
 - **Symbol:** `ArilouScript.Intro, ArilouScript.PostEncounter`
@@ -35,6 +36,7 @@ In ArilouScript.Intro(), the first QuasiSpace homeworld visit immediately writes
 ### 09-02: Unhandled host crash if opening visit starter leaves Earth Ilwrath fight and meets an Ilwrath while PROBE_ILWRATH_ENCOUNTER is 1
 
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: High → Medium (verification.md right). Corrections: None material. It says it "crashes the host server"; per verification.md, an uncaught throw that stops the world stepping on. Evidence: [its row](../accuracy-review1/06-comm.md). In the findings list as F05 (fixed in `1c470a6`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Core/Comm/TalkRules.cs`, `src/Crateris.Core/World/GameWorld.Meetings.cs`, lines TalkRules.cs:30; GameWorld.Meetings.cs:78-79, 160, 206-214
 - **Symbol:** `TalkRules.IsStory, GameWorld.MayMeet, GameWorld.TalkHolder, GameWorld.ConversationTalk`
@@ -52,6 +54,7 @@ TalkRules.cs:30 defines `["ilwrath"] = story => story.Get("PROBE_ILWRATH_ENCOUNT
 ### 09-03: TalkRules classifies docked guest's Starbase menu talk as a story talk while CHMMR_BOMB_STATE == 2
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Medium → Low. Corrections: "Setting WasStory/Story inconsistently" has no effect: those are read only for `GameWorld.Visit` (GameWorld.cs:221, :568, :1537), which a docked guest's visit never is (:1119-1121). Evidence: [its row](../accuracy-review1/06-comm.md). In the findings list as F19 (fixed in `4c83cec`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Core/Comm/TalkRules.cs`, `src/Crateris.Core/World/StarbaseVisit.cs`, lines TalkRules.cs:31-34, 120-123; StarbaseVisit.cs:279-280, 409-415
 - **Symbol:** `TalkRules.IsStory, StarbaseVisit.TalkToCommander`
@@ -69,6 +72,7 @@ TalkRules.cs:31-34 comments that the allied commander is story on arrival and "f
 ### 09-04: Mid-talk disconnect or save while freeing Chmmr leaves CHMMR_EMERGING permanently set and skips ChmmrFree()
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Accurate (mechanism). Severity: Medium → Low. Corrections: The window is understated: a drop after the first reply (`CHMMR_EMERGING` already 0) also skips the logs branch. "`CHMMR_EMERGING` stuck" is harmless: it's read only at ChmmrScript.cs:464, behind `CHMMR_UNLEASHED`, and DeviceUses.cs:263 gates on `CHMMR_UNLEASHED`. What's lost is dialogue plus `AWARE_OF_SAMATRA`, which is also set by the Pet, the Ur-Quan and the Kohr-Ah (TalkingPetScript.cs:444, UrquanScript.cs:344, BlackUrquanScript.cs:288) and read only by dialogue (StarbaseScript.cs:428; chmmrc.c:338, :427). The bomb path and the alliance (`NotReady`'s `tech_help`) still work. Evidence: [its row](../accuracy-review1/06-comm.md). In the findings list as F16 (fixed in `c3ccaf8`).
 - **Category:** Save / Load
 - **Where:** `src/Crateris.Core/Comm/Scripts/ChmmrScript.cs`, lines 247, 450, 464-496
 - **Symbol:** `ChmmrScript.Intro, ChmmrScript.ChmmrFree`
@@ -86,6 +90,7 @@ When the Sun Device frees the Chmmr, GameWorld.Chmmr.cs:81 sets CHMMR_EMERGING =
 ### 09-05: TalkView.AddLine ignores trackplayer no_page_break after MultiTrackQueued, inserting spurious subtitle page breaks
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Corrections: It says "any future ... sequence", but Melnorme sales hit it today: `SOLD_LIFE_DATA1`, then `NPCNumber`, then `SOLD_LIFE_DATA2` (MelnormeScript.cs:792-794), since the Melnorme also have number speech. It only shows with voice clips present: without them `NPCPhraseSplice`/`NPCNumber` queue no multi-track and the line has no clip, so it joins anyway. Evidence: [its row](../accuracy-review1/06-comm.md). In the findings list as F30 (fixed in `1694585`).
 - **Category:** UQM / Design Fidelity
 - **Where:** `src/Crateris.Core/Comm/TalkView.cs`, `src/Crateris.Core/Comm/TalkScreen.cs`, lines TalkView.cs:162-177; TalkScreen.cs:211-213
 - **Symbol:** `TalkView.AddLine, TalkScreen.Of`
@@ -103,6 +108,7 @@ In Talk.cs:316-320, 329-333, and 873-874, Talk accurately emulates UQM trackplay
 ### 09-06: Talk.SetSegue leaves _instantVictory and _defeated flags sticky when overwritten with Peace or Hostile
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Inaccurate (not a defect). Severity: Low → none. Corrections: The claim that UQM's `setSegue` clears `INSTANT_VICTORY` on Peace or Hostile is false. Evidence: [its row](../accuracy-review1/06-comm.md). In the findings list's *Dropped* section (nothing to fix).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Core/Comm/Talk.cs`, lines 665-694
 - **Symbol:** `Talk.SetSegue, Talk.Segue`
@@ -120,6 +126,7 @@ In Talk.cs:665-694, `Segue` computes `Get("BATTLE_SEGUE") == 0 ? (_defeated ? Se
 ### 09-07: Signed remainder in Talk color-map indexing and unclamped Fade/ColorMap values in TalkScreen.Encode
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low (latent). Evidence: [its row](../accuracy-review1/06-comm.md). In the findings list as F67 (fixed in `5062d99`).
 - **Category:** Robustness / Security
 - **Where:** `src/Crateris.Core/Comm/Talk.cs`, `src/Crateris.Core/Comm/TalkScreen.cs`, lines Talk.cs:201, 204-208; TalkScreen.cs:265, 280-281
 - **Symbol:** `Talk.SetColorMap, Talk.XFormColorMap, TalkScreen.Encode`
@@ -136,6 +143,6 @@ Talk.SetColorMap (Talk.cs:201) and Talk.XFormColorMap (Talk.cs:207) compute `ind
 
 ## Cross-module leads
 
-- Audit all other CommScript subclasses that override PostEncounter() (MelnormeScript, OrzScript, PkunkScript, SpathiHomeScript, SpathiScript, StarbaseScript, UmgahScript, UrquanScript) and any scripts that set irreversible progress flags in Intro() before clearing/completing them in a later reply or PostEncounter(). None except DruugeScript override CommScript.SettlesWhenDropped / DroppedUnfinished, so any script with Intro()-mutated counters gated in PostEncounter() is vulnerable to the same mid-talk disconnect / mid-talk save bug found in ArilouScript (09-01) and ChmmrScript (09-04).
-- Check GameWorld.Meetings.cs:78-79, 160, 206-214 (MayMeet / TalkHolder / ConversationTalk) in the World/Meetings slice: TalkHolder attributes a story-rule lock to (StoryShown ?? Visit)?.Starter.Id, and MayMeet allows holder == player.Id through, which crashes ConversationTalk with InvalidOperationException when Visit.Starter leaves the opening Ilwrath fight and meets an Ilwrath in space while PROBE_ILWRATH_ENCOUNTER is still 1 (see 09-02).
-- Check StarbaseVisit.cs:279-280, 409-415 and GameWorld.cs:1244-1256, 1523 in the Starbase/World slice: VisitStep.MenuTalk calls TalkRules.IsStory("starbas", _world.Story!), which returns true while CHMMR_BOMB_STATE == 2 even for a docked guest's ordinary menu talk, suppressing TellTalkEffects notices (see 09-03).
+- Audit all other CommScript subclasses that override PostEncounter() (MelnormeScript, OrzScript, PkunkScript, SpathiHomeScript, SpathiScript, StarbaseScript, UmgahScript, UrquanScript) and any scripts that set irreversible progress flags in Intro() before clearing/completing them in a later reply or PostEncounter(). None except DruugeScript override CommScript.SettlesWhenDropped / DroppedUnfinished, so any script with Intro()-mutated counters gated in PostEncounter() is vulnerable to the same mid-talk disconnect / mid-talk save bug found in ArilouScript (09-01) and ChmmrScript (09-04). *(Accuracy review 1, L09-1: Partly accurate (the class exists; no new case among the eight; the override claim is wrong). Severity: Low (open sweep). In the findings list as F16 (fixed in `c3ccaf8`).)*
+- Check GameWorld.Meetings.cs:78-79, 160, 206-214 (MayMeet / TalkHolder / ConversationTalk) in the World/Meetings slice: TalkHolder attributes a story-rule lock to (StoryShown ?? Visit)?.Starter.Id, and MayMeet allows holder == player.Id through, which crashes ConversationTalk with InvalidOperationException when Visit.Starter leaves the opening Ilwrath fight and meets an Ilwrath in space while PROBE_ILWRATH_ENCOUNTER is still 1 (see 09-02). *(Accuracy review 1, L09-2: Same as 09-02 / 06-02 path (1) (Accurate). Severity: Medium. In the findings list as F05 (fixed in `1c470a6`).)*
+- Check StarbaseVisit.cs:279-280, 409-415 and GameWorld.cs:1244-1256, 1523 in the Starbase/World slice: VisitStep.MenuTalk calls TalkRules.IsStory("starbas", _world.Story!), which returns true while CHMMR_BOMB_STATE == 2 even for a docked guest's ordinary menu talk, suppressing TellTalkEffects notices (see 09-03). *(Accuracy review 1, L09-3: Same as 09-03 (Accurate). Severity: Low. In the findings list as F19 (fixed in `4c83cec`).)*

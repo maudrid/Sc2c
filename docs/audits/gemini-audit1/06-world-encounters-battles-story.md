@@ -18,6 +18,7 @@ Audited all 21 files in slice 06-world-encounters-battles-story (battles, armada
 ### 06-01: Stale flyer list in StepSystems and under-constrained CanMeet can crash StartBattle or corrupt meetings on transition frames
 
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: High → Medium. Corrections: Its third impact (more system frames during a story pause begun in the first) is negligible. Evidence: [its row](../accuracy-review1/04-world.md). In the findings list as F04 (fixed in `50682cd`).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Core/World/GameWorld.SystemGroups.cs`, `src/Crateris.Core/World/GameWorld.Battles.cs`, lines 49, 125-158; GameWorld.Battles.cs:224-227
 - **Symbol:** `GameWorld.StepSystems, GameWorld.SystemGroups (CanMeet)`
@@ -35,6 +36,7 @@ GameWorld.SystemGroups.cs:127-129 captures `flying` (players in OuterSystem/Inne
 ### 06-02: Host crashes with InvalidOperationException if Ilwrath is met via starter reconnect, hyperspace spin completion, or broadcaster during IlwrathFight
 
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: High → Medium. Corrections: Path (2), the spin completion, can't happen, and the verification confirmed it wrongly. The pre-alliance opening refuses to start while another player holds `ILWRATH_CONVERSATION` (GameWorld.cs:1103-1106). A spinning player takes that lock at the touch (Meetings.cs:256). Touches happen in `StepHyperspace` (GameWorld.cs:941, 981), before `StepSystems`, where a dock begins the opening (:814). Once the opening has begun, its story pause stops every touch until the fight. `PROBE_ILWRATH_ENCOUNTER` is set only by the commander's talk (CommanderScript.cs:53-67). Evidence: [its row](../accuracy-review1/04-world.md). In the findings list as F05 (fixed in `1c470a6`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Core/World/GameWorld.Meetings.cs`, `src/Crateris.Core/World/GameWorld.WorldTalks.cs`, lines 78-79, 160, 206-214, 292-310; GameWorld.WorldTalks.cs:513
 - **Symbol:** `GameWorld.TalkHolder, GameWorld.MayMeet, GameWorld.SpinIntoGroup, GameWorld.ConversationTalk, GameWorld.MeetAtWorld`
@@ -52,6 +54,7 @@ GameWorld.SystemGroups.cs:127-129 captures `flying` (players in OuterSystem/Inne
 ### 06-03: Co-op disconnect/reconnect during finale battles can produce permanently unloadable finale saves and trigger cavalry outside Sa-Matra's system
 
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** Not a defect. Severity: High → none (latent). Corrections: Every scenario needs the host out of the remnants or last battle, or "reconnecting", which play can't produce. Evidence: [its row](../accuracy-review1/04-world.md). In the findings list's *Dropped* section (nothing to fix).
 - **Category:** Save / Load
 - **Where:** `src/Crateris.Core/World/GameWorld.LastBattle.cs`, `src/Crateris.Core/World/GameWorld.WorldTalks.cs`, lines 172-178, 199-235, 353-362; GameWorld.WorldTalks.cs:590-597
 - **Symbol:** `GameWorld.LastBattleDue, GameWorld.StepLastBattle, GameWorld.AfterWorldTalk`
@@ -69,6 +72,7 @@ In `GameWorld.WorldTalks.cs:590-597`, `AfterWorldTalk` calls `LastBattleDue(m)` 
 ### 06-04: Host disconnecting while a fleet ship explodes or Pkunk reincarnates leaks a ghost ship in battle and allows saving dead fleet ships alive
 
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** Not a defect. Severity: High → none (latent). Corrections: as 06-03. Evidence: [its row](../accuracy-review1/04-world.md). In the findings list as F65 (fixed in `5f38e3e`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Core/World/GameWorld.Battles.cs`, `src/Crateris.Core/World/GameWorld.FleetBattles.cs`, lines 530-531, 693-713; GameWorld.FleetBattles.cs:199-213, 232-239
 - **Symbol:** `GameWorld.DisconnectFromBattle, GameWorld.FleetForSave, GameWorld.SettleFleetShips, GameWorld.PlayerBattleInput`
@@ -86,6 +90,7 @@ In `GameWorld.Battles.cs:697-708`, when the host disconnects while flying an arm
 ### 06-05: AfterMeetingBattles lacks GameOver guard and EndBattle still awards win/salvage when flagship dies alongside surviving guests
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Medium → Low. Corrections: "always in single-player when the flagship finishes exploding": wrong. In single play `survivors` is empty, so `won` is false (Battles.cs:806). Evidence: [its row](../accuracy-review1/04-world.md). In the findings list as F53 (fixed in `fb9304b`).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Core/World/GameWorld.Meetings.cs`, `src/Crateris.Core/World/GameWorld.Battles.cs`, lines 780-796; GameWorld.Battles.cs:777-831
 - **Symbol:** `GameWorld.AfterMeetingBattles, GameWorld.EndBattle`
@@ -103,6 +108,7 @@ In `GameWorld.Battles.cs:777-831`, when the flagship dies in `EndBattle` (always
 ### 06-06: Saving at closing lines of device talks or Fwiffo drops meeting flags and misclassifies them via TalkWorldOf fallback
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Medium → Low. Corrections: The velocity claim is not a defect: every loaded ship is stopped (`f.Stop()` at HostSave.cs:502, `ship.Ip.Stop()` at :513), so a zero velocity in the copy changes nothing. Evidence: [its row](../accuracy-review1/04-world.md). In the findings list as F27 (fixed in `4ac0bfb`).
 - **Category:** Save / Load
 - **Where:** `src/Crateris.Core/World/GameWorld.Meetings.cs`, lines 580-582, 602-616, 654-671, 805, 980-1002
 - **Symbol:** `GameWorld.ClosingEnd, GameWorld.ClosingEndsForSave, GameWorld.MakeClosingEnds`
@@ -120,6 +126,7 @@ In `GameWorld.Battles.cs:777-831`, when the flagship dies in `EndBattle` (always
 ### 06-07: AfterTheFight checks GameOver but not GameLost, allowing the Alliance story talk to start while flagship is dying or Kohr-Ah won
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Medium → Low. Corrections: The Kohr-Ah case can't happen. While their end talk's pause is on, battles don't step (GameWorld.cs:710-739), and `StartTheEndIfDue` runs at the frame's end, after `AfterTheFight` (:820, 832). Evidence: [its row](../accuracy-review1/04-world.md). In the findings list as F28 (fixed in `b52eadc`).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Core/World/GameWorld.IlwrathFight.cs`, lines 87-109
 - **Symbol:** `GameWorld.AfterTheFight`
@@ -137,6 +144,7 @@ In `GameWorld.Battles.cs:777-831`, when the flagship dies in `EndBattle` (always
 ### 06-08: StartCavalry and StartPepTalk do not guard against null TalkLibrary before creating a StoryPause with a script
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Not a defect. Severity: Low → none. Corrections: "Loading a finale save or reaching the finale in a world without TalkLibrary" doesn't happen in play. Evidence: [its row](../accuracy-review1/04-world.md). In the findings list's *Dropped* section (nothing to fix).
 - **Category:** Robustness / Security
 - **Where:** `src/Crateris.Core/World/GameWorld.LastBattle.cs`, lines 240-254, 306-328
 - **Symbol:** `GameWorld.StartCavalry, GameWorld.StartPepTalk`
@@ -154,6 +162,7 @@ In `GameWorld.Battles.cs:777-831`, when the flagship dies in `EndBattle` (always
 ### 06-09: SyncHyperspacePlayers gates InQuasiSpace check on p.Present, keeping hyperspace encounters at QuasiSpace coordinates on same-frame disconnect
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Not a defect. Severity: Low → none. Corrections: "disconnects before EndOfFrame() runs". Evidence: [its row](../accuracy-review1/04-world.md). In the findings list's *Dropped* section (nothing to fix).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Core/World/GameWorld.Encounters.cs`, lines 234-247
 - **Symbol:** `GameWorld.SyncHyperspacePlayers`
@@ -171,6 +180,7 @@ In `GameWorld.Battles.cs:777-831`, when the flagship dies in `EndBattle` (always
 ### 06-10: AddEncounterNear lacks an EnemyFleet.MostShips upper bound check for system encounters
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Inaccurate. Severity: Low → none. Corrections: "Using --start-encounter with > 14 ships in a system succeeds" is false. Evidence: [its row](../accuracy-review1/04-world.md). In the findings list's *Dropped* section (nothing to fix).
 - **Category:** Robustness / Security
 - **Where:** `src/Crateris.Core/World/GameWorld.Meetings.cs`, lines 1071-1113
 - **Symbol:** `GameWorld.AddEncounterNear`
@@ -188,6 +198,7 @@ In `GameWorld.Meetings.cs:1067-1114` (`AddEncounterNear`, backing `--start-encou
 ### 06-11: Per-frame heap allocations in 24 Hz battle snapshot building and system group stepping
 
 - **Severity:** Info
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Info. Corrections: Nit: "up to 48 Hz" is the peak of 2 system frames in a world frame; the average is 30. Evidence: [its row](../accuracy-review1/04-world.md). In the findings list as F58 (done in `5e323a2`).
 - **Category:** Performance
 - **Where:** `src/Crateris.Core/World/GameWorld.Battles.cs`, `src/Crateris.Core/World/BattleSnapshot.cs`, `src/Crateris.Core/World/GameWorld.SystemGroups.cs`, lines 500, 576, 888-911; BattleSnapshot.cs:141, 187-196; GameWorld.SystemGroups.cs:88-90, 127-145
 - **Symbol:** `GameWorld.BattleSnapshotOf, BattleSnapshot.SeenBy, GameWorld.StepSystems`
@@ -204,7 +215,7 @@ In the 24 Hz simulation loop: `BattleSnapshotOf` (`GameWorld.Battles.cs:888-911`
 
 ## Cross-module leads
 
-- src/Crateris.Core/World/GameWorld.Devices.cs:187-214 (MeetIlwrathByCaster): Does not check TalkHolder(conversation) before DialogueLocks.TryTake, so any player using the Hyperwave Broadcaster on Ilwrath while VisitStep.IlwrathFight is active (PROBE_ILWRATH_ENCOUNTER != 0, StoryPaused == false) reaches ConversationTalk and crashes the host with InvalidOperationException.
-- src/Crateris.Core/World/GameWorld.cs:813-832 (StepFrame): If StepSystems triggers a StarbaseVisit story pause (StoryPaused = true), the remainder of StepFrame (JoinBattles, FlyIntoWrecks, FlyIntoContainers, StepBattles, StepSurfaces, EndOfFrame) still executes on that frame; and AfterMeetingBattles() at line 818 runs before the if (GameOver) return; check at line 821.
-- src/Crateris.Core/Combat/Battle.Armada.cs:189-210 (Battle.LeaveArmada): Skips LeaveNow(flying) whenever flying.RaceDesc.CrewLevel == 0, which leaves both exploding fleet ships and reincarnating Pkunk Furies (MassPoints == MaxShipMass + 1) alive/active inside the battle after the host's armada has disconnected.
-- src/Crateris.Core/World/HostSave.cs:654-669 (HostSave.LoadFinale): Strictly requires the host's flagship to be in flight (Orbit == null) inside the Sa-Matra's system whenever save.Finale is non-null, causing co-op saves written while the host moved/orbited during the finale to fail loading with InvalidDataException.
+- src/Crateris.Core/World/GameWorld.Devices.cs:187-214 (MeetIlwrathByCaster): Does not check TalkHolder(conversation) before DialogueLocks.TryTake, so any player using the Hyperwave Broadcaster on Ilwrath while VisitStep.IlwrathFight is active (PROBE_ILWRATH_ENCOUNTER != 0, StoryPaused == false) reaches ConversationTalk and crashes the host with InvalidOperationException. *(Accuracy review 1, L06-1: Same as 06-02 path (3) (Accurate). Severity: Medium. In the findings list as F05 (fixed in `1c470a6`).)*
+- src/Crateris.Core/World/GameWorld.cs:813-832 (StepFrame): If StepSystems triggers a StarbaseVisit story pause (StoryPaused = true), the remainder of StepFrame (JoinBattles, FlyIntoWrecks, FlyIntoContainers, StepBattles, StepSurfaces, EndOfFrame) still executes on that frame; and AfterMeetingBattles() at line 818 runs before the if (GameOver) return; check at line 821. *(Accuracy review 1, L06-2: Partly accurate (the first part is not a defect; the second is the same as 06-05). Severity: Low. In the findings list as F53 (fixed in `fb9304b`).)*
+- src/Crateris.Core/Combat/Battle.Armada.cs:189-210 (Battle.LeaveArmada): Skips LeaveNow(flying) whenever flying.RaceDesc.CrewLevel == 0, which leaves both exploding fleet ships and reincarnating Pkunk Furies (MassPoints == MaxShipMass + 1) alive/active inside the battle after the host's armada has disconnected. *(Accuracy review 1, L06-3: Same as CMB-01 / 07-01 / 06-04 (Accurate, latent). Severity: Low (latent). In the findings list as F65 (fixed in `5f38e3e`).)*
+- src/Crateris.Core/World/HostSave.cs:654-669 (HostSave.LoadFinale): Strictly requires the host's flagship to be in flight (Orbit == null) inside the Sa-Matra's system whenever save.Finale is non-null, causing co-op saves written while the host moved/orbited during the finale to fail loading with InvalidDataException. *(Accuracy review 1, L06-4: Same as 06-03 (Not a defect). Severity: —.)*

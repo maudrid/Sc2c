@@ -10,6 +10,7 @@ Two Claude agents checked each of Gemini's 2 Critical and 23 High findings on 20
 
 ### 01-02: SystemView/OrbitView cache stale shield visuals across story changes
 - **Gemini severity:** High · **Verdict:** Partly holds · **Proposed severity:** Medium · **Claude audit:** GDS-05
+- **Accuracy review 1 (2026-12-10):** (Wording) `_menu.Shielded` isn't "live": it's fixed when the menu enters orbit (OrbitMenu.cs:120). The conclusion stands: a story change takes the ship out of orbit, and the next visit makes a new menu.
 - **Evidence:** The SystemView part holds. `_views` is keyed by `(Star, Planet, Zoom)` (game/scripts/SystemView.cs:186, 269-270, 294-295), while line 252 rebuilds `system` from the story every draw, and SystemSprites.cs:119-121 draws a shielded planet as the shield frame. The OrbitView part doesn't hold. `GameWorld.FollowSystemStory` (src/Crateris.Core/World/GameWorld.cs:300-322) remakes the flight of any ship whose system's worlds changed. If the orbited world's DataIndex changed, it calls `ReturnFromOrbit()`, so the orbit menu ends and the next orbit is a new `menu`, which rebuilds `_world`, `_surface` and `_sphere` (SystemView.cs:467-482). With the lander out, the remake waits until the lander is back aboard. The halo also follows the live `_menu.Shielded` (SystemView.cs:734). It's visual only and the host's logic is right, so Medium (= GDS-05).
 
 ### 01-03: Missing --load overwrites default save; corrupt save crashes startup; non-atomic/bare-name SaveGame
@@ -50,6 +51,7 @@ Two Claude agents checked each of Gemini's 2 Critical and 23 High findings on 20
 
 ### 06-02: Host InvalidOperationException if Ilwrath met via starter reconnect, spin completion, or broadcaster during IlwrathFight
 - **Gemini severity:** High · **Verdict:** Holds · **Proposed severity:** Medium · **Claude audit:** new
+- **Accuracy review 1 (2026-12-10):** Path (2), the hyperspace spin finishing when the fight lifts the story pause, can't happen: the opening refuses to start while another player holds the Ilwrath lock (GameWorld.cs:1103-1106), and a spinning player takes that lock at the touch (GameWorld.Meetings.cs:256); touches are handled in `StepHyperspace` before `StepSystems` starts an opening (GameWorld.cs:941, 981 vs 814). Paths (1) and (3) hold, so 06-02 stays a Medium host crash.
 - **Evidence:** `ConversationTalk` throws when `TalkRules.IsStory(script)` (GameWorld.Meetings.cs:77-78), and "ilwrath" is story while PROBE_ILWRATH_ENCOUNTER != 0 (TalkRules.cs:30). That covers the whole unpaused `VisitStep.IlwrathFight` (StarbaseVisit.cs:307-330). I confirmed all three paths:
   - **(1) Starter reconnect.** `TalkHolder` returns `(StoryShown ?? Visit)?.Starter.Id` (Meetings.cs:206-214), and `Visit.Starter` stays the starter after it disconnects (GameWorld.IlwrathFight.cs:91-93). A rejoined starter therefore passes `MayMeet` (:160) and `MeetAtWorld` (WorldTalks.cs:513), and its meeting throws.
   - **(2) Spin completion.** A player who touched a hyperspace Ilwrath group takes the lock and spins (Meetings.cs:254-289). The spin is frozen by the commander's story pause (GameWorld.cs:710-739), and the visit takes no dialogue lock. Once the fight lifts the pause, `SpinIntoGroup` → `BeginTalk` → `RaceTalk` → `ConversationTalk` throws.
@@ -67,10 +69,12 @@ Two Claude agents checked each of Gemini's 2 Critical and 23 High findings on 20
 
 ### 07-01: LeaveArmada/Leave don't remove a reincarnating Pkunk (ghost ship)
 - **Gemini severity:** High · **Verdict:** Does not hold · **Proposed severity:** — (latent; Low if kept) · **Claude audit:** CMB-01
+- **Accuracy review 1 (2026-12-10):** "Does not hold" is better put as "holds, latent, the same defect as CMB-01, Low", as Claude's audit rates it; it can't be reached in play either way.
 - **Evidence:** It is the same defect as CMB-01. `LeaveArmada` calls `LeaveNow` only for `CrewLevel > 0` (Battle.Armada.cs:206-209), while a Pkunk being reborn has 0 crew and stays counted (PkunkShip.cs:217-246). `LeaveArmada` runs only for the host's armada on a host disconnect, which happens only in tests (see 06-04). `Battle.Leave`'s throw (Battle.cs:510-511) can't be reached either: guests fly the SisShip, so a guest's `Starship` is never a Pkunk. Gemini's extra window (crew at 0 between frames, before `InterceptPkunkDeath` runs) is a valid refinement of the same latent defect.
 
 ### 07-02: Untarget clears sentinel.Target before SentinelPreprocess, bypassing random retargeting
 - **Gemini severity:** High · **Verdict:** Partly holds · **Proposed severity:** Low · **Claude audit:** new
+- **Accuracy review 1 (2026-12-10):** The sentinel's recoil wait is 12 (SaMatraShip.cs:86), not 3, and a ram that kills its target doesn't recoil at all. The verdict (Low) stands.
 - **Evidence:** `DoDamage` sets a ship whose crew runs out to `LifeSpan = 0` (Battle.Misc.cs:136-142). On the next frame its own `PreProcess` runs `Untarget` (Battle.Process.cs:178-181, 827-832) before the sentinels at the list's tail, which then `TrackShip` the nearest (SaMatraShip.cs:428-433; UQM's order too, process.c:136). A sentinel sees `TargetDead` and draws at random (Battle.Weapon.cs:326-343) only if it acts in the frame of the death after the damage. Sentinels act every other frame (`TRACK_WAIT` 1, lastbat.c:66; SaMatraShip.cs:409-413, 472), and the one that dealt a ramming blow is recoiling (`TurnWait` 3, SaMatraShip.cs:512). So roughly half the sentinels chasing the dead ship follow the rule in differences.md row 48, not "nearly none" as Gemini says. Retreats and disconnects aren't covered by the rule ("crew gone"), so nearest is right there. It's an AI targeting nuance with no crash or desync: Low.
 
 ### 08-01: OrzShip assumes ship.Successor is its turret (full list / AI frame 0)
@@ -79,6 +83,7 @@ Two Claude agents checked each of Gemini's 2 Critical and 23 High findings on 20
 
 ### 09-01: Mid-talk disconnect or save on first Arilou homeworld visit skips UMGAH_ZOMBIE_BLOBBIES
 - **Gemini severity:** High · **Verdict:** Holds · **Proposed severity:** High · **Claude audit:** COM-01
+- **Accuracy review 1 (2026-12-10):** Right, but it repeats COM-01's "for good": a first Arilou homeworld talk dropped after the portal reply, or during the angry branch, sets itself right on the next visit; the loss is real for a friendly first visit dropped before the portal reply.
 - **Evidence:** Intro writes `ARILOU_HOME_VISITS` = 1 at once (ArilouScript.cs:452, 475). PostEncounter's zombie and friendship branch runs only while `ARILOU_HOME_VISITS <= 1` (:535-543). The script has no `SettlesWhenDropped` / `DroppedUnfinished`, so a dropped talk (disconnect, or a mid-talk save including the autosave) skips it for good. Gemini's account matches COM-01 and adds only the attack-the-Arilou workaround remark. Claude's version is wider (the 60 s autosave and the quit-time save as triggers).
 
 ### 09-02: Host crash if opening-visit starter leaves the Ilwrath fight and meets an Ilwrath

@@ -18,6 +18,7 @@ Audited all 24 files in slice 05-world-core-save (GameWorld core, player lifecyc
 ### 05-01: PortalDeaths resets ArilouSpaceSide when another player's portal is in reach, pulling ships back into QuasiSpace
 
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: High → Low. Evidence: [its row](../accuracy-review1/04-world.md). In the findings list as F20 (fixed in `7b947c6`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Core/World/GameWorld.QuasiSpace.cs`, lines 108-179
 - **Symbol:** `GameWorld.PortalDeaths, GameWorld.PortalElementsFor, GameWorld.TouchPortals`
@@ -35,6 +36,7 @@ In `GameWorld.PortalElementsFor` (lines 114-118), when a ship is sitting on a po
 ### 05-02: HostSave.ToJson round-trip through Load strips present guests' devices into containers and orders LeaveDevicesBehind before RunDayEvents
 
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: High → Low. Corrections: Point (3) is wrong: `AnyShipHolds` is read only by the Maidens draw and Procyon's Sun Device guard (SystemGroups.cs:322, 994; WorldTalks.cs:353), never by day events, and its doc excludes containers by design (GameWorld.cs:160-167). Evidence: [its row](../accuracy-review1/04-world.md). In the findings list as F26 (fixed in `0a5c23f`).
 - **Category:** Save / Load
 - **Where:** `src/Crateris.Core/World/HostSave.cs`, `src/Crateris.Core/World/GameWorld.cs`, lines HostSave.cs:235-269,638-647; GameWorld.cs:167-168
 - **Symbol:** `HostSave.ToJson, HostSave.Load, GameWorld.AnyShipHolds`
@@ -52,6 +54,7 @@ When any player is at a meeting's closing lines (`ends.Count > 0`) or in an unfi
 ### 05-03: Unbounded future-frame insertion in InputBuffer.Submit allows host memory exhaustion from a guest
 
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: High → Low. Evidence: [its row](../accuracy-review1/04-world.md). In the findings list as F61 (fixed in `8f99118`).
 - **Category:** Robustness / Security
 - **Where:** `src/Crateris.Core/World/InputBuffer.cs`, `src/Crateris.Core/World/GameWorld.cs`, lines InputBuffer.cs:22-30; GameWorld.cs:609-613
 - **Symbol:** `InputBuffer.Submit, GameWorld.SubmitInput`
@@ -69,6 +72,7 @@ When any player is at a meeting's closing lines (`ends.Count > 0`) or in an unfi
 ### 05-04: HostSave.Load and ShipHold.Restore omit key validations, causing uncaught crashes or softlocks on malformed saves
 
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: High → Low. Corrections: Point (1): with zero hosts the load throws at once, in `HostSession.Load`'s `world.Host.Id` (HostSession.cs:115), not "on the first Step()/Join()". Point (6) is understated: a guest saved as `Kind` Flagship that is destroyed ends the game (`FighterDestroyed`, which sets `FlagshipLost`, then `EndGame`: GameWorld.Battles.cs:611-612, 782-783), not merely "never a wreck". Evidence: [its row](../accuracy-review1/04-world.md). In the findings list as F60 (fixed in `da85d9e`).
 - **Category:** Save / Load
 - **Where:** `src/Crateris.Core/World/HostSave.cs`, `src/Crateris.Core/World/ShipHold.cs`, `src/Crateris.Core/World/ShipModules.cs`, lines HostSave.cs:403-411,451-569; ShipHold.cs:430-443; ShipModules.cs:74-75,187
 - **Symbol:** `HostSave.Load, ShipHold.Restore, ShipModules.CrewCapacity`
@@ -86,6 +90,7 @@ When any player is at a meeting's closing lines (`ends.Count > 0`) or in an unfi
 ### 05-05: HostSave.CheckDevices checks device field uniqueness only per entity instead of game-wide
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Medium → Low. Corrections: "Checks uniqueness only per entity instead of game-wide": the per-ship and per-container field check is exactly what `CheckDevices`' own doc promises (HostSave.cs:670-675). Evidence: [its row](../accuracy-review1/04-world.md). In the findings list as F60 (fixed in `da85d9e`).
 - **Category:** Save / Load
 - **Where:** `src/Crateris.Core/World/HostSave.cs`, `src/Crateris.Core/World/GameWorld.Containers.cs`, lines HostSave.cs:677-714; GameWorld.Containers.cs:107-115,157-159
 - **Symbol:** `HostSave.CheckDevices, GameWorld.FlyIntoContainers, GameWorld.TakeBackContainer`
@@ -103,6 +108,7 @@ In `HostSave.CheckDevices` (lines 677-714), `var fields = new HashSet<string>();
 ### 05-06: Guest opening Earth's starbase while CHMMR_BOMB_STATE == 2 burns 14 days without installing the bomb
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Medium → Low. Corrections: none of substance. Evidence: [its row](../accuracy-review1/04-world.md). In the findings list as F19 (fixed in `4c83cec`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Core/World/GameWorld.cs`, `src/Crateris.Core/World/StarbaseVisit.cs`, lines GameWorld.cs:1091-1097; StarbaseVisit.cs:346-347,372-385
 - **Symbol:** `GameWorld.VisitStarbase, StarbaseVisit.AfterAlliance`
@@ -120,6 +126,7 @@ In `GameWorld.VisitStarbase` (line 1095): `if (Story.Get("CHMMR_BOMB_STATE") == 
 ### 05-07: MoveRosterCrew and DiscardCargo omit Meeting and BombShipHeld checks, allowing mutations during talks
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Medium → Low. Corrections: The impact examples ("trading crew with the Druuge", "at the Last Battle encounter screen") can't happen: the client's menus close at Activity `Talk` (see WLD-03). Evidence: [its row](../accuracy-review1/04-world.md). In the findings list as F55 (fixed in `c2e8a19`).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Core/World/GameWorld.Fleet.cs`, `src/Crateris.Core/World/GameWorld.cs`, lines GameWorld.Fleet.cs:70-80; GameWorld.cs:2127-2129
 - **Symbol:** `GameWorld.MoveRosterCrew, GameWorld.DiscardCargo`
@@ -137,6 +144,7 @@ In `GameWorld.VisitStarbase` (line 1095): `if (Story.Get("CHMMR_BOMB_STATE") == 
 ### 05-08: UseDevice allows double-charging Portal Spawner fuel and mutates Ilwrath sphere tracking before lock check
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Not a defect. Severity: Medium → none. Corrections: "Twice in the same world frame": `UseDevice` runs at once on the RPC, and the honest client asks once and waits for the answer (`_deviceAsked`, PlayerSession.cs:185-190). Evidence: [its row](../accuracy-review1/04-world.md). In the findings list's *Dropped* section (nothing to fix).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Core/World/GameWorld.Devices.cs`, `src/Crateris.Core/World/GameWorld.QuasiSpace.cs`, lines GameWorld.Devices.cs:90-136,187-197; GameWorld.QuasiSpace.cs:355-360
 - **Symbol:** `GameWorld.UseDevice, GameWorld.MeetIlwrathByCaster, GameWorld.OpenPortal`
@@ -154,6 +162,7 @@ In `GameWorld.UseDevice`: (1) Lines 91-94 do not check whether the ship already 
 ### 05-09: Story Replier handoff can select a wrecked ship and grant crew to a Destroyed ship
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Not a defect. Severity: Low → none. Corrections: "Host disconnects or is away": the host never leaves and is never away. Evidence: [its row](../accuracy-review1/04-world.md). In the findings list's *Dropped* section (nothing to fix).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Core/World/GameWorld.cs`, `src/Crateris.Core/World/AnswererTalkShip.cs`, lines GameWorld.cs:558-576; AnswererTalkShip.cs:65-75
 - **Symbol:** `GameWorld.Leave, AnswererTalkShip.Crew`
@@ -171,6 +180,7 @@ In `GameWorld.Leave` (lines 563 and 568), when a story pause or story visit's `R
 ### 05-10: Rename and RescuesFor omit pause guards enforced by sibling methods
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Not a defect. Severity: Low → none. Corrections: "A docked client can emit starbase outfitting redraw ops during a story pause". Evidence: [its row](../accuracy-review1/04-world.md). In the findings list's *Dropped* section (nothing to fix).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Core/World/GameWorld.cs`, `src/Crateris.Core/World/GameWorld.Wrecks.cs`, lines GameWorld.cs:2174-2189; GameWorld.Wrecks.cs:80-85
 - **Symbol:** `GameWorld.Rename, GameWorld.RescuesFor`
@@ -188,6 +198,7 @@ In `GameWorld.Leave` (lines 563 and 568), when a story pause or story visit's `R
 ### 05-11: Per-frame heap allocations on the 24Hz simulation hot path
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low → Info. Evidence: [its row](../accuracy-review1/04-world.md). In the findings list as F58 (done in `5e323a2`).
 - **Category:** Performance
 - **Where:** `src/Crateris.Core/World/InputBuffer.cs`, `src/Crateris.Core/World/HostFleet.cs`, `src/Crateris.Core/World/GameWorld.cs`, `src/Crateris.Core/World/GameWorld.Wrecks.cs`, `src/Crateris.Core/World/GameWorld.Containers.cs`, lines InputBuffer.cs:33-44,52-58; HostFleet.cs:276; GameWorld.cs:306-324; GameWorld.Wrecks.cs:175; GameWorld.Containers.cs:142
 - **Symbol:** `InputBuffer.Take, HostFleet.Snapshot, GameWorld.FollowSystemStory, GameWorld.FlyIntoWrecks, GameWorld.FlyIntoContainers`
@@ -205,6 +216,7 @@ Several hot paths called every 24Hz world frame allocate unnecessarily: (1) `Inp
 ### 05-12: Minor edge-case gaps in StarbaseVisit.Undo, Give, RemoveEscorts, FromLoadout, and unused PortalElement.Owner
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Evidence: [its row](../accuracy-review1/04-world.md). In the findings list as F54 (fixed in `dd39e15`).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Core/World/StarbaseVisit.cs`, `src/Crateris.Core/World/GameWorld.cs`, `src/Crateris.Core/World/AnswererTalkShip.cs`, `src/Crateris.Core/World/PlayerTalkShip.cs`, `src/Crateris.Core/World/ShipModules.cs`, `src/Crateris.Core/World/Player.cs`, lines StarbaseVisit.cs:614-615; GameWorld.cs:2010-2015; AnswererTalkShip.cs:165; PlayerTalkShip.cs:114; ShipModules.cs:107-137; Player.cs:506
 - **Symbol:** `StarbaseVisit.Undo, GameWorld.Give, AnswererTalkShip.RemoveEscorts, PlayerTalkShip.RemoveEscorts, ShipModules.FromLoadout, PortalElement.Owner`
@@ -221,7 +233,7 @@ Several minor defensive gaps and dead code across world core files: (1) `Starbas
 
 ## Cross-module leads
 
-- src/Crateris.Core/Session/HostSession.cs:798-805 (GuestInput): forwards untrusted network `frame` directly into `GameWorld.SubmitInput` -> `InputBuffer.Submit` with no future-frame window check, directly enabling unbounded memory growth in `InputBuffer._pending`.
-- src/Crateris.Core/Uqm/Velocity.cs:56-66 (Velocity.FromArray): throws `NullReferenceException` when `v` is `null` instead of `InvalidDataException`, breaking `HostSave.Load`'s error contract via `IpFlight.Restore` (`src/Crateris.Core/Systems/IpFlight.cs:238`).
-- src/Crateris.Core/World/GameWorld.IlwrathFight.cs:97 (AfterTheFight): selects the fallback `replier` via `_players.FirstOrDefault(p => p.Present && p != starter)` without excluding wrecked ships (`!p.Ship.Destroyed`), mirroring `GameWorld.Leave` (finding 05-09).
-- src/Crateris.Core/Session/HostSession.cs: verify whether `GuestRename`, `GuestDiscardCargo`, and `MoveRosterCrew` handlers rely solely on `GameWorld` guards (which currently omit `Meeting: null` / `StoryPaused` / `BombShipHeld` per findings 05-07 and 05-10).
+- src/Crateris.Core/Session/HostSession.cs:798-805 (GuestInput): forwards untrusted network `frame` directly into `GameWorld.SubmitInput` -> `InputBuffer.Submit` with no future-frame window check, directly enabling unbounded memory growth in `InputBuffer._pending`. *(Accuracy review 1, L05-1: Same as WLD-01 (Accurate). Severity: Low. In the findings list as F61 (fixed in `8f99118`).)*
+- src/Crateris.Core/Uqm/Velocity.cs:56-66 (Velocity.FromArray): throws `NullReferenceException` when `v` is `null` instead of `InvalidDataException`, breaking `HostSave.Load`'s error contract via `IpFlight.Restore` (`src/Crateris.Core/Systems/IpFlight.cs:238`). *(Accuracy review 1, L05-2: Same as 05-04 / 12-06 (Accurate). Severity: Low. In the findings list as F60 (fixed in `da85d9e`).)*
+- src/Crateris.Core/World/GameWorld.IlwrathFight.cs:97 (AfterTheFight): selects the fallback `replier` via `_players.FirstOrDefault(p => p.Present && p != starter)` without excluding wrecked ships (`!p.Ship.Destroyed`), mirroring `GameWorld.Leave` (finding 05-09). *(Accuracy review 1, L05-3: Same as 05-09 (Not a defect). Severity: —.)*
+- src/Crateris.Core/Session/HostSession.cs: verify whether `GuestRename`, `GuestDiscardCargo`, and `MoveRosterCrew` handlers rely solely on `GameWorld` guards (which currently omit `Meeting: null` / `StoryPaused` / `BombShipHeld` per findings 05-07 and 05-10). *(Accuracy review 1, L05-4: Same as 05-07 / 05-10 / WLD-03 (Partly accurate). Severity: Low → Info. In the findings list as F55 (fixed in `c2e8a19`).)*

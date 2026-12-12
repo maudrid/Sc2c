@@ -17,6 +17,7 @@ Audited all 30 files in slice 12-systems-and-hyperspace covering Hyperspace flig
 ### 12-01: NotifyOthers corrupts DestLoc/OrbitPos on fleeing and already-intercepting groups, causing unloadable saves and host crashes
 
 - **Severity:** Critical
+- **Accuracy review 1 (2026-12-10):** Partly accurate; the verification is right. Severity: Critical → Medium. Corrections: Part 2 is UQM's own (harmless). The crash path is speculative. Evidence: [its row](../accuracy-review1/07-systems.md). In the findings list as F06 (fixed in `e41a413`).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Core/Systems/SystemGroups.cs`, lines 1087-1124, 1387-1391, 1481-1554
 - **Symbol:** `SystemGroups.NotifyOthers / FrameContext.Fly`
@@ -45,6 +46,7 @@ In SystemGroups.NotifyOthers (lines 1094-1108):
 ### 12-02: Checked short conversion in StarContact.Display crashes the host with OverflowException when StarJustLeft is far away
 
 - **Severity:** Critical
+- **Accuracy review 1 (2026-12-10):** Partly accurate; the verification is right. Severity: Critical → Low. Corrections: The Portal Spawner trigger doesn't work in play (the ship crosses its own fresh portal, which clears `StarJustLeft`). Evidence: [its row](../accuracy-review1/07-systems.md). In the findings list as F60 (fixed in `da85d9e`).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Core/Hyperspace/StarContact.cs`, lines 82-92, 135-154
 - **Symbol:** `StarContact.Check / StarContact.Touches / StarContact.Display`
@@ -68,6 +70,7 @@ StarContact.Touches (lines 135-151) has the same unchecked-distance / checked-sh
 ### 12-03: HyperEncounters.ProcessOne can vortex out or delete an encounter while a player is actively meeting it in co-op
 
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** Partly accurate; the verification is right. Severity: High → Low. Corrections: The suggested Radius "fix" is wrong: genpet.c:214 sets `radius = actual_strength`, as the port does (GameWorld.TalkingPet.cs:360). Evidence: [its row](../accuracy-review1/07-systems.md). In the findings list as F25 (fixed in `03e0cf7`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Core/Hyperspace/HyperEncounters.cs`, lines 349-368, 391-396
 - **Symbol:** `HyperEncounters.ProcessOne`
@@ -88,6 +91,7 @@ In co-op, when Player A's hypnosis journey ends and MeetHypnotized creates an ac
 ### 12-04: SystemGroups.Depart fabricates an empty cached RandomGroups draw, suppressing BuildGroups for 7 days on re-entry
 
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** UQM's own behaviour; the verification is right. Severity: High → none. Corrections: The whole premise: the port mirrors UQM. Evidence: [its row](../accuracy-review1/07-systems.md). In the findings list's *Dropped* section (nothing to fix).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Core/Systems/SystemGroups.cs`, lines 251-262, 491-502
 - **Symbol:** `SystemGroups.Depart / SystemGroups.ReadRandom`
@@ -110,6 +114,7 @@ If any player re-enters that system within 7 days after the story condition chan
 ### 12-05: Unbounded rejection-sampling loops in AddElement and NameCaptain can infinitely hang the host on malformed saves
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Accurate (mechanism). Severity: Medium → Low. Corrections: None material. Evidence: [its row](../accuracy-review1/07-systems.md). In the findings list as F60 (fixed in `da85d9e`).
 - **Category:** Robustness / Security
 - **Where:** `src/Crateris.Core/Hyperspace/HyperEncounters.cs`, `src/Crateris.Core/Systems/SystemGroups.cs`, lines 461-470, 445-454, 770-775
 - **Symbol:** `HyperEncounters.AddElement / SystemGroups.NameCaptain`
@@ -129,6 +134,7 @@ Two unbounded rejection-sampling do-while loops can hang the server indefinitely
 ### 12-06: IpFlight.Restore lacks null/range/orbitability validation, risking NullReferenceException on load or client crash in OrbitMenu
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Accurate (mechanism). Severity: Medium → Low. Corrections: "Crashing clients" is overstated: `new OrbitMenu` throws in the session's update (an exception each frame, logged), not a process crash. Evidence: [its row](../accuracy-review1/07-systems.md). In the findings list as F60 (fixed in `da85d9e`).
 - **Category:** Save / Load
 - **Where:** `src/Crateris.Core/Systems/IpFlight.cs`, lines 219-259
 - **Symbol:** `IpFlight.Restore`
@@ -149,6 +155,7 @@ IpFlight.Restore (lines 219-259) validates Facing, ZoomRadius, InnerPlanet, Orbi
 ### 12-07: EndMeeting checks d.Defined instead of d.Special for Sol's post-bomb ClearAfterBomb
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Evidence: [its row](../accuracy-review1/07-systems.md). In the findings list as F15 (fixed in `b6b98db`).
 - **Category:** UQM / Design Fidelity
 - **Where:** `src/Crateris.Core/Systems/SystemGroups.cs`, lines 827-831
 - **Symbol:** `SystemGroups.EndMeeting`
@@ -172,6 +179,7 @@ Once the Ur-Quan probe has delivered its message and left Sol, InitNpcs -> Defau
 ### 12-08: Thread-safety race in SolarSystem.OrbitColor can return -1 when SystemCatalog is shared across threads
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Not a defect. Severity: Low → none. Corrections: "SystemCatalog's lock supports concurrent access to a shared catalog": the lock guards only the family dictionary (SystemCatalog.cs:36,55,61). Evidence: [its row](../accuracy-review1/07-systems.md). In the findings list's *Dropped* section (nothing to fix).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Core/Systems/SystemGenerator.cs`, lines 68-74, 89-97
 - **Symbol:** `SolarSystem.OrbitColor / SolarSystem.Moons`
@@ -194,6 +202,7 @@ If two threads concurrently call OrbitColor on the first access, Thread 1 can al
 ### 12-09: PageUp/PageDown unexpectedly closes Cargo display in ShipMenu.PressManifest
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Evidence: [its row](../accuracy-review1/07-systems.md). In the findings list as F31 (fixed in `bb279f1`).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Core/Systems/ShipMenu.cs`, lines 162-181
 - **Symbol:** `ShipMenu.PressManifest`
@@ -220,6 +229,7 @@ Because default handles all remaining MenuKey values, pressing MenuKey.PageUp or
 ### 12-10: Second player touching the same system group on the same frame misses PassedThrough notification
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Low → negligible. Corrections: "Silently passes through it without the notification": it's delayed one frame, not lost. Evidence: [its row](../accuracy-review1/07-systems.md). In the findings list as F71 (Info, no action).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Core/Systems/SystemGroups.cs`, lines 1707-1723, 1735-1800
 - **Symbol:** `SystemGroups.FrameContext.FlagshipCollision / GroupCollision / TouchMeetings`
@@ -237,6 +247,7 @@ In SystemGroups.FrameContext: when two flyers F0 and F1 touch the same group G o
 ### 12-11: Per-frame LINQ closure and wrapper allocations in 24 Hz / 30 Hz encounter and system group simulation loops
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low (negligible). Evidence: [its row](../accuracy-review1/07-systems.md). In the findings list as F58 (done in `5e323a2`).
 - **Category:** Performance
 - **Where:** `src/Crateris.Core/Systems/SystemGroups.cs`, `src/Crateris.Core/Hyperspace/HyperEncounters.cs`, lines 643-712, 1215-1242, 375-398
 - **Symbol:** `SystemGroups.Frame / FrameContext.Reference / HyperEncounters.ProcessOne`
@@ -254,7 +265,7 @@ Similarly, HyperEncounters.ProcessOne (24 Hz, lines 375-398) invokes players.Any
 
 ## Cross-module leads
 
-- src/Crateris.Core/World/GameWorld.cs:952 (StepHyperspace): When KeptFromStars(ship) is true (the player's Portal Spawner portal is open), StarContact.Check is skipped entirely instead of still clearing StarJustLeft when the ship leaves the star's sprite. This keeps StarJustLeft stale while the ship flies across the galaxy and directly enables the StarContact.Display OverflowException crash (12-02) upon disconnect/reconnect or save/load.
-- src/Crateris.Core/World/GameWorld.TalkingPet.cs:360 (MeetHypnotized): Sets the hypnotised captain's Ur-Quan HyperEncounter Radius to (ushort)fleet.ActualStrength instead of (ushort)((fleet.ActualStrength * rules.SphereRadiusIncrement) >> 1), making its sphere radius ~10x too small and triggering the HyperEncounters.ProcessOne vortex-out/removal bug (12-03) in co-op.
-- src/Crateris.Core/World/GameWorld.cs:318 (FollowSystemStory): Checks ip.System.Planets[orbit.Planet].DataIndex != now.Planets[orbit.Planet].DataIndex without checking orbit.Moon is null, unnecessarily ejecting a player orbiting Spathiwa's moon (planet 0, moon 0) when Spathiwa shields itself (SpathiShieldedSelves).
-- src/Crateris.Core/World/HostSave.cs:490,768,848 (Load/RestoreSystemGroups/RestoreEncounters): Save validation allows (1) StarJustLeft pointing to a distant star (triggers 12-02 OverflowException), (2) GroupShips with up to 255 ships (triggers 12-05 infinite loop in SystemGroups.NameCaptain when >=17 ships cover all 16 captain names), and (3) HyperEncounter with empty Ships outside Origin/Radius (triggers 12-05 infinite loop in HyperEncounters.AddElement).
+- src/Crateris.Core/World/GameWorld.cs:952 (StepHyperspace): When KeptFromStars(ship) is true (the player's Portal Spawner portal is open), StarContact.Check is skipped entirely instead of still clearing StarJustLeft when the ship leaves the star's sprite. This keeps StarJustLeft stale while the ship flies across the galaxy and directly enables the StarContact.Display OverflowException crash (12-02) upon disconnect/reconnect or save/load. *(Accuracy review 1, L12-1: Inaccurate. Severity: —.)*
+- src/Crateris.Core/World/GameWorld.TalkingPet.cs:360 (MeetHypnotized): Sets the hypnotised captain's Ur-Quan HyperEncounter Radius to (ushort)fleet.ActualStrength instead of (ushort)((fleet.ActualStrength * rules.SphereRadiusIncrement) >> 1), making its sphere radius ~10x too small and triggering the HyperEncounters.ProcessOne vortex-out/removal bug (12-03) in co-op. *(Accuracy review 1, L12-2: Inaccurate (it matches UQM). Severity: —.)*
+- src/Crateris.Core/World/GameWorld.cs:318 (FollowSystemStory): Checks ip.System.Planets[orbit.Planet].DataIndex != now.Planets[orbit.Planet].DataIndex without checking orbit.Moon is null, unnecessarily ejecting a player orbiting Spathiwa's moon (planet 0, moon 0) when Spathiwa shields itself (SpathiShieldedSelves). *(Accuracy review 1, L12-3: Partly accurate (the mechanism is real; no present player can reach it). Severity: Info. In the findings list as F71 (Info, no action).)*
+- src/Crateris.Core/World/HostSave.cs:490,768,848 (Load/RestoreSystemGroups/RestoreEncounters): Save validation allows (1) StarJustLeft pointing to a distant star (triggers 12-02 OverflowException), (2) GroupShips with up to 255 ships (triggers 12-05 infinite loop in SystemGroups.NameCaptain when >=17 ships cover all 16 captain names), and (3) HyperEncounter with empty Ships outside Origin/Radius (triggers 12-05 infinite loop in HyperEncounters.AddElement). *(Accuracy review 1, L12-4: Same as 12-02 / 12-05 (Accurate). Severity: Low. In the findings list as F60 (fixed in `da85d9e`).)*

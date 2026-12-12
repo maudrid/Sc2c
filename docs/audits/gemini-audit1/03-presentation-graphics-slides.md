@@ -18,6 +18,7 @@ Audited all 25 files in Crateris.Presentation covering raster/canvas/font/sprite
 ### 03-01: Duplicate floating edge-marker label for teammates orbiting or planetside in the same inner system view
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Medium → Low. Corrections: "Stale pre-orbit position" is imprecise: it's the ship's location as it entered orbit, beside the world. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F48 (fixed in `9c7cca8`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `src/Crateris.Presentation/EdgeMarkers.cs`, lines 181-184, 226-232
 - **Symbol:** `EdgeMarkers.InSystem`
@@ -35,6 +36,7 @@ In EdgeMarkers.InSystem (lines 181-184), ships in the same system get `drawnInVi
 ### 03-02: Signed modulo `%` in SetAbsFrameIndex wrappers crashes on negative frame indices
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Medium → Low. Corrections: "Crashing the client renderer" is overstated: `BattleSprites`' `IndexOutOfRange` is caught by `BattleScreenView.cs:160`, and the others are logged by Godot. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F59 (fixed in `94fe4d2`).
 - **Category:** Robustness / Security
 - **Where:** `src/Crateris.Presentation/Sprites.cs`, `src/Crateris.Presentation/BattleSprites.cs`, `src/Crateris.Presentation/PlanetsideSprites.cs`, `src/Crateris.Presentation/UqmCanvas.cs`, lines Sprites.cs:126,131,286,294,302; BattleSprites.cs:56; PlanetsideSprites.cs:63; UqmCanvas.cs:193
 - **Symbol:** `SpriteSheet.Frame / SpriteSheet.Render / SpaceSprites.Image / SpaceSprites.Hyper / SpaceSprites.Quasi / BattleSprites.Image / PlanetsideSprites.Image / UqmCanvas.Frame`
@@ -52,6 +54,7 @@ All sprite-sheet and canvas frame lookups wrap frame indices with C#'s signed re
 ### 03-03: ScreenFade never clears `_intro`, causing repeat FadeInScreen talks to snap from black without fading in
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Inaccurate. Severity: Medium → not a defect. Corrections: The scenario can't occur. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list's *Dropped* section (nothing to fix).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Presentation/ScreenFade.cs`, lines 48, 79-99
 - **Symbol:** `ScreenFade.Follow`
@@ -69,6 +72,7 @@ All sprite-sheet and canvas frame lookups wrap frame indices with C#'s signed re
 ### 03-04: Unbounded call logs, un-evicted slide ANI frame cache, and always-on golden SHA-256 hashing during live gameplay
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Medium → Low. Corrections: (2)'s size is wrong. victory2.ani's 239 frames are mostly small delta images (all 239 decoded RGBA ≈ 1.8 MB, from the content's PNG headers), not "~73 MB" of full-screen frames. The intro has 7 full 320×200 frames (about 1.8 MB), not "tens of megabytes". Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F57 (fixed in `285b3ba`).
 - **Category:** Resource / Memory
 - **Where:** `src/Crateris.Presentation/Credits.cs`, `src/Crateris.Presentation/SlideContent.cs`, `src/Crateris.Presentation/SlidePresentation.cs`, lines Credits.cs:239,287,461-463,494; SlideContent.cs:39,70-79; SlidePresentation.cs:148,884-885,906-907,915,1162-1168
 - **Symbol:** `Credits.Calls / SlideContent.AniFrame / SlidePresentation.Calls / SlideRotation.RgbSha`
@@ -86,6 +90,7 @@ Three presentation classes accumulate unbounded per-frame or per-slide objects d
 ### 03-05: AlienWindow.Update drops color-fade redraws when called with `paused: true`
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Medium → Info. Corrections: none (Gemini itself notes it's latent). Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F71 (Info, no action).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Presentation/AlienWindow.cs`, lines 95-118
 - **Symbol:** `AlienWindow.Update`
@@ -103,6 +108,7 @@ Three presentation classes accumulate unbounded per-frame or per-slide objects d
 ### 03-06: UqmCanvas.Clear uses `_cur.Clip` origin instead of `ClipRect` origin when `Context.Within` is set
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low → Info. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F71 (Info, no action).
 - **Category:** Correctness
 - **Where:** `src/Crateris.Presentation/UqmCanvas.cs`, lines 188, 199-200, 210-214
 - **Symbol:** `UqmCanvas.Clear`
@@ -120,6 +126,7 @@ Three presentation classes accumulate unbounded per-frame or per-slide objects d
 ### 03-07: UqmFont.NextChar fails to advance `pos` on invalid UTF-8 bytes `0xF8..0xFF`
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Inaccurate. Severity: Low → not a defect. Corrections: Wrong claim about UQM: `getCharFromString` (`unicode.c:43-130`) doesn't advance before dispatching; its `err:` path runs `resyncUTF8`, which skips only `10xxxxxx` bytes, so UQM also stays on `0xF8`-`0xFF`. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list's *Dropped* section (nothing to fix).
 - **Category:** Robustness / Security
 - **Where:** `src/Crateris.Presentation/UqmFont.cs`, lines 348-392
 - **Symbol:** `UqmFont.NextChar`
@@ -137,6 +144,7 @@ In `UqmFont.NextChar(ReadOnlySpan<byte> s, ref int pos)` (lines 348-392), invali
 ### 03-08: ColorFades.Step risks integer overflow/negative blend weight and omits entry-length validation
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Low → Info. Corrections: The overflow and backwards-clock claims don't arise: the arithmetic is UQM's own (`cmap.c:514`, `int frac`), comm fades last seconds, and the clock is monotonic (`CommView.cs:87`). Fades start at a `now` never later than later steps. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F71 (Info, no action).
 - **Category:** Robustness / Security
 - **Where:** `src/Crateris.Presentation/ColorFades.cs`, lines 65-92, 97-125
 - **Symbol:** `ColorFades.Start / ColorFades.Step`
@@ -154,6 +162,7 @@ In `ColorFades.Step(long now)` (lines 105-119): (1) `int left = (int)(f.End - no
 ### 03-09: Missing `zoomRadius <= 0` and star/planet index guards in EdgeMarkers and SystemSprites
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Low. Corrections: The `EdgeMarkers.InSystem` divide-by-zero claim is wrong: the caller guards it (`SystemView.cs:364`: `me.ZoomRadius > 0 \|\| me.InnerPlanet is not null`), and the cross-module lead's "passes me.ZoomRadius unguarded into EdgeMarkers.InSystem" is false. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F59 (fixed in `94fe4d2`).
 - **Category:** Robustness / Security
 - **Where:** `src/Crateris.Presentation/EdgeMarkers.cs`, `src/Crateris.Presentation/SystemSprites.cs`, lines EdgeMarkers.cs:134,146,174,230,235,239,248; SystemSprites.cs:172
 - **Symbol:** `EdgeMarkers.InSystem / EdgeMarkers.InHyperspace / SystemSprites.Group`
@@ -171,6 +180,7 @@ In `ColorFades.Step(long now)` (lines 105-119): (1) `int left = (int)(f.End - no
 ### 03-10: Per-frame buffer and LINQ allocations in ScreenRaster, SlideScreen, PlanetSphere, and CreditsScreen
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Corrections: Minor: it says "three" allocations, then lists four. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F58 (done in `5e323a2`).
 - **Category:** Performance
 - **Where:** `src/Crateris.Presentation/ScreenRaster.cs`, `src/Crateris.Presentation/SlideScreen.cs`, `src/Crateris.Presentation/PlanetSphere.cs`, `src/Crateris.Presentation/CreditsScreen.cs`, lines ScreenRaster.cs:213-245; SlideScreen.cs:74-94; PlanetSphere.cs:319-373; CreditsScreen.cs:63-65
 - **Symbol:** `ScreenRaster.Glyphs / SlideScreen.Displayed / PlanetSphere.Render / CreditsScreen.Show`
@@ -188,6 +198,7 @@ Three hot render-path allocations occur every draw/step: (1) `ScreenRaster.Glyph
 ### 03-11: Potential divide-by-zero and FramesLeft underflow in AlienAnimation for degenerate NumFrames descriptors
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low → Info. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F71 (Info, no action).
 - **Category:** Robustness / Security
 - **Where:** `src/Crateris.Presentation/AlienAnimation.cs`, lines 123-131, 148, 172, 184, 276, 300-315
 - **Symbol:** `AlienAnimation.FrameIndex / AlienAnimation.AmbientSequence / AlienAnimation.StartTalking / AlienAnimation.SelectTalking`
@@ -205,6 +216,7 @@ In `AlienAnimation`: `AmbientSequence` (line 184) computes `_random.Next() % (ui
 ### 03-12: PlaybackClock and SmoothedMotion have no Reset for backward frame jumps across reconnect or save reload
 
 - **Severity:** Info
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Info. Evidence: [its row](../accuracy-review1/02-presentation.md). In the findings list as F71 (Info, no action).
 - **Category:** Architecture / Maintainability
 - **Where:** `src/Crateris.Presentation/SmoothedMotion.cs`, lines 50-64, 120-127
 - **Symbol:** `PlaybackClock.Observe / SmoothedMotion.Add`
@@ -221,6 +233,6 @@ In `AlienAnimation`: `AmbientSequence` (line 184) computes `_random.Next() % (ui
 
 ## Cross-module leads
 
-- src/Crateris.Core/Net/SnapshotCodec.cs (FromNumbers, lines 446-469): Facing, IpFacing, ZoomRadius, SystemStar, and InnerPlanet are decoded via ToInt/ToOptional with no range checks, allowing malformed snapshots to pass negative facings into SpaceSprites (KeyNotFoundException), ZoomRadius <= 0 into SystemSprites.Group / EdgeMarkers.InSystem (DivideByZeroException), or out-of-range star/planet indices into EdgeMarkers/SystemView (IndexOutOfRangeException).
-- game/scripts/EndingView.cs (Stop, lines 138-142) and game/scripts/Main.cs (lines 87, 1200, 1808): when the intro finishes, _introView.Stop() nulls _screen but keeps _player (holding SlidePresentation.Calls, SlideContent._frames, and rotated SpriteImages) and _texture alive for the entire game session solely for Report() at quit.
-- game/scripts/SystemView.cs (lines 311, 365): guards zoom > 0 for ships, battle markers, and containers (lines 326, 348, 357), but passes me.ZoomRadius unguarded into SystemSprites.Group (line 311) and EdgeMarkers.InSystem (line 365).
+- src/Crateris.Core/Net/SnapshotCodec.cs (FromNumbers, lines 446-469): Facing, IpFacing, ZoomRadius, SystemStar, and InnerPlanet are decoded via ToInt/ToOptional with no range checks, allowing malformed snapshots to pass negative facings into SpaceSprites (KeyNotFoundException), ZoomRadius <= 0 into SystemSprites.Group / EdgeMarkers.InSystem (DivideByZeroException), or out-of-range star/planet indices into EdgeMarkers/SystemView (IndexOutOfRangeException). *(Accuracy review 1, L03-1: Same as 03-02 / 03-09, NET-05 family (Partly accurate). Severity: Low. In the findings list as F59 (fixed in `94fe4d2`).)*
+- game/scripts/EndingView.cs (Stop, lines 138-142) and game/scripts/Main.cs (lines 87, 1200, 1808): when the intro finishes, _introView.Stop() nulls _screen but keeps _player (holding SlidePresentation.Calls, SlideContent._frames, and rotated SpriteImages) and _texture alive for the entire game session solely for Report() at quit. *(Accuracy review 1, L03-2: Same as 03-04 (2)/(3) (Partly accurate). Severity: Low. In the findings list as F57 (fixed in `285b3ba`).)*
+- game/scripts/SystemView.cs (lines 311, 365): guards zoom > 0 for ships, battle markers, and containers (lines 326, 348, 357), but passes me.ZoomRadius unguarded into SystemSprites.Group (line 311) and EdgeMarkers.InSystem (line 365). *(Accuracy review 1, L03-3: Same as 03-09 (Partly accurate). Severity: Low. In the findings list as F59 (fixed in `94fe4d2`).)*

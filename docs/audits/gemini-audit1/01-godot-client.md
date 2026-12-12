@@ -19,6 +19,7 @@ Audited all 27 files in the 01-godot-client slice (project/scene config, CLI opt
 ### 01-01: Cross-thread Godot UI mutation during multi-package first-run downloads
 
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: High → Medium. Corrections: Impact "visual corruption, or crashes" is speculative: Godot's thread guards most likely log and drop the redraw. Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F13 (fixed in `f01d9fb`).
 - **Category:** Correctness
 - **Where:** `game/scripts/ContentScreens.cs`, lines 188-190
 - **Symbol:** `FirstRunScreen.Fetch`
@@ -36,6 +37,7 @@ In FirstRunScreen.Fetch (game/scripts/ContentScreens.cs:188-190), PackageDownloa
 ### 01-02: SystemView and OrbitView cache stale planet/shield visuals across SystemStoryState changes
 
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: High → Medium. Corrections: The OrbitView part is wrong. Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F12 (fixed in `42fbdc6`).
 - **Category:** UQM / Design Fidelity
 - **Where:** `game/scripts/SystemView.cs`, lines 186, 252, 269-270, 294-295, 465-483
 - **Symbol:** `SystemView._views, SystemView._Draw, OrbitView.Show`
@@ -53,6 +55,7 @@ SystemView._Draw (game/scripts/SystemView.cs:252) correctly fetches the story-up
 ### 01-03: Missing --load overwrites default save; corrupt saves crash startup; non-atomic SaveGame throws on bare filenames
 
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: High → High (unloadable save) / Medium (the rest). Corrections: none of substance (it doesn't claim the game-over hang). Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F03 (fixed in `7e22585`), F08 (fixed in `1fc2db4`), F09 (fixed in `7e22585`).
 - **Category:** Save / Load
 - **Where:** `game/scripts/Main.cs`, lines 521-536, 891-898, 1747-1818
 - **Symbol:** `Main.StartHost, Main.SaveGame, Main.Finish`
@@ -70,6 +73,7 @@ Three concrete save/load hazards in game/scripts/Main.cs: (1) StartHost (lines 5
 ### 01-04: ENet maxClients = MaxPlayers - 1 blocks full-game refusals, version-mismatch notices, and fast reconnects
 
 - **Severity:** High
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: High → Medium (the slot-holding parts) / Low (the new part). Corrections: Overstates the reconnect part as an ENet-only problem: with a slot free, a quick rejoin is refused by HostSession instead (NET-02). The 0.5 s hold on a refused newcomer is negligible. Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F10 (fixed in `ae42faf`), F11 (fixed in `ae42faf`), F35 (fixed in `e020f32`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `game/scripts/Main.cs`, lines 555-556, 685-693
 - **Symbol:** `Main.StartHost, Main.HostHello`
@@ -87,6 +91,7 @@ In Main.StartHost (game/scripts/Main.cs:555-556), `peer.CreateServer(_options.Po
 ### 01-05: Starbase rename LineEdit can softlock keyboard input and stays open across story talks and GameOver
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Medium → Low. Corrections: "opening/closing F1 About" softlocks the keys: wrong. AboutScreen never takes focus (no GrabFocus in ContentScreens.cs), F1 isn't used by the LineEdit and reaches `_UnhandledInput`, and Esc over the about screen is handled in the line's own GuiInput (Main.cs:1455-1458). "Clicking outside" depends on whether Godot releases focus on a click on a non-focusable control: not verified, and a click back on the line recovers it anyway. Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F32 (fixed in `309cc91`).
 - **Category:** Co-op / Multiplayer
 - **Where:** `game/scripts/Main.cs`, lines 1049, 1216, 1339, 1390-1395, 1427-1476, 1508-1687
 - **Symbol:** `Main._UnhandledInput, Main.StartNaming, Main.EndNaming, Main.ShowViews`
@@ -104,6 +109,7 @@ In Main._UnhandledInput (game/scripts/Main.cs:1390-1395), `F2`/`F3` opens `_nami
 ### 01-06: ReportView/SellingView KeyUp in _UnhandledInput can be swallowed by GUI; hidden ReportView keeps ticking
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Medium → Low. Corrections: "Hidden lander reports also continue advancing unseen": only within the current page. DiscoveryReport waits for a key at each page end (DiscoveryReport.cs:193-209), and key-downs reach it only while it's visible (`ReportHasKeys`, Main.cs:1265, 1317). Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F33 (fixed in `58c5f54`).
 - **Category:** Correctness
 - **Where:** `game/scripts/Main.cs`, `game/scripts/ReportView.cs`, lines Main.cs:1273-1305; ReportView.cs:122-125
 - **Symbol:** `Main._Input, Main._UnhandledInput, ReportView._Process`
@@ -121,6 +127,7 @@ In game/scripts/Main.cs:1277-1282, `_Input` explicitly releases `_taken` on key-
 ### 01-07: Unhandled exceptions in CommView.Show, SystemView._Draw (ZoomRadius <= 0), and background surface tasks
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Medium → Low. Corrections: The "Security" framing and "aborting `ShowViews` and `UpdateHud`" every frame are overstated: each throw happens once. Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F59 (fixed in `94fe4d2`).
 - **Category:** Robustness / Security
 - **Where:** `game/scripts/CommView.cs`, `game/scripts/SystemView.cs`, `game/scripts/PlanetsideView.cs`, lines CommView.cs:105-118; SystemView.cs:289-312, 487; PlanetsideView.cs:163
 - **Symbol:** `CommView.Show, SystemView._Draw, OrbitView.Show, PlanetsideView.Show`
@@ -138,6 +145,7 @@ Several client rendering paths lack defensive guards present in sibling views: (
 ### 01-08: Hot-path Godot Image allocations are never disposed or reused across 13 views
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Medium → Low. Corrections: The impact ("periodic GC/main-thread unref stalls") is speculative, not measured. Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F58 (done in `5e323a2`).
 - **Category:** Resource / Memory
 - **Where:** `game/scripts/BattleScreenView.cs`, `game/scripts/CommView.cs`, `game/scripts/StarbaseScreenView.cs`, `game/scripts/CreditsView.cs`, `game/scripts/EndingView.cs`, `game/scripts/SystemView.cs`, `game/scripts/ReportView.cs`, `game/scripts/SellingView.cs`, `game/scripts/RosterPanel.cs`, `game/scripts/EncounterView.cs`, `game/scripts/DevicesView.cs`, `game/scripts/GivingView.cs`, `game/scripts/RescueView.cs`, lines BattleScreenView.cs:152; CommView.cs:183; StarbaseScreenView.cs:230; CreditsView.cs:241,249; EndingView.cs:214; SystemView.cs:724; ReportView.cs:149; SellingView.cs:184; RosterPanel.cs:77; EncounterView.cs:218; DevicesView.cs:100; GivingView.cs:110; RescueView.cs:79
 - **Symbol:** `BattleScreenView.Show, CommView._Process, StarbaseScreenView._Process, CreditsView.Follow, EndingView._Draw, OrbitView.DrawSphere`
@@ -155,6 +163,7 @@ Thirteen views allocate a fresh Godot `Image` (`IDisposable` `RefCounted` native
 ### 01-09: Lifecycle leaks and post-exit async hazards in UPnP, AddonRow/FirstRunScreen, and ContentPackage
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Medium → Low. Corrections: (3) is not a defect: the views read the content lazily for the whole session (e.g. CommView.cs:91-92 `UqmFont.Load(_content!, id)`), so it must stay open, and only the content-error path leaves one handle unused until exit. (2) "touch disposed UI nodes" happens only at app teardown, and FirstRunScreen.Busy does dispose its CTS (ContentScreens.cs:268). Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F36 (fixed in `f7c79a1`), F70 (Info, no action).
 - **Category:** Resource / Memory
 - **Where:** `game/scripts/Main.cs`, `game/scripts/ContentScreens.cs`, lines Main.cs:325, 359, 648-660; ContentScreens.cs:97, 179-197, 360, 401-447
 - **Symbol:** `Main.OpenPortWithUpnp, Main.PrepareContent, AddonRow.Busy, FirstRunScreen.Fetch`
@@ -172,6 +181,7 @@ Thirteen views allocate a fresh Godot `Image` (`IDisposable` `RefCounted` native
 ### 01-10: Redundant 60 Hz redraws, hidden OrbitView polling, and 24 Hz UI canvas churn
 
 - **Severity:** Medium
+- **Accuracy review 1 (2026-12-10):** Partly accurate. Severity: Medium → Low. Corrections: Sub-point (3) is essentially moot: `_texture` is never cleared, so `_texture is not null` fails only before the first-ever draw in a session (EncounterView.cs:113, 219-220). Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F58 (done in `5e323a2`).
 - **Category:** Performance
 - **Where:** `game/scripts/Main.cs`, `game/scripts/CommView.cs`, `game/scripts/EncounterView.cs`, `game/scripts/StarbaseScreenView.cs`, `game/scripts/DevicesView.cs`, `game/scripts/GivingView.cs`, `game/scripts/RescueView.cs`, lines Main.cs:1218-1219; CommView.cs:174-190, 204-252; EncounterView.cs:113; StarbaseScreenView.cs:237; DevicesView.cs:89-96; GivingView.cs:99-106; RescueView.cs:72-75
 - **Symbol:** `Main._Process, CommView._Process, EncounterView.ShowEncounter, StarbaseScreenView._Process, DevicesView.Show, GivingView.Show, RescueView.Show`
@@ -189,6 +199,7 @@ Several views perform avoidable per-frame CPU/GC work when idle or hidden: (1) `
 ### 01-11: AboutScreen renders behind FirstRunScreen and ContentErrorScreen when F1 is pressed
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F34 (fixed in `9c42f7d`).
 - **Category:** Correctness
 - **Where:** `game/scripts/Main.cs`, lines 289-292, 374, 452, 1331-1338
 - **Symbol:** `Main.PrepareContent, Main.UseContent, Main._UnhandledInput`
@@ -206,6 +217,7 @@ In Main._Ready (game/scripts/Main.cs:289-292), `_about` is added to `_screens` f
 ### 01-12: Options.Parse mishandles IPv6 addresses and lacks bounds/arity validation on CLI arguments
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Corrections: (4) "throwing raw IndexOutOfRangeException": it's caught in `_Ready` (Main.cs:117-126), exiting 2 with an unhelpful message, as Claude's notes say. Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F37 (fixed in `6b3ae10`).
 - **Category:** Robustness / Security
 - **Where:** `game/scripts/Options.cs`, lines 267-279, 297-299, 353-380
 - **Symbol:** `Options.Parse`
@@ -223,6 +235,7 @@ In game/scripts/Options.cs: (1) `--join` (lines 267-278) splits on `target.LastI
 ### 01-13: Fixed 1024x768 backdrop, GameOverView, and HypnosisLogView do not adapt when window is resized
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low. Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F38 (fixed in `888c374`).
 - **Category:** Correctness
 - **Where:** `game/project.godot`, `game/scripts/Main.cs`, `game/scripts/GameOverView.cs`, `game/scripts/HypnosisLogView.cs`, lines project.godot:11-15; Main.cs:132, 258, 263; GameOverView.cs:74; HypnosisLogView.cs:32
 - **Symbol:** `Main._Ready, GameOverView._Draw, HypnosisLogView._Draw`
@@ -240,6 +253,7 @@ game/project.godot (lines 11-15) configures `viewport_width=1024`, `viewport_hei
 ### 01-14: Nullable compiler warnings, inconsistent RPC enum checks, unbounded _log, and throwaway RosterPanel allocation
 
 - **Severity:** Low
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Low → Info. Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F70 (Info, no action).
 - **Category:** Architecture / Maintainability
 - **Where:** `game/scripts/Main.cs`, `game/scripts/RosterPanel.cs`, lines Main.cs:49, 436-439, 725, 741, 801, 830, 1433, 1445, 1736; RosterPanel.cs:47-48
 - **Symbol:** `Main.StartNaming, Main.Log, Main.LandingRefused, RosterPanel..ctor`
@@ -257,6 +271,7 @@ game/project.godot (lines 11-15) configures `viewport_width=1024`, `viewport_hei
 ### 01-15: Oversized Main.cs god-class and duplicated raster-texture upload boilerplate across views
 
 - **Severity:** Info
+- **Accuracy review 1 (2026-12-10):** Accurate. Severity: Info. Corrections: "UQM tick clock (`Time.GetTicksMsec() * 840 / 1000`) duplicated across 10+ view classes" is overstated: it's in 8 files (CommView, EncounterView, FlightMenuView, Main, ReportView, SellingView, StarbaseScreenView, SystemView). The 12 classes listed fit the raster-upload pattern, not the clock. Evidence: [its row](../accuracy-review1/01-godot.md). In the findings list as F70 (Info, no action).
 - **Category:** Architecture / Maintainability
 - **Where:** `game/scripts/Main.cs`, `game/scripts/BattleScreenView.cs`, `game/scripts/CommView.cs`, `game/scripts/CreditsView.cs`, `game/scripts/DevicesView.cs`, `game/scripts/EncounterView.cs`, `game/scripts/EndingView.cs`, `game/scripts/GivingView.cs`, `game/scripts/ReportView.cs`, `game/scripts/RescueView.cs`, `game/scripts/RosterPanel.cs`, `game/scripts/SellingView.cs`, `game/scripts/StarbaseScreenView.cs`, lines Main.cs:40-1819
 - **Symbol:** `Main`
@@ -273,8 +288,8 @@ game/scripts/Main.cs (1,819 lines) concentrates CLI startup, content bootstrap, 
 
 ## Cross-module leads
 
-- src/Crateris.Core/Content/PackageDownloads.cs:51-54 — PackageDownloads.Run awaits ContentInstaller.Download(...).ConfigureAwait(false) before looping to the next step and invoking starting?.Invoke(step) on a ThreadPool thread, causing cross-thread Godot UI mutations in FirstRunScreen.Fetch when any optional add-on is ticked.
-- src/Crateris.Core/Systems/SystemGenerator.cs:68-76 — SolarSystem.Moons(int planet) lazily allocates _moons and _moons[planet] without synchronization, while OrbitView and PlanetsideView call PlanetSurfaces.Orbited/For on background Task.Run threads.
-- src/Crateris.Core/Comm/TalkView.cs:291 — TalkView.Decode accepts arbitrary script strings without validating against known conversation scripts, allowing malformed network payloads to trigger unhandled KeyNotFoundException in CommView.Show.
-- src/Crateris.Core/Net/SnapshotCodec.cs:465 — SnapshotCodec decodes ZoomRadius without checking > 0 for outer-system ships, which can cause DivideByZeroException in SystemView._Draw.
-- src/Crateris.Core/Session/HostSession.cs — Audit guest RPC handlers invoked by Main.cs (GuestStarbaseKey, GuestRename, GuestDiscard, GuestRevive, GuestPageTalk, GuestEncounterChoice) for validation of arbitrary/out-of-range integer or string arguments from untrusted peers.
+- src/Crateris.Core/Content/PackageDownloads.cs:51-54 — PackageDownloads.Run awaits ContentInstaller.Download(...).ConfigureAwait(false) before looping to the next step and invoking starting?.Invoke(step) on a ThreadPool thread, causing cross-thread Godot UI mutations in FirstRunScreen.Fetch when any optional add-on is ticked. *(Accuracy review 1, L01-1: Same as GDS-04 / 01-01 (Accurate). Severity: Medium (Low defensible). In the findings list as F13 (fixed in `f01d9fb`).)*
+- src/Crateris.Core/Systems/SystemGenerator.cs:68-76 — SolarSystem.Moons(int planet) lazily allocates _moons and _moons[planet] without synchronization, while OrbitView and PlanetsideView call PlanetSurfaces.Orbited/For on background Task.Run threads. *(Accuracy review 1, L01-2: Same as 12-08's `Moons` part (Not a defect). Severity: —.)*
+- src/Crateris.Core/Comm/TalkView.cs:291 — TalkView.Decode accepts arbitrary script strings without validating against known conversation scripts, allowing malformed network payloads to trigger unhandled KeyNotFoundException in CommView.Show. *(Accuracy review 1, L01-3: Same as 01-07 (1) (Partly accurate). Severity: Low. In the findings list as F59 (fixed in `94fe4d2`).)*
+- src/Crateris.Core/Net/SnapshotCodec.cs:465 — SnapshotCodec decodes ZoomRadius without checking > 0 for outer-system ships, which can cause DivideByZeroException in SystemView._Draw. *(Accuracy review 1, L01-4: Same as 01-07 (2) / 03-09, NET-05 family (Partly accurate). Severity: Low. In the findings list as F59 (fixed in `94fe4d2`).)*
+- src/Crateris.Core/Session/HostSession.cs — Audit guest RPC handlers invoked by Main.cs (GuestStarbaseKey, GuestRename, GuestDiscard, GuestRevive, GuestPageTalk, GuestEncounterChoice) for validation of arbitrary/out-of-range integer or string arguments from untrusted peers. *(Accuracy review 1, L01-5: Inaccurate (nothing found). Severity: —.)*
