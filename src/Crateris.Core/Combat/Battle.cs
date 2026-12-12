@@ -424,9 +424,15 @@ public sealed partial class Battle
         for (int side = 0; side < NumSides; ++side)
             while (_spawnAfterFrame[side] > 0 && InBattle && !List.Full)
             {
+                if (!HasNextStarShip(side))
+                {
+                    // The ships waited for went to dying teammates' new_ships, which settled the battle then: nothing
+                    // to bring in, nor to end here (its review).
+                    _spawnAfterFrame[side] = 0;
+                    break;
+                }
                 _spawnAfterFrame[side]--;
-                if (!GetNextStarShip(null, side) && (BattleCounter[0] == 0 || BattleCounter[1] == 0))
-                    InBattle = false;
+                GetNextStarShip(null, side);   // with a slot free, it can't fail
             }
         return InBattle;
     }
@@ -760,6 +766,9 @@ public sealed partial class Battle
 
     // Each side's next ships waiting for a frame to free the elements of ones that left (LeaveNow): one a leaver.
     private readonly int[] _spawnAfterFrame = new int[NumSides];
+
+    // The tests': the counts.
+    internal int[] SpawnsAfterFrame => _spawnAfterFrame;
 
     // ship.c's GetNextStarShip: the side's next ship warps in, taking the
     // last one's element. pickship.c's GetEncounterStarShip is a menu for

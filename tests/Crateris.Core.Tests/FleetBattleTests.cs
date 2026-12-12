@@ -595,15 +595,16 @@ public class FleetBattleTests
         Assert.True(phoenixSeen);
     }
 
-    // F65's review: a fleet Pkunk killed with its phoenix up, the host leaving at each frame of its rebirth's
-    // explosion: it never comes back, nothing of it stays, and the fleet gets it back with full crew.
+    // F65's review: a fleet Pkunk killed with its phoenix up (do_damage), the host leaving at each frame of its
+    // rebirth's explosion: it never comes back, nothing of it stays, and the fleet gets it back with full crew.
     [Fact]
     public void AFleetPkunkKilledAndLeftMidRebirthNeverComesBack()
     {
-        bool phoenix = false;
-        for (int wait = 0; wait < 40 && !phoenix; ++wait)
+        int midExplosion = 0;
+        bool reborn = false;
+        for (int wait = 0; wait < 40 && !reborn; ++wait)
         {
-            for (int into = 1; into <= 40; into += 3)
+            for (int into = 1; into <= 60; ++into)
             {
                 var world = WithFleet(2, ("PKUNK_SHIP", 5));
                 for (int k = 0; k < wait; ++k)
@@ -616,12 +617,16 @@ public class FleetBattleTests
                 var pkunk = host.Starship;
                 if (pkunk.RebirthPending!() != true)
                     break;   // no phoenix with this seed
-                phoenix = true;
-                wb.Battle.DeltaCrew(pkunk.Ship!, (short)-pkunk.RaceDesc!.CrewLevel);
+                wb.Battle.DoDamage(pkunk.Ship!, (short)pkunk.RaceDesc!.CrewLevel);
                 for (int f = 0; f < into && pkunk.RaceDesc is { CrewLevel: 0 }; ++f)
                     world.Step();
                 if (pkunk.RaceDesc is not { CrewLevel: 0 })
-                    break;   // reborn already: past the explosion
+                {
+                    reborn = true;   // past the explosion: every frame of it tried
+                    break;
+                }
+                if (pkunk.Ship!.LifeSpan > 1)
+                    ++midExplosion;
                 world.Leave("host");
                 for (int f = 0; f < 80 && wb.Battle.InBattle; ++f)
                     world.Step();
@@ -631,7 +636,8 @@ public class FleetBattleTests
                 Assert.Equal(new[] { ("PKUNK_SHIP", 8) }, world.Fleet.Ships.Select(s => (s.Race, s.Crew)));
             }
         }
-        Assert.True(phoenix);
+        Assert.True(reborn);
+        Assert.True(midExplosion > 20, $"{midExplosion} leaves mid-explosion");
     }
 
     [Fact]

@@ -167,6 +167,29 @@ public class BattleEndTests
         two.Leave(joiner);
         two.Step(_ => BattleInput.None);
         Assert.Equal(new[] { side[1], side[2] }, two.Fleet(0).Where(s => s.Ship != null));
+        Assert.Equal(new[] { 0, 0 }, two.SpawnsAfterFrame);
+    }
+
+    // F66's review: a count left over, its waiting ship taken meanwhile by a dying teammate's new_ship (the list full
+    // for frames), neither brings a ship in nor ends the battle: the enemy dying ends it through its own new_ship,
+    // after its explosion, as UQM's would.
+    [Fact]
+    public void ALeftoverCountDoesntEndTheBattleEarly()
+    {
+        var (battle, _, enemy) = Fought(1);
+        battle.SpawnsAfterFrame[0] = 1;   // as left by a leaver whose next ship a teammate's new_ship took
+        battle.DoDamage(enemy.Ship!, (short)enemy.RaceDesc!.CrewLevel);
+        battle.Step(_ => BattleInput.None);
+        Assert.Equal(0, battle.SpawnsAfterFrame[0]);
+        Assert.True(battle.InBattle);   // the enemy exploding
+        int frames = 1;
+        while (battle.InBattle && frames < 500)
+        {
+            battle.Step(_ => BattleInput.None);
+            ++frames;
+        }
+        Assert.False(battle.InBattle);
+        Assert.True(frames > 20, $"ended after {frames} frames");
     }
 
     [Fact]

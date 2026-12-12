@@ -97,9 +97,9 @@ Merged from [Claude audit 1](claude-audit1/README.md), [Gemini audit 1](gemini-a
 
 | # | Finding | Sources | Reach |
 |---|---|---|---|
-| F65 | **Fixed** (`5f38e3e`): A host's fleet Pkunk mid-rebirth (or a fleet ship exploding) when the host leaves stays in the battle uncontrolled (only if the host ever becomes a client of its own world) | CMB-01, 07-01, 06-04, L06-3, L07-2, L07-3, L08-3 (its disconnect part) | Latent |
-| F66 | **Fixed** (`1658718`): `LeaveNow` doesn't spawn the next standalone ship when the display list is full (only if a side with a waiting ship outside an armada calls `Leave`) | 07-04 | Latent |
-| F67 | **Fixed** (`5062d99`): Talk colour-map indexes use a signed remainder, and the talk screen encodes the colour map and fade unclamped (every script passes a literal non-negative index today) | 09-07 | Latent |
+| F65 | **Fixed** (`5f38e3e`; its tests completed in the review fixes after it): A host's fleet Pkunk mid-rebirth (or a fleet ship exploding) when the host leaves stays in the battle uncontrolled (only if the host ever becomes a client of its own world) | CMB-01, 07-01, 06-04, L06-3, L07-2, L07-3, L08-3 (its disconnect part) | Latent |
+| F66 | **Fixed** (`1658718`, and the review fixes after it: a count of waiting ships a side, a leftover one dropped without ending the battle): `LeaveNow` doesn't spawn the next standalone ship when the display list is full (only if a side with a waiting ship outside an armada calls `Leave`) | 07-04 | Latent |
+| F67 | **Fixed** (`5062d99`, and the review fixes after it: the index cut to UQM's 16-bit COUNT): Talk colour-map indexes use a signed remainder, and the talk screen encodes the colour map and fade unclamped (every script passes a literal non-negative index today) | 09-07 | Latent |
 
 ## For the owner (design, or a departure from UQM)
 
