@@ -622,6 +622,7 @@ public class FleetBattleTests
                     world.Step();
                 if (pkunk.RaceDesc is not { CrewLevel: 0 })
                 {
+                    Assert.Equal(pkunk.RaceDesc!.MaxCrew, pkunk.RaceDesc.CrewLevel);   // reborn, not dead
                     reborn = true;   // past the explosion: every frame of it tried
                     break;
                 }

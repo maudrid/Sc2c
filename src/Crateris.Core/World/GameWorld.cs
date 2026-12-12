@@ -1966,8 +1966,8 @@ public sealed partial class GameWorld
     /// anywhere, minerals and bio data within a solar system, the minerals
     /// up to the receiver's room (stage 3a, item 9), fuel to a player
     /// close by (<see cref="Gift.CloseBy"/>: within a screen in hyperspace,
-    /// or in the same system) up to the room in the receiver's tanks (the
-    /// stage 3b-2 plan's item 3), and a device their ship holds to a player
+    /// or in the same system) in whole units up to the room in the receiver's
+    /// tanks (the stage 3b-2 plan's item 3; audit finding F63), and a device their ship holds to a player
     /// close by, by fuel's rule (stage 3c item 5; question 5), unless the
     /// receiver holds one of its kind or either is in a talk. Both must be in the game; not while the
     /// game waits for a story talk or is over, nor to or from a ship in a

@@ -176,20 +176,61 @@ public class BattleEndTests
     [Fact]
     public void ALeftoverCountDoesntEndTheBattleEarly()
     {
-        var (battle, _, enemy) = Fought(1);
-        battle.SpawnsAfterFrame[0] = 1;   // as left by a leaver whose next ship a teammate's new_ship took
-        battle.DoDamage(enemy.Ship!, (short)enemy.RaceDesc!.CrewLevel);
-        battle.Step(_ => BattleInput.None);
+        // Side 0: A and B flying (B joined), C waiting. B dies; the frame its new_ship brings C in is found first.
+        (Battle Battle, Starship A, Starship B, Starship C, Starship Enemy) Start()
+        {
+            var a = Player();
+            var c = Player();
+            var b = Player();
+            var enemy = new Starship(new IlwrathShip(Ships[ShipDescriptions.Ilwrath], Hull, Shot, noCloak: true), 1, 22, 22);
+            var battle = new Battle(Arena(), new[] { new[] { a, c }, new[] { enemy } }, 4321, size: ArenaSize.Scaled(1.5), maxElements: 300);
+            Assert.True(battle.Join(b));
+            for (int i = 0; i < 200 && !Warped(battle); ++i)
+                battle.Step(_ => BattleInput.None);
+            Assert.Null(c.Ship);
+            battle.DoDamage(b.Ship!, (short)b.RaceDesc!.CrewLevel);
+            return (battle, a, b, c, enemy);
+        }
+        var first = Start();
+        int cIn = 0;
+        while (first.C.Ship == null && cIn < 300)
+        {
+            first.Battle.Step(_ => BattleInput.None);
+            ++cIn;
+        }
+        Assert.NotNull(first.C.Ship);
+        Assert.True(cIn > 20, $"C came in {cIn} frames after B's death");
+
+        var (battle, a, _, c, enemy) = Start();
+        for (int f = 0; f < cIn - 10; ++f)
+            battle.Step(_ => BattleInput.None);
+        battle.DoDamage(enemy.Ship!, (short)enemy.RaceDesc!.CrewLevel);   // exploding from here
+        for (int f = cIn - 10; f < cIn - 1; ++f)
+            battle.Step(_ => BattleInput.None);
+        Assert.Null(c.Ship);
+        while (!battle.List.Full)
+        {
+            var e = battle.List.Alloc()!;
+            e.StateFlags = ElementFlags.NonSolid | ElementFlags.FiniteLife;
+            e.LifeSpan = 3;
+            e.PlayerNr = Battle.NeutralPlayerNum;
+            battle.List.Put(e);
+        }
+        battle.Leave(a);
+        Assert.Equal(1, battle.SpawnsAfterFrame[0]);   // C waited for
+        battle.Step(_ => BattleInput.None);             // B's new_ship takes C; the count is left over, then dropped
+        Assert.NotNull(c.Ship);
         Assert.Equal(0, battle.SpawnsAfterFrame[0]);
-        Assert.True(battle.InBattle);   // the enemy exploding
-        int frames = 1;
+        Assert.True(battle.InBattle);                   // the enemy still exploding
+        Assert.NotNull(enemy.RaceDesc);
+        int frames = 0;
         while (battle.InBattle && frames < 500)
         {
             battle.Step(_ => BattleInput.None);
             ++frames;
         }
         Assert.False(battle.InBattle);
-        Assert.True(frames > 20, $"ended after {frames} frames");
+        Assert.True(frames > 10, $"ended {frames} frames on");
     }
 
     [Fact]

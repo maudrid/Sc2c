@@ -292,7 +292,7 @@ public class CreditsAndFuelTests
         me.PressMenu(MenuKey.PageUp);
         Assert.Equal(2, me.Trade.Amounts[TradeScreen.FuelRow]);
         // Told as it goes, to both.
-        me.ShowGift(Fuel("guest", "h", 150));
-        Assert.Equal("Guest gave you 1.5 units of fuel.", me.Notice);
+        me.ShowGift(Fuel("guest", "h", 200));
+        Assert.Equal("Guest gave you 2 units of fuel.", me.Notice);
     }
 }

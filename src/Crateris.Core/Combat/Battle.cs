@@ -426,8 +426,10 @@ public sealed partial class Battle
             {
                 if (!HasNextStarShip(side))
                 {
-                    // The ships waited for went to dying teammates' new_ships, which settled the battle then: nothing
-                    // to bring in, nor to end here (its review).
+                    // More counted than waiting: a waiting ship a dying teammate's new_ship took meanwhile (the list
+                    // full for frames), or more leavers than waiting ships. Either way the side kept a ship counted
+                    // while the count waited, and the other side's end, if it came, ran its own new_ship's or
+                    // leaver's end check: nothing to bring in, nor to end here (its review).
                     _spawnAfterFrame[side] = 0;
                     break;
                 }
@@ -764,11 +766,12 @@ public sealed partial class Battle
     private bool HasNextStarShip(int side) =>
         side == 1 && InfiniteEnemy || _fleets[side].Any(s => s.Available && s.Ship == null && s.Armada == null);
 
-    // Each side's next ships waiting for a frame to free the elements of ones that left (LeaveNow): one a leaver.
+    // Each side's next ships waiting for a frame to free the elements of ones that left (LeaveNow): one a leaver
+    // whose side had a next ship, so a count can outnumber the ships still waiting.
     private readonly int[] _spawnAfterFrame = new int[NumSides];
 
     // The tests': the counts.
-    internal int[] SpawnsAfterFrame => _spawnAfterFrame;
+    internal IReadOnlyList<int> SpawnsAfterFrame => _spawnAfterFrame;
 
     // ship.c's GetNextStarShip: the side's next ship warps in, taking the
     // last one's element. pickship.c's GetEncounterStarShip is a menu for
