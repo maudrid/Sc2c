@@ -258,6 +258,17 @@ public class SessionTests
             Assert.Throws<InvalidDataException>(() => Protocol.ReadWelcome(Protocol.EncodeHandshake(badWelcome)));
     }
 
+    // Audit finding F64: --start-fuel's units past what a uint's hundredths hold fill the tanks, not wrap.
+    [ContentFact]
+    public void StartFuelBeyondAUintsHundredthsFillsTheTanks()
+    {
+        var host = NewHost();
+        host.StartWithFuel(42_949_673);   // 4_294_967_300 hundredths: 4 wrapped
+        Assert.Equal(host.World.Host.Ship.Flight.FuelCapacity, host.World.Host.Ship.Flight.Fuel);
+        host.StartWithFuel(3);
+        Assert.Equal(300u, host.World.Host.Ship.Flight.Fuel);
+    }
+
     // Audit finding F62: a hello whose id or name no player may have (an empty id, as an empty player-id.txt gave;
     // over 64 characters; a control character) is refused, the id not echoed back; one at the limits joins.
     [Fact]

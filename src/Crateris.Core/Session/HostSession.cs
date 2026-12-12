@@ -251,7 +251,7 @@ public sealed class HostSession
     public string StartWithFuel(uint units)
     {
         var flight = World.Host.Ship.Flight;
-        flight.Fuel = Math.Min(units * Hyperspace.Fuel.Scale, flight.FuelCapacity);
+        flight.Fuel = (uint)Math.Min((ulong)units * Hyperspace.Fuel.Scale, flight.FuelCapacity);   // not wrapped (audit finding F64)
         return $"Starting with {flight.Fuel / Hyperspace.Fuel.Scale} units of fuel";
     }
 

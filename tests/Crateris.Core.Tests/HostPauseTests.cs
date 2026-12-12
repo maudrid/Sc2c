@@ -178,4 +178,30 @@ public class HostPauseTests
         me.ToggleTrade();
         Assert.NotNull(me.Trade);
     }
+
+    // Audit finding F64: a scan doesn't tick on under the game-over screen.
+    [ContentFact]
+    public void AScanStopsUnderTheGameOver()
+    {
+        var systems = SystemCatalog.Load(DataDir);
+        var world = GameWorld.NewGame(new GameSettings(), NewGameData.Load(DataDir, systems.Map), "host", "Host",
+            systems, TestContent.Shapes);
+        world.PutInOrbit("host", 82, 2, 1);   // Luna
+        var names = TestContent.With(p => Names.Load(p));
+        var me = new PlayerSession(systems, names, "host", TestContent.Shapes.HyperFlagship.Count);
+        me.Observe(world.Snapshot());
+        me.NextInput(ShipInput.None);
+        var menu = me.OrbitMenu!;
+        menu.Press(MenuKey.Select, (Func<ScanType, uint>)(_ => 0));
+        while (menu.Selected != OrbitMenuItem.MineralScan)
+            menu.Press(MenuKey.Up, (Func<ScanType, uint>)(_ => 0));
+        Assert.Equal(MenuOutcome.ScanStarted, menu.Press(MenuKey.Select, (Func<ScanType, uint>)(_ => 0)));
+        me.Advance(0.5);
+        int line = menu.Scan.Line;
+        Assert.True(line >= 0);
+        me.ShowBattleNotice(new BattleNotice(BattleNoticeKind.GameOver, Text: BattleNotice.GameOverText(GameLoss.FlagshipLost)));
+        Assert.True(me.GameOver);
+        me.Advance(0.5);
+        Assert.Equal(line, menu.Scan.Line);
+    }
 }

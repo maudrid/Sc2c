@@ -1788,8 +1788,8 @@ public sealed class PlayerSession
         _time += seconds;
         if (Trade is not null)
             held = HeldKeys.None;   // the arrows are the giving screen's then, not the landing site's
-        if (OrbitMenu == null || StoryPaused || HostPaused)
-            return;   // the scans wait for the story too, and for the host's pause
+        if (OrbitMenu == null || StoryPaused || HostPaused || GameOver)
+            return;   // the scans wait for the story too, and for the host's pause; under the game over, stop (audit finding F64)
         OrbitMenu.Advance(seconds, held);
         NoteScanEnd();
     }
