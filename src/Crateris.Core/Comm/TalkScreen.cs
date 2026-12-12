@@ -264,7 +264,9 @@ public sealed record TalkScreen(int ColorMap, IReadOnlyList<CommAnimationFlags> 
             w.Byte((byte)intro.Mode);
             w.UInt((ulong)Math.Clamp(intro.Time, 0, MostTime));
         }
-        w.UInt((ulong)ColorMap);
+        // The colour map and a fade's numbers within what the decoder takes, a safety net as the line's is (every
+        // script passes a table's index and a time: audit finding F67).
+        w.UInt((ulong)Math.Clamp(ColorMap, 0, MostColorMap));
         w.UInt((ulong)Ambient.Count);
         foreach (var f in Ambient)
             w.Byte((byte)f);
@@ -279,8 +281,8 @@ public sealed record TalkScreen(int ColorMap, IReadOnlyList<CommAnimationFlags> 
             switch (c.Kind)
             {
                 case ScreenChangeKind.Fade:
-                    w.UInt((ulong)c.Value);
-                    w.UInt((ulong)c.Time);
+                    w.UInt((ulong)Math.Clamp(c.Value, 0, MostColorMap));
+                    w.UInt((ulong)Math.Clamp(c.Time, 0, MostTime));
                     break;
                 case ScreenChangeKind.AmbientOn or ScreenChangeKind.AmbientOff or ScreenChangeKind.AmbientStart:
                     w.UInt((ulong)c.Value);

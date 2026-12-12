@@ -138,6 +138,29 @@ public class MeetingWireTests
     // Every set of replies a meeting's talk has offered, by its number in the game.
     private static IEnumerable<int> Sets(Meeting m) => Enumerable.Range(0, m.Talk!.Offers).Select(i => m.Talk.RoundOf(i, m.FirstRound));
 
+    // Audit finding F67: a negative colour map index wraps as UQM's COUNT does, never below 0, and the talk screen
+    // sends its colour map and a fade's numbers within what the client takes.
+    [Fact]
+    public void AColourMapIsNeverNegativeAndTheScreenSendsWhatTheClientTakes()
+    {
+        var clock = new GameClock(2155, 2, 17);
+        var (talk, _) = TestTalk(Story.StoryState.NewGame(Story.StoryRules.Load(DataDir), clock), Segue.Peace, Segue.Peace, 1);
+        talk.SetColorMap(-1);
+        Assert.Equal((int)(uint.MaxValue % 2), talk.ColorMap);
+        talk.SetColorMap(3);
+        Assert.Equal(1, talk.ColorMap);
+
+        var screen = new TalkScreen(-5, Array.Empty<CommAnimationFlags>(), false,
+            new[] { new ScreenChange(0, ScreenChangeKind.Fade, 999, -4), new ScreenChange(1, ScreenChangeKind.Fade, -2, 40000) });
+        var w = new WireWriter();
+        screen.Encode(w, 1);
+        var r = new WireReader(w.Written);
+        var back = TalkScreen.Decode(ref r, 1);
+        Assert.Equal(0, back.ColorMap);
+        Assert.Equal(new[] { new ScreenChange(0, ScreenChangeKind.Fade, TalkScreen.MostColorMap, 0),
+            new ScreenChange(1, ScreenChangeKind.Fade, 0, TalkScreen.MostTime) }, back.Changes);
+    }
+
     [ContentFact]
     public void EverySetOfRepliesInTheGameHasANumberOfItsOwn()
     {

@@ -199,14 +199,19 @@ public sealed class Talk : ITalkStory
 
     public bool UseAltSong { get; set; }
 
-    /// <summary>SetAbsColorMapIndex (CommData.AlienColorMap, index): the index wraps at the table's size.</summary>
-    public void SetColorMap(int index) => ColorMap = index % _colorMapCount;
+    /// <summary>
+    /// SetAbsColorMapIndex (CommData.AlienColorMap, index): the index wraps at the table's size, as a COUNT
+    /// (unsigned) does, so never negative (audit finding F67).
+    /// </summary>
+    public void SetColorMap(int index) => ColorMap = MapIndex(index);
+
+    private int MapIndex(int index) => (int)((uint)index % (uint)_colorMapCount);
 
     /// <summary>XFormColorMap (GetColorMapAddress (SetAbsColorMapIndex (CommData.AlienColorMap, index)), time).</summary>
     public void XFormColorMap(int index, int time)
     {
         Check();
-        _events.Add(new ColorTransform(index % _colorMapCount, time));
+        _events.Add(new ColorTransform(MapIndex(index), time));
     }
 
     /// <summary>EnableTalkingAnim: the alien's mouth moves with its lines, or not (the Vux beast's report).</summary>
