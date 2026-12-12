@@ -119,6 +119,34 @@ public class BattleEndTests
         Assert.Equal((ushort)22, enemy.CrewLevel);
     }
 
+    // Audit finding F66: a ship leaving with the list full brings its side's next ship in once a frame has freed its
+    // element, not never (the game has no side with a waiting ship outside an armada today).
+    [Fact]
+    public void TheNextShipComesInAfterOneLeavesAFullList()
+    {
+        var players = new[] { Player(), Player() };
+        var enemy = new Starship(new IlwrathShip(Ships[ShipDescriptions.Ilwrath], Hull, Shot, noCloak: true), 1, 22, 22);
+        var battle = new Battle(Arena(), new[] { players, new[] { enemy } }, 4321, size: ArenaSize.Scaled(1.5), maxElements: 300);
+        for (int i = 0; i < 200 && !Warped(battle); ++i)
+            battle.Step(_ => BattleInput.None);
+        Assert.Null(players[1].Ship);   // waiting
+        while (!battle.List.Full)
+        {
+            var e = battle.List.Alloc()!;
+            e.StateFlags = ElementFlags.NonSolid | ElementFlags.FiniteLife;
+            e.LifeSpan = 50;
+            e.PlayerNr = Battle.NeutralPlayerNum;
+            battle.List.Put(e);
+        }
+        battle.Leave(players[0]);
+        Assert.Null(players[1].Ship);
+        Assert.True(battle.InBattle);
+        battle.Step(_ => BattleInput.None);
+        Assert.NotNull(players[1].Ship);
+        Assert.Same(players[1], battle.Fleet(0).Single(s => s.Ship != null));
+        Assert.True(battle.InBattle);
+    }
+
     [Fact]
     public void AShipRunningAwayLeavesCountedOnce()
     {
