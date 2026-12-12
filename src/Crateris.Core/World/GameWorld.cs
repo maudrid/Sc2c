@@ -606,11 +606,22 @@ public sealed partial class GameWorld
             p.UndockPending = false;
     }
 
+    /// <summary>
+    /// A player's input for a frame. A client sends for the newest frame it has plus the input delay, so for
+    /// no frame past <see cref="InputWindow"/>: one further on is dropped, not kept waiting for as long as the
+    /// player stays (audit finding F61).
+    /// </summary>
     public void SubmitInput(string id, long frame, ShipInput input)
     {
-        if (Find(id) is { Present: true })
+        if (frame <= InputWindow && Find(id) is { Present: true })
             _inputs[id].Submit(frame, input);
     }
+
+    /// <summary>A player's inputs (the tests').</summary>
+    internal InputBuffer InputsOf(string id) => _inputs[id];
+
+    /// <summary>The furthest frame an input is taken for: this one plus the input delay, and the repeat's half second of slack.</summary>
+    public long InputWindow => Frame + Settings.InputDelayFrames + InputBuffer.RepeatFrames;
 
     /// <summary>The surfaces with landers on them, by world, in the order they were made.</summary>
     public IReadOnlyList<(WorldId World, PlanetsideSurface Surface)> Surfaces => _surfaces;

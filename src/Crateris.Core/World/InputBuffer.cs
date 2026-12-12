@@ -65,6 +65,9 @@ public sealed class InputBuffer
         _last = ShipInput.None;
     }
 
+    /// <summary>The inputs waiting for their frames (the tests').</summary>
+    internal int Pending => _pending.Count;
+
     public void Clear()
     {
         _pending.Clear();

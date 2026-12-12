@@ -317,4 +317,25 @@ public class ProtocolTests
         Assert.Equal(w, Crateris.Core.Net.Protocol.Decode<Crateris.Core.Net.Protocol.Welcome>(
             Crateris.Core.Net.Protocol.Encode(w)));
     }
+
+    // Audit finding F61: an input for a frame past the window a client sends in (its newest frame plus the input
+    // delay, and slack) is dropped, not kept for as long as the guest stays; one in the window is kept and taken.
+    [Fact]
+    public void AnInputFarAheadIsDropped()
+    {
+        var world = GameWorld.NewGame(new GameSettings(),
+            NewGameData.Load(Path.Combine(AppContext.BaseDirectory, "data")), "h", "Host");
+        world.Join("g", "Guest");
+        long last = world.Frame + world.Settings.InputDelayFrames + InputBuffer.RepeatFrames;
+        Assert.Equal(last, world.InputWindow);
+        for (long f = last + 1; f < last + 1000; ++f)
+            world.SubmitInput("g", f, ShipInput.Thrust);
+        world.SubmitInput("g", long.MaxValue, ShipInput.Thrust);
+        Assert.Equal(0, world.InputsOf("g").Pending);
+        world.SubmitInput("g", last, ShipInput.Thrust);
+        world.SubmitInput("g", world.Frame + 1, ShipInput.Left);
+        Assert.Equal(2, world.InputsOf("g").Pending);
+        world.Step();
+        Assert.Equal(1, world.InputsOf("g").Pending);
+    }
 }
