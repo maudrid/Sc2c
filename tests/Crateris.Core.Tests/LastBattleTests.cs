@@ -565,18 +565,19 @@ public class LastBattleTests
         var good = JsonNode.Parse(HostSave.ToJson(there))!;
         good["finale"] = "last_battle";
         Assert.NotNull(HostSave.FromJson(good.ToJsonString(), SystemGroupTests.Systems.Value, TestContent.Shapes).LastBattle);
-        foreach (var (why, broken) in new (string, Action<JsonNode>)[]
+        // (A host whose ship isn't the flagship is refused before, as any save's is: audit finding F60.)
+        foreach (var (why, broken, says) in new (string, Action<JsonNode>, string)[]
                  {
-                     ("not a flagship", j => j["players"]![0]!["kind"] = "escort"),
-                     ("not compelled", j => SetStory(j, "URQUAN_MESSED_UP", 0)),
-                     ("no bomb", j => SetStory(j, "CHMMR_BOMB_STATE", 2)),
+                     ("not a flagship", j => j["players"]![0]!["kind"] = "escort", "a host with a ship of kind Escort"),
+                     ("not compelled", j => SetStory(j, "URQUAN_MESSED_UP", 0), "bomb ship"),
+                     ("no bomb", j => SetStory(j, "CHMMR_BOMB_STATE", 2), "bomb ship"),
                  })
         {
             var bad = JsonNode.Parse(good.ToJsonString())!;
             broken(bad);
             e = Assert.Throws<InvalidDataException>(() =>
                 HostSave.FromJson(bad.ToJsonString(), SystemGroupTests.Systems.Value, TestContent.Shapes));
-            Assert.True(e.Message.Contains("bomb ship", StringComparison.Ordinal), $"{why}: {e.Message}");
+            Assert.True(e.Message.Contains(says, StringComparison.Ordinal), $"{why}: {e.Message}");
         }
         // A wrecked flagship is refused for every save, before the finale is asked.
         var wreck = JsonNode.Parse(good.ToJsonString())!;

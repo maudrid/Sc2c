@@ -795,7 +795,9 @@ public sealed class MelnormeScript : CommScript
                 NPCPhrase("SOLD_LIFE_DATA1");
                 T.NPCNumber(bio);
                 NPCPhrase("SOLD_LIFE_DATA2");
-                T.NPCNumber((int)addedCredit);
+                // Said as an int at most: more bio data than half an int's (gifts pooling it) would wrap negative,
+                // whose words NumberTracks can't find (audit finding F60). The credit itself is added whole, capped.
+                T.NPCNumber((int)Math.Min(addedCredit, int.MaxValue));
                 NPCPhrase("SOLD_LIFE_DATA3");
                 // WHAT_TO_SELL queued before the talk segue.
                 if (numNewRainbows != 0)

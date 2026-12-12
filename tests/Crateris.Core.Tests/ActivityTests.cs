@@ -39,6 +39,20 @@ public class ActivityTests
         }
     }
 
+    // Audit finding F60: a star just left that's far from the ship (a hand-made save's) is forgotten, as out of reach,
+    // not measured in the display's shorts, where it overflowed.
+    [Fact]
+    public void AFarStarJustLeftIsForgotten()
+    {
+        var world = NewWorld();
+        var flight = world.Host.Ship.Flight;
+        var far = Systems.Map.Stars.MaxBy(st => Math.Abs(st.X - flight.UniverseX) + Math.Abs(st.Y - flight.UniverseY))!;
+        flight.StarJustLeft = far.Number;
+        Assert.NotEqual(SolNumber, far.Number);
+        Assert.Null(StarContact.Check(flight, Systems.Map, TestContent.Shapes));
+        Assert.Equal(SolNumber, flight.StarJustLeft);   // the star it's at rest on, as just left
+    }
+
     [ContentFact]
     public void SystemsGetThirtyFramesForEveryTwentyFourWorldFrames()
     {
@@ -84,6 +98,12 @@ public class ActivityTests
 
         // The same flight on its own, stepped 30 times a second.
         var alone = IpFlight.Restore(Systems[SolNumber], ship.Ip!.Save(), ship.Loadout.Thrusters, ship.Loadout.Jets, TestContent.Shapes);
+        // A saved flight's numbers outside UQM's types, or no velocity, are refused (audit finding F60).
+        foreach (var bad in new[] { ship.Ip.Save() with { Velocity = null! }, ship.Ip.Save() with { LocationX = 40000 },
+                     ship.Ip.Save() with { SunLocationY = -40000 }, ship.Ip.Save() with { TurnCounter = 256 },
+                     ship.Ip.Save() with { WaitIntersect = -1 } })
+            Assert.Throws<InvalidDataException>(() =>
+                IpFlight.Restore(Systems[SolNumber], bad, ship.Loadout.Thrusters, ship.Loadout.Jets, TestContent.Shapes));
         long start = world.Frame;
         Run(world, "host", ShipInput.Thrust | ShipInput.Right, 48);
         int systemFrames = 0;

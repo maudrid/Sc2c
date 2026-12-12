@@ -128,6 +128,34 @@ public sealed record GameSettings
                 $"a cap of {MaxHyperspaceEncounters} hyperspace encounters isn't from 1 to {MostHyperspaceEncounters}");
     }
 
+    /// <summary>The most <see cref="MaxPlayers"/> may be.</summary>
+    public const int MostPlayers = 64;
+
+    /// <summary>The most seconds a game day (<see cref="SecondsPerGameDay"/>) or an encounter roll's beat may be: a real day.</summary>
+    public const double MostSeconds = 86400;
+
+    /// <summary>The most <see cref="InputDelayFrames"/> may be: five seconds.</summary>
+    public const int MostInputDelayFrames = 120;
+
+    /// <summary>
+    /// Refuses the number settings out of range (audit finding F60, for a
+    /// save's): players from 1 to <see cref="MostPlayers"/>, a game day and
+    /// the encounter rolls' beat above 0 and at most <see cref="MostSeconds"/>
+    /// (not NaN nor infinite), the input delay from 0 to
+    /// <see cref="MostInputDelayFrames"/>.
+    /// </summary>
+    public void CheckNumbers()
+    {
+        if (MaxPlayers is < 1 or > MostPlayers)
+            throw new ArgumentOutOfRangeException(nameof(MaxPlayers), $"{MaxPlayers} players isn't from 1 to {MostPlayers}");
+        foreach (var (name, seconds) in new[] { (nameof(SecondsPerGameDay), SecondsPerGameDay), (nameof(SecondsPerEncounterRoll), SecondsPerEncounterRoll) })
+            if (!(seconds > 0 && seconds <= MostSeconds))
+                throw new ArgumentOutOfRangeException(name, $"{seconds} seconds isn't above 0 and at most {MostSeconds}");
+        if (InputDelayFrames is < 0 or > MostInputDelayFrames)
+            throw new ArgumentOutOfRangeException(nameof(InputDelayFrames),
+                $"an input delay of {InputDelayFrames} frames isn't from 0 to {MostInputDelayFrames}");
+    }
+
     /// <summary>The most <see cref="BattleMarkerReach"/> may be.</summary>
     public const int MostBattleMarkerReach = 64;
 

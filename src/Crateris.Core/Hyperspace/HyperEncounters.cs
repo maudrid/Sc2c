@@ -428,7 +428,8 @@ public sealed class HyperEncounters
     }
 
     // AddEncounterElement: false if no element is made (a group re-forming
-    // after a talk, or with no ships left: it goes).
+    // after a talk, or with no ships left, or a new one its roller can't
+    // place: it goes).
     private bool AddElement(HyperEncounter e, Func<string, (short X, short Y)> rollerAt,
         Func<string, HyperspaceRandom> randomOf, out bool isNew)
     {
@@ -447,6 +448,13 @@ public sealed class HyperEncounters
             var random = randomOf(e.Roller);
             var (ux, uy) = rollerAt(e.Roller);
             uint radiusSquared = (uint)e.Radius * e.Radius;
+            // The place is drawn about the roller till it's in the sphere: a roller with none of its draws in reach
+            // (a hand-made save's) would draw for ever, so the group goes (audit finding F60). In play the roller is
+            // in the sphere, which it was rolled in.
+            long nearX = Math.Clamp(e.OriginX, Math.Clamp(ux - SpanX, 0, Units.MaxXUniverse), Math.Clamp(ux + SpanX - 1, 0, Units.MaxXUniverse));
+            long nearY = Math.Clamp(e.OriginY, Math.Clamp(uy - SpanY, 0, Units.MaxYUniverse), Math.Clamp(uy + SpanY - 1, 0, Units.MaxYUniverse));
+            if ((nearX - e.OriginX) * (nearX - e.OriginX) + (nearY - e.OriginY) * (nearY - e.OriginY) > radiusSquared)
+                return false;
             var rules = _rules.Fleets[e.Race];
             int ships = rules.MakeupMin;
             for (int i = rules.MakeupMax - ships; i > 0; --i)

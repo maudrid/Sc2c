@@ -379,7 +379,7 @@ public class ShipDevicesTests
         Assert.Equal(JoinResult.Rejoined, loaded.Join("g1", "Guest 1"));
         Assert.Equal(new[] { Maidens }, loaded.Find("g1")!.Ship.Hold.Devices);
 
-        // Refused: a device twice in the game, one a ship can't hold, two of one kind, a container of no player's,
+        // Refused: a device twice in the game, one a ship can't hold, two of one kind in the game, a container of no player's,
         // a held device's field in the shared story.
         void Refused(Action<JsonNode> change, string says)
         {
@@ -390,7 +390,11 @@ public class ShipDevicesTests
         }
         Refused(n => n["players"]![1]!["hold"]!["devices"] = new JsonArray(Ultron2), "held twice");
         Refused(n => n["players"]![1]!["hold"]!["devices"] = new JsonArray(Spawner), "isn't one a ship holds");
-        Refused(n => n["players"]![1]!["hold"]!["devices"] = new JsonArray(Ultron0, 8), "two devices of ULTRON_CONDITION");
+        Refused(n => n["players"]![1]!["hold"]!["devices"] = new JsonArray(Ultron0, 8), "a second device of ULTRON_CONDITION");
+        // One of a kind in the game, as HeldInGame keeps them (audit finding F60): the host's Ultron, and another
+        // ship's or a container's of another state.
+        Refused(n => n["players"]![1]!["hold"]!["devices"] = new JsonArray(Ultron0), "a second device of ULTRON_CONDITION");
+        Refused(n => n["containers"]![0]!["devices"] = new JsonArray(Ultron0), "a second device of ULTRON_CONDITION");
         Refused(n => n["containers"]![0]!["owner"] = "nobody", "isn't a player");
         Refused(n => n["containers"]![0]!["devices"] = new JsonArray(), "has no device");
         Refused(n => n["containers"]![0]!["star"] = 9999, "isn't in a place");

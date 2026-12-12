@@ -395,6 +395,16 @@ public static class HostSave
             if (lacking is not null)
                 throw new InvalidDataException($"Player {p.Id ?? "(no id)"} has no {lacking}.");
         }
+        // One host, whose ship is the flagship, the rest escorts, each id once (audit finding F60): no host or two
+        // would break the game's start, and a guest saved as a flagship would end the game as it was lost.
+        var players = save.Players ?? new();
+        if (players.Count(p => p.IsHost) != 1)
+            throw new InvalidDataException($"The save has {players.Count(p => p.IsHost)} hosts, not one.");
+        foreach (var p in players)
+            if (p.Id.Length == 0 || p.Kind != (p.IsHost ? ShipKind.Flagship : ShipKind.Escort))
+                throw new InvalidDataException($"Player {p.Id}: {(p.Id.Length == 0 ? "an empty id" : $"a {(p.IsHost ? "host" : "guest")} with a ship of kind {p.Kind}")}.");
+        if (players.Select(p => p.Id).Distinct().Count() != players.Count)
+            throw new InvalidDataException("The save has a player id twice.");
         if (save.Clock is null)
             throw new InvalidDataException("The save has no clock.");
         if ((save.Fleet ?? new()).Any(s => s is null || s.Race is null))
@@ -404,11 +414,23 @@ public static class HostSave
         if (settings.EscortShipName is null || settings.EscortLoadout is null || settings.EscortCaps is null)
             throw new InvalidDataException("The save's settings have no escort ship name, loadout or caps.");
 
+        // A date off the calendar would throw at the next day (DaysInMonth): refused (audit finding F60). The frames
+        // into the day may be anything: past the day's it rolls at the next frame, below 0 it waits.
+        if (save.Clock.Month is < 1 or > 12 || save.Clock.Day < 1 || save.Clock.Day > GameClock.DaysInMonth(save.Clock.Month, save.Clock.Year))
+            throw new InvalidDataException($"The save's date {save.Clock.Year}-{save.Clock.Month}-{save.Clock.Day} isn't a day.");
         var clock = new GameClock(save.Clock.Year, save.Clock.Month, save.Clock.Day)
         {
             FramesIntoDay = save.Clock.FramesIntoDay,
             FramesIntoRoll = save.Clock.FramesIntoRoll,
         };
+        try
+        {
+            settings.CheckNumbers();
+        }
+        catch (ArgumentOutOfRangeException e)
+        {
+            throw new InvalidDataException($"Bad settings: {e.Message}", e);
+        }
         try
         {
             settings.CheckBattle();
@@ -462,6 +484,8 @@ public static class HostSave
             }
             var f = ship.Flight;
             var s = ps.Flight;
+            if (s.Facing is < 0 or >= Uqm.UqmMath.Facings)
+                throw new InvalidDataException($"Player {ps.Id}: a bad facing {s.Facing}.");   // audit finding F60
             f.LogX = s.LogX;
             f.LogY = s.LogY;
             f.Facing = (ushort)s.Facing;
@@ -670,24 +694,25 @@ public static class HostSave
 
     // The devices held by ships and the containers (stage 3c item 5): each
     // a device a ship holds (listed, not shared), one of a field's at most
-    // on a ship or in a container, none held twice in the game; each
+    // in the game (one of a kind, as HeldInGame keeps them: audit finding
+    // F60), none held twice in the game; each
     // container its leaver's, a player of the game, at a star that is one
     // and with a device, its place's numbers COORDs. The containers are put
     // in space.
     private static void CheckDevices(GameWorld world, StoryRules rules, List<ContainerState>? containers)
     {
         var seen = new HashSet<int>();
+        var fields = new HashSet<string>();
         void Check(IEnumerable<int> devices, string where)
         {
-            var fields = new HashSet<string>();
             foreach (int d in devices)
             {
                 if (!rules.Devices.IsHeld(d))
                     throw new InvalidDataException($"{where}: device {d} isn't one a ship holds.");
-                if (!fields.Add(rules.Devices.All[d].Field!))
-                    throw new InvalidDataException($"{where}: two devices of {rules.Devices.All[d].Field}.");
                 if (!seen.Add(d))
                     throw new InvalidDataException($"{where}: device {d} is held twice in the game.");
+                if (!fields.Add(rules.Devices.All[d].Field!))
+                    throw new InvalidDataException($"{where}: a second device of {rules.Devices.All[d].Field} in the game.");
             }
         }
         foreach (var p in world.Players)

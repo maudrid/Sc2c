@@ -202,6 +202,23 @@ public class MelnormeTests
         Assert.Throws<Xunit.Sdk.XunitException>(() => Reply(m.Talk!, "buy_fuel"));
     }
 
+    // Audit finding F60: more bio data than half an int's (gifts pooling it) is sold, its price said as an int at
+    // most, not wrapped negative into a number the words can't say.
+    [ContentFact]
+    public void BioDataWorthMoreThanAnIntIsSold()
+    {
+        var world = NewGame("g");
+        Business(world);
+        var guest = world.Find("g")!.Ship;
+        guest.Hold.SetBioData(int.MaxValue / 2 + 10);
+        MelnormeBy(world, "g", 3000, 8000);
+        var m = Meet(world, "g");
+        Choose(world, "g", "sell");
+        Choose(world, "g", "sell_life_data");
+        Assert.Equal(0, guest.Hold.BioData);
+        Assert.Equal((uint)(int.MaxValue / 2 + 10) * 2, guest.Hold.Credits);
+    }
+
     [ContentFact]
     public void SellingBioDataPaysTheSellerAndIsCountedDownOnTheirScreen()
     {

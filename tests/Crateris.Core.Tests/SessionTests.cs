@@ -258,6 +258,53 @@ public class SessionTests
             Assert.Throws<InvalidDataException>(() => Protocol.ReadWelcome(Protocol.EncodeHandshake(badWelcome)));
     }
 
+    // Audit finding F60: what a save could hold that the game can't run from is refused as the save loads, not left to
+    // throw later (a date off the calendar, the number settings, the players' hosts, kinds and ids, a facing, the fuel
+    // price, a hold's minerals past an int, a system flight's numbers).
+    [Fact]
+    public void ASaveTheGameCantRunFromIsRefused()
+    {
+        var host = NewHost();
+        host.Hello(5, Protocol.EncodeHandshake(new Protocol.Hello("guest", "Guest", false)));
+        string json = HostSave.ToJson(host.World);
+        Assert.NotNull(HostSave.FromJson(json, Systems, TestContent.Shapes));
+        void Refused(Action<System.Text.Json.Nodes.JsonNode> change, string why)
+        {
+            var node = System.Text.Json.Nodes.JsonNode.Parse(json)!;
+            change(node);
+            Assert.Contains(why, Assert.Throws<InvalidDataException>(
+                () => HostSave.FromJson(node.ToJsonString(), Systems, TestContent.Shapes)).Message);
+        }
+        System.Text.Json.Nodes.JsonNode Guest(System.Text.Json.Nodes.JsonNode n) =>
+            n["players"]!.AsArray().First(p => (string)p!["id"]! == "guest")!;
+        System.Text.Json.Nodes.JsonNode Host(System.Text.Json.Nodes.JsonNode n) =>
+            n["players"]!.AsArray().First(p => (string)p!["id"]! == "host")!;
+        Refused(n => n["clock"]!["month"] = 13, "isn't a day");
+        Refused(n => n["clock"]!["day"] = 30, "isn't a day");   // 2155-02
+        Refused(n => n["clock"]!["day"] = 0, "isn't a day");
+        Refused(n => n["settings"]!["max_players"] = 0, "players");
+        Refused(n => n["settings"]!["seconds_per_game_day"] = 0, "seconds");
+        Refused(n => n["settings"]!["seconds_per_encounter_roll"] = -1, "seconds");
+        Refused(n => n["settings"]!["input_delay_frames"] = -1, "input delay");
+        Refused(n => Guest(n)["is_host"] = true, "2 hosts");
+        Refused(n => Host(n)["is_host"] = false, "0 hosts");
+        Refused(n => Guest(n)["kind"] = "flagship", "a guest with a ship of kind Flagship");
+        Refused(n => Guest(n)["id"] = "host", "id twice");
+        Refused(n => Guest(n)["id"] = "", "an empty id");
+        Refused(n => Host(n)["flight"]!["facing"] = 16, "facing");
+        Refused(n => n["story"]!["fuel_cost"] = 0, "fuel cost");
+        Refused(n => Host(n)["hold"]!["minerals"] = new System.Text.Json.Nodes.JsonArray(int.MaxValue, int.MaxValue, 2, 0, 0, 0, 0, 0),
+            "minerals in");
+        Assert.Equal(300, HostSave.FromJson(Change(n => n["story"]!["fuel_cost"] = 300), Systems, TestContent.Shapes).Story!.FuelCost);
+
+        string Change(Action<System.Text.Json.Nodes.JsonNode> change)
+        {
+            var node = System.Text.Json.Nodes.JsonNode.Parse(json)!;
+            change(node);
+            return node.ToJsonString();
+        }
+    }
+
     // Audit finding F59: a snapshot whose ship's place or star entry isn't on this player's star map is refused, as a
     // meeting's is, not left to throw where the client indexes the map.
     [Fact]

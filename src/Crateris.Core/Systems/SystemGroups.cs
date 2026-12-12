@@ -446,6 +446,10 @@ public sealed class SystemGroups
     {
         if (race == _drone)
             return 0;
+        // Every name taken (more ships than names: a hand-made save's group) would draw for ever: the first, twice
+        // (audit finding F60). No group in play has 16.
+        if (taken.Count >= NumCaptainsNames && Enumerable.Range(NameOffset, NumCaptainsNames).All(taken.Contains))
+            return NameOffset;
         int name;
         do
             name = (int)(((ushort)R(d, "NameCaptain") & (NumCaptainsNames - 1)) + NameOffset);

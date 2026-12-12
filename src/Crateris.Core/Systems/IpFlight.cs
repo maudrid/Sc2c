@@ -231,6 +231,14 @@ public sealed class IpFlight
         if (s.OrbitPlanet is int op && s.OrbitMoon is int om)
             Require((uint)om < system.Planets[op].NumPlanets, "orbit moon");
         Require(s.OrbitPlanet is not null || s.OrbitMoon is null, "orbit moon without a planet");
+        // What's kept in UQM's types, each within it (audit finding F60): not cut down to another place. (An orbit
+        // of a world with no planet data, a starbase's, is the docked ship's: kept.)
+        Require(s.Velocity is not null, "velocity");
+        static bool Coord(int v) => v is >= short.MinValue and <= short.MaxValue;
+        Require(Coord(s.LocationX) && Coord(s.LocationY) && Coord(s.ScreenX) && Coord(s.ScreenY)
+            && Coord(s.SunLocationX) && Coord(s.SunLocationY), "a place out of COORD's range");
+        Require(s.WaitIntersect is >= 0 and <= ushort.MaxValue && s.TurnCounter is >= 0 and <= byte.MaxValue
+            && s.ThrustCounter is >= 0 and <= byte.MaxValue, "a counter out of range");
 
         var f = new IpFlight(system, thrusters, jets, shapes)
         {

@@ -436,8 +436,9 @@ public sealed class ShipHold
                 $"bad hold: {state.Crew} crew, {state.Landers} landers (0 to {MaxLanders}), {state.BioData} bio data");
         if (minerals.Length != Categories || minerals.Any(m => m < 0))
             throw new InvalidDataException($"bad hold: minerals need {Categories} amounts of at least 0");
-        if (minerals.Sum() > StorageCapacity)
-            throw new InvalidDataException($"bad hold: {minerals.Sum()} minerals in {StorageCapacity} of storage");
+        long sum = minerals.Sum(m => (long)m);   // summed as int it could wrap below the storage (audit finding F60)
+        if (sum > StorageCapacity)
+            throw new InvalidDataException($"bad hold: {sum} minerals in {StorageCapacity} of storage");
         if ((state.Upgrades & ~LanderUpgrades.All) != 0)
             throw new InvalidDataException($"bad hold: lander upgrades {(int)state.Upgrades}");
         Crew = state.Crew;

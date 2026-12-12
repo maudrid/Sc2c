@@ -369,6 +369,28 @@ public class HyperEncounterTests
         return e;
     }
 
+    // Audit finding F60: a new group whose roller is out of every place its sphere could be drawn at (a hand-made
+    // save's) goes, its place not drawn for ever.
+    [Fact]
+    public void ANewGroupItsRollerCantPlaceGoes()
+    {
+        var world = Players(null, ("a", 9000, 300));
+        world.EncounterRaces = new HashSet<string>();   // no new rolls
+        var e = Group(world, "SPATHI_SHIP", 100, 100, "a", ships: 0);
+        e.OriginX = 100;
+        e.OriginY = 100;
+        e.Radius = 50;
+        Frames(world, 1);
+        Assert.DoesNotContain(e, world.Encounters!.List);
+        // One whose roller is in reach is placed in its sphere.
+        var near = Group(world, "SPATHI_SHIP", 9000, 300, "a", ships: 0);
+        near.OriginX = 9100;
+        near.OriginY = 300;
+        near.Radius = 400;
+        Frames(world, 1);
+        Assert.NotEmpty(near.Ships);
+    }
+
     private static int Distance(HyperEncounter e, Player p) =>
         Math.Abs(e.LocX - p.Ship.Flight.UniverseX) + Math.Abs(e.LocY - p.Ship.Flight.UniverseY);
 

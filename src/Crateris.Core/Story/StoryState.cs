@@ -1362,7 +1362,9 @@ public sealed class StoryState
             story.Set(name, value);
         }
         story.CrewCost = Byte(saved.CrewCost, "crew cost");
-        story.FuelCost = Byte(saved.FuelCost, "fuel cost");
+        // SetFuelCost's range (audit finding F60): a COUNT, and not 0, which ChangeFuelQuantity divides by.
+        story.FuelCost = saved.FuelCost is >= 1 and <= ushort.MaxValue
+            ? saved.FuelCost : throw new InvalidDataException($"Story state: the fuel cost is {saved.FuelCost}, not from 1 to {ushort.MaxValue}.");
         story._moduleCost.Clear();
         foreach (var (module, cost) in saved.ModuleCost ?? new())
         {

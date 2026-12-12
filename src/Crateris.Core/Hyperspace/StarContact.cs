@@ -86,7 +86,10 @@ public static class StarContact
             else
             {
                 Star s = map.Stars[left];
-                if (!Touches(s, shapes.Stars(ship.Quasi)[s.HyperspaceFrame]))
+                // Out of AddStars' reach it isn't touched (and its place wouldn't fit the display's shorts: a far
+                // star_just_left in a hand-made save, audit finding F60).
+                if (!InReach(s, ship.UniverseX, ship.UniverseY)
+                        || !Touches(s, shapes.Stars(ship.Quasi)[s.HyperspaceFrame]))
                     ship.StarJustLeft = null;
             }
         }
