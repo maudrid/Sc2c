@@ -216,6 +216,33 @@ public class EscortUpgradeTests
         Assert.Equal(Fuel.Reserve + 2 * Fuel.TankSize, ship.Fuel);
     }
 
+    // Audit finding F63: fuel made fractional in a visit (a gift in hundredths) is bought by the whole units it
+    // starts, and sold for the whole units it ends, so a part of a unit is never had free.
+    [Fact]
+    public void APartOfAFuelUnitIsPaidAsAWholeOne()
+    {
+        var story = NewGame();
+        var ship = Escort(ru: 1000);
+        var rules = new Outfitting(ship, story);
+        uint cap = ship.Modules.FuelCapacity;
+        ship.Fuel = cap - 99;   // 0.99 of a unit's room
+        Assert.True(rules.Apply(new ChangeFuel(100)));
+        Assert.Equal((cap, 1000u - (uint)story.FuelCost), (ship.Fuel, ship.ResourceUnits));
+        // Selling 0.99 of a unit refunds nothing; then whole units at the price.
+        ship.Fuel = 99;
+        uint ru = ship.ResourceUnits;
+        Assert.True(rules.Apply(new ChangeFuel(-100)));
+        Assert.Equal((0u, ru), (ship.Fuel, ship.ResourceUnits));
+        ship.Fuel = 250;
+        Assert.True(rules.Apply(new ChangeFuel(-100)));
+        Assert.Equal((150u, ru + (uint)story.FuelCost), (ship.Fuel, ship.ResourceUnits));
+        // A wallet of one unit's price buys one whole unit.
+        ship.Fuel = cap - 150;
+        ship.ResourceUnits = (uint)story.FuelCost;
+        Assert.True(rules.Apply(new ChangeFuel(100)));
+        Assert.Equal((cap - 50, 0u), (ship.Fuel, ship.ResourceUnits));
+    }
+
     [Fact]
     public void InBattleAnEscortsUpgradesAreTheFlagshipsCode()
     {

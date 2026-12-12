@@ -230,7 +230,11 @@ public sealed class Outfitting
     /// <summary>
     /// ChangeFuelQuantity: up to what the tanks hold, the wallet affords
     /// (whole units) and the ship has; refused if that's nothing. Paid by
-    /// the whole units in it.
+    /// the whole units in it: UQM's truncation, for UQM's whole-unit
+    /// changes. A part of a unit (fuel made fractional in the visit by a
+    /// gift in hundredths, docs/differences.md row 79) is paid as a whole
+    /// one bought and refunded as nothing sold, not had free (audit
+    /// finding F63).
     /// </summary>
     private bool FuelChange(int incr)
     {
@@ -248,7 +252,7 @@ public sealed class Outfitting
             incr = minFit;
         if (incr == 0)
             return false;
-        int cost = incr / scale * Story.FuelCost;
+        int cost = (incr > 0 ? (incr + scale - 1) / scale : incr / scale) * Story.FuelCost;
         DeltaFuel(incr);
         DeltaResourceUnits(-cost);
         return true;
