@@ -314,6 +314,8 @@ public class SessionTests
         Refused(n => n["clock"]!["month"] = 13, "isn't a day");
         Refused(n => n["clock"]!["day"] = 30, "isn't a day");   // 2155-02
         Refused(n => n["clock"]!["day"] = 0, "isn't a day");
+        Refused(n => n["clock"]!["frames_into_day"] = int.MaxValue, "int's last");
+        Refused(n => n["clock"]!["frames_into_roll"] = int.MaxValue, "int's last");
         Refused(n => n["settings"]!["max_players"] = 0, "players");
         Refused(n => n["settings"]!["seconds_per_game_day"] = 0, "seconds");
         Refused(n => n["settings"]!["seconds_per_encounter_roll"] = -1, "seconds");
@@ -379,6 +381,23 @@ public class SessionTests
             var me = Player("me");
             Assert.Throws<InvalidDataException>(() => me.ReceiveSnapshot(sender.For(1)));
             Assert.Null(me.Snapshot);
+        }
+        // A container's place too (its review): at a star and world of the map, or in space.
+        var box = new ContainerSnapshot(1, "P", SolNumber, 2, 0, 0, 1);
+        foreach (var (c, ok) in new[] { (box, true), (box with { Star = null, InnerPlanet = null }, true),
+                     (box with { Star = stars }, false), (box with { InnerPlanet = sol.Planets.Count }, false),
+                     (box with { Star = null }, false) })
+        {
+            var sender = new SnapshotSender();
+            sender.Record(new WorldSnapshot(++frame, 2155, 2, 17, new[] { ship }, Containers: new[] { c }));
+            var me = Player("me");
+            if (ok)
+            {
+                me.ReceiveSnapshot(sender.For(1));
+                Assert.Equal(c, me.Snapshot!.Containers!.Single());
+            }
+            else
+                Assert.Throws<InvalidDataException>(() => me.ReceiveSnapshot(sender.For(1)));
         }
     }
 

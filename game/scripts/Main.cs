@@ -474,9 +474,10 @@ public partial class Main : Node2D
         }
         catch (Exception e)
         {
-            // The game's own data folder's loaders (the battle kit, the conversation scripts) and anything else:
-            // a broken install, shown or an exit code, not a dead screen (audit finding F74).
-            CantStart(DataFault(e), _screens);
+            // The game's own data folder's loaders (the battle kit, the conversation scripts) and anything else (a
+            // fault reading the content past its opening): a broken install, shown or an exit code, not a dead screen
+            // (audit finding F74). Either may be at fault here, so the message names both.
+            CantStart($"The game's own data ({_dataDir}) or the UQM content couldn't be read: {e.Message}", _screens);
             return false;
         }
         _systemView.Names = _orbitView.Names = _names;

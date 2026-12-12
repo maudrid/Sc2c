@@ -279,6 +279,15 @@ public class FleetMissionsTests
             SnapshotCodec.Encode(w, At(5) with { Story = spoilt });
             Assert.Throws<InvalidDataException>(() => SnapshotCodec.Decode(w.Written.ToArray()));
         }
+        // So are module costs not one a module (audit finding F59, its review): the client indexes them by module.
+        foreach (int count in new[] { 0, ShipModules.Modules - 1, ShipModules.Modules + 1 })
+        {
+            var s = StorySnapshot.Of(story);
+            var spoilt = new StorySnapshot(s.Bits, s.CrewCost, s.FuelCost, new int[count], s.Alliances.ToArray(), s.Fleets.ToArray());
+            var w = new WireWriter();
+            SnapshotCodec.Encode(w, At(5) with { Story = spoilt });
+            Assert.Throws<InvalidDataException>(() => SnapshotCodec.Decode(w.Written.ToArray()));
+        }
     }
 
     [Fact]

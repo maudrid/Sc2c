@@ -243,7 +243,7 @@ public sealed class IpFlight
         var f = new IpFlight(system, thrusters, jets, shapes)
         {
             Facing = (ushort)s.Facing,
-            Velocity = Velocity.FromArray(s.Velocity),
+            Velocity = Velocity.FromArray(s.Velocity!),   // checked above
             Location = new IpPoint((short)s.LocationX, (short)s.LocationY),
             Screen = new IpPoint((short)s.ScreenX, (short)s.ScreenY),
             ZoomRadius = (short)s.ZoomRadius,

@@ -7,6 +7,7 @@
 // (at your option) any later version.
 
 using Crateris.Core.Story;
+using Crateris.Core.World;
 
 namespace Crateris.Core.Net;
 
@@ -128,7 +129,10 @@ public static partial class SnapshotCodec
         {
             crew = Price(r.Int());
             fuel = Price(r.Int());
+            // One a module, as the client indexes them by ShipModules' numbers (audit finding F59, its review).
             modules = new int[Count(r.UInt(), MostModules)];
+            if (modules.Length != ShipModules.Modules)
+                throw new InvalidDataException($"Bad module costs: {modules.Length}, not {ShipModules.Modules}.");
             for (int i = 0; i < modules.Length; ++i)
                 modules[i] = Price(r.Int());
         }

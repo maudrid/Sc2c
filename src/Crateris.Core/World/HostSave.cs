@@ -415,9 +415,12 @@ public static class HostSave
             throw new InvalidDataException("The save's settings have no escort ship name, loadout or caps.");
 
         // A date off the calendar would throw at the next day (DaysInMonth): refused (audit finding F60). The frames
-        // into the day may be anything: past the day's it rolls at the next frame, below 0 it waits.
+        // into the day and the roll may be anything short of int's last (counted up from it, they'd wrap): past the
+        // day's they roll at the next frame, below 0 they wait.
         if (save.Clock.Month is < 1 or > 12 || save.Clock.Day < 1 || save.Clock.Day > GameClock.DaysInMonth(save.Clock.Month, save.Clock.Year))
             throw new InvalidDataException($"The save's date {save.Clock.Year}-{save.Clock.Month}-{save.Clock.Day} isn't a day.");
+        if (save.Clock.FramesIntoDay == int.MaxValue || save.Clock.FramesIntoRoll == int.MaxValue)
+            throw new InvalidDataException("The save's clock counts its frames to int's last.");
         var clock = new GameClock(save.Clock.Year, save.Clock.Month, save.Clock.Day)
         {
             FramesIntoDay = save.Clock.FramesIntoDay,

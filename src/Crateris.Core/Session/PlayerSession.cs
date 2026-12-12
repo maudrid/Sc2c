@@ -390,7 +390,7 @@ public sealed class PlayerSession
     /// observed once decoded. A delta from a snapshot not kept here is
     /// dropped; the host's next one is from a snapshot this guest has said
     /// it has. Bad data is refused with <see cref="InvalidDataException"/>:
-    /// the decoder's, and a ship's place or star entry not on this player's
+    /// the decoder's, and a ship's or container's place or a star entry not on this player's
     /// star map (audit finding F59), as a meeting's is (<see cref="ShowMeeting"/>).
     /// </summary>
     public void ReceiveSnapshot(ReadOnlySpan<byte> data)
@@ -400,6 +400,11 @@ public sealed class PlayerSession
             foreach (var s in snapshot.Ships)
                 if (!OnTheMap(s))
                     throw new InvalidDataException($"A ship's place isn't on the star map ({s.Id}).");
+            foreach (var c in snapshot.Containers ?? Array.Empty<ContainerSnapshot>())
+                if (c.Star is int star && ((uint)star >= (uint)_systems.Map.Stars.Count
+                        || c.InnerPlanet is int inner && !_systems.HasWorld(star, inner, null))
+                    || c.Star is null && c.InnerPlanet is not null)
+                    throw new InvalidDataException($"A container's place isn't on the star map ({c.Id}).");
             if (full)
                 SnapshotsFull++;
             else

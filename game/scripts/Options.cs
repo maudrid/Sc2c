@@ -300,8 +300,8 @@ public sealed class Options
                 case "--guests-in-battle": o.GuestsInBattle = true; break;
                 case "--seconds-per-day":
                     o.SecondsPerDay = double.TryParse(Next(), System.Globalization.NumberStyles.Float,
-                        System.Globalization.CultureInfo.InvariantCulture, out double spd) && double.IsFinite(spd) && spd > 0
-                        ? spd : throw new ArgumentException($"--seconds-per-day is a number of seconds above 0, not {args[i]}");
+                        System.Globalization.CultureInfo.InvariantCulture, out double spd) && double.IsFinite(spd) && spd > 0 && spd <= GameSettings.MostSeconds
+                        ? spd : throw new ArgumentException($"--seconds-per-day is a number of seconds above 0 and at most {GameSettings.MostSeconds}, not {args[i]}");
                     break;
                 case "--script": o.Script = InputScript.Parse(Next()); break;
                 case "--start-visit":
