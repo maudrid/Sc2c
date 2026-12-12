@@ -426,8 +426,8 @@ public sealed partial class Battle
             {
                 if (!HasNextStarShip(side))
                 {
-                    // More counted than waiting: a waiting ship a dying teammate's new_ship took meanwhile (the list
-                    // full for frames), or more leavers than waiting ships. Either way the side kept a ship counted
+                    // More counted than waiting: a waiting ship a dying teammate's new_ship took (in the frame the
+                    // count waited for, or a later one while the list stayed full), or more leavers than waiting ships. Either way the side kept a ship counted
                     // while the count waited, and the other side's end, if it came, ran its own new_ship's or
                     // leaver's end check: nothing to bring in, nor to end here (its review).
                     _spawnAfterFrame[side] = 0;
