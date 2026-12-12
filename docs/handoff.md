@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-12-12. Fixing the audits' findings (`docs/audits/findings.md`) is done: the owner's "do all the rest of the items now" (2026-12-11) ran to the list's end. Every item is fixed (findings.md's status line has each commit) but the owner's two questions, answered 2026-12-12 (F68 and F69: both kept as they are, F68's shared memory recorded in `differences.md` row 94), and the two Info ones (F70, F71, no action). Each batch of code fixes was reviewed until a round found nothing in the code but wording (the last code round, on `352bf4b`, one over-long comment line, rewrapped in `ababc53`); the rounds after it reviewed this file's update, finding wording only (dropped notes, an overclaim), fixed in `440d989` and the commit after it. Reported to the owner (2026-12-12); wait.
+**Last updated:** 2026-12-12. The audits' findings are done (every item fixed or decided) and accuracy review 1 is folded into both audits' files (the owner's go-ahead). The owner then asked for the plan for the remaining stages: `docs/plans/stage-6.md` (6a the menus, 6b the star map and radar, 6c audio) is drafted, from one research pass, with 33 questions for the owner, each with a recommendation; being reviewed. Nothing of it is built.
 
 ## Where things are
 
@@ -39,7 +39,7 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Next step
 
-Reported to the owner (2026-12-12), F68 and F69 answered. Wait: no plan or item is to be started unasked. UQM 0.8.0's source is at `../uqm-0.8.0/sc2/src/uqm/` beside the repo, for checking behaviour. Run the suite with its exit code visible (not piped to `tail`: a pipe hid a failure once).
+Review `docs/plans/stage-6.md` in rounds until one finds nothing, then put its questions to the owner. No item of it is built before the owner's go-ahead for that item alone. UQM 0.8.0's source is at `../uqm-0.8.0/sc2/src/uqm/` beside the repo, for checking behaviour. Run the suite with its exit code visible (not piped to `tail`: a pipe hid a failure once).
 
 Accuracy review 1 is reported (its round 5 question waits: *Decisions waiting*). The endgame plan's eleven items are built; item 11 (the docs) was reported after its fifth review round. The endgame is the plan's last item and `docs/design.md`'s build order names no stage after it (the plans leave the star map and radar, the game menu, the audio stage and the visual-fidelity pass; which comes next is the owner's choice: don't start a plan unasked). Everything in *Decisions waiting* waits on the owner: the audits' findings, item 11's and item 9's round 5 questions, item 8's, 9's and 10's readings, and the flaky network check.
 
