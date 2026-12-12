@@ -10466,6 +10466,251 @@ def record_encounter(uqm, exe, strings_exe, package):
     return data
 
 
+# ------------------------------------------------------------ the save/load screen
+
+GAMEOPT_PROGRAM = os.path.join(HERE, "golden", "gameopt.c")
+# screens' (sis.c's status area, util.c's boxes and SaveContextFrame), save.c's
+# SaveProblem, lander.c's InitLander and unicode.c's UTF-8 for the text entry.
+GAMEOPT_LINK = SCREENS_LINK + ["uqm/save.c", "uqm/planets/lander.c", "libs/strings/unicode.c"]
+GAMEOPT_FRAMES = ["graphics.playmenu", "graphics.fontgradient", "graphics.flagshipstatus", "graphics.miscdata",
+                  "graphics.lander"]
+# globdata.h's activities, as a summary's Activity has them.
+GAMEOPT_ACTIVITIES = {"IN_LAST_BATTLE": 1, "IN_HYPERSPACE": 3, "IN_INTERPLANETARY": 4, "IN_QUASISPACE": 6,
+                      "IN_PLANET_ORBIT": 7, "IN_STARBASE": 8}
+# The joystick alphabet's string table (getchar.c's JOYSTICK_ALPHA_STRTAB).
+GAMEOPT_JOYALPHA = "text.joyalpha"
+SOL = (1752, 1450)
+
+
+def gameopt_slot(activity="IN_HYPERSPACE", date=(2155, 3, 4), name="", ship=None, at=None, star=None, credits=0,
+                 flags=0, fleet=(), devices=(), bio=0, planet=""):
+    """A slot's summary (SUMMARY_DESC) for the save/load screen's recording:
+    where (an activity; in a system, star is the star's universe point and
+    the place its log units), the date, the save's name, the flagship
+    (talk_ship's), the Melnorme credits, the lander's flags (shields in
+    bits 0-3, upgrades in 4-6, the bomb's bit 7), the fleet's races and the
+    devices, the bio data and the planet's name (SS.PlanetName)."""
+    if at is None:
+        at = universe_to_log(*(star or SOL))
+    return {"activity": activity, "date": list(date), "name": name, "ship": ship or talk_ship(), "at": list(at),
+            "star": list(star) if star else None, "credits": credits, "flags": flags, "fleet": list(fleet),
+            "devices": list(devices), "bio": bio, "planet": planet}
+
+
+def gameopt_summary_line(s):
+    """golden/gameopt.c's line for a summary (None: an empty slot)."""
+    if s is None:
+        return "-"
+    ship = s["ship"]
+
+    def hexed(text):
+        return text.encode().hex() or "-"
+    year, month, day = s["date"]
+    return " ".join(map(str, [
+        year, month, day, GAMEOPT_ACTIVITIES[s["activity"]], s["flags"], s["credits"], ship["ru"], ship["fuel"],
+        ship["crew"], s["bio"], ship["landers"], *s["at"], *ship["elements"],
+        *(MODULES[m] if m in MODULES else 14 + int(m[-1]) for m in ship["modules"]),
+        *(MODULES["FUSION_THRUSTER"] if i in ship["drives"] else EMPTY_DRIVE for i in range(11)),
+        *(MODULES["TURNING_JETS"] if i in ship["jets"] else EMPTY_JET for i in range(8)),
+        len(s["fleet"]), *(RACES.index(r) for r in s["fleet"]), len(s["devices"]), *s["devices"],
+        *(s["star"] or [-1, -1]), hexed(s["name"]), hexed(ship["ship"]), hexed(ship["captain"]),
+        hexed(s["planet"])]))
+
+
+def gameopt_keys(text):
+    """Typing text: a ch:HEX step a character."""
+    return " ".join(f"ch:{ord(c):x}" for c in text)
+
+
+def gameopt_scenarios():
+    """The save/load screen (PickGame): the slots' summaries in every place
+    a save can be (hyperspace, QuasiSpace, a system, orbit, the starbase,
+    the Sa-Matra), after the bomb, with a fleet, devices, cargo and lander
+    upgrades, named and unnamed and a name as long as a summary holds; the
+    cursor's wrap and page jumps from the last slot used; loading refused
+    on an empty slot, loading a slot; saving: the name typed in place from
+    the old one (keys, the joystick alphabet, a name too wide for its box,
+    the 63 bytes' limit), Escape back to the list, "Saving . . .", and a
+    save that fails ("Unable to save game!") and the list again."""
+    out = []
+
+    def add(name, steps, slots=None, last=0, save_ok=1, load_ok=1, game=None, date=(2155, 3, 4), mode=0, bomb=0):
+        out.append({"name": name, "slots": {str(k): v for k, v in (slots or {}).items()}, "last": last,
+                    "save_ok": save_ok, "load_ok": load_ok, "game": game or gameopt_slot(date=date), "date": list(date),
+                    "mode": mode, "bomb": bomb, "steps": steps.split()})
+
+    pods = ["CREW_POD", "CREW_POD", "STORAGE_BAY", "FUEL_TANK", "CREW_POD", "STORAGE_BAY", "HIGHEFF_FUELSYS",
+            "DYNAMO_UNIT", "SHIVA_FURNACE", "TRACKING_SYSTEM", "ANTIMISSILE_DEFENSE", "EMPTY", "STORAGE_BAY",
+            "BLASTER_WEAPON", "CANNON_WEAPON", "GUN_WEAPON"]
+    rich = talk_ship(crew=97, fuel=9050, landers=4, ru=12345, elements=[100, 90, 80, 70, 60, 50, 40, 31],
+                     modules=pods, drives=[0, 3, 5, 6, 10], jets=[1, 2, 7], captain="Quinlan", ship="Long Voyage")
+    bomb_ship = talk_ship(crew=12, ru=0, modules=["BOMB_MODULE_0", "BOMB_MODULE_1", "BOMB_MODULE_2", "BOMB_MODULE_3",
+                                                   "BOMB_MODULE_4", "BOMB_MODULE_5", "CREW_POD", "FUEL_TANK"]
+                          + ["EMPTY"] * 7 + ["GUN_WEAPON"])
+    full_bays = talk_ship(elements=[200, 100, 50, 50, 50, 20, 10, 10], landers=10)   # 490 of 500
+    places = {
+        0: gameopt_slot("IN_HYPERSPACE", at=universe_to_log(5432, 1234), date=(2155, 2, 17)),
+        1: gameopt_slot("IN_QUASISPACE", at=(6022, 11180), date=(2156, 7, 9), name="Arilou space"),
+        2: gameopt_slot("IN_INTERPLANETARY", star=SOL, date=(2157, 11, 30)),
+        3: gameopt_slot("IN_PLANET_ORBIT", star=(4970, 400), planet="Spathiwa", date=(2158, 1, 1),
+                        ship=rich, credits=1234, flags=0x7F, fleet=["SPATHI_SHIP", "ORZ_SHIP", "HUMAN_SHIP"],
+                        devices=[0, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 26, 27, 1], bio=17),
+        4: gameopt_slot("IN_STARBASE", star=SOL, date=(2159, 12, 31), name="At the starbase",
+                        fleet=["ARILOU_SHIP"] * 12, credits=65535),
+        5: gameopt_slot("IN_LAST_BATTLE", star=(5000, 9000), ship=bomb_ship,
+                        flags=0x80 | 0x0F, name="Sa-Matra"),
+        6: gameopt_slot("IN_HYPERSPACE", ship=bomb_ship, flags=0x80, devices=[2, 4], name="Bomb aboard"),
+        7: gameopt_slot("IN_HYPERSPACE", name="x" * 63, ship=full_bays, flags=0x25),
+        8: gameopt_slot("IN_INTERPLANETARY", at=universe_to_log(5000, 5000), name="Nowhere near a star"),
+        9: gameopt_slot("IN_HYPERSPACE", name="Cafe uber ete", date=(2160, 6, 15)),
+        12: gameopt_slot("IN_HYPERSPACE", name="Twelve"),
+        44: gameopt_slot("IN_HYPERSPACE", name="Forty-four"),
+        49: gameopt_slot("IN_PLANET_ORBIT", star=SOL, planet="Earth", name="The last slot"),
+    }
+    add("empty-refused", "load s d s c")
+    add("empty-save-cancel", "save c")
+    add("places", "load " + "d " * 10 + "u " * 11 + "c", slots=places)
+    add("places-starbase-mode", "save d d d d d c", slots=places, mode=1, bomb=1)
+    add("places-starbase-bomb", "save d d d d c", slots=places, mode=1, bomb=2)
+    add("cursor-pages", "load r r r r r r r r r r r l l l l l l l l l l l pd pd pu pu u u d d c", slots=places)
+    add("cursor-edges", "load l r pu pd u d " + "d " * 4 + "pu pu " + "u " * 5 + "pd l r c", slots=places, last=1)
+    add("cursor-last-slot", "load r u u d d r c", slots=places, last=47)
+    add("cursor-from-49", "save r pd l pu c", slots=places, last=49)
+    add("load-refused-then-loaded", "load d d d d d d d d d d d s u s u u s", slots=places)
+    add("load-fails", "load s", slots=places, load_ok=0)
+    add("load-other-keys", "load ch:41 bs del home end esc", slots=places)
+    add("save-named-from-old", "save d s " + gameopt_keys(" II") + " s save s s", slots=places,
+        game=gameopt_slot("IN_HYPERSPACE", at=universe_to_log(4000, 4000)), date=(2161, 8, 8))
+    add("save-unnamed", "save d d d d d d d d s " + "bs " * 19 + "s load c", slots=places)
+    add("save-empty-slot", "save r r d d s " + gameopt_keys("Ilwrath, again!") + " s", slots=places)
+    add("save-edit-keys", "save d s home ch:3e end ch:3c l l l bs del ch:2a r r r r r r home del del end bs bs "
+        "l ch:20 s", slots=places)
+    add("save-escape", "save d s " + gameopt_keys("abc") + " esc d s esc c", slots=places)
+    add("save-space-and-cancel-keys", "save s ch:20 c c " + gameopt_keys("x y") + " s", slots=places)
+    add("save-too-wide", "save r s " + gameopt_keys("W" * 40) + " bs bs " + gameopt_keys("ii") + " s", slots=places)
+    add("save-too-long", "save r r r s " + gameopt_keys("\u00e9" * 33 + "xx") + " s", slots=places)
+    add("save-wide-date", "save r r r s " + gameopt_keys("." * 70) + " s", slots=places, date=(2155, 11, 28))
+    add("save-multibyte", "save d d d d d d d d d s " + gameopt_keys("\u00c5\u00e9\u00df\u4e00x") + " l l bs s",
+        slots=places)
+    add("save-joystick", "save r r r r s u u u d r d d d pu pu r pd u l u s", slots={})
+    add("save-joystick-mid", "save d s home u u pd d end u pu pu s", slots=places)
+    add("save-joystick-other", "save d d d d d d d d d s l l l u l u s", slots=places)
+    add("save-joystick-full", "save d d d d d d d s " + "u " * 3 + "s", slots=places)
+    add("save-fails", "save d d s s ch:61 d c", slots=places, save_ok=0)
+    add("save-fails-twice", "save s s s s s s c", slots={}, save_ok=0)
+    return out
+
+
+def record_gameopt(uqm, exe, fonts_exe, strings_exe, package):
+    """What UQM draws on the save/load screen (golden/gameopt.c): each
+    scenario's steps, with what each drew and the flashing highlight after
+    it. The frames' counts and rectangles, the fonts' characters' metrics
+    and the joystick alphabet are read from the content (only the frames'
+    are kept)."""
+    import hashlib
+    import zipfile
+    ships = race_ships()
+    icons = [s["graphics"].get("icons") or "-" for s in ships]
+    frames = GAMEOPT_FRAMES + list(dict.fromkeys(i for i in icons if i != "-"))
+    tables = read_string_tables(strings_exe, package, lambda key: key == GAMEOPT_JOYALPHA)
+    joy = [bytes.fromhex(data)[:-1] if length else b"" for length, data in tables[GAMEOPT_JOYALPHA][1]]
+    with zipfile.ZipFile(package) as z, tempfile.TemporaryDirectory() as tmp:
+        index_file = os.path.join(tmp, "uqm.rmp")
+        with open(index_file, "wb") as f:
+            f.write(z.read("uqm.rmp"))
+        index = read_resource_index(strings_exe, index_file)
+        counts, rects = [], []
+        for res in frames:
+            ani_path = index[res][1]
+            lines = [l.split() for l in z.read(ani_path).decode("latin-1").splitlines() if l.strip()]
+            counts += [res, str(len(lines))]
+            for i, l in enumerate(lines):
+                png = z.read(os.path.dirname(ani_path) + "/" + l[0])
+                w, h = int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
+                rects.append(f"{res}:{i}:{l[3]}:{l[4]}:{w}:{h}")
+        glyph_lines = []
+        case_lines = []
+        for key in ("font.starcon", "font.tiny"):
+            path = index[key][1]
+            for n in z.namelist():
+                if n.startswith(path + "/") and not n.endswith("/") and "/" not in n[len(path) + 1:]:
+                    local = os.path.join(tmp, n)
+                    os.makedirs(os.path.dirname(local), exist_ok=True)
+                    with open(local, "wb") as f:
+                        f.write(z.read(n))
+            case_lines.append(f"font {path} {os.path.join(tmp, path)}")
+        case_file = os.path.join(tmp, "fonts.txt")
+        with open(case_file, "w") as f:
+            f.write("\n".join(case_lines) + "\n")
+        for line in subprocess.run([fonts_exe, case_file], capture_output=True, text=True,
+                                   check=True).stdout.splitlines():
+            v = json.loads(line)
+            glyph_lines.append(" ".join(f"{g[0]}:{g[5]}:{g[6]}:{g[4]}" for g in v["glyphs"]))
+    if len(glyph_lines) != 2:
+        raise RuntimeError("gameopt: the fonts didn't load")
+    scenarios = []
+    for sc in gameopt_scenarios():
+        month, day, year = sc["date"][1], sc["date"][2], sc["date"][0]
+        lines = [" ".join(counts), " ".join(rects), SCREENS_LEADING, *glyph_lines, *(j.hex() for j in joy),
+                 f"{month} {day} {year} {sc['mode']} {sc['bomb']}", " ".join(icons), str(sc["last"]),
+                 f"{sc['save_ok']} {sc['load_ok']}", gameopt_summary_line(sc["game"])]
+        lines += [gameopt_summary_line(sc["slots"].get(str(i))) for i in range(50)]
+        lines.append(" ".join(sc["steps"]))
+        out = subprocess.run([exe], input="\n".join(lines) + "\n", capture_output=True, text=True)
+        if out.returncode:
+            raise RuntimeError(f"gameopt {sc['name']} ({out.returncode}): {out.stdout[-300:]}{out.stderr}")
+        steps = [json.loads(x) for x in out.stdout.splitlines()]
+        if [s["step"] for s in steps] != sc["steps"]:
+            raise RuntimeError(f"gameopt {sc['name']}: steps {[s['step'] for s in steps]}")
+        scenarios.append(sc | {"drawn": [s["draw"] for s in steps], "flash": [s["flash"] for s in steps]})
+    data = header(uqm, ["tools/extract/golden/gameopt.c", "tools/extract/golden/screens.c", "src/uqm/gameopt.c",
+                        "src/uqm/getchar.c", "src/uqm/save.c", "src/uqm/sis.c", "src/uqm/util.c",
+                        "src/uqm/planets/lander.c", "src/uqm/build.c", "src/libs/graphics/font.c",
+                        "src/libs/strings/unicode.c"], [
+        "What UQM 0.8.0's own save/load screen draws, recorded by running "
+        "its PickGame (gameopt.c, with getchar.c's DoTextEntry, save.c's "
+        "SaveProblem, sis.c's status area, lander.c's InitLander and "
+        "util.c's boxes) with each drawing call recorded as screens.json's "
+        "are (tools/extract/golden/gameopt.c); the frames counted from the "
+        f"official content package (SHA-256 {CONTENT_SHA256}), the fonts by "
+        "their leading, and the StarCon and Tiny fonts' characters "
+        "(TextRect's widths) and the joystick alphabet (text.joyalpha) read "
+        "from it but not kept.",
+        "Each scenario: the slots (by number: a summary, the rest empty), "
+        "last (lastUsedSlot as the screen opens), save_ok and load_ok "
+        "(SaveGame's and LoadGame's results), game (the summary a save "
+        "writes, its name the one typed), date (the game's: the naming "
+        "line's), mode (the status message's: 0 the date, 1 the resource "
+        "units, the starbase's) and bomb (CHMMR_BOMB_STATE: the resource "
+        "units' UNLIMITED). A summary: activity, date [year, month, day], "
+        "name, ship (crew, fuel, landers, ru, elements, modules, drives, "
+        "jets, captain, ship as screens.json's), at (log_x, log_y), star "
+        "(the star FindStar finds there, universe units, or null), credits, "
+        "flags (shields bits 0-3, lander upgrades 4-6, the bomb 7), fleet "
+        "(races.h's names), devices (globdata.h's numbers), bio, planet "
+        "(SS.PlanetName). The place's cluster reads {cluster}.",
+        "steps: save and load open PickGame; u d l r s c pu pd home end del "
+        "bs a key (KEY_MENU_...); esc Escape (KEY_MENU_CANCEL and "
+        "KEY_MENU_EDIT_CANCEL); ch:HEX a character typed. drawn: each "
+        "step's calls, from its key until the next key is asked for, as "
+        "screens.json's, and [\"save\", x, y, width, height, CLIP] "
+        "(SaveContextFrame keeping that rectangle of the screen), "
+        "[\"restore\", x, y, width, height, CLIP] (a kept picture put back "
+        "there), [\"saved\", slot, name] (SaveGame), [\"loaded\", slot] "
+        "(LoadGame to load), [\"done\", success, lastUsedSlot] (PickGame "
+        "returned). flash: where the flashing highlight is after the step "
+        "(the slot's name while it's typed), or null. frames and rects as "
+        "screens.json's.",
+    ])
+    data["frames"] = dict(zip(counts[::2], map(int, counts[1::2])))
+    data["rects"] = {res: [] for res in frames}
+    for r in rects:
+        res, i, hx, hy, w, h = r.rsplit(":", 5)
+        data["rects"][res].append([-int(hx), -int(hy), int(w), int(h)])
+    data["scenarios"] = scenarios
+    return {"gameopt-screens": data}
+
+
 # ------------------------------------------------------------ the presentation player
 
 PRESENTATION_PROGRAM = os.path.join(HERE, "golden", "presentation.c")
@@ -11969,6 +12214,10 @@ def main():
             build(uqm, ENCOUNTER_PROGRAM, ENCOUNTER_LINK, encounter, extra=[SCREENS_STUBS],
                   libs=["-lm", "-Wl,--wrap=AnyButtonPress", "-Wl,--wrap=GetClusterName"],
                   includes=[os.path.join(HERE, "golden")])
+        gameopt = os.path.join(build_dir, "gameopt")
+        if args.content:
+            build(uqm, GAMEOPT_PROGRAM, GAMEOPT_LINK, gameopt, libs=["-lm", "-Wl,--wrap=WaitForAnyButton"],
+                  includes=[os.path.join(HERE, "golden")])
         presentation = os.path.join(build_dir, "presentation")
         if args.content:
             build(uqm, PRESENTATION_PROGRAM, PRESENTATION_LINK, presentation, extra=[UIO_FILES, SDL_STANDIN],
@@ -12049,6 +12298,7 @@ def main():
                      ("commtext", lambda: record_commtext(uqm, commtext, strings, args.content)),
                      ("screens", lambda: record_screens(uqm, screens, outfit, strings, args.content)),
                      ("encounter-screens", lambda: record_encounter(uqm, encounter, strings, args.content)),
+                     ("gameopt", lambda: record_gameopt(uqm, gameopt, fonts, strings, args.content)),
                      ("presentation", lambda: record_presentation(uqm, presentation, strings, args.content)),
                      ("credits", lambda: record_credits(uqm, credits, strings, fonts, args.content)),
                      ("report", lambda: record_report(uqm, report, strings, args.content)),
