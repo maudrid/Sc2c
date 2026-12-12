@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-12-12. Fixing the audits' findings (`docs/audits/findings.md`) is done: the owner's "do all the rest of the items now" (2026-12-11) ran to the list's end. Every item is fixed (findings.md's status line has each commit) but the owner's two questions (F68, F69) and the two Info ones (F70, F71, no action). Each batch was reviewed until a round found nothing that holds up (the last, on `352bf4b`, found one over-long comment line, rewrapped with this update). To report to the owner, then wait.
+**Last updated:** 2026-12-12. Fixing the audits' findings (`docs/audits/findings.md`) is done: the owner's "do all the rest of the items now" (2026-12-11) ran to the list's end. Every item is fixed (findings.md's status line has each commit) but the owner's two questions (F68, F69) and the two Info ones (F70, F71, no action). Each batch of code fixes was reviewed until a round found nothing in the code but wording (the last code round, on `352bf4b`, one over-long comment line, rewrapped in `ababc53`); the rounds after it reviewed this file's update, finding wording only (dropped notes, an overclaim), fixed in `440d989` and the commit after it. To report to the owner, then wait.
 
 ## Where things are
 
@@ -70,8 +70,8 @@ Accuracy review 1 is reported (its round 5 question waits: *Decisions waiting*).
 - **Backlog:** guests' alien hulls (`design.md`, "Backlog"), not to be built now.
 - **Push freely.** The owner said (2026-11-12) to push whenever; commit and push as work goes.
 - **Mind the usage budget.** Each item has cost a builder subagent, up to five review rounds and an independent review (mutation testing and probes), often an hour or more of agents. Keep rounds short when they're only finding wording, and say what's running.
-- **Bisecting the findings' fixes:** F40's commit `29a2d9a` doesn't build on its own (its test uses F41's parameter); skip it in a bisect.
-- **A timing flake:** a `SnapshotCodecTests` timing test failed once (17.9 µs against its 15) and passed on the rerun; rerun before chasing it.
+- **Bisecting the findings' fixes:** F40's commit `29a2d9a` carries F41's test, which uses F41's `expectedSize` parameter, so its tests don't build on their own (`src/` does); skip it in a bisect.
+- **A timing flake:** `SnapshotCodecTests`' encoding-time check (`EncodingDoesntAllocateAndBothWaysTakeMicroseconds`) failed once (17.9 µs against its 15) and passed on the rerun; rerun before chasing it.
 - **Loop guards are mutation-tested in a cage.** A test run with a loop guard taken out (and the random's tracing on) ate all memory and took the machine down (2026-12-12). Run such a mutation only in a scratch clone, as `(export DOTNET_GCHeapHardLimit=0x40000000; timeout -k 5 120 dotnet test ...)`, and tell reviewers the same.
 - **Subagents get cut off.** Builders sometimes hand back mid-loop; their reviewer may still be running and leave a mutated file in the tree. Check `git status` and running agents before going on, and have the reviewer finish and restore rather than reverting its files yourself.
 
