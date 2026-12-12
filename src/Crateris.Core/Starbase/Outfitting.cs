@@ -231,10 +231,10 @@ public sealed class Outfitting
     /// ChangeFuelQuantity: up to what the tanks hold, the wallet affords
     /// (whole units) and the ship has; refused if that's nothing. Paid by
     /// the whole units in it: UQM's truncation, for UQM's whole-unit
-    /// changes. A part of a unit (fuel made fractional in the visit by a
-    /// gift in hundredths, docs/differences.md row 79) is paid as a whole
-    /// one bought and refunded as nothing sold, not had free (audit
-    /// finding F63).
+    /// changes. A part of a unit, should the fuel ever be fractional here
+    /// (Open rounds it, and fuel is given in whole units), is paid as a
+    /// whole one bought and refunded as nothing sold, not had free: a
+    /// safeguard (audit finding F63).
     /// </summary>
     private bool FuelChange(int incr)
     {

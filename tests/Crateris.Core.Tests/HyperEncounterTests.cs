@@ -372,7 +372,7 @@ public class HyperEncounterTests
     // Audit finding F60: a new group whose roller is out of every place its sphere could be drawn at (a hand-made
     // save's) goes, its place not drawn for ever.
     [Fact]
-    public void ANewGroupItsRollerCantPlaceGoes()
+    public async Task ANewGroupItsRollerCantPlaceGoes()
     {
         var world = Players(null, ("a", 9000, 300));
         world.EncounterRaces = new HashSet<string>();   // no new rolls
@@ -381,7 +381,7 @@ public class HyperEncounterTests
         e.OriginX = 100;
         e.OriginY = 100;
         e.Radius = 50;
-        Assert.True(Task.Run(() => Frames(world, 1)).Wait(TimeSpan.FromSeconds(10)), "the place was drawn for ever");
+        await Task.Run(() => Frames(world, 1)).WaitAsync(TimeSpan.FromSeconds(10));   // a TimeoutException: drawn for ever
         Assert.DoesNotContain(e, world.Encounters!.List);
         // One whose roller is in reach is placed in its sphere.
         var near = Group(world, "SPATHI_SHIP", 9000, 300, "a", ships: 0);
@@ -796,17 +796,17 @@ public class HyperEncounterTests
         world.PutInSystem("g", host.SystemStar!.Value);
         var guest = world.Find("g")!.Ship;
         host.Flight.Fuel = 1000;
-        spin.Fuel = 990;   // burnt by the drift
+        spin.Fuel = 950;   // burnt by the drift
         guest.Flight.Fuel = 0;
         Assert.Equal(1000u, world.Snapshot().Ships.Single(s => s.Id == "h").Fuel);
-        Assert.Equal(TradeRefusal.None, world.Give(new Gift("h", "g", 0, new int[8], 0, Fuel: 995)));
-        Assert.Equal((5u, 0u, 995u), (host.Flight.Fuel, spin.Fuel, guest.Flight.Fuel));
+        Assert.Equal(TradeRefusal.None, world.Give(new Gift("h", "g", 0, new int[8], 0, Fuel: 1000)));
+        Assert.Equal((0u, 0u, 1000u), (host.Flight.Fuel, spin.Fuel, guest.Flight.Fuel));
         Assert.Equal(TradeRefusal.None, world.Give(new Gift("g", "h", 0, new int[8], 0, Fuel: 400)));
-        Assert.Equal((405u, 400u, 595u), (host.Flight.Fuel, spin.Fuel, guest.Flight.Fuel));
+        Assert.Equal((400u, 400u, 600u), (host.Flight.Fuel, spin.Fuel, guest.Flight.Fuel));
         for (int i = 0; i < 100 && host.Spin is not null; ++i)
             world.Step();
         Assert.Null(host.Spin);
-        Assert.Equal((405u, 595u), (host.Flight.Fuel, guest.Flight.Fuel));
+        Assert.Equal((400u, 600u), (host.Flight.Fuel, guest.Flight.Fuel));
     }
 
     [ContentFact]

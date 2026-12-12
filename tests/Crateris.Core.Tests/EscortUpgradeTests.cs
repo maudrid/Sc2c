@@ -216,7 +216,7 @@ public class EscortUpgradeTests
         Assert.Equal(Fuel.Reserve + 2 * Fuel.TankSize, ship.Fuel);
     }
 
-    // Audit finding F63: fuel made fractional in a visit (a gift in hundredths) is bought by the whole units it
+    // Audit finding F63's safeguard: fractional fuel in the outfitting (none reaches it in play) is bought by the whole units it
     // starts, and sold for the whole units it ends, so a part of a unit is never had free.
     [Fact]
     public void APartOfAFuelUnitIsPaidAsAWholeOne()

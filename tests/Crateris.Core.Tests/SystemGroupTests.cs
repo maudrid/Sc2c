@@ -262,7 +262,7 @@ public class SystemGroupTests
     // Audit finding F60, its review: a group (a hand-made save's) whose captains have all 16 names is met, each new
     // name drawn ending, not drawn for ever.
     [ContentFact]
-    public void AGroupWithEveryCaptainsNameTakenIsMet()
+    public async Task AGroupWithEveryCaptainsNameTakenIsMet()
     {
         var world = CoopWorld();
         world.TraceSystemRandom = false;   // a draw for ever would fill memory with its trace
@@ -275,9 +275,9 @@ public class SystemGroupTests
         var ships = sg.ShipsOf(d, g)!;
         var names = Enumerable.Range(5, 16).Append(5).ToList();
         ships.SetShips(names.Select(_ => 10), names);
-        var meeting = Task.Run(() => sg.StartMeeting(d, g, "h"));
-        Assert.True(meeting.Wait(TimeSpan.FromSeconds(10)), "the names were drawn for ever");
-        Assert.Equal(names, meeting.Result!.Captains);
+        // A TimeoutException: the names drawn for ever.
+        var met = await Task.Run(() => sg.StartMeeting(d, g, "h")).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(names, met!.Captains);
     }
 
     // ---- The co-op game's rules (our own) ----

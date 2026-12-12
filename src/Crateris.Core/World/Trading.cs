@@ -93,7 +93,7 @@ public enum TradeRefusal : byte
 /// rows 11, 19, 22 and 79): resource units and Melnorme credits,
 /// anywhere; minerals by element category and bio data, to a player in
 /// the same solar system, the minerals up to the room in the receiver's
-/// storage bays; fuel (in UQM's 1/100 units, FuelOnBoard's) to a player
+/// storage bays; fuel (in UQM's 1/100 units, FuelOnBoard's, whole units of them: audit finding F63) to a player
 /// close by (<see cref="CloseBy"/>), up to the room in the receiver's
 /// tanks (the stage 3b-2 plan's item 3); and a device the giver's ship
 /// holds (by globdata.h's number, <see cref="NoDevice"/> for none) to a

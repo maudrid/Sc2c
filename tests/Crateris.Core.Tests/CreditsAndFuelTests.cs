@@ -96,8 +96,8 @@ public class CreditsAndFuelTests
         world.Host.Ship.Hold.Credits = 100;
         Assert.Equal(TradeRefusal.None, world.Give(Credits("h", "guest", 60)));
         uint before = guest.Ship.Flight.Fuel;
-        Assert.Equal(TradeRefusal.None, world.Give(Fuel("h", "guest", 250)));
-        Assert.Equal((60u, before + 250), (guest.Ship.Hold.Credits, guest.Ship.Flight.Fuel));
+        Assert.Equal(TradeRefusal.None, world.Give(Fuel("h", "guest", 200)));
+        Assert.Equal((60u, before + 200), (guest.Ship.Hold.Credits, guest.Ship.Flight.Fuel));
         Assert.NotNull(world.MeetingOf("guest")?.Talk);   // still talking
         // And the one in the talk gives back (the world doesn't refuse it; their screen waits for the talk's end).
         Assert.Equal(TradeRefusal.None, world.Give(Credits("guest", "h", 10)));
@@ -112,9 +112,14 @@ public class CreditsAndFuelTests
         var guest = world.Find("guest")!.Ship;
         host.Flight.Fuel = 3000;
         guest.Flight.Fuel = 0;
-        Assert.Equal(TradeRefusal.None, world.Give(Fuel("h", "guest", 1234)));
-        Assert.Equal((1766u, 1234u), (host.Flight.Fuel, guest.Flight.Fuel));
-        Assert.Equal("12.34 units of fuel", world.TakeGifts().Single().Describe());
+        // Whole units only, as the giving screen gives them (audit finding F63: hundredths would be rounded up as
+        // each ship's outfitting opens).
+        Assert.Equal(TradeRefusal.Nothing, world.Give(Fuel("h", "guest", 1234)));
+        Assert.Equal((3000u, 0u), (host.Flight.Fuel, guest.Flight.Fuel));
+        Assert.Equal(TradeRefusal.None, world.Give(Fuel("h", "guest", 1200)));
+        Assert.Equal((1800u, 1200u), (host.Flight.Fuel, guest.Flight.Fuel));
+        Assert.Equal("12 units of fuel", world.TakeGifts().Single().Describe());
+        Assert.Equal("12.34 units of fuel", Fuel("h", "guest", 1234).Describe());
         // A unit further either way: too far.
         guest.Flight.PlaceAtUniverse(4064, 4000);
         Assert.Equal(TradeRefusal.TooFar, world.Give(Fuel("h", "guest", 100)));
@@ -131,13 +136,13 @@ public class CreditsAndFuelTests
         world.PutInOrbit("guest", Sol, Earth, Luna);
         Assert.Equal(TradeRefusal.None, world.Give(Fuel("h", "guest", 100)));
         // Up to the giver's fuel and the receiver's room.
-        Assert.Equal(TradeRefusal.NotEnough, world.Give(Fuel("h", "guest", host.Flight.Fuel + 1)));
-        guest.Flight.Fuel = guest.Flight.FuelCapacity - 50;
-        Assert.Equal(TradeRefusal.NoTankRoom, world.Give(Fuel("h", "guest", 51)));
+        Assert.Equal(TradeRefusal.NotEnough, world.Give(Fuel("h", "guest", host.Flight.Fuel + 100)));
+        guest.Flight.Fuel = guest.Flight.FuelCapacity - 100;
+        Assert.Equal(TradeRefusal.NoTankRoom, world.Give(Fuel("h", "guest", 200)));
         uint hostFuel = host.Flight.Fuel;
-        Assert.Equal(TradeRefusal.None, world.Give(Fuel("h", "guest", 50)));
-        Assert.Equal((hostFuel - 50, guest.Flight.FuelCapacity), (host.Flight.Fuel, guest.Flight.Fuel));
-        Assert.Equal(TradeRefusal.NoTankRoom, world.Give(Fuel("h", "guest", 1)));
+        Assert.Equal(TradeRefusal.None, world.Give(Fuel("h", "guest", 100)));
+        Assert.Equal((hostFuel - 100, guest.Flight.FuelCapacity), (host.Flight.Fuel, guest.Flight.Fuel));
+        Assert.Equal(TradeRefusal.NoTankRoom, world.Give(Fuel("h", "guest", 100)));
         // Fuel's refusals have their reasons.
         Assert.Contains("close by", Gift.Why(TradeRefusal.TooFar));
         Assert.Contains("fuel tanks", Gift.Why(TradeRefusal.NoTankRoom));
@@ -157,7 +162,7 @@ public class CreditsAndFuelTests
         guest.Flight.Fuel = kit - 200;   // room for 2 units
         host.Flight.Fuel = host.Flight.FuelCapacity;
         Assert.True(host.Flight.Fuel > Hyperspace.Fuel.TankSize + 200);   // enough to give past either room
-        Assert.Equal(TradeRefusal.NoTankRoom, world.Give(Fuel("h", "guest", 201)));
+        Assert.Equal(TradeRefusal.NoTankRoom, world.Give(Fuel("h", "guest", 300)));
         // A tank bought: room for it too, the giving screen agreeing, and no more.
         guest.Modules.SetModule(3, ShipModules.FuelTank);
         guest.Refit();
@@ -167,11 +172,11 @@ public class CreditsAndFuelTests
         me.Observe(world.Snapshot());
         me.ToggleTrade();
         Assert.Equal(52, me.Trade!.Follow(me.Snapshot, "h").TankRoom);
-        Assert.Equal(TradeRefusal.NoTankRoom, world.Give(Fuel("h", "guest", 5201)));
+        Assert.Equal(TradeRefusal.NoTankRoom, world.Give(Fuel("h", "guest", 5300)));
         uint hostFuel = host.Flight.Fuel;
         Assert.Equal(TradeRefusal.None, world.Give(Fuel("h", "guest", 5200)));
         Assert.Equal((tanks, hostFuel - 5200), (guest.Flight.Fuel, host.Flight.Fuel));
-        Assert.Equal(TradeRefusal.NoTankRoom, world.Give(Fuel("h", "guest", 1)));
+        Assert.Equal(TradeRefusal.NoTankRoom, world.Give(Fuel("h", "guest", 100)));
     }
 
     [Fact]

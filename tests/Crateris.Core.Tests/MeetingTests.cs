@@ -552,21 +552,20 @@ public class MeetingTests
         var m = world.MeetingOf("h")!;
         Assert.Equal(MeetingStep.Spin, m.Step);
         var ship = world.Host.Ship;
-        ship.Flight.Fuel = 1000;
-        ship.Spin!.Fuel = 995;                      // 5 burnt by the drift so far
+        ship.Flight.Fuel = 1100;
+        ship.Spin!.Fuel = 1000;                     // 100 burnt by the drift so far
         guest.Flight.Fuel = 0;
         // What the snapshot sends (the gauge, the giving screen's limit): the spin's.
-        Assert.Equal(995u, world.Snapshot().Ships.Single(s => s.Id == "h").Fuel);
-        Assert.Equal(TradeRefusal.NotEnough, world.Give(new Gift("h", "g", 0, new int[8], 0, Fuel: 1000)));
-        Assert.Equal(TradeRefusal.NotEnough, world.Give(new Gift("h", "g", 0, new int[8], 0, Fuel: 996)));
-        Assert.Equal((1000u, 995u, 0u), (ship.Flight.Fuel, ship.Spin.Fuel, guest.Flight.Fuel));
-        Assert.Equal(TradeRefusal.None, world.Give(new Gift("h", "g", 0, new int[8], 0, Fuel: 995)));
-        Assert.Equal((5u, 0u, 995u), (ship.Flight.Fuel, ship.Spin.Fuel, guest.Flight.Fuel));
+        Assert.Equal(1000u, world.Snapshot().Ships.Single(s => s.Id == "h").Fuel);
+        Assert.Equal(TradeRefusal.NotEnough, world.Give(new Gift("h", "g", 0, new int[8], 0, Fuel: 1100)));
+        Assert.Equal((1100u, 1000u, 0u), (ship.Flight.Fuel, ship.Spin.Fuel, guest.Flight.Fuel));
+        Assert.Equal(TradeRefusal.None, world.Give(new Gift("h", "g", 0, new int[8], 0, Fuel: 1000)));
+        Assert.Equal((100u, 0u, 1000u), (ship.Flight.Fuel, ship.Spin.Fuel, guest.Flight.Fuel));
         for (int i = 0; i < 100 && m.Step == MeetingStep.Spin; ++i)
             Frames(world, 1);
         Assert.NotEqual(MeetingStep.Spin, m.Step);
-        // At its end the ship has the spin's fuel: none; the 995 given are the guest's, no more, no less.
-        Assert.Equal((0u, 995u), (ship.Flight.Fuel, guest.Flight.Fuel));
+        // At its end the ship has the spin's fuel: none; the 1000 given are the guest's, no more, no less.
+        Assert.Equal((0u, 1000u), (ship.Flight.Fuel, guest.Flight.Fuel));
     }
 
     [ContentFact]
@@ -603,7 +602,7 @@ public class MeetingTests
         Assert.Equal(TradeRefusal.None, world.Give(gift));   // the screen's most, taken
         // Conserved: the guest's 1000 are what the host's fuel will be by; the flight's up to its tanks.
         Assert.Equal((4000u, cap - 10, cap), (guest.Flight.Fuel, ship.Spin.Fuel, ship.Flight.Fuel));
-        Assert.Equal(TradeRefusal.NoTankRoom, world.Give(new Gift("g", "h", 0, new int[8], 0, Fuel: 11)));
+        Assert.Equal(TradeRefusal.NoTankRoom, world.Give(new Gift("g", "h", 0, new int[8], 0, Fuel: 100)));
         // A save meanwhile (the flight's place and fuel) stays within the tanks (review round 3).
         var saved = HostSave.FromJson(HostSave.ToJson(world), Systems.Value, TestContent.Shapes);
         Assert.Equal(cap, saved.Host.Ship.Flight.Fuel);

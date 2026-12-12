@@ -906,8 +906,8 @@ public class StarbaseTests
         world.Give(new Gift("guest", "host", 0, none, 0, Fuel: 200));
         Assert.Equal(new[] { new ScreenOp(ScreenOpKind.Gauges, 0, 200, 0), new ScreenOp(ScreenOpKind.RedistributeFuel) },
             Drawn(world).Single().Ops);
-        // Hundredths to or from a docked player are refused (audit finding F63): the outfitting would round them up
-        // each time it opens (between players not docked they go: CreditsAndFuelTests).
+        // Hundredths to or from a docked player are refused, as anywhere (audit finding F63): the outfitting would
+        // round them up each time it opens.
         uint hostFuel = host.Ship.Flight.Fuel;
         Assert.Equal(TradeRefusal.Nothing, world.Give(new Gift("guest", "host", 0, none, 0, Fuel: 50)));
         Assert.Equal(TradeRefusal.Nothing, world.Give(new Gift("host", "guest", 0, none, 0, Fuel: 50)));
