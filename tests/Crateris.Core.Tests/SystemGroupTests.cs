@@ -259,17 +259,13 @@ public class SystemGroupTests
         }
     }
 
-    // ---- The co-op game's rules (our own) ----
-
-    private const int UrQuanStar = 311, UrQuanStar2 = 321, SpathiStar = 336, SolStar = 82;
-
-    // A world whose every race's groups fly, the players' numbers traced.
     // Audit finding F60, its review: a group (a hand-made save's) whose captains have all 16 names is met, each new
     // name drawn ending, not drawn for ever.
     [ContentFact]
     public void AGroupWithEveryCaptainsNameTakenIsMet()
     {
         var world = CoopWorld();
+        world.TraceSystemRandom = false;   // a draw for ever would fill memory with its trace
         int star = Systems.Value.Map.Stars.Single(x => x.Special == SystemGroups.SaMatra).Number;
         world.PutInSystem("h", star);
         Run(world);
@@ -279,10 +275,16 @@ public class SystemGroupTests
         var ships = sg.ShipsOf(d, g)!;
         var names = Enumerable.Range(5, 16).Append(5).ToList();
         ships.SetShips(names.Select(_ => 10), names);
-        var met = sg.StartMeeting(d, g, "h")!;
-        Assert.Equal(names, met.Captains);
+        var meeting = Task.Run(() => sg.StartMeeting(d, g, "h"));
+        Assert.True(meeting.Wait(TimeSpan.FromSeconds(10)), "the names were drawn for ever");
+        Assert.Equal(names, meeting.Result!.Captains);
     }
 
+    // ---- The co-op game's rules (our own) ----
+
+    private const int UrQuanStar = 311, UrQuanStar2 = 321, SpathiStar = 336, SolStar = 82;
+
+    // A world whose every race's groups fly, the players' numbers traced.
     private static GameWorld CoopWorld(params string[] guests)
     {
         var world = NewWorld();

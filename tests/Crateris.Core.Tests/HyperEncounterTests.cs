@@ -376,11 +376,12 @@ public class HyperEncounterTests
     {
         var world = Players(null, ("a", 9000, 300));
         world.EncounterRaces = new HashSet<string>();   // no new rolls
+        world.TraceHyperspaceRandom = false;   // a draw for ever would fill memory with its trace
         var e = Group(world, "SPATHI_SHIP", 100, 100, "a", ships: 0);
         e.OriginX = 100;
         e.OriginY = 100;
         e.Radius = 50;
-        Frames(world, 1);
+        Assert.True(Task.Run(() => Frames(world, 1)).Wait(TimeSpan.FromSeconds(10)), "the place was drawn for ever");
         Assert.DoesNotContain(e, world.Encounters!.List);
         // One whose roller is in reach is placed in its sphere.
         var near = Group(world, "SPATHI_SHIP", 9000, 300, "a", ships: 0);

@@ -2009,7 +2009,11 @@ public sealed partial class GameWorld
         bool device = gift.Device != Gift.NoDevice;
         if (gift.Minerals.Count != ShipHold.Categories || gift.Minerals.Any(m => m < 0) || gift.BioData < 0
                 || (gift.ResourceUnits == 0 && gift.Credits == 0 && gift.Fuel == 0 && !gift.Cargo && !device)
-                || (device && Story?.Rules.Devices.IsHeld(gift.Device) != true))
+                || (device && Story?.Rules.Devices.IsHeld(gift.Device) != true)
+                // Fuel to or from a ship in a starbase visit in whole units, as the giving screen gives it: the
+                // outfitting rounds the fuel to the nearest unit each time it opens, so hundredths given there would
+                // make fuel from nothing (audit finding F63). Elsewhere the wire's hundredths stand (row 79).
+                || (gift.Fuel % Hyperspace.Fuel.Scale != 0 && (giver.Ship.Visit is not null || taker.Ship.Visit is not null)))
             return TradeRefusal.Nothing;
         var from = giver.Ship.Hold;
         var to = taker.Ship.Hold;
