@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-12-12. The audits' findings are done (every item fixed or decided) and accuracy review 1 is folded into both audits' files (the owner's go-ahead). The owner then asked for the plan for the remaining stages: `docs/plans/stage-6.md` (6a the menus, 6b the star map and radar, 6c audio) is drafted, from one research pass, with 34 questions for the owner, each with a recommendation; being reviewed. Nothing of it is built.
+**Last updated:** 2026-12-12. The audits' findings are done (every item fixed or decided) and accuracy review 1 is folded into both audits' files (the owner's go-ahead). The owner then asked for the plan for the remaining stages: `docs/plans/stage-6.md` (6a the menus, 6b the star map and radar, 6c audio) is drafted, from one research pass, with 35 questions for the owner, each with a recommendation; being reviewed. Nothing of it is built.
 
 ## Where things are
 
