@@ -192,6 +192,30 @@ public class SaveScreenDrawingTests
     }
 
     /// <summary>
+    /// The summary's status line as the game is now: a date set after the
+    /// screen opened is the one drawn when the cursor moves onto a save.
+    /// </summary>
+    [Fact]
+    public void TheSummarysStatusLineDrawsTheGameAsItIsNow()
+    {
+        var save = Summary(Scenario("places").GetProperty("slots").GetProperty("1")).Summary;
+        var slots = new SaveSummary?[SaveSlots.SlotCount];
+        slots[1] = save;
+        var model = new SaveScreen(false, SavePick.Slot(0), slots, null, null);
+        var canvas = new UqmCanvas(FrameCount, FrameRect, Leading);
+        var screen = new SaveScreenDrawing(canvas, model, new SaveScreenGame(2155, 3, 4, StatusMessageMode.Date, 0, "", ""),
+            StarbaseScreensTests.Placeholder, f => throw new InvalidOperationException("no text measured"),
+            s => new SummaryPlace("", 0, 0, ""), _ => null, _ => -1, () => (model.Slots, model.Autosaves));
+        screen.Open();
+        screen.Game = screen.Game with { Year = 2157, Month = 9, Day = 21 };
+        int from = canvas.Drawn.Count;
+        Assert.Equal(SaveScreenResult.Moved, screen.Press(SaveKey.Down));
+        var texts = canvas.Drawn.Skip(from).Where(d => d.Kind == UqmDrawKind.Text).Select(d => d.Text).ToList();
+        Assert.Contains(texts, t => t.EndsWith(" 21\u00b72157", StringComparison.Ordinal));
+        Assert.DoesNotContain(texts, t => t.EndsWith(" 04\u00b72155", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// The game under the screen as it is now (the world runs on under it):
     /// a date set after the screen opened is the one the naming line draws.
     /// </summary>
