@@ -323,7 +323,7 @@ public class SaveSummaryTests
         // An edited file whose summary never closes: the reading gives up at 1 MiB, not reading on without end.
         var endless = new EndlessAfter(Encoding.UTF8.GetBytes("{\"version\":20,\"summary\":{\"players\":[\""), chunk: 64 * 1024);
         Assert.Null(HostSave.ReadSummary(endless));
-        Assert.InRange(endless.Position, 1024 * 1024, 2 * 1024 * 1024);
+        Assert.Equal(1024 * 1024, endless.Position);   // 16 KiB doubled to 1 MiB, then given up: never past it
     }
 
     [Theory]

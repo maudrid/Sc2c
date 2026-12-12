@@ -19,7 +19,7 @@ Each item says what to try, the headless runs that show it (each checked by hand
 
 ## Set up
 
-As for stage 3b-2 (`docs/how-to-try/stage-3b-2.md`): build the game (`dotnet build game/Crateris.Game.csproj`) and point `CRATERIS_CONTENT` (or `--content PATH`) at the UQM content package. The commands below are written `godot --path game -- ...`; use the Godot 4 .NET (mono) build, with `--headless` for the headless runs. Each run is a host: give it `--host --no-upnp --id host --name Host --save FILE`, the save a scratch file of its own (without a `--save`, `--start-state`, `--start-date` and the like given with no `--start-*` place change the game the host loads, the newest autosave in `user://saves`).
+As for stage 3b-2 (`docs/how-to-try/stage-3b-2.md`): build the game (`dotnet build game/Crateris.Game.csproj`) and point `CRATERIS_CONTENT` (or `--content PATH`) at the UQM content package. The commands below are written `godot --path game -- ...`; use the Godot 4 .NET (mono) build, with `--headless` for the headless runs. Each run is a host: give it `--host --no-upnp --id host --name Host --save FILE`, the save a scratch file of its own (without a `--save`, `--start-state`, `--start-date` and the like given with no `--start-*` place change the game the host loads: the newest autosave in the saves folder, `user://saves` or `--saves DIR`, or a new game if it has none, autosaved there).
 
 The testing options this stage adds or changes (`game/scripts/Options.cs`'s summary lists them all):
 
