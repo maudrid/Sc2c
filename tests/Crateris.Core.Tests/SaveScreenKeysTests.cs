@@ -73,6 +73,16 @@ public class SaveScreenKeysTests
     }
 
     [Fact]
+    public void ASelectKeyPressedAfreshWasLetGoThoughItsComingUpWasMissed()
+    {
+        var keys = new SaveScreenKeys();
+        keys.Down(SaveInputKey.Space, ' ', false, List);
+        // Its coming up missed (the window left with it held): a fresh press types, and its repeats too.
+        Assert.Equal(((SaveKey?)null, " "), keys.Down(SaveInputKey.Space, ' ', false, Naming));
+        Assert.Equal(((SaveKey?)null, " "), keys.Down(SaveInputKey.Space, ' ', true, Naming));
+    }
+
+    [Fact]
     public void AnotherKeyComingUpDoesntLetTheSelectKeyGo()
     {
         var keys = new SaveScreenKeys();

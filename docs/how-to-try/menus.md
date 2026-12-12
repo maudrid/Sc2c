@@ -20,7 +20,7 @@ CRATERIS_CONTENT=~/Downloads/uqm-0.8.0-content.uqm python3 tools/run_tests.py   
 CRATERIS_CONTENT=~/Downloads/uqm-0.8.0-content.uqm python3 tools/test_network.py
 ```
 
-The save/load screen's drawing is checked call for call against UQM's own (`tests/golden/gameopt-screens.json`, recorded by running UQM's `PickGame` with each drawing call written down: `python3 tools/extract/golden_uqm.py --uqm ../uqm-0.8.0/sc2 --content PATH --only gameopt` records it again). Its keys are in `SaveScreenTests`, `TextEntryTests` and `SaveScreenScriptTests` (topic `world`), its drawing in `SaveScreenDrawingTests` (topic `drawing`). The network test saves to a slot of a scratch `--saves` folder from the Save screen and reads the slot's summary back, opens the Load screen on it, and checks that a testing start without `--saves` can't save to a slot.
+The save/load screen's drawing is checked call for call against UQM's own (`tests/golden/gameopt-screens.json`, recorded by running UQM's `PickGame` with each drawing call written down: `python3 tools/extract/golden_uqm.py --uqm ../uqm-0.8.0/sc2 --content PATH --only gameopt` records it again). Its keys are in `SaveScreenTests`, `TextEntryTests`, `SaveScreenKeysTests` and `SaveScreenScriptTests` (topic `world`), its drawing in `SaveScreenDrawingTests` (topic `drawing`). The network test saves to a slot of a scratch `--saves` folder from the Save screen and reads the slot's summary back, opens the Load screen on it, and checks that a testing start without `--saves` can't save to a slot, with a `--save` file or without.
 
 ## The save/load screen (item 2)
 
@@ -38,7 +38,7 @@ godot --path game -- --host --skip-intro --start-docked --saves /tmp/crateris-sa
 
 Open it with `--save-screen load` for the Load screen: an empty slot is refused (nothing happens), and with autosaves in the folder a page of them comes before slot 0 (Up from slot 0), numbered A1 to A3. Loading into the running game comes with item 4: a load picked shows "Loading . . ." for a second and goes back to the list, the status saying so.
 
-Without `--saves`, a testing start (`--start-docked` here) saves nowhere: a save shows "Unable to save game!" until a key, then the list again.
+Without `--saves`, a testing start (`--start-docked` here) saves to no slot, even with a `--save` file (that takes only its autosave): a save shows "Unable to save game!" until a key, then the list again.
 
 Headless, keys can be given one a frame with `--save-screen-keys`, for instance:
 

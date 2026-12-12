@@ -38,6 +38,8 @@ public sealed class SaveScreenKeys
     {
         if (echo && _selectHeld == input)
             return null;
+        if (_selectHeld == input)
+            _selectHeld = null;   // pressed afresh: it was let go, its coming up missed (the window left meanwhile)
         bool naming = state == SaveScreenState.Naming;
         SaveKey? key = input switch
         {

@@ -192,6 +192,29 @@ public class SaveScreenDrawingTests
     }
 
     /// <summary>
+    /// The game under the screen as it is now (the world runs on under it):
+    /// a date set after the screen opened is the one the naming line draws.
+    /// </summary>
+    [ContentFact]
+    public void TheNamingLineDrawsTheGameAsItIsNow()
+    {
+        var content = Loaded.Value;
+        var model = new SaveScreen(true, SavePick.Slot(0), new SaveSummary?[SaveSlots.SlotCount], null, content.Joy);
+        var canvas = new UqmCanvas(FrameCount, FrameRect, Leading);
+        var screen = new SaveScreenDrawing(canvas, model, new SaveScreenGame(2155, 3, 4, StatusMessageMode.Date, 0, "", ""),
+            StarbaseScreensTests.Placeholder, f => f == "starcon" ? content.StarCon : content.Tiny,
+            s => new SummaryPlace("", 0, 0, ""), _ => null, _ => -1, () => (model.Slots, model.Autosaves));
+        screen.Open();
+        screen.Game = screen.Game with { Year = 2157, Month = 9, Day = 21 };
+        int from = canvas.Drawn.Count;
+        screen.Press(SaveKey.Select);
+        Assert.Equal(SaveScreenState.Naming, model.State);
+        var texts = canvas.Drawn.Skip(from).Where(d => d.Kind == UqmDrawKind.Text).Select(d => d.Text).ToList();
+        Assert.Contains(texts, t => t.Contains("21\u00b72157", StringComparison.Ordinal));
+        Assert.DoesNotContain(texts, t => t.Contains("2155", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// The port's screen, step by step as UQM's: each step's drawing calls
     /// are UQM's, the flashing highlight where UQM's was, and the saves,
     /// loads and the screen's end (with the last slot used) as UQM's were.

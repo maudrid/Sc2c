@@ -74,8 +74,8 @@ public partial class Main
         return true;
     }
 
-    // The game the screen draws over (the date, RU or date, the bomb): taken each frame, as the world runs on under the
-    // screen (UQM's stands still), so the naming line's date is the date the save gets.
+    // The game the screen draws over (the date, RU or date, the bomb): taken each frame for the next redraw, as the world
+    // runs on under the screen (UQM's stands still), so the naming line, redrawn as the name is kept, has the save's date.
     private SaveScreenGame SaveScreenGameNow(GameStrings strings)
     {
         var clock = _host!.World.Clock;
