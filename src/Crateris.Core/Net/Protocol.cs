@@ -361,6 +361,20 @@ public static class Protocol
     /// <summary>The words of a version mismatch, as the host and the client each say it.</summary>
     public static string VersionMismatch(int host, int client) => $"Version mismatch: host {host}, you {client}.";
 
+    /// <summary>The longest player id and name, in characters (an id as gifts take it, <see cref="Gift.MaxId"/>).</summary>
+    public const int MostIdChars = Gift.MaxId, MostNameChars = 64;
+
+    /// <summary>
+    /// What's wrong with a player id and name, or null: an id from 1 to <see cref="MostIdChars"/> characters, a
+    /// name of at most <see cref="MostNameChars"/>, neither with a control character (audit finding F62). The host
+    /// refuses a hello's that aren't; the client checks its own before it says hello.
+    /// </summary>
+    public static string? PlayerProblem(string id, string name) =>
+        id.Length is 0 or > MostIdChars ? $"A player id has 1 to {MostIdChars} characters, not {id.Length}."
+        : name.Length > MostNameChars ? $"A player name has at most {MostNameChars} characters, not {name.Length}."
+        : id.Any(char.IsControl) || name.Any(char.IsControl) ? "A player id or name has a control character."
+        : null;
+
     /// <summary>
     /// A welcome packet as the client reads it: one from a host of another
     /// version is a refusal saying so, its message not read (its shape may

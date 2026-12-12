@@ -308,7 +308,7 @@ public partial class Main : Node2D
         _about = new AboutScreen(ProjectSettings.GlobalizePath("user://")) { Visible = _options.ShowAbout };
         _screens.AddChild(_about);
 
-        _name = _options.Name ?? System.Environment.UserName;
+        _name = _options.Name ?? new string(System.Environment.UserName.Where(c => !char.IsControl(c)).Take(Protocol.MostNameChars).ToArray());
         _playerId = _options.PlayerId ?? LoadOrCreatePlayerId();
         _savePath = _options.SavePath ?? ProjectSettings.GlobalizePath("user://host-save.json");
 
@@ -564,8 +564,8 @@ public partial class Main : Node2D
             GD.PrintErr("The player id couldn't be read: a new one for this run only.");
             return Guid.NewGuid().ToString("N");
         }
-        if (saved is not null)
-            return saved;
+        if (saved is not null && Protocol.PlayerProblem(saved, "") is null)
+            return saved;   // one no host would take (too long, a control character) is made again (audit finding F62)
         string id = Guid.NewGuid().ToString("N");
         if (!SaveFiles.TryWrite(path, id, out string? error))
             GD.PrintErr($"The player id couldn't be kept ({error}): a new one next time.");

@@ -474,8 +474,8 @@ public sealed class StoryState
     /// <summary>Sets the fuel price (FuelCost; UQM never changes it after the start).</summary>
     public void SetFuelCost(int cost)
     {
-        if (cost < 1 || cost > ushort.MaxValue)
-            throw new ArgumentOutOfRangeException(nameof(cost), "the fuel cost is a COUNT, and not 0 (ChangeFuelQuantity divides by it)");
+        if (cost < 1 || cost > byte.MaxValue)
+            throw new ArgumentOutOfRangeException(nameof(cost), "the fuel cost is a BYTE (globdata.h), and not 0 (ChangeFuelQuantity divides by it)");
         if (FuelCost != cost)
         {
             FuelCost = cost;
@@ -1362,9 +1362,9 @@ public sealed class StoryState
             story.Set(name, value);
         }
         story.CrewCost = Byte(saved.CrewCost, "crew cost");
-        // SetFuelCost's range (audit finding F60): a COUNT, and not 0, which ChangeFuelQuantity divides by.
-        story.FuelCost = saved.FuelCost is >= 1 and <= ushort.MaxValue
-            ? saved.FuelCost : throw new InvalidDataException($"Story state: the fuel cost is {saved.FuelCost}, not from 1 to {ushort.MaxValue}.");
+        // A BYTE, as UQM saves it, and not 0, which ChangeFuelQuantity divides by (audit finding F60).
+        story.FuelCost = saved.FuelCost is >= 1 and <= byte.MaxValue
+            ? saved.FuelCost : throw new InvalidDataException($"Story state: the fuel cost is {saved.FuelCost}, not from 1 to {byte.MaxValue}.");
         story._moduleCost.Clear();
         foreach (var (module, cost) in saved.ModuleCost ?? new())
         {

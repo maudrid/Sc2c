@@ -397,6 +397,9 @@ public sealed class Options
             throw new ArgumentException("--start-battle can't be used with --start-at, --start-orbit, --start-visit or --start-docked");
         if (o.StartEncounter != null && (o.StartBattle != null || o.StartOrbit != null || o.StartVisit || o.StartDocked))
             throw new ArgumentException("--start-encounter can't be used with --start-battle, --start-orbit, --start-visit or --start-docked");
+        // An id or name no host would take (audit finding F62).
+        if ((o.PlayerId is not null || o.Name is not null) && Protocol.PlayerProblem(o.PlayerId ?? "x", o.Name ?? "") is { } problem)
+            throw new ArgumentException($"--id or --name: {problem}");
         return o;
     }
 

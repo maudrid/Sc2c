@@ -764,7 +764,8 @@ public sealed class HostSession
     public int Version { get; set; } = Protocol.Version;
 
     /// <summary>
-    /// A guest says hello: refused if its version differs or its connection
+    /// A guest says hello: refused if its version differs, its id or name isn't one a player may have
+    /// (<see cref="Protocol.PlayerProblem"/>), or its connection
     /// already has a player, otherwise joined (or refused, if the game is full). The welcome goes back to it; an
     /// accepted guest's input and undocking are taken from its peer from now on. A first join whose client
     /// plays the intro (<paramref name="intro"/>, the endgame plan's item 9) is <see cref="JoinResult.Intro"/>:
@@ -772,6 +773,12 @@ public sealed class HostSession
     /// </summary>
     public Protocol.Welcome Hello(long peer, string playerId, string name, int version, bool intro = false)
     {
+        // An id or name no player may have is refused as a mismatch is, neither echoed nor logged (audit finding F62).
+        if (!InGame(peer) && version == Version && Protocol.PlayerProblem(playerId, name) is { } problem)
+        {
+            Logged?.Invoke($"Peer {peer}: refused ({problem})");
+            return new Protocol.Welcome(JoinResult.Full, "", World.Settings.InputDelayFrames, problem);
+        }
         if (!InGame(peer) && version == Version && SilentPeerOf(playerId, peer) is { } dead)
         {
             // The player's old connection died without closing (it has sent no input for SilentSeconds): it's

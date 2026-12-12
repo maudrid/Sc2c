@@ -258,6 +258,27 @@ public class SessionTests
             Assert.Throws<InvalidDataException>(() => Protocol.ReadWelcome(Protocol.EncodeHandshake(badWelcome)));
     }
 
+    // Audit finding F62: a hello whose id or name no player may have (an empty id, as an empty player-id.txt gave;
+    // over 64 characters; a control character) is refused, the id not echoed back; one at the limits joins.
+    [Fact]
+    public void AHelloWithAnIdOrNameNoPlayerMayHaveIsRefused()
+    {
+        var host = NewHost();
+        long peer = 10;
+        foreach (var (id, name) in new[] { ("", "Guest"), (new string('i', 65), "Guest"), ("guest", new string('n', 65)),
+                     ("gu\nest", "Guest"), ("guest", "Gu\u0007est") })
+        {
+            var welcome = host.Hello(++peer, Protocol.EncodeHandshake(new Protocol.Hello(id, name, false)))!;
+            Assert.Equal((JoinResult.Full, ""), (welcome.Result, welcome.PlayerId));
+            Assert.Equal(Protocol.PlayerProblem(id, name), welcome.Message);
+            Assert.False(host.InGame(peer));
+        }
+        Assert.Equal(0, host.Guests);
+        string longest = new string('i', Protocol.MostIdChars);
+        var joined = host.Hello(++peer, Protocol.EncodeHandshake(new Protocol.Hello(longest, new string('n', Protocol.MostNameChars), false)))!;
+        Assert.Equal((JoinResult.Joined, longest), (joined.Result, joined.PlayerId));
+    }
+
     // Audit finding F60: what a save could hold that the game can't run from is refused as the save loads, not left to
     // throw later (a date off the calendar, the number settings, the players' hosts, kinds and ids, a facing, the fuel
     // price, a hold's minerals past an int, a system flight's numbers).
@@ -295,7 +316,8 @@ public class SessionTests
         Refused(n => n["story"]!["fuel_cost"] = 0, "fuel cost");
         Refused(n => Host(n)["hold"]!["minerals"] = new System.Text.Json.Nodes.JsonArray(int.MaxValue, int.MaxValue, 2, 0, 0, 0, 0, 0),
             "minerals in");
-        Assert.Equal(300, HostSave.FromJson(Change(n => n["story"]!["fuel_cost"] = 300), Systems, TestContent.Shapes).Story!.FuelCost);
+        Refused(n => n["story"]!["fuel_cost"] = 256, "fuel cost");   // a BYTE, as UQM saves it
+        Assert.Equal(255, HostSave.FromJson(Change(n => n["story"]!["fuel_cost"] = 255), Systems, TestContent.Shapes).Story!.FuelCost);
 
         string Change(Action<System.Text.Json.Nodes.JsonNode> change)
         {
