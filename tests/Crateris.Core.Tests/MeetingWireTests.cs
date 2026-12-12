@@ -90,13 +90,13 @@ public class MeetingWireTests
 
     // MeetingTests.TestTalk with voice clips, as the content's lines have
     // (a line without one is spliced into the one before).
-    private static (Talk Talk, TestScript Script) TestTalk(Story.StoryState story, Segue init, Segue end, uint seed)
+    private static (Talk Talk, TestScript Script) TestTalk(Story.StoryState story, Segue init, Segue end, uint seed, int colorMaps = 2)
     {
         var plain = ConversationScripts.Load(DataDir)["comandr"].Description with { Ambient = Array.Empty<CommAnimation>() };
         var phrases = new ConversationScript("probe", "init_probe_comm", plain, new[] { "HELLO", "BYE", "ask" });
         var lines = Content.Conversation.Parse("#(HELLO) hello.ogg\nHello\n#(BYE) bye.ogg\nBye\n#(ask)\nWhat?\n"u8);
         var script = new TestScript(phrases, init, end);
-        var talk = new Talk(script, plain, lines, 2, story, new Dictionary<string, int>(),
+        var talk = new Talk(script, plain, lines, colorMaps, story, new Dictionary<string, int>(),
             new TalkTests.TestShip { Crew = 10, CrewCapacity = 50, Fuel = 100, FuelCapacity = 6000, Landers = 1 },
             new GameClock(2155, 2, 17), seed, _ => true);
         return (talk, script);
@@ -144,11 +144,16 @@ public class MeetingWireTests
     public void AColourMapIsNeverNegativeAndTheScreenSendsWhatTheClientTakes()
     {
         var clock = new GameClock(2155, 2, 17);
-        var (talk, _) = TestTalk(Story.StoryState.NewGame(Story.StoryRules.Load(DataDir), clock), Segue.Peace, Segue.Peace, 1);
+        // Cut to UQM's 16-bit COUNT, then wrapped: with 7 maps -1 is 65535 % 7, 1 (not 2^32 - 1's 3), 65536 is 0.
+        var (talk, _) = TestTalk(Story.StoryState.NewGame(Story.StoryRules.Load(DataDir), clock), Segue.Peace, Segue.Peace, 1, colorMaps: 7);
         talk.SetColorMap(-1);
-        Assert.Equal((int)(uint.MaxValue % 2), talk.ColorMap);
-        talk.SetColorMap(3);
         Assert.Equal(1, talk.ColorMap);
+        talk.SetColorMap(65536);
+        Assert.Equal(0, talk.ColorMap);
+        talk.SetColorMap(9);
+        Assert.Equal(2, talk.ColorMap);
+        talk.XFormColorMap(-1, 10);
+        Assert.Equal(new ColorTransform(1, 10), talk.Events.OfType<ColorTransform>().Last());
 
         var screen = new TalkScreen(-5, Array.Empty<CommAnimationFlags>(), false,
             new[] { new ScreenChange(0, ScreenChangeKind.Fade, 999, -4), new ScreenChange(1, ScreenChangeKind.Fade, -2, 40000) });

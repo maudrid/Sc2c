@@ -145,6 +145,28 @@ public class BattleEndTests
         Assert.NotNull(players[1].Ship);
         Assert.Same(players[1], battle.Fleet(0).Single(s => s.Ship != null));
         Assert.True(battle.InBattle);
+
+        // Two leaving before a frame: each brings its own next ship in (its review).
+        var side = new[] { Player(), Player(), Player() };
+        var joiner = Player();
+        var enemy2 = new Starship(new IlwrathShip(Ships[ShipDescriptions.Ilwrath], Hull, Shot, noCloak: true), 1, 22, 22);
+        var two = new Battle(Arena(), new[] { side, new[] { enemy2 } }, 4321, size: ArenaSize.Scaled(1.5), maxElements: 300);
+        Assert.True(two.Join(joiner));
+        for (int i = 0; i < 200 && !Warped(two); ++i)
+            two.Step(_ => BattleInput.None);
+        Assert.Equal((null, null), (side[1].Ship, side[2].Ship));
+        while (!two.List.Full)
+        {
+            var e = two.List.Alloc()!;
+            e.StateFlags = ElementFlags.NonSolid | ElementFlags.FiniteLife;
+            e.LifeSpan = 50;
+            e.PlayerNr = Battle.NeutralPlayerNum;
+            two.List.Put(e);
+        }
+        two.Leave(side[0]);
+        two.Leave(joiner);
+        two.Step(_ => BattleInput.None);
+        Assert.Equal(new[] { side[1], side[2] }, two.Fleet(0).Where(s => s.Ship != null));
     }
 
     [Fact]

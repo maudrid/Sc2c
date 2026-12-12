@@ -200,12 +200,12 @@ public sealed class Talk : ITalkStory
     public bool UseAltSong { get; set; }
 
     /// <summary>
-    /// SetAbsColorMapIndex (CommData.AlienColorMap, index): the index wraps at the table's size, as a COUNT
-    /// (unsigned) does, so never negative (audit finding F67).
+    /// SetAbsColorMapIndex (CommData.AlienColorMap, index): the index cut to a COUNT (16 bits, unsigned) and
+    /// wrapped at the table's size, as SetAbsStringTableIndex does, so never negative (audit finding F67).
     /// </summary>
     public void SetColorMap(int index) => ColorMap = MapIndex(index);
 
-    private int MapIndex(int index) => (int)((uint)index % (uint)_colorMapCount);
+    private int MapIndex(int index) => (ushort)index % _colorMapCount;
 
     /// <summary>XFormColorMap (GetColorMapAddress (SetAbsColorMapIndex (CommData.AlienColorMap, index)), time).</summary>
     public void XFormColorMap(int index, int time)

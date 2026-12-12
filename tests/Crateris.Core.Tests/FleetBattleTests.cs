@@ -595,6 +595,45 @@ public class FleetBattleTests
         Assert.True(phoenixSeen);
     }
 
+    // F65's review: a fleet Pkunk killed with its phoenix up, the host leaving at each frame of its rebirth's
+    // explosion: it never comes back, nothing of it stays, and the fleet gets it back with full crew.
+    [Fact]
+    public void AFleetPkunkKilledAndLeftMidRebirthNeverComesBack()
+    {
+        bool phoenix = false;
+        for (int wait = 0; wait < 40 && !phoenix; ++wait)
+        {
+            for (int into = 1; into <= 40; into += 3)
+            {
+                var world = WithFleet(2, ("PKUNK_SHIP", 5));
+                for (int k = 0; k < wait; ++k)
+                    world.Step();   // another battle seed (the frame's)
+                var wb = world.StartBattle("host", Ilwrath);
+                PickAt(world, 0);
+                FlyIn(world, "g1");
+                WarpIn(world, wb);
+                var host = Fighter(wb, "host");
+                var pkunk = host.Starship;
+                if (pkunk.RebirthPending!() != true)
+                    break;   // no phoenix with this seed
+                phoenix = true;
+                wb.Battle.DeltaCrew(pkunk.Ship!, (short)-pkunk.RaceDesc!.CrewLevel);
+                for (int f = 0; f < into && pkunk.RaceDesc is { CrewLevel: 0 }; ++f)
+                    world.Step();
+                if (pkunk.RaceDesc is not { CrewLevel: 0 })
+                    break;   // reborn already: past the explosion
+                world.Leave("host");
+                for (int f = 0; f < 80 && wb.Battle.InBattle; ++f)
+                    world.Step();
+                Assert.Null(pkunk.RaceDesc);
+                Assert.Null(pkunk.Ship);
+                Assert.DoesNotContain(wb.Battle.List.Elements, e => e.Parent == pkunk);
+                Assert.Equal(new[] { ("PKUNK_SHIP", 8) }, world.Fleet.Ships.Select(s => (s.Race, s.Crew)));
+            }
+        }
+        Assert.True(phoenix);
+    }
+
     [Fact]
     public void AShipATalkTookFromTheFleetCantBePicked()
     {

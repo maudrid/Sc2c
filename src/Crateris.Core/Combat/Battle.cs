@@ -420,11 +420,11 @@ public sealed partial class Battle
         {
             _stepping = false;
         }
-        // A ship that left with the list full: its side's next one comes in now, the leaver's element freed.
+        // Ships that left with the list full: their side's next ones come in now, the leavers' elements freed.
         for (int side = 0; side < NumSides; ++side)
-            if (_spawnAfterFrame[side] && InBattle && !List.Full)
+            while (_spawnAfterFrame[side] > 0 && InBattle && !List.Full)
             {
-                _spawnAfterFrame[side] = false;
+                _spawnAfterFrame[side]--;
                 if (!GetNextStarShip(null, side) && (BattleCounter[0] == 0 || BattleCounter[1] == 0))
                     InBattle = false;
             }
@@ -504,7 +504,8 @@ public sealed partial class Battle
     /// freed the leaver's element); with none, a side with no ship left able to
     /// fight ends the battle, as new_ship ends it. A ship dying (no crew) or
     /// gone already, or not in the battle, is refused: its death stands. An
-    /// armada's ship is refused: its armada leaves whole (<see cref="LeaveArmada"/>).
+    /// armada's ship is refused: its armada leaves whole (<see cref="LeaveArmada"/>,
+    /// which takes out a Pkunk to be reborn too: only an armada holds one).
     /// </summary>
     public void Leave(Starship ship)
     {
@@ -563,7 +564,7 @@ public sealed partial class Battle
             // element of the one that died).
             if (List.Full && HasNextStarShip(ship.PlayerNr))
             {
-                _spawnAfterFrame[ship.PlayerNr] = true;
+                _spawnAfterFrame[ship.PlayerNr]++;
                 return;
             }
             if (GetNextStarShip(null, ship.PlayerNr))
@@ -753,6 +754,13 @@ public sealed partial class Battle
                     (stars[start + i], stars[start + j]) = (stars[start + j], stars[start + i]);
     }
 
+    // Whether GetNextStarShip (with no ship before it) would bring one in for a side.
+    private bool HasNextStarShip(int side) =>
+        side == 1 && InfiniteEnemy || _fleets[side].Any(s => s.Available && s.Ship == null && s.Armada == null);
+
+    // Each side's next ships waiting for a frame to free the elements of ones that left (LeaveNow): one a leaver.
+    private readonly int[] _spawnAfterFrame = new int[NumSides];
+
     // ship.c's GetNextStarShip: the side's next ship warps in, taking the
     // last one's element. pickship.c's GetEncounterStarShip is a menu for
     // the player: an armada's ship freed sets its player picking (Pick
@@ -764,13 +772,6 @@ public sealed partial class Battle
     // takes its one ship each time, the dead one brought back with full
     // crew and a new captain (PickCaptainName, the battle's TFB_Random),
     // its count going up each time; the ship recycled keeps its element.
-    // Whether GetNextStarShip (with no ship before it) would bring one in for a side.
-    private bool HasNextStarShip(int side) =>
-        side == 1 && InfiniteEnemy || _fleets[side].Any(s => s.Available && s.Ship == null && s.Armada == null);
-
-    // The sides whose next ship waits for a frame to free the element of one that left (LeaveNow).
-    private readonly bool[] _spawnAfterFrame = new bool[NumSides];
-
     private bool GetNextStarShip(Starship? last, int side)
     {
         Starship? next;
