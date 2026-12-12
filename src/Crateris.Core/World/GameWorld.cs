@@ -328,6 +328,14 @@ public sealed partial class GameWorld
 
     public Player Host => _players.Single(p => p.IsHost);
 
+    /// <summary>
+    /// The game's id (stage 6a item 1): fresh for a new world
+    /// (<see cref="SaveSummary.NewGameId"/>), the save's for a loaded one, so
+    /// it's kept through saves and loads. It names the game's autosave
+    /// (<see cref="SaveSlots"/>).
+    /// </summary>
+    public string GameId { get; internal set; } = SaveSummary.NewGameId();
+
     /// <summary>The sprites' shapes, which decide contact with stars and worlds (with <see cref="Systems"/>).</summary>
     public ContactShapes? Shapes { get; }
 

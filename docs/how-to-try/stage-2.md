@@ -38,7 +38,7 @@ What should happen: `dotnet test` reports 108 passed. The network test prints `o
 
 ### Solo: Sol, Earth and the Moon
 
-Start a new game as host (`godot --path game`, or Play in the editor). Delete `host-save.json` in Godot's user folder first if you want a new game rather than your saved one (`~/.local/share/godot/app_userdata/Attack on Crateris/` on Linux). *[since endgame item 9 a new game opens with the intro on your screen, the game waiting until it ends (Esc ends it); add `--skip-intro` to start as written (`godot --path game -- --skip-intro`)]*
+Start a new game as host (`godot --path game`, or Play in the editor). To have a new game rather than your saved one, give the host a `--saves DIR` folder of its own (or move the `saves` folder in Godot's user folder aside, `~/.local/share/godot/app_userdata/Attack on Crateris/` on Linux): the host loads the newest autosave in its saves folder (since stage 6a item 1). *[since endgame item 9 a new game opens with the intro on your screen, the game waiting until it ends (Esc ends it); add `--skip-intro` to start as written (`godot --path game -- --skip-intro`)]*
 
 1. You start in hyperspace on Sol. Thrust away for a second, turn round and fly back onto Sol. You arrive at the bottom middle of Sol's outer view, facing up: the sun in the middle, the nine planets on their orbits (coloured by temperature, blue for cold to orange for hot), as in UQM. The top-left of the system screen says "Star 82" and the zoom.
 2. Fly in towards the sun. The view zooms in as you get closer (zoom 2x, 4x, 8x) and out as you leave, as UQM's does.
@@ -73,9 +73,9 @@ What should happen:
 - The host scans the Moon from the orbit screen while the guest flies around. Each player's orbit screen and scans are their own; nothing interrupts the others.
 - When the host chooses **Navigate**, both ships fly in Earth's inner system and see each other, named, moving smoothly.
 - Players in a different view (the other in the outer view, or in another planet's inner system, or in hyperspace) aren't drawn, except players in orbit, who show as a marker at their world in the outer view.
-- Close the host's window: the game is saved to `/tmp/stage2.json` with every ship where it was, in hyperspace, in a system or in orbit (a testing start like `--start-orbit` saves only to a `--save` file, never over the default save). Start the host again with `godot --path game -- --host --name Host --load /tmp/stage2.json --save /tmp/stage2.json` to carry on from the save, and the guest can rejoin there. With `--start-orbit` as well, the loaded game also puts the host in orbit at that world.
+- Close the host's window: the game is saved to `/tmp/stage2.json` with every ship where it was, in hyperspace, in a system or in orbit (a testing start like `--start-orbit` saves only to a `--save` file or a `--saves` folder, never to the autosaves in Godot's user folder). Start the host again with `godot --path game -- --host --name Host --load /tmp/stage2.json --save /tmp/stage2.json` to carry on from the save, and the guest can rejoin there. With `--start-orbit` as well, the loaded game also puts the host in orbit at that world.
 
-`--start-orbit star:planet[:moon]` puts the host in orbit at start, in a new game, or the `--load` file's game (it never loads the default save, nor saves over it). `82` is Sol; planets count from 0 (Earth is 2, its Moon `82:2:1`, the starbase `82:2:0`). A world that can't be orbited (a starbase, say) is refused with a message in the top-left.
+`--start-orbit star:planet[:moon]` puts the host in orbit at start, in a new game, or the `--load` file's game (it never loads an autosave, and saves only to a `--save` file or a `--saves` folder). `82` is Sol; planets count from 0 (Earth is 2, its Moon `82:2:1`, the starbase `82:2:0`). A world that can't be orbited (a starbase, say) is refused with a message in the top-left.
 
 ![The guest in Earth's inner system, just undocked; the host's ship has left orbit](../screenshots/stage2-inner-system.png)
 

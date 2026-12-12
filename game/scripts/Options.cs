@@ -34,8 +34,10 @@ namespace Crateris.Game;
 /// pause is the host's pause key),
 /// --first-run-use FILE (the first-run screen acts as if the player chose
 /// that file), --quit-after FRAMES, --quit-after-join FRAMES (host), --report FILE (write what happened as JSON),
-/// --save FILE (a relative path, a bare name too, is from Godot's working folder: the project's under --path;
-/// written whole or not at all, a failed write logged: audit finding F08), --no-upnp, --skip-intro (the endgame plan's item 9: a new game, not a loaded one nor a testing start
+/// --save FILE (the game saved to this file, not to an autosave; a relative path, a bare name too, is from Godot's
+/// working folder: the project's under --path; written whole or not at all, a failed write logged: audit finding F08),
+/// --saves DIR (the saves' folder, its slots and each game's autosave, instead of the user folder's saves/: stage 6a
+/// item 1), --no-upnp, --skip-intro (the endgame plan's item 9: a new game, not a loaded one nor a testing start
 /// such as --start-at, starts with UQM's intro on the host's screen, the game waiting under the host's pause until it
 /// ends, and a player's first join in a game plays it on their screen alone before their ship joins, a rejoin not;
 /// Esc ends it; with --skip-intro a host starts without it, and a guest's first join is at once, as before the intro),
@@ -116,14 +118,17 @@ namespace Crateris.Game;
 /// --hello-version N (testing only: the handshake says this build is protocol N, to try a version mismatch),
 /// --first-run-tick FILE[,FILE] (the first-run screen ticks these add-ons, by file name, before --first-run-use),
 /// --bad-save-new-game (a save that can't be loaded: the save error screen acts as if the player chose a new game,
-/// which it offers for the default save only; a headless host quits with code 5 instead, as it does without it),
+/// which it offers for the newest autosave only; a headless host quits with code 5 instead, as it does without it),
 /// --start-site X:Y (the landing site starts at this scan map pixel, not the middle: a script can't move it),
 /// --show-report RESOURCE[:ENTRY] (shows that lander report, its first entry or the one given, as if the player's lander had found it: on the screen when the game starts in orbit, with --start-orbit; else a notice).
-/// --start-at, --start-quasispace, --start-orbit, --start-visit, --start-docked, --start-battle, --start-encounter and --start-ending never load the default save
-/// nor write over it: a new game unless --load names one (then they apply to it), saved only to a --save file;
+/// --start-at, --start-quasispace, --start-orbit, --start-visit, --start-docked, --start-battle, --start-encounter and --start-ending never load an autosave:
+/// a new game unless --load names one (then they apply to it), saved only to a --save file or a --saves folder (none in the user folder);
 /// --start-minerals, --start-units, --start-credits, --start-fuel, --start-devices, --start-state, --start-bomb-ship,
 /// --start-fleet, --start-allied, --start-extinct and --start-date alone change whatever game is loaded, and are saved with it.
-/// With no options the game starts as a solo host.
+/// With no options the game starts as a solo host, loading the newest autosave in the saves' folder (user://saves/, or
+/// --saves DIR) if there is one; the host saves every minute and on quitting to its game's autosave there (each game
+/// one, by the game id in its save; the newest three games' kept), or to the --save file. --load FILE without --save
+/// goes on saving to the loaded game's autosave in the saves' folder.
 /// </summary>
 public sealed class Options
 {
@@ -134,6 +139,7 @@ public sealed class Options
     public string? PlayerId { get; private set; }
     public string? LoadPath { get; private set; }
     public string? SavePath { get; private set; }
+    public string? SavesPath { get; private set; }
     public string? ReportPath { get; private set; }
     public string? ScreenshotPath { get; private set; }
     public long QuitAfterFrames { get; private set; }
@@ -255,8 +261,8 @@ public sealed class Options
     /// Whether an option puts the host somewhere (--start-at, --start-quasispace,
     /// --start-orbit, --start-visit, --start-docked, --start-battle,
     /// --start-encounter), or brings the victory (--start-ending): a testing start, which
-    /// never loads the default save nor writes over it; a new game unless
-    /// --load names one, saved only to a --save file.
+    /// never loads an autosave; a new game unless --load names one, saved only
+    /// to a --save file or the --saves folder's autosave.
     /// </summary>
     public bool StartsNewGame => StartAt != null || StartOrbit != null || StartVisit || StartDocked || StartBattle != null
                                  || StartEncounter != null || StartQuasiSpace != null || StartEnding != null;
@@ -284,6 +290,7 @@ public sealed class Options
                 case "--id": o.PlayerId = Next(); break;
                 case "--load": o.LoadPath = Next(); break;
                 case "--save": o.SavePath = Next(); break;
+                case "--saves": o.SavesPath = Next(); break;
                 case "--report": o.ReportPath = Next(); break;
                 case "--screenshot": o.ScreenshotPath = Next(); break;
                 case "--quit-after": o.QuitAfterFrames = long.Parse(Next()); break;

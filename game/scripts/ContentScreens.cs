@@ -339,7 +339,8 @@ public partial class ContentErrorScreen : PanelContainer
 /// <summary>
 /// Shown when the host's saved game can't be loaded (a save of another
 /// version, a damaged file, or one the save's own checks refuse): why, and
-/// Quit; for the default save also "Start a new game", which keeps the file
+/// Quit; for the newest autosave, which a start with no options loads (stage
+/// 6a item 1), also "Start a new game", which keeps the file
 /// under another name (<see cref="NewGame"/>) so the new game's saves don't
 /// write over it. A file named by --load gets Quit only: the command line
 /// asked for that game.

@@ -97,8 +97,15 @@ public static class HostSave
     /// battle; a save during the last battle loads the host at the screen,
     /// the others outside the battle as any battle's save has them.
     /// Version 19 since item 5.
+    ///
+    /// A save begins with its summary (<see cref="SaveSummary"/>, stage 6a
+    /// item 1), right after the version, so the save/load screen reads it
+    /// alone (<see cref="ReadSummary(string)"/>): UQM's PrepareSummary of the
+    /// host's ship as the save has it, the game's id (kept through saves and
+    /// loads: <see cref="GameWorld.GameId"/>), the save's name, the real time
+    /// it was saved and the players in it. Version 20 since stage 6a item 1.
     /// </summary>
-    public const int Version = 19;
+    public const int Version = 20;
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -107,8 +114,13 @@ public static class HostSave
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) },
     };
 
+    /// <summary>
+    /// The save as written: the version and the summary first (in this
+    /// order: <see cref="ReadSummary(Stream)"/> reads only them), then the
+    /// world.
+    /// </summary>
     public sealed record SaveFile(
-        int Version, GameSettings Settings, ClockState Clock, long Frame, List<PlayerState> Players,
+        int Version, SaveSummary Summary, GameSettings Settings, ClockState Clock, long Frame, List<PlayerState> Players,
         List<WorldState>? Worlds = null, StoryState.Saved? Story = null, bool CommanderMet = false,
         List<FleetShip>? Fleet = null, List<EncounterState>? Encounters = null,
         SystemGroupsState? SystemGroups = null, List<ContainerState>? Containers = null, FinaleSave? Finale = null);
@@ -220,10 +232,14 @@ public static class HostSave
     /// what it would settle if dropped now settled in the save, not in the
     /// world (the Druuge's crew sold counted: stage 3b-2 item 8);
     /// <paramref name="log"/> is told when that can't be done (the copy not
-    /// loading, a group not found in it).
+    /// loading, a group not found in it). The save's summary is named
+    /// <paramref name="name"/> (empty for an unnamed save, cut to
+    /// <see cref="SaveSummary.MaxNameBytes"/>) and saved at
+    /// <paramref name="savedAt"/> (UTC; none when not given).
     /// </summary>
-    public static string ToJson(GameWorld world, Action<string>? log = null)
+    public static string ToJson(GameWorld world, Action<string>? log = null, string name = "", DateTime? savedAt = null)
     {
+        ArgumentNullException.ThrowIfNull(name);
         if (world.FlagshipLost)
             throw new InvalidOperationException("the flagship is lost: the game isn't saved (its save is kept as it was)");
         if (world.KohrAhVictorious)
@@ -232,7 +248,10 @@ public static class HostSave
             throw new InvalidOperationException("the flagship surrenders: the game isn't saved (its save is kept as it was)");
         if (world.Won)
             throw new InvalidOperationException("the game is won: nothing is saved after the victory (the save before it is kept)");
-        string json = Write(world);
+        // The host docked at the starbase (past the opening): the summary's IN_STARBASE. Asked of this world, as the
+        // copy below has no visits.
+        bool docked = world.Host.Ship.Visit is { Opening: false };
+        string json = Write(world, name, savedAt, docked);
         // A meeting waiting at its player's closing lines is saved with its
         // talk's end made, as leaving then makes it (the owner, 2026-11-21,
         // question 13): on a copy loaded from the save, the live game's
@@ -265,10 +284,10 @@ public static class HostSave
         if (copy.Story is { } story)
             foreach (var talk in unfinished)
                 talk.SettleDroppedIn(story);
-        return Write(copy);
+        return Write(copy, name, savedAt, docked);
     }
 
-    private static string Write(GameWorld world)
+    private static string Write(GameWorld world, string name, DateTime? savedAt, bool docked)
     {
         // A visit going on is saved as not begun.
         var visit = world.Visit;
@@ -335,14 +354,20 @@ public static class HostSave
                 w.Value[ScanType.Mineral], w.Value[ScanType.Energy], w.Value[ScanType.Biological]))
             .ToList();
         var (year, month, day) = visit?.DateWithout() ?? (c.Year, c.Month, c.Day);
-        var save = new SaveFile(Version, world.Settings, new ClockState(year, month, day, visit?.FramesWithout() ?? c.FramesIntoDay, c.FramesIntoRoll),
-            world.Frame, players, worlds, visit is null ? (world.Story is null ? null : world.StoryForSave()) : visit.StoryWithout(),
+        var clock = new ClockState(year, month, day, visit?.FramesWithout() ?? c.FramesIntoDay, c.FramesIntoRoll);
+        var story = visit is null ? (world.Story is null ? null : world.StoryForSave()) : visit.StoryWithout();
+        // A fleet ship of no crew (the shipyard's, its crew all sent away and its cost given back) is saved
+        // scrapped, as leaving the crew editing would scrap it (stage 4b item 7): the save loads out of the shipyard.
+        // In a battle, the fleet ships are as they joined it, those destroyed gone (item 8: FleetForSave); during
+        // an opening visit, without the ships its talks gave (StarbaseVisit.FleetWithout).
+        var fleet = (visit?.FleetWithout(world.FleetForSave()) ?? world.FleetForSave()).Where(s => s.Crew > 0).ToList();
+        // The summary: PrepareSummary of the host's ship as saved here, with the save's story, fleet and date.
+        var summary = SaveSummary.Make(world.GameId, name, savedAt, players, players.Single(p => p.IsHost),
+            world.Story?.Rules, story?.Fields, fleet, clock, docked, world.LastBattle is not null);
+        var save = new SaveFile(Version, summary, world.Settings, clock,
+            world.Frame, players, worlds, story,
             visit?.MetBefore ?? world.CommanderMet,
-            // A fleet ship of no crew (the shipyard's, its crew all sent away and its cost given back) is saved
-            // scrapped, as leaving the crew editing would scrap it (stage 4b item 7): the save loads out of the shipyard.
-            // In a battle, the fleet ships are as they joined it, those destroyed gone (item 8: FleetForSave); during
-            // an opening visit, without the ships its talks gave (StarbaseVisit.FleetWithout).
-            (visit?.FleetWithout(world.FleetForSave()) ?? world.FleetForSave()).Where(s => s.Crew > 0).ToList(),
+            fleet,
             // None, left out (the starbase's two weeks roll none, stage 3c item 2); kept for a ship spinning into a star
             // (or into a group it met: EncountersForSave).
             world.EncountersForSave(world.Encounters?.List) is { Count: > 0 } list ? list.Select(e => new EncounterState(
@@ -355,6 +380,113 @@ public static class HostSave
             // The finale's step (the endgame plan's question 7): the cavalry's talk due, or the last battle's screen.
             world.LastBattle?.Saved);
         return JsonSerializer.Serialize(save, Options);
+    }
+
+    /// <summary>The bytes <see cref="ReadSummary(Stream)"/> reads first; it reads on only while the summary isn't whole.</summary>
+    private const int SummaryChunk = 16 * 1024;
+
+    /// <summary>A summary not whole within this many bytes is none (an edited file's): the reading stops.</summary>
+    private const int MostSummaryBytes = 1024 * 1024;
+
+    /// <summary>
+    /// A save file's summary read alone (stage 6a item 1: the save/load
+    /// screen's list), without its world: null (an empty slot) if the file
+    /// isn't there or can't be read, or isn't a save of this version with
+    /// a whole, sound summary first (empty, damaged, cut short, not JSON).
+    /// Never throws.
+    /// </summary>
+    public static SaveSummary? ReadSummary(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return ReadSummary(stream);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// A save's summary read from the start of <paramref name="stream"/>
+    /// (see <see cref="ReadSummary(string)"/>): it reads the version and the
+    /// summary, the first two of the save's fields, and stops there, never
+    /// reading the world after them.
+    /// </summary>
+    public static SaveSummary? ReadSummary(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        var buffer = new byte[SummaryChunk];
+        int length = 0;
+        try
+        {
+            while (true)
+            {
+                if (length == buffer.Length)
+                {
+                    if (length >= MostSummaryBytes)
+                        return null;
+                    Array.Resize(ref buffer, buffer.Length * 2);
+                }
+                int read = stream.Read(buffer, length, buffer.Length - length);
+                length += read;
+                bool end = read == 0;
+                var (summary, whole) = ParseSummary(buffer.AsSpan(0, length), end);
+                if (whole || end)
+                    return summary;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ObjectDisposedException)
+        {
+            return null;
+        }
+    }
+
+    // The summary from a save's first bytes: (summary or null, true) once it's decided; (null, false) when more bytes
+    // are needed to decide (never once <paramref name="end"/>: then a summary not whole is none).
+    private static (SaveSummary? Summary, bool Decided) ParseSummary(ReadOnlySpan<byte> bytes, bool end)
+    {
+        ReadOnlySpan<byte> bom = [0xEF, 0xBB, 0xBF];
+        if (bytes.StartsWith(bom))
+            bytes = bytes[bom.Length..];
+        else if (!end && bom.StartsWith(bytes))
+            return (null, false);
+        var reader = new Utf8JsonReader(bytes, isFinalBlock: end, default);
+        try
+        {
+            // {"version": 20, "summary": {...}, ...: the save's first two fields, as SaveFile writes them.
+            if (!reader.Read())
+                return (null, end);
+            if (reader.TokenType != JsonTokenType.StartObject)
+                return (null, true);
+            if (!reader.Read())
+                return (null, end);
+            if (reader.TokenType != JsonTokenType.PropertyName || !reader.ValueTextEquals("version"u8))
+                return (null, true);
+            if (!reader.Read())
+                return (null, end);
+            if (reader.TokenType != JsonTokenType.Number || !reader.TryGetInt32(out int version) || version != Version)
+                return (null, true);
+            if (!reader.Read())
+                return (null, end);
+            if (reader.TokenType != JsonTokenType.PropertyName || !reader.ValueTextEquals("summary"u8))
+                return (null, true);
+            if (!reader.Read())
+                return (null, end);
+            if (reader.TokenType != JsonTokenType.StartObject)
+                return (null, true);
+            int start = (int)reader.TokenStartIndex;
+            if (!reader.TrySkip())
+                return (null, end);
+            var summary = JsonSerializer.Deserialize<SaveSummary>(bytes[start..(int)reader.BytesConsumed], Options);
+            return (summary?.Problem() is null ? summary : null, true);
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or ArgumentException or NotSupportedException
+                                      or FormatException or OverflowException)
+        {
+            return (null, true);   // not JSON, or a summary of the wrong shape
+        }
     }
 
     /// <summary>Loads a save without systems (tests). A bad save is an <see cref="InvalidDataException"/>.</summary>
@@ -384,6 +516,11 @@ public static class HostSave
         }
         if (save.Version != Version)
             throw new InvalidDataException($"Save version {save.Version} is not supported (this game reads version {Version} only).");
+        // The summary (stage 6a item 1): the game's id is the world's; the rest is for the save/load screen.
+        if (save.Summary is null)
+            throw new InvalidDataException("The save has no summary.");
+        if (save.Summary.Problem() is { } summaryProblem)
+            throw new InvalidDataException($"The save's summary has {summaryProblem}.");
         // Parts that can't be missing: refused, not a NullReferenceException.
         if ((save.Players ?? new()).Any(p => p is null))
             throw new InvalidDataException("The save has a player that is null.");
@@ -473,6 +610,7 @@ public static class HostSave
         {
             throw new InvalidDataException($"Bad settings: escort loadout: {e.Message}", e);
         }
+        world.GameId = save.Summary.GameId;
         foreach (var ps in save.Players ?? throw new InvalidDataException("The save has no players."))
         {
             PlayerShip ship;

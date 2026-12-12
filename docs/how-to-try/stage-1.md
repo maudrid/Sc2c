@@ -60,7 +60,7 @@ What should happen:
 2. Each player flies their own ship and sees the other move.
 3. Close the guest's window. The guest's ship disappears from the host's view.
 4. Start the guest again with the same `--id`. It says "Welcome back", with no undocking, and the ship is where it was left, stopped.
-5. Close the host's window. The game is saved to Godot's user folder (`~/.local/share/godot/app_userdata/Attack on Crateris/host-save.json` on Linux). Starting the host again continues the saved game, and the guest can rejoin.
+5. Close the host's window. The game is saved to Godot's user folder (`~/.local/share/godot/app_userdata/Attack on Crateris/` on Linux), as the game's autosave in its `saves` folder (`saves/auto-ID.json`, one a game, the newest three games kept: since stage 6a item 1). Starting the host again continues the newest saved game, and the guest can rejoin.
 6. A fifth player trying to join is told "The game is full (4 players)."
 
 Without `--id`, each machine makes up its own player id once and keeps it in the same user folder, so rejoining just works.

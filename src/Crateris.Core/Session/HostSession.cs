@@ -164,10 +164,13 @@ public sealed class HostSession
     /// nor once the game is won (the endgame plan's item 6, question 4:
     /// nothing is saved after the victory, the host's save the last one
     /// before it). Meetings at their closing lines are saved with their
-    /// talks' ends (question 13), what couldn't be made logged.
+    /// talks' ends (question 13), what couldn't be made logged. The save is
+    /// named <paramref name="name"/> (empty: unnamed, as the autosaves are)
+    /// and saved now (<paramref name="savedAt"/>, UTC, if given).
     /// </summary>
-    public string? SaveJson() =>
-        World.GameLost || World.Won || World.FlagshipSurrendering ? null : HostSave.ToJson(World, Logged);
+    public string? SaveJson(string name = "", DateTime? savedAt = null) =>
+        World.GameLost || World.Won || World.FlagshipSurrendering ? null
+        : HostSave.ToJson(World, Logged, name, savedAt ?? DateTime.UtcNow);
 
     /// <summary>
     /// --start-at: the host's ship in hyperspace at universe coordinates, at

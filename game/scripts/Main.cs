@@ -43,8 +43,8 @@ public partial class Main : Node2D
     private bool _running;   // false once quitting (a bad command line, no content, Finish): the frame methods stop
     private string _playerId = "";
     private string _name = "";
-    private string _savePath = "";
-    private bool _keepDefaultSave;
+    private SaveSlots _saves = null!;
+    private bool _savesNothing;
     private string _dataDir = "";
     private readonly List<string> _log = new();
     private long _frames;
@@ -310,7 +310,8 @@ public partial class Main : Node2D
 
         _name = _options.Name ?? new string(System.Environment.UserName.Where(c => !char.IsControl(c)).Take(Protocol.MostNameChars).ToArray());
         _playerId = _options.PlayerId ?? LoadOrCreatePlayerId();
-        _savePath = _options.SavePath ?? ProjectSettings.GlobalizePath("user://host-save.json");
+        // The saves' folder (stage 6a item 1): the slots and each game's autosave.
+        _saves = new SaveSlots(_options.SavesPath ?? ProjectSettings.GlobalizePath("user://saves"));
 
         PrepareContent();
     }
@@ -577,10 +578,12 @@ public partial class Main : Node2D
 
     private void StartHost()
     {
-        // A testing start (--start-battle and the like) is a new game unless --load names one, and never
-        // loads or writes over the default save.
-        _keepDefaultSave = _options.StartsNewGame && _options.SavePath == null;
-        string? load = _options.LoadPath ?? (File.Exists(_savePath) && _options.SavePath == null && !_options.StartsNewGame ? _savePath : null);
+        // A testing start (--start-battle and the like) is a new game unless --load names one, and never loads an
+        // autosave nor writes one unless --saves names the folder. Until the main menu (stage 6a item 5) a start with
+        // neither --load nor --save loads the newest autosave in the saves' folder (stage 6a item 1).
+        _savesNothing = _options.StartsNewGame && _options.SavePath == null && _options.SavesPath == null;
+        string? load = _options.LoadPath
+                       ?? (_options.SavePath == null && !_options.StartsNewGame ? _saves.NewestAutosavePath() : null);
         HostSession? loaded = null;
         if (load != null)
         {
@@ -612,7 +615,7 @@ public partial class Main : Node2D
     /// <summary>
     /// The save to load can't be (<see cref="StartHost()"/>): a headless host
     /// says why and quits (5); with a window the save error screen says why,
-    /// and for the default save offers a new game, the file kept under
+    /// and for the newest autosave offers a new game, the file kept under
     /// another name first so the new game's saves don't write over it.
     /// </summary>
     private void Unloadable(string load, string why)
@@ -1099,13 +1102,14 @@ public partial class Main : Node2D
     private void ShowReport(string resource, int entry, string foundBy) =>
         _player?.ShowReport(new Crateris.Core.Planetside.LanderReport(resource, entry, foundBy == "" ? null : foundBy));
 
-    // The host's save; none once the flagship is lost or has surrendered (the
-    // save before its battle or talk is kept, decision 12), nor over the default save from a testing start.
+    // The host's save: to the --save file, or else the game's autosave in the saves' folder (stage 6a item 1: the
+    // newest three games' kept); none once the flagship is lost or has surrendered (the save before its battle or
+    // talk is kept, decision 12), nor from a testing start without --save or --saves (the user folder untouched).
     // A save that can't be made or written is logged and false (the file as it was: SaveFiles writes whole
     // or not at all), never thrown: the frame, the starbase's keys and a quit go on (audit finding F08).
     private bool SaveGame()
     {
-        if (_keepDefaultSave || _host == null)
+        if (_savesNothing || _host == null)
             return false;
         string? json;
         try
@@ -1119,9 +1123,17 @@ public partial class Main : Node2D
         }
         if (json is null)
             return false;
-        if (SaveFiles.TryWrite(_savePath, json, out string? error))
+        string? error;
+        if (_options.SavePath is { } file)
+        {
+            if (SaveFiles.TryWrite(file, json, out error))
+                return true;
+            Log($"The game couldn't be saved to {file}: {error}");
+            return false;
+        }
+        if (_saves.TryWriteAutosave(_host.World.GameId, json, out error))
             return true;
-        Log($"The game couldn't be saved to {_savePath}: {error}");
+        Log($"The game couldn't be saved to {_saves.AutosavePath(_host.World.GameId)}: {error}");
         return false;
     }
 

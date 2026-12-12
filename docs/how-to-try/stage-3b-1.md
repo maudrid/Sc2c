@@ -15,7 +15,7 @@ dotnet build game/Crateris.Game.csproj
 godot --headless --import --path game
 ```
 
-The commands below are written `godot --path game -- ...`; use the Godot 4 .NET (mono) build. Add `--content FILE` if the game hasn't downloaded the content itself. Give a testing host a `--save` file of its own, so it doesn't write over `host-save.json`.
+The commands below are written `godot --path game -- ...`; use the Godot 4 .NET (mono) build. Add `--content FILE` if the game hasn't downloaded the content itself. Give a testing host a `--save` file (or a `--saves` folder) of its own, so it doesn't write into the autosaves in Godot's user folder.
 
 ## Run the tests
 
