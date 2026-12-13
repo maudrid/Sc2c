@@ -88,7 +88,8 @@ Fly A a little, save to a slot from the host's game menu and quit both. Start th
 - The host's screen shows the loaded game (no intro: a loaded game), "Loaded the saved game" in a notice; its autosave goes to the loaded game's id from then on (the old game's isn't written again).
 - A, in the save, is told "The host loaded a saved game." and rejoins where the save has its ship ("Welcome back").
 - B, new to the save, joins it as a first join: the intro plays on B's screen again (one watching their intro as the host loads starts it over), and B's escort undocks from the host's flagship when it ends.
-- Every screen of the old game is gone on everyone's side: a talk, a battle, a menu, the giving screen, a report.
+- Every screen of the old game is gone on everyone's side: a talk, a battle, a menu, the giving screen, a report; ships in a system move on smoothly from the loaded game's frames.
+- A guest joining after the load (`--name C --id guest-c`) joins the loaded game, as any join.
 
 Once the game is over (lost or won) Load loads nothing (that comes with the main menu, item 5). Headless, the game menu's Load is the testing entry: a host's `--script` opening the game menu and choosing Load, `--save-screen-keys` picking the slot, as the network test does:
 

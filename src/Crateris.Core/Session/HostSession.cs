@@ -842,7 +842,7 @@ public sealed class HostSession
         {
             string mismatch = Protocol.VersionMismatch(Version, version);
             Logged?.Invoke($"Peer {peer}: refused, protocol {version} ({mismatch})");
-            return new Protocol.Welcome(JoinResult.Full, "", World.Settings.InputDelayFrames, mismatch);
+            return new Protocol.Welcome(JoinResult.Full, "", World.Settings.InputDelayFrames, mismatch, Game);
         }
         if (TryReadHello(packet) is not { PlayerId: not null, Name: not null } hello)
             return null;
@@ -883,7 +883,7 @@ public sealed class HostSession
         if (!InGame(peer) && version == Version && Protocol.PlayerProblem(playerId, name) is { } problem)
         {
             Logged?.Invoke($"Peer {peer}: refused ({problem})");
-            return new Protocol.Welcome(JoinResult.Full, "", World.Settings.InputDelayFrames, problem);
+            return new Protocol.Welcome(JoinResult.Full, "", World.Settings.InputDelayFrames, problem, Game);
         }
         if (!InGame(peer) && version == Version && SilentPeerOf(playerId, peer) is { } dead)
         {
@@ -929,7 +929,7 @@ public sealed class HostSession
         }
         else if (Protocol.Accepted(result))
             Admit(peer, playerId, result);
-        return new Protocol.Welcome(result, answered, World.Settings.InputDelayFrames, message);
+        return new Protocol.Welcome(result, answered, World.Settings.InputDelayFrames, message, Game);
     }
 
     // A guest's ship in the game: its input and views taken from its peer from now on.
@@ -966,7 +966,7 @@ public sealed class HostSession
             return null;
         Admit(peer, id, result);
         string message = World.Find(id)?.Ship.Aboard == true ? Protocol.DescribeAboard(result) : Protocol.Describe(result);
-        return new Protocol.Welcome(result, id, World.Settings.InputDelayFrames, message);
+        return new Protocol.Welcome(result, id, World.Settings.InputDelayFrames, message, Game);
     }
 
     /// <summary>
@@ -1031,8 +1031,8 @@ public sealed class HostSession
     /// came of it, for its client (the list closes on a use, stays open
     /// otherwise). A peer not in the game gets <see cref="DeviceOutcome.NotNow"/>.
     /// </summary>
-    public DeviceOutcome GuestUseDevice(long peer, int device) =>
-        _peers.TryGetValue(peer, out var id) ? UseDevice(id, device) : DeviceOutcome.NotNow;
+    public DeviceOutcome GuestUseDevice(long peer, int device, int game = 0) =>
+        game == Game && _peers.TryGetValue(peer, out var id) ? UseDevice(id, device) : DeviceOutcome.NotNow;
 
     /// <summary>A player uses a device (the host's own through here too), logged.</summary>
     public DeviceOutcome UseDevice(string id, int device)

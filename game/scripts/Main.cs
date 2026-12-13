@@ -954,20 +954,22 @@ public partial class Main : Node2D
 
     // A guest uses a device from its Devices list (stage 3c item 8): the host answers with what came of it.
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void UseDevice(int device)
+    private void UseDevice(int device, int game)
     {
         if (_host == null)
             return;
         long peer = Multiplayer.GetRemoteSenderId();
-        // Answered always (NotNow to a peer not in the game), so the asker's list never waits on for an answer.
-        RpcId(peer, MethodName.DeviceUsed, (int)_host.GuestUseDevice(peer, device));
+        // Answered always (NotNow to a peer not in the game, or asking of another game than the host's), so the
+        // asker's list never waits on for an answer; the answer carries the game asked of, so a guest that has
+        // moved on to a loaded game drops it (stage 6a item 4).
+        RpcId(peer, MethodName.DeviceUsed, (int)_host.GuestUseDevice(peer, device, game), game);
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void DeviceUsed(int outcome)
+    private void DeviceUsed(int outcome, int game)
     {
         if (System.Enum.IsDefined((DeviceOutcome)outcome))
-            _player?.DeviceUsed((DeviceOutcome)outcome);
+            _player?.DeviceUsed((DeviceOutcome)outcome, game);
         else
             Log($"Bad device outcome from the host: {outcome}");
     }
@@ -1244,6 +1246,8 @@ public partial class Main : Node2D
         _battleView.Leave();
         _starbaseView.Lose();
         _introView.Reset();
+        _systemView.Reset();   // the frames start again from the save's: the clocks and smoothing taking them
+        _orbitView.Reset();
         _fade = new ScreenFade();
         _player = _player!.ForLoadedGame(game);
     }
@@ -1270,6 +1274,10 @@ public partial class Main : Node2D
                 Fail(welcome.Message);
                 return;
         }
+        // The host's game, as its loads in the session number it (stage 6a item 4): a client joining after a load
+        // takes it up; one that has shown another game (none should) is reset for it as for a load.
+        if (_player is not null && !_player.TakeUpGame(welcome.Game))
+            ResetForLoadedGame(welcome.Game);
         _welcome = welcome;
         _inputDelay = _welcome.InputDelayFrames;
         _connected = true;
@@ -1378,7 +1386,7 @@ public partial class Main : Node2D
                 foreach (int category in discards)
                     _host.World.DiscardCargo(_host.HostId, category);
                 if (inGame && _player.TakeDeviceUse() is int device)
-                    _player.DeviceUsed(_host.UseDevice(_host.HostId, device));
+                    _player.DeviceUsed(_host.UseDevice(_host.HostId, device), _host.Game);
                 if (landing is { } site && _host.Dispatch(_host.HostId, site.X, site.Y) is var refusal
                         && refusal != DispatchRefusal.None)
                     _player.LandingRefused(refusal);
@@ -1480,7 +1488,7 @@ public partial class Main : Node2D
                 foreach (int category in discards)
                     RpcId(1, MethodName.DiscardCargo, category);
                 if (_player.TakeDeviceUse() is int device)
-                    RpcId(1, MethodName.UseDevice, device);
+                    RpcId(1, MethodName.UseDevice, device, _player.Game);
                 if (_player.TakeReply() is var (round, reply))
                     RpcId(1, MethodName.ChooseReply, round, reply);
                 if (_player.TakeEncounterChoice() is var (meeting, action))

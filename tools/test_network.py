@@ -97,7 +97,9 @@ its game, loads that slot from its game menu (its --script waiting on its
 guests, --save-screen-keys picking the slot) with the server kept open: A
 rejoins where the save has its ship, B, new to the save, is shown the
 intro again (its script's intro:N step waiting on it) and joins after it;
-the host plays none, and its autosave is the loaded game's.
+guest C, connecting once the host's output says the load is made, joins
+the loaded game, its welcome naming the load, and plays in it; the host
+plays no intro, and its autosave is the loaded game's.
 """
 
 import json
@@ -152,6 +154,20 @@ def start(out, name, *args, content=True, env=None, intro=False):
     return subprocess.Popen([GODOT, "--headless", "--path", GAME, "--", *args, *extra,
                              "--report", os.path.join(out, name + ".json")],
                             stdout=log, stderr=subprocess.STDOUT, env=env)
+
+
+def wait_for_log(out, name, text, timeout=60):
+    """Waits until NAME's output (its .log, written as it goes) has a line
+    with TEXT: a step waiting on an event, not on time. False if it doesn't
+    come within TIMEOUT seconds."""
+    path = os.path.join(out, name + ".log")
+    end = time.time() + timeout
+    while time.time() < end:
+        with open(path, errors="replace") as f:
+            if any(text in line for line in f):
+                return True
+        time.sleep(0.2)
+    return False
 
 
 def report(out, name):
@@ -986,10 +1002,15 @@ def main():
     guestb = start(out, "load-b", "--join", "127.0.0.1", "--port", PORT, "--name", "B", "--id", "guest-b",
                    "--script", "none:120,cancel:1,intro:24,none:48,cancel:1,none:2000", "--quit-after", "600",
                    intro=True)
-    for p in (guestl2, guestb, hostl2):
+    # Guest C connects once the load is made (waiting on the host's saying so): a first join of the loaded game,
+    # its welcome naming the load, so it takes the game's snapshots and its keys turn its ship.
+    loaded_seen = wait_for_log(out, "load-host2", "Loaded a saved game into the session", timeout=120)
+    guestc = start(out, "load-c", "--join", "127.0.0.1", "--port", PORT, "--name", "C", "--id", "guest-c",
+                   "--script", "none:72,right:12,thrust:24,none:2000", "--quit-after", "360")
+    for p in (guestl2, guestb, guestc, hostl2):
         p.wait(timeout=180)
-    rl2, ra, rb = (report(out, n) for n in ("load-host2", "load-a2", "load-b"))
-    hl2, al, bl = ([line.split("] ", 1)[1] for line in r["log"]] for r in (rl2, ra, rb))
+    rl2, ra, rb, rc = (report(out, n) for n in ("load-host2", "load-a2", "load-b", "load-c"))
+    hl2, al, bl, cl = ([line.split("] ", 1)[1] for line in r["log"]] for r in (rl2, ra, rb, rc))
     game_l = (saved_l or {}).get("summary", {}).get("game_id")
     saved_la = next((p for p in (saved_l or {}).get("players", []) if p["id"] == "guest-a"), None)
     place = f'log {saved_la["flight"]["log_x"]}:{saved_la["flight"]["log_y"]}' if saved_la else None
@@ -1010,6 +1031,12 @@ def main():
           and "The intro begins" in bl[told_b:] and "The intro is over" in bl[told_b:]
           and rb["welcome"] == "Joined" and ship(rb["snapshot"], "guest-b") is not None,
           "B, new to the save, joined the loaded game as a first join, the intro on its screen first")
+    c_ship = ship(rc["snapshot"], "guest-c") if rc.get("snapshot") else None
+    loaded_at = next((i for i, l in enumerate(hl2) if l.startswith("Loaded a saved game into the session")), None)
+    check(loaded_seen and loaded_at is not None and "C (guest-c): Joined" in hl2[loaded_at:]
+          and guestc.returncode == 0 and rc["welcome"] == "Joined" and "The host's game is load 1" in cl
+          and rc["snapshots"]["full"] + rc["snapshots"]["deltas"] > 24 and c_ship is not None and c_ship["Facing"] != 0,
+          "C, connecting after the load, joined the loaded game, its snapshots taken and its keys turning its ship")
     check(not any("intro plays on the host's screen" in l for l in hl2)
           and sorted(f for f in os.listdir(load_saves2) if f.startswith("auto-")) == [f"auto-{game_l}.json"],
           "the host played no intro, and its autosave is the loaded game's")

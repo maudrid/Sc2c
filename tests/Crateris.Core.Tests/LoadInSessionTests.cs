@@ -181,6 +181,69 @@ public class LoadInSessionTests
     }
 
     [ContentFact]
+    public void AConnectionAfterTheLoadOrWithItsHelloOnTheWayJoinsTheLoadedGameAndPlays()
+    {
+        // Review round 1: a client joining after a load is told the load's number by its welcome, so it takes the
+        // loaded game's snapshots and its input counts.
+        var (json, savedWorld) = SaveWithGuestA();
+        var host = NewHost();
+        host.Hello(1, "c", "C", Protocol.Version);
+        host.Connected(2);   // a connection whose hello is on its way at the load
+        Assert.Equal(new long[] { 1 }, host.LoadInSession(json, Systems, TestContent.Shapes));
+        foreach (var (peer, id, result) in new[] { (2L, "d", JoinResult.Joined), (3L, "e", JoinResult.Joined), (4L, "a", JoinResult.Rejoined) })
+        {
+            // A first hello (game 0, as a new client's): the welcome names the loaded game.
+            var welcome = host.Hello(peer, HelloPacket(id, id.ToUpperInvariant()))!;
+            Assert.Equal((result, 1), (welcome.Result, welcome.Game));
+            Assert.True(host.InGame(peer));
+            var me = new PlayerSession(Systems, null, id, TestContent.Shapes.HyperFlagship.Count);
+            Assert.True(me.TakeUpGame(welcome.Game));
+            Assert.Equal(1, me.Game);
+            if (result == JoinResult.Joined)
+                host.World.UndockShown(id);
+            host.Step(ShipInput.None);
+            me.ReceiveSnapshot(host.SnapshotFor(peer)!, host.Game);
+            Assert.Equal((0, host.World.Frame), (me.SnapshotsOtherGame, me.Snapshot!.Frame));
+            Assert.NotNull(me.Me);
+            var ship = host.World.Find(id)!.Ship.Flight;
+            var at = (ship.LogX, ship.LogY);
+            for (int i = 0; i < 12; ++i)
+            {
+                host.GuestInput(peer, host.World.Frame + 1, (int)ShipInput.Thrust, me.Snapshot.Frame, me.Game);
+                host.Step(ShipInput.None);
+            }
+            Assert.NotEqual(at, (ship.LogX, ship.LogY));
+            // Once it has shown the game, another load reaches it only through ForLoadedGame.
+            Assert.False(me.TakeUpGame(2));
+            Assert.Equal(1, me.Game);
+        }
+        // The host's refusals name the game too.
+        Assert.Equal(1, host.Hello(9, HelloPacket("", "Nobody"))!.Game);
+    }
+
+    [ContentFact]
+    public void ADeviceUseAskedOfTheOldGameIsntMadeAndItsAnswerIsDropped()
+    {
+        var (json, _) = SaveWithGuestA();
+        var host = NewHost();
+        host.Hello(1, "a", "A", Protocol.Version);
+        host.LoadInSession(json, Systems, TestContent.Shapes);
+        host.Hello(1, HelloPacket("a", "A", game: 1));
+        var log = new List<string>();
+        host.Logged += log.Add;
+        Assert.Equal(DeviceOutcome.NotNow, host.GuestUseDevice(1, 0, game: 0));
+        Assert.DoesNotContain(log, l => l.StartsWith("a used the "));
+        host.GuestUseDevice(1, 0, game: 1);
+        Assert.Contains(log, l => l.StartsWith("a used the "));
+        // The fresh session drops an answer to the old game's request: no message, the list not closed.
+        var me = new PlayerSession(Systems, null, "a", TestContent.Shapes.HyperFlagship.Count).ForLoadedGame(1);
+        me.DeviceUsed(DeviceOutcome.NotNow, game: 0);
+        Assert.Equal("", me.FlightMessage);
+        me.DeviceUsed(DeviceOutcome.NotNow, game: 1);
+        Assert.NotEqual("", me.FlightMessage);
+    }
+
+    [ContentFact]
     public void ALoadThatFailsLeavesTheGameAsItWas()
     {
         var (json, _) = SaveWithGuestA();

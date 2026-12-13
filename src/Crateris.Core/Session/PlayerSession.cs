@@ -166,6 +166,25 @@ public sealed partial class PlayerSession
         return fresh;
     }
 
+    /// <summary>
+    /// The game the host's welcome names (<see cref="Protocol.Welcome.Game"/>,
+    /// stage 6a item 4), taken up by a session that has shown no game yet: a
+    /// client joining after the host loaded a saved game in the session (a
+    /// new connection, a reconnect, one whose hello was on its way at the
+    /// load). False, nothing changed, once a snapshot is held: a session that
+    /// has shown a game moves to another only by <see cref="ForLoadedGame"/>.
+    /// </summary>
+    public bool TakeUpGame(int game)
+    {
+        if (game == Game)
+            return true;
+        if (Snapshot is not null)
+            return false;
+        Log($"The host's game is load {game}");
+        Game = game;
+        return true;
+    }
+
     private string _playerId = "";
 
     /// <summary>The local player's id (a host that loads a save takes the save's).</summary>
@@ -250,9 +269,17 @@ public sealed partial class PlayerSession
     /// altogether, the ship spinning into its portal (stage 3c item 9:
     /// DoHyperspaceMenu's PORTAL_COUNTER test); the Sun Device's flash plays on this
     /// screen (<see cref="Flash"/>); anything else is said, the list staying open.
+    /// An answer for another game (<paramref name="game"/>, the load's number:
+    /// asked before the host loaded a saved game in the session, stage 6a
+    /// item 4) is dropped: this session never asked it.
     /// </summary>
-    public void DeviceUsed(DeviceOutcome outcome)
+    public void DeviceUsed(DeviceOutcome outcome, int game = 0)
     {
+        if (game != Game)
+        {
+            Log($"Device used: {outcome}, an answer for load {game}, not this game's ({Game}): dropped");
+            return;
+        }
         _deviceAsked = false;
         Log($"Device used: {outcome}");
         if (outcome == DeviceOutcome.Portal && FlightMenu is not null)

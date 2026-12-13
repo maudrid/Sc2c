@@ -264,7 +264,10 @@ public static class Protocol
     /// hello carrying that number (<see cref="Hello.Game"/>), to rejoin
     /// through the join path; each snapshot (ReceiveSnapshot's second
     /// argument) and each guest's input (SendInput's fourth) carry the load's
-    /// number too, so neither side takes the old game's for the new one's.
+    /// number too, so neither side takes the old game's for the new one's,
+    /// and so does every welcome (<see cref="Welcome.Game"/>), which a client
+    /// joining after a load takes up; a guest's device use and its answer
+    /// carry it as well (UseDevice's second argument, DeviceUsed's third).
     public const int Version = 51;
     public const int DefaultPort = 24642;
 
@@ -331,7 +334,14 @@ public static class Protocol
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) },
     };
 
-    public sealed record Welcome(JoinResult Result, string PlayerId, int InputDelayFrames, string Message);
+    /// <summary>
+    /// The host's answer to a hello. <paramref name="Game"/>: the host's
+    /// game, as the number of saved games it has loaded in the session
+    /// (HostSession.Game, stage 6a item 4), which the client's snapshots and
+    /// input are then of: a client joining after a load (a new connection,
+    /// a reconnect, one whose hello was on its way at the load) takes it up.
+    /// </summary>
+    public sealed record Welcome(JoinResult Result, string PlayerId, int InputDelayFrames, string Message, int Game = 0);
 
     /// <summary>
     /// A client's hello: its stable player id, its name, and whether it plays

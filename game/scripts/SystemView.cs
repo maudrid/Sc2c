@@ -242,6 +242,19 @@ public partial class SystemView : Control
             QueueRedraw();
     }
 
+    /// <summary>
+    /// The old game's frames forgotten (the host's load in the session,
+    /// stage 6a item 4): the loaded game's start again from the save's,
+    /// which the clock and the ships' smoothing would otherwise drop as late.
+    /// </summary>
+    public void Reset()
+    {
+        _snapshot = null;
+        _lastFrame = -1;
+        _clock.Reset();
+        _motion.Clear();
+    }
+
     public override void _Draw()
     {
         DrawRect(new Rect2(Vector2.Zero, Size), Colors.Black);
@@ -708,6 +721,18 @@ public partial class OrbitView : Control
 
     /// <summary>Local time passes: the planet turns by the shared world time, smoothed as the ships are.</summary>
     public void Advance(double seconds) => _clock.Advance(seconds);
+
+    /// <summary>
+    /// The old game's frames forgotten (the host's load in the session,
+    /// stage 6a item 4): the planet's clock takes the loaded game's frames,
+    /// which start again from the save's.
+    /// </summary>
+    public void Reset()
+    {
+        _lastFrame = -1;
+        _clock.Reset();
+        _sphereStep = -1;
+    }
 
     // The rotating planet as UQM draws it (DrawPlanetSphere): the sphere, then the
     // shield's halo over it, centred at (SIS_SCREEN_WIDTH / 2, PLANET_ORG_Y), each
