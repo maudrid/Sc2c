@@ -82,6 +82,47 @@ public sealed class ClientSettingsTests : IDisposable
         Assert.Equal(new[] { "w" }, ClientSettings.Parse("{ \"keys\": { \"thrust\": [\"w\"] } }", KnownKey).Keys[FlightControl.Thrust]);
     }
 
+    [Fact]
+    public void AnEmptyNameIsNoNameTheSystems()
+    {
+        // Review round 1: an empty name (or spaces) is the system's, as Setup shows it, not an empty player name.
+        Assert.Null(ClientSettings.Parse("{ \"name\": \"\" }", KnownKey).Name);
+        Assert.Null(ClientSettings.Parse("{ \"name\": \"   \" }", KnownKey).Name);
+        Assert.Equal("Ann", ClientSettings.Parse("{ \"name\": \"Ann\" }", KnownKey).Name);
+    }
+
+    [Fact]
+    public void AKeyTheFileCantTakeIsLeftOutSaidAndTheRestKept()
+    {
+        // Review round 1: a key unknown, the game's own or another control's is left out, not the whole file (the player id kept).
+        var warnings = new List<string>();
+        var s = ClientSettings.Parse("{ \"id\": \"me\", \"port\": 25000, \"keys\": { \"thrust\": [\"Kp8\", \"W\", \"F10\"], "
+                                     + "\"left\": [\"w\", \"A\"], \"special\": [\"Enter\"] } }", KnownKey, warnings);
+        Assert.Equal(("me", 25000), (s.PlayerId, s.Port));
+        Assert.Equal(new[] { "W" }, s.Keys[FlightControl.Thrust]);
+        Assert.Equal(new[] { "A" }, s.Keys[FlightControl.Left]);   // W was thrust's
+        // A control the file doesn't name keeps its defaults but for a key the file gave another (Enter, special's here).
+        Assert.Equal(new[] { "Space", "Ctrl" }, s.Keys[FlightControl.Weapon]);
+        Assert.Equal(new[] { "Enter" }, s.Keys[FlightControl.Special]);
+        Assert.Equal(new[] { "Right" }, s.Keys[FlightControl.Right]);
+        Assert.Equal(new[]
+        {
+            "keys.thrust's \"Kp8\" isn't a key: left out",
+            "keys.thrust's \"F10\" is the game's own key: left out",
+            "keys.left's \"w\" is another control's: left out",
+        }, warnings);
+        // As the file reads it: not bad, the warnings kept to say, nothing written.
+        string path = Path.Combine(_dir, "settings.json");
+        File.WriteAllText(path, "{ \"id\": \"me\", \"keys\": { \"thrust\": [\"t\", \"Hyperdrive\"] } }");
+        var file = ClientSettingsFile.Load(path, KnownKey);
+        Assert.False(file.Bad);
+        Assert.Equal("me", file.Settings.PlayerId);
+        Assert.Empty(file.Settings.Keys[FlightControl.Thrust]);
+        Assert.Equal(new[] { "keys.thrust's \"t\" is the game's own key: left out", "keys.thrust's \"Hyperdrive\" isn't a key: left out" }, file.Warnings);
+        Assert.False(file.Written);
+        Assert.Equal(new[] { "Up" }, ClientSettings.Parse("{}", KnownKey).Keys[FlightControl.Thrust]);
+    }
+
     [Theory]
     [InlineData("not json", "isn't JSON")]
     [InlineData("[1, 2]", "isn't a JSON object")]
@@ -103,11 +144,6 @@ public sealed class ClientSettingsTests : IDisposable
     [InlineData("{ \"keys\": { \"thrust\": \"Up\" } }", "keys.thrust is a list of up to 3 key names")]
     [InlineData("{ \"keys\": { \"thrust\": [\"Up\", \"W\", \"Kp 8\", \"S\"] } }", "keys.thrust is a list of up to 3 key names")]
     [InlineData("{ \"keys\": { \"thrust\": [7] } }", "keys.thrust is a list of key names")]
-    [InlineData("{ \"keys\": { \"thrust\": [\"Hyperdrive\"] } }", "keys.thrust has \"Hyperdrive\", which isn't a key")]
-    [InlineData("{ \"keys\": { \"thrust\": [\"F10\"] } }", "keys.thrust has F10, the game's own key")]
-    [InlineData("{ \"keys\": { \"thrust\": [\"t\"] } }", "keys.thrust has t, the game's own key")]
-    [InlineData("{ \"keys\": { \"thrust\": [\"Enter\"] } }", "keys has Enter twice")]
-    [InlineData("{ \"keys\": { \"thrust\": [\"W\", \"w\"] } }", "keys has W twice")]
     public void AFileThatIsntSettingsSaysWhy(string text, string said)
     {
         var e = Assert.Throws<ArgumentException>(() => ClientSettings.Parse(text, KnownKey));
@@ -127,7 +163,7 @@ public sealed class ClientSettingsTests : IDisposable
         string path = Path.Combine(_dir, "settings.json");
         File.WriteAllText(path, "{ \"port\": 99999, \"name\": \"Kept\" }");
         var file = ClientSettingsFile.Load(path, KnownKey);
-        Assert.True(file.Bad && file.Existed);
+        Assert.True(file.Bad && file.Existed && file.StillBad && !file.Written);
         Assert.Equal(new ClientSettings(), file.Settings);   // the defaults, not the file's good fields
         Assert.Equal($"The settings in {path} aren't settings (port is a port, 1 to 65535, not 99999): the defaults are used.", file.Problem);
         Assert.Equal("{ \"port\": 99999, \"name\": \"Kept\" }", File.ReadAllText(path));   // read, not written over
@@ -136,6 +172,7 @@ public sealed class ClientSettingsTests : IDisposable
         Assert.True(file.Save(new ClientSettings { Port = 30000 }, now, out string? error), error);
         string kept = $"{path}.20261213-102030.bad";
         Assert.Equal(kept, file.KeptAs);
+        Assert.True(file.Bad && file.Written && !file.StillBad);   // written over: no longer the bad file read
         Assert.Equal("{ \"port\": 99999, \"name\": \"Kept\" }", File.ReadAllText(kept));
         Assert.Equal(new ClientSettings { Port = 30000 }, ClientSettingsFile.Load(path, KnownKey).Settings);
         Assert.True(file.Save(new ClientSettings { Port = 30001 }, now.AddSeconds(5), out error), error);

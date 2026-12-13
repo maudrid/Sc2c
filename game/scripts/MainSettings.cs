@@ -29,7 +29,8 @@ namespace Crateris.Game;
 /// display, the FPS shown, the keys, and the name, id, port and UPnP for the
 /// next game where the command line doesn't hold). F11 toggles fullscreen
 /// for the run anywhere (UQM's, not saved; Setup shows the window as it is,
-/// and its leaving keeps what it shows). The ship's keys are read through
+/// and its leaving with a change keeps what it shows). The join screen's
+/// Connect keeps the join, not over a bad file. The ship's keys are read through
 /// the settings' <see cref="FlightKeys"/>.
 /// </summary>
 public partial class Main
@@ -47,7 +48,7 @@ public partial class Main
     /// <summary>The main menu's popup as it first shows when the settings file wasn't taken (Setup says why).</summary>
     private const string SettingsNotTaken = "The settings couldn't be read: the defaults are used. Setup says why.";
 
-    /// <summary>The game's layout's size, which the window's scale multiplies (the project's viewport).</summary>
+    /// <summary>The window's size at 100% (the project's), which the window's scale multiplies; the views fit themselves to the window, as when it's maximised.</summary>
     private static readonly Vector2I BaseWindow = new(1024, 768);
 
     /// <summary>The system's user name (the name an empty setting stands for), without control characters, cut to a player name's length.</summary>
@@ -84,8 +85,17 @@ public partial class Main
         }
         else
             Log($"Settings: {(_settingsFile.Existed ? path : $"{path} (not there yet: the defaults)")}");
-        // The top right corner of the game's 1024 by 768.
-        _fps = new Label { Visible = false, HorizontalAlignment = HorizontalAlignment.Right, Position = new Vector2(BaseWindow.X - 160, 4), Size = new Vector2(150, 24) };
+        foreach (var warning in _settingsFile.Warnings)
+        {
+            GD.PrintErr($"The settings in {path}: {warning}");
+            _log.Add($"[{_frames}] The settings: {warning}");
+        }
+        // The window's top right corner.
+        _fps = new Label
+        {
+            Visible = false, HorizontalAlignment = HorizontalAlignment.Right,
+            AnchorLeft = 1, AnchorRight = 1, OffsetLeft = -160, OffsetRight = -10, OffsetTop = 4, OffsetBottom = 28,
+        };
         _fps.AddThemeColorOverride("font_color", Colors.White);
         _fps.AddThemeColorOverride("font_outline_color", Colors.Black);
         _fps.AddThemeConstantOverride("outline_size", 4);
@@ -104,7 +114,7 @@ public partial class Main
             return kept;
         string id = Guid.NewGuid().ToString("N");
         _settings = _settings with { PlayerId = id };
-        if (_settingsFile.Bad)
+        if (_settingsFile.StillBad)
             Log("The player id: a new one for this run only (the settings file isn't settings, and isn't written over unasked).");
         else
             SaveSettings("the player id made");
@@ -213,8 +223,11 @@ public partial class Main
             overrides[SetupLine.Port] = $"--port {port}";
         if (!_options.UseUpnp)
             overrides[SetupLine.Upnp] = "--no-upnp";
+        // What's wrong with the file, until a save has written over it (review round 1).
+        string? note = _settingsFile.Written ? null
+            : _settingsFile.Problem ?? (_settingsFile.Warnings.Count > 0 ? $"The settings in {_settingsFile.Path}: {string.Join("; ", _settingsFile.Warnings)}." : null);
         return new SetupScreen(Headless ? _settings : _settings with { Fullscreen = fullscreen }, SystemName(), overrides,
-            _settingsFile.Problem, _saveView.Joystick);
+            note, _saveView.Joystick, KnownKey);
     }
 
     /// <summary>
@@ -226,7 +239,9 @@ public partial class Main
     {
         var before = _settings;
         string oldPort = JoinLinePort, oldName = _name;
-        _settings = setup.Settings;
+        // Left unchanged, the settings stay as they were: not the window's fullscreen Setup showed (F11's, for the run only).
+        if (setup.Changed)
+            _settings = setup.Settings;
         Log($"Setup left{(setup.Changed ? "" : ", nothing changed")}: {SettingsWords(_settings)}");
         if (setup.Changed && !SaveSettings("Setup"))
             menu.Tell($"The settings couldn't be saved: {_settingsSaveError}");
@@ -249,7 +264,10 @@ public partial class Main
         if (kept == _settings)
             return;
         _settings = kept;
-        SaveSettings("the join");
+        if (_settingsFile.StillBad)
+            Log("The join kept for this run only (the settings file isn't settings, and isn't written over unasked: Setup writes it).");
+        else
+            SaveSettings("the join");
     }
 
     /// <summary>The settings as words, for the log.</summary>
@@ -314,6 +332,7 @@ public partial class Main
         file = _settingsFile.Path,
         existed = _settingsFile.Existed,
         problem = _settingsFile.Problem,
+        warnings = _settingsFile.Warnings,
         kept_bad_as = _settingsFile.KeptAs,
         saves = _settingsSaves,
         save_error = _settingsSaveError,

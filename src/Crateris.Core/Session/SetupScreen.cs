@@ -91,6 +91,7 @@ public sealed class SetupScreen
     public const int MaxSize = Protocol.MostNameChars + 1;
 
     private readonly JoystickAlphabet? _joystick;
+    private readonly Func<string, bool> _knownKey;   // whether a key's name can be bound (the settings file can name it again)
     private readonly Dictionary<SetupPage, SetupLine> _lastFocus = new();
 
     /// <param name="settings">The settings as Setup opens (the client's, with the window as it is).</param>
@@ -99,9 +100,10 @@ public sealed class SetupScreen
     /// <param name="problem">Why the settings file wasn't taken, if it wasn't.</param>
     /// <param name="joystick">The joystick alphabet for the text entries (text.joyalpha; none: Up and Down do nothing in them).</param>
     public SetupScreen(ClientSettings settings, string systemName = "", IReadOnlyDictionary<SetupLine, string>? overrides = null,
-                       string? problem = null, JoystickAlphabet? joystick = null)
+                       string? problem = null, JoystickAlphabet? joystick = null, Func<string, bool>? knownKey = null)
     {
         Settings = Opened = settings;
+        _knownKey = knownKey ?? (_ => true);
         SystemName = systemName;
         Overrides = overrides ?? new Dictionary<SetupLine, string>();
         FileProblem = problem;
@@ -375,8 +377,9 @@ public sealed class SetupScreen
     /// <summary>
     /// The key pressed while a slot waits for one (by the keyboard's name for
     /// it): the slot's key (taken from any other control that had it), or, for
-    /// a key of the port's own (<see cref="FlightKeys.Reserved"/>), said and
-    /// the slot left as it was. Nothing when no slot waits.
+    /// a key of the port's own (<see cref="FlightKeys.Reserved"/>) or one the
+    /// keyboard can't name again (the constructor's knownKey), said and the
+    /// slot left as it was. Nothing when no slot waits.
     /// </summary>
     public SetupPress Bind(string key)
     {
@@ -385,6 +388,12 @@ public sealed class SetupScreen
         if (FlightKeys.IsReserved(key))
         {
             (State, Message) = (SetupState.Message, $"{key} is the game's own key: {Label(Focus)} keeps its keys.");
+            return SetupPress.Changed;
+        }
+        if (!_knownKey(key))
+        {
+            // A key the settings file couldn't name again (review round 1): not bound, as a reserved one.
+            (State, Message) = (SetupState.Message, $"{key} can't be bound: {Label(Focus)} keeps its keys.");
             return SetupPress.Changed;
         }
         Settings = Settings with { Keys = Settings.Keys.With(control, Slot, key) };

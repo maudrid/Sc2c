@@ -168,16 +168,19 @@ public sealed class FlightKeys : IEquatable<FlightKeys>
 
     /// <summary>
     /// The keys from the settings file (a control it doesn't name keeps its
-    /// default): an <see cref="ArgumentException"/> says what's wrong with
-    /// them (not a list of names, more than <see cref="Slots"/>, a key the
-    /// keyboard doesn't know by <paramref name="knownKey"/>, a reserved key,
-    /// a key twice).
+    /// default keys, but for any the file gives another control): an
+    /// <see cref="ArgumentException"/> says what's wrong with their shape (not
+    /// an object, a control unknown, not a list of names, more than
+    /// <see cref="Slots"/>). A key itself that can't be taken is left out,
+    /// said in <paramref name="warnings"/>, the rest of the file kept (review
+    /// round 1): one the keyboard doesn't know by <paramref name="knownKey"/>,
+    /// a reserved key, a key an earlier control has.
     /// </summary>
-    public static FlightKeys FromJson(JsonNode? node, Func<string, bool> knownKey)
+    public static FlightKeys FromJson(JsonNode? node, Func<string, bool> knownKey, ICollection<string>? warnings = null)
     {
         if (node is not JsonObject o)
             throw new ArgumentException("keys is an object of the controls' keys");
-        var keys = Defaults._keys.Select(k => k.ToArray()).ToArray();
+        var given = new string[]?[Controls.Count];
         foreach (var (name, value) in o)
         {
             if (Controls.Where(c => ControlName(c) == name).Select(c => (FlightControl?)c).FirstOrDefault() is not FlightControl control)
@@ -189,17 +192,36 @@ public sealed class FlightKeys : IEquatable<FlightKeys>
             {
                 if (item is not JsonValue v || !v.TryGetValue(out string? key) || string.IsNullOrWhiteSpace(key))
                     throw new ArgumentException($"keys.{name} is a list of key names");
-                if (!knownKey(key))
-                    throw new ArgumentException($"keys.{name} has \"{key}\", which isn't a key");
-                if (IsReserved(key))
-                    throw new ArgumentException($"keys.{name} has {key}, the game's own key");
                 names.Add(key);
             }
-            keys[(int)control] = names.ToArray();
+            given[(int)control] = names.ToArray();
         }
-        var all = keys.SelectMany(k => k).ToList();
-        if (all.FirstOrDefault(k => all.Count(o2 => Same(o2, k)) > 1) is { } twice)
-            throw new ArgumentException($"keys has {twice} twice (a key is one control's)");
+        // The file's keys, in the controls' order, each taken once; then the defaults of the controls it doesn't name, but for keys taken.
+        var taken = new List<string>();
+        var keys = new string[Controls.Count][];
+        foreach (var c in Controls)
+        {
+            if (given[(int)c] is not { } names)
+                continue;
+            var mine = new List<string>();
+            foreach (var key in names)
+            {
+                string? why = !knownKey(key) ? "isn't a key"
+                    : IsReserved(key) ? "is the game's own key"
+                    : taken.Any(t => Same(t, key)) ? "is another control's"
+                    : null;
+                if (why is not null)
+                {
+                    warnings?.Add($"keys.{ControlName(c)}'s \"{key}\" {why}: left out");
+                    continue;
+                }
+                mine.Add(key);
+                taken.Add(key);
+            }
+            keys[(int)c] = mine.ToArray();
+        }
+        foreach (var c in Controls)
+            keys[(int)c] ??= Defaults._keys[(int)c].Where(k => !taken.Any(t => Same(t, k))).ToArray();
         return new FlightKeys(keys);
     }
 
@@ -284,9 +306,11 @@ public sealed record ClientSettings
     /// says what's wrong with a file that isn't settings (not JSON, not an
     /// object, a field of the wrong kind or out of its range, a name or id no
     /// host would take, keys as <see cref="FlightKeys.FromJson"/> refuses).
+    /// A key left out is said in <paramref name="warnings"/>. An empty name
+    /// (or only spaces) is no name: the system's.
     /// </summary>
     /// <param name="knownKey">Whether the keyboard knows a key by that name.</param>
-    public static ClientSettings Parse(string text, Func<string, bool> knownKey)
+    public static ClientSettings Parse(string text, Func<string, bool> knownKey, ICollection<string>? warnings = null)
     {
         JsonNode? root;
         try
@@ -313,7 +337,8 @@ public sealed record ClientSettings
         if (o.TryGetPropertyValue("name", out var name) && name is not null)
         {
             string v = Text(name, "name");
-            s = Protocol.PlayerProblem("x", v) is { } problem ? throw new ArgumentException($"name: {problem}") : s with { Name = v };
+            if (!string.IsNullOrWhiteSpace(v))
+                s = Protocol.PlayerProblem("x", v) is { } problem ? throw new ArgumentException($"name: {problem}") : s with { Name = v };
         }
         if (o.TryGetPropertyValue("id", out var id) && id is not null)
         {
@@ -329,7 +354,7 @@ public sealed record ClientSettings
         if (o.TryGetPropertyValue("join_port", out var joinPort) && joinPort is not null)
             s = s with { JoinPort = PortOf(joinPort, "join_port") };
         if (o.TryGetPropertyValue("keys", out var keys))
-            s = s with { Keys = FlightKeys.FromJson(keys, knownKey) };
+            s = s with { Keys = FlightKeys.FromJson(keys, knownKey, warnings) };
         return s;
     }
 
@@ -386,6 +411,15 @@ public sealed class ClientSettingsFile
     /// <summary>Whether the file was there but its settings weren't taken (<see cref="Problem"/>).</summary>
     public bool Bad => Problem is not null;
 
+    /// <summary>Whether the file is still the bad one read (<see cref="Bad"/>, and no save has written over it since).</summary>
+    public bool StillBad => Bad && !Written;
+
+    /// <summary>Whether a save has written the file since it was read.</summary>
+    public bool Written { get; private set; }
+
+    /// <summary>What was left out of the file's settings that were taken (keys it couldn't take), each said; empty if nothing.</summary>
+    public IReadOnlyList<string> Warnings { get; private init; } = Array.Empty<string>();
+
     /// <summary>The file read: its settings, or the defaults (and why, if it was there).</summary>
     public static ClientSettingsFile Load(string path, Func<string, bool> knownKey)
     {
@@ -404,7 +438,8 @@ public sealed class ClientSettingsFile
             return new ClientSettingsFile(path, new ClientSettings(), null, false);
         try
         {
-            return new ClientSettingsFile(path, ClientSettings.Parse(text, knownKey), null, true);
+            var warnings = new List<string>();
+            return new ClientSettingsFile(path, ClientSettings.Parse(text, knownKey, warnings), null, true) { Warnings = warnings };
         }
         catch (ArgumentException e)
         {
@@ -437,6 +472,7 @@ public sealed class ClientSettingsFile
         if (!SaveFiles.TryWrite(Path, settings.ToJson(), out error))
             return false;
         Settings = settings;
+        Written = true;
         return true;
     }
 

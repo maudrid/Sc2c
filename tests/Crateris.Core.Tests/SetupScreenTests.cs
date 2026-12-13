@@ -217,6 +217,28 @@ public class SetupScreenTests
     }
 
     [Fact]
+    public void AKeyTheKeyboardCantNameAgainIsRefusedSaidAndTheSlotKeptAsItWas()
+    {
+        // Review round 1: a name the settings file couldn't take back (a typo, or a key Godot names but can't find by that name).
+        var s = new SetupScreen(new ClientSettings(), "sysname", knownKey: k => k != "Kp8" && k != "Ö");
+        s.Press(TextKey.Down);
+        s.Press(TextKey.Select);   // Controls, on Thrust
+        s.Press(TextKey.Select);
+        Assert.Equal(SetupPress.Changed, s.Bind("Kp8"));
+        Assert.Equal((SetupState.Message, "Kp8 can't be bound: Thrust keeps its keys."), (s.State, s.Message));
+        Assert.Equal(new[] { "Up" }, s.Settings.Keys[FlightControl.Thrust]);
+        Assert.False(s.Changed);
+        s.Press(TextKey.Select);
+        s.Press(TextKey.Select);
+        s.Bind("Ö");
+        Assert.Equal("Ö can't be bound: Thrust keeps its keys.", s.Message);
+        s.Press(TextKey.Cancel);
+        s.Press(TextKey.Select);
+        Assert.Equal(SetupPress.Changed, s.Bind("Kp 8"));   // one it knows binds
+        Assert.Equal(new[] { "Kp 8" }, s.Settings.Keys[FlightControl.Thrust]);
+    }
+
+    [Fact]
     public void DeleteClearsASlotAndDefaultKeysPutsThePortsBack()
     {
         var s = OnPage(SetupLine.Controls);
