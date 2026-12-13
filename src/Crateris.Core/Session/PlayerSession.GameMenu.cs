@@ -189,7 +189,7 @@ public sealed partial class PlayerSession
         }
     }
 
-    /// <summary>Whether the player has answered Yes to "Really Quit?" since last asked: the game ends (until the main menu, item 5).</summary>
+    /// <summary>Whether the player has answered Yes to "Really Quit?" since last asked: the game ends, back at the main menu (stage 6a item 5).</summary>
     public bool TakeQuit()
     {
         bool quit = _quitChosen;

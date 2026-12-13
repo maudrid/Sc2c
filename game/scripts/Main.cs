@@ -540,7 +540,7 @@ public partial class Main : Node2D
         {
             StringTables = id => _reportTexts.GetValueOrDefault(id) ?? Array.Empty<string>(),
             ModuleCostScale = _systems.StoryRules?.ModuleCostScale ?? 50,
-            SiteStart = _options.StartSite,
+            SiteStart = fromMenu ? null : _options.StartSite,   // a testing option: the command line's game's alone
         };
         _player.Logged += Log;
         _player.TradeClosed += TradeClosed;
@@ -676,8 +676,8 @@ public partial class Main : Node2D
 
         void NewGame()
         {
-            if (_saveError is null)
-                return;   // already started
+            if (_saveError is null || _player is null)
+                return;   // already started, or its game gone
             string kept = $"{load}.{DateTime.Now:yyyyMMdd-HHmmss}.bad";
             try
             {
@@ -1597,11 +1597,13 @@ public partial class Main : Node2D
         }
         UpdateHud();
 
-        if (_host != null && _options.QuitAfterJoinFrames > 0 && _firstJoinFrame < 0 && _host.Guests > 0)
+        // --quit-after-join is the command line's game's (a testing option), not a game the main menu started.
+        if (_host != null && !_menuGame && _options.QuitAfterJoinFrames > 0 && _firstJoinFrame < 0 && _host.Guests > 0)
             _firstJoinFrame = _frames;
         bool quitAfterJoin = _firstJoinFrame >= 0 && _frames >= _firstJoinFrame + _options.QuitAfterJoinFrames;
+        // At the frame limit between games, the exit code is the last game's (1 if it ended in a failure: item 5).
         if (!_failing && ((_options.QuitAfterFrames > 0 && _frames >= _options.QuitAfterFrames) || quitAfterJoin))
-            Finish(0);
+            Finish(_host is null && _player is null ? _menuExitCode : 0);
     }
 
     /// <summary>
@@ -1735,8 +1737,10 @@ public partial class Main : Node2D
         }
         // "Really Quit?" (stage 6a item 3): F10 asks it anywhere, for anyone (not over the about screen, which has the
         // keys, nor the starbase's or the save screen's naming line, where keys are typed); while it's up it takes every key, held on afterwards not the game's.
+        // Nor under the save or content error screen, which stands for a game not started (its own choices or the
+        // window's close leave it; stage 6a item 5's review round 1).
         if (e is InputEventKey { Pressed: true } qk && _player is { Scripted: false } quitter && !_about.Visible && _naming is null
-                && _saveScreen?.Screen.State != SaveScreenState.Naming)
+                && _saveScreen?.Screen.State != SaveScreenState.Naming && _saveError is null && _contentError is null)
         {
             if (qk.Keycode == Key.F10 && !qk.Echo)
             {

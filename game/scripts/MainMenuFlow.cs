@@ -135,14 +135,27 @@ public partial class Main
             }
         }
         _menuView.Show(menu);
-        // A headless run with no key left to press stays at the menu for ever: it ends there (code 1 if the game before
-        // it ended in a failure), its report written.
-        if (Headless && menu.Phase == MainMenuPhase.Menu && !MenuScripted)
+        // A testing run with no key left to press would stay at the menu, or its Load screen, for ever: it ends there
+        // (code 1 if the game before it ended in a failure), its report written.
+        if (EndsWithNoKey && menu.Phase == MainMenuPhase.Menu && !MenuScripted)
         {
             Log("The main menu, with no key to press (headless): the program ends");
             Finish(_menuExitCode);
         }
+        else if (EndsWithNoKey && menu.Phase == MainMenuPhase.Load && SaveScreenUp && !SaveScriptKeysLeft && !_loadPending)
+        {
+            Log("The main menu's Load screen, with no key to press (headless): the program ends");
+            Finish(_menuExitCode);
+        }
     }
+
+    /// <summary>
+    /// Whether a run ends at the main menu once no script key is left: a
+    /// headless one, or a windowed testing run with --report (its report
+    /// written; one with --quit-after alone stays to its frame limit, for a
+    /// screenshot). One a person plays stays until Quit or the window's close.
+    /// </summary>
+    private bool EndsWithNoKey => Headless || _options.ReportPath != null;
 
     // The flow's phase logged as it changes, and the frame each phase was first seen (a script's key waits a frame).
     private void NoteMenuPhase(MainMenu menu)
@@ -358,7 +371,7 @@ public partial class Main
         OpenMainMenu(MainMenu.AfterGame(why));
         // A headless run with no key left to press would stay at the menu for ever: it ends as the game does (as before
         // the main menu, so its report and exit code are the game's: 1 after a failure).
-        if (Headless && !MenuScripted)
+        if (EndsWithNoKey && !MenuScripted)
         {
             Log("The main menu, with no key to press (headless): the program ends");
             Finish(code);

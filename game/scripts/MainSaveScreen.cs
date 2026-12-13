@@ -217,9 +217,9 @@ public partial class Main
     /// opened (stage 6a item 3; one that can't open said, the menu back),
     /// the screen closed if the game menu has gone under it (what it was
     /// opened from gone), and the player's "Really Quit?" answered Yes:
-    /// the game ends as quitting does (until the main menu, item 5): the
-    /// host's autosave saved and the guests let go ("The host closed the
-    /// game."), a guest's a disconnect; then the main menu (stage 6a item 5).
+    /// the game ends: the host's autosave saved and the guests let go ("The
+    /// host closed the game."), a guest's a disconnect; then the main menu
+    /// (stage 6a item 5).
     /// </summary>
     private void FollowGameMenu(PlayerSession player)
     {
@@ -331,6 +331,9 @@ public partial class Main
     }
 
     private readonly SaveScreenKeys _saveKeys = new();
+
+    /// <summary>Whether the --save-screen-keys have keys left for the screen up (a headless run waits for them).</summary>
+    private bool SaveScriptKeysLeft => _options.SaveScreen is { } script && _saveScriptStep < script.Steps.Count;
 
     /// <summary>A key going down while the screen is up, as <see cref="SaveScreenKeys"/> takes it.</summary>
     private void SaveScreenKey(InputEventKey k)

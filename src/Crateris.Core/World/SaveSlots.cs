@@ -78,9 +78,9 @@ public sealed class SaveSlots
 
     /// <summary>
     /// The newest autosave's file, whether its summary reads or not (a
-    /// damaged one is the newest by its file's time): the game a start with
-    /// no options loads until the main menu (stage 6a item 5); null if
-    /// there's none.
+    /// damaged one is the newest by its file's time): the game `--host`
+    /// alone loads (a start with no options shows the main menu since stage
+    /// 6a item 5); null if there's none.
     /// </summary>
     public string? NewestAutosavePath() => AutosaveFiles() is { Count: > 0 } files ? files[0].Path : null;
 

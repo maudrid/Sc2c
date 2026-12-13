@@ -91,7 +91,7 @@ namespace Crateris.Game;
 /// --start-ending [FRAMES] (host: the victory, as the bomb's carrier flying into the Sa-Matra's gate brings it, the endgame
 /// plan's item 6: at once, or once the world has run FRAMES frames more (so guests can join first: 120 is 5 s), wherever
 /// the host and guests are then; the game over for everyone, won: every screen fades to black over half a second and
-/// plays the ending's slides (items 7 and 8), then the credits and the out-takes (item 10), whose end ends the program
+/// plays the ending's slides (items 7 and 8), then the credits and the out-takes (item 10), whose end ends the game, back at the main menu (stage 6a item 5)
 /// (the victory's words only if those can't be played), late guests are
 /// refused and nothing is saved after it; the host's flagship as it is, whose slots go with the victory for the
 /// ending's flagship (with --start-bomb-ship, the bomb ship's, as UQM's ending always has); set last, after the place),
@@ -135,8 +135,9 @@ namespace Crateris.Game;
 /// --start-fleet, --start-allied, --start-extinct and --start-date alone change whatever game is loaded, and are saved with it.
 /// --menu-script KEYS (the main menu's keys at a start that shows it, one a frame while it takes keys, going on each
 /// time a game ends back at it: up, down, left, right, select, cancel, key (any other key, which the title takes) and
-/// wait:N (N frames with no key); the Load screen it opens takes --save-screen-keys'; a headless run at the menu with
-/// no key left to press ends there, with code 1 if the last game ended in a failure (the host gone, a refused join),
+/// wait:N (N frames with no key); the Load screen it opens takes --save-screen-keys'; a headless run, or one with
+/// --report, at the menu or its Load screen with no key left to press ends there (a windowed --quit-after run without
+/// --report stays to its frame limit, the exit code the same), with code 1 if the last game ended in a failure (the host gone, a refused join),
 /// else 0: stage 6a item 5), --credits-speed N (the credits' and the out-takes' clock N times as fast, 1 to 100).
 /// With no options naming a game (Options.ShowsMenu: not --host, --join, --load, --save nor an option of the host's
 /// game) the program starts at the title and the main menu (stage 6a item 5): New Game hosts a new game with the intro,

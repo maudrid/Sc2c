@@ -80,7 +80,7 @@ public partial class CreditsView : Node2D
     /// <summary>Whether the credits have started (or been given up).</summary>
     public bool Started => _credits != null || Broken;
 
-    /// <summary>Whether Credits has returned: the program ends.</summary>
+    /// <summary>Whether Credits has returned: the game ends, back at the main menu (stage 6a item 5), or the menu's idle credits end.</summary>
     public bool Done => _credits?.Done == true && !Broken;
 
     /// <summary>Whether the credits were given up (they couldn't be played): the victory's words come instead.</summary>
@@ -284,7 +284,7 @@ public partial class CreditsView : Node2D
             else
                 _texture.Update(image);
         }
-        // Kept up once they're over (faded to black), so the frame before the program ends shows black, not the
+        // Kept up once they're over (faded to black), so the frame before the main menu shows black, not the
         // game under them.
         QueueRedraw();
     }

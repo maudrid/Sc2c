@@ -22,13 +22,15 @@ namespace Crateris.Game;
 /// RestartMenu's flash), then says the game is over, which of the four ended it
 /// (<c>Why</c>) and the key that ends it. The host's game then ends, its
 /// save as it was before (nothing is saved once the game is lost), and the
-/// guests are let go. The victory (the endgame plan's item 6,
+/// guests are let go; each client goes back to its main menu (stage 6a
+/// item 5). The victory (the endgame plan's item 6,
 /// <see cref="Won"/>) shows here too, after the ending's slides (items 7 and 8,
 /// <see cref="EndingView"/>, which fades to black as UQM's Victory does):
 /// the words say the war is won and that nothing is saved after it, at
 /// once (<see cref="Instant"/>). Since item 10 the credits and the
 /// out-takes come after the slides instead (<see cref="CreditsView"/>), and
-/// the program ends with them: the words come only when the credits can't
+/// the game ends with them (back at the main menu since stage 6a item 5;
+/// before, the program ended): the words come only when the credits can't
 /// be played (<see cref="CreditsView.Broken"/>). An ending given up before
 /// it starts (<see cref="EndingView.Broken"/>) has the victory's own
 /// half-second fade before them instead.

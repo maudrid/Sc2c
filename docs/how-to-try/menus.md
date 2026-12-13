@@ -83,7 +83,7 @@ godot --path game -- --host --skip-intro --start-at 1752:1450 --saves /tmp/crate
 godot --path game -- --join 127.0.0.1 --name A --id guest-a --skip-intro
 ```
 
-Fly A a little, save to a slot from the host's game menu and quit both. Start the host again (`--start-orbit 82:3`, the same `--saves`), join A again and a guest B (`--name B --id guest-b`, without `--skip-intro`: B's first join plays the intro, Esc ends it), then choose the host's game menu's Load and pick the slot:
+Fly A a little, save to a slot from the host's game menu and quit both (each goes back to its main menu: choose Quit there, or close the windows). Start the host again (`--start-orbit 82:3`, the same `--saves`), join A again and a guest B (`--name B --id guest-b`, without `--skip-intro`: B's first join plays the intro, Esc ends it), then choose the host's game menu's Load and pick the slot:
 
 - The host's screen shows the loaded game (no intro: a loaded game), "Loaded the saved game" in a notice; its autosave goes to the loaded game's id from then on (the old game's isn't written again).
 - A, in the save, is told "The host loaded a saved game." and rejoins where the save has its ship ("Welcome back").
@@ -127,7 +127,7 @@ godot --path game
 
 From the menu a new game or a load starts afresh in the same program. Try it: Host a new game, end the intro, press F10, Left and Enter; at the menu choose Load Game and pick the autosave (A1) to carry on.
 
-The command-line options skip the menu and start as before: `--host` (alone it loads the newest autosave), `--join ADDRESS`, `--load FILE`, `--save FILE` and the testing options (`--start-at`, `--start-orbit` and so on); the game they start still ends at the menu. Headless, a start with no options takes its menu keys from `--menu-script` (one each frame the menu takes keys: `up`, `down`, `left`, `right`, `select`, `cancel`, `key` for any key, `wait:N` for N frames), carried on across visits to the menu; `--script` drives each game it starts, afresh for each, and `--save-screen-keys` the Load screen. A headless run with no `--menu-script` key left ends at the menu. Use a scratch folder for the saves and the user folder:
+The command-line options skip the menu and start as before: `--host` (alone it loads the newest autosave), `--join ADDRESS`, `--load FILE`, `--save FILE` and the testing options (`--start-at`, `--start-orbit` and so on); the game they start still ends at the menu. Headless, a start with no options takes its menu keys from `--menu-script` (one each frame the menu takes keys: `up`, `down`, `left`, `right`, `select`, `cancel`, `key` for any key, `wait:N` for N frames), carried on across visits to the menu; `--script` drives each game it starts, afresh for each, and `--save-screen-keys` the Load screen. A headless run (or one with `--report`) with no `--menu-script` key left ends at the menu, and at the menu's Load screen with no `--save-screen-keys` key left, its exit code the last game's (1 after a failure); a windowed `--quit-after` run stays to its frame limit, the exit code the same. Use a scratch folder for the saves and the user folder:
 
 ```
 XDG_DATA_HOME=/tmp/crateris-xdg godot --headless --path game -- --saves /tmp/crateris-saves --skip-intro \
