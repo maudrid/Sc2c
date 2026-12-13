@@ -2,7 +2,7 @@
 
 Stage 6a brings UQM's menus: the save slots, the save/load screen, the game menu, loading into a running game, the main menu, joining from it and Setup. This page grows with each item as it's built; the plan, with every decision, is `docs/plans/stage-6.md`; what differs from UQM is in `docs/differences.md`.
 
-So far: the save slots and their summaries (item 1), the save/load screen (item 2) and the game menu that opens it (item 3).
+So far: the save slots and their summaries (item 1), the save/load screen (item 2), the game menu that opens it (item 3), loading into a running game (item 4) and the main menu with the program's flow (item 5).
 
 ## Set up
 
@@ -20,7 +20,7 @@ CRATERIS_CONTENT=~/Downloads/uqm-0.8.0-content.uqm python3 tools/run_tests.py   
 CRATERIS_CONTENT=~/Downloads/uqm-0.8.0-content.uqm python3 tools/test_network.py
 ```
 
-The save/load screen's drawing is checked call for call against UQM's own (`tests/golden/gameopt-screens.json`, recorded by running UQM's `PickGame` with each drawing call written down: `python3 tools/extract/golden_uqm.py --uqm ../uqm-0.8.0/sc2 --content PATH --only gameopt` records it again). Its keys are in `SaveScreenTests`, `TextEntryTests`, `SaveScreenKeysTests` and `SaveScreenScriptTests` (topic `world`), its drawing in `SaveScreenDrawingTests` (topic `drawing`). The network test saves to a slot of a scratch `--saves` folder from the Save screen and reads the slot's summary back, opens the Load screen on it, and checks that a testing start without `--saves` can't save to a slot, with a `--save` file or without. The game menu's keys, "Really Quit?" and the solo host's hold are in `GameMenuTests` (topic `world`), its drawing in `OrbitScreenTextTests` (topic `content`); the network test saves from the game menu opened in each of its five places and reads each slot's place back, has a guest's Save and Load refused, a guest quit, and ends a game with the host's F10.
+The save/load screen's drawing is checked call for call against UQM's own (`tests/golden/gameopt-screens.json`, recorded by running UQM's `PickGame` with each drawing call written down: `python3 tools/extract/golden_uqm.py --uqm ../uqm-0.8.0/sc2 --content PATH --only gameopt` records it again). Its keys are in `SaveScreenTests`, `TextEntryTests`, `SaveScreenKeysTests` and `SaveScreenScriptTests` (topic `world`), its drawing in `SaveScreenDrawingTests` (topic `drawing`). The network test saves to a slot of a scratch `--saves` folder from the Save screen and reads the slot's summary back, opens the Load screen on it, and checks that a testing start without `--saves` can't save to a slot, with a `--save` file or without. The game menu's keys, "Really Quit?" and the solo host's hold are in `GameMenuTests` (topic `world`), its drawing in `OrbitScreenTextTests` (topic `content`); the network test saves from the game menu opened in each of its five places and reads each slot's place back, has a guest's Save and Load refused, a guest quit, and ends a game with the host's F10. The main menu's model (the title, the fades, the wrap, the idle timeout, the entries, New Game's choice) is in `MainMenuTests` (topic `world`), its drawing in `MainMenuDrawingTests` (topic `content`); the network test starts with no options and drives the menu with `--menu-script` (a new game hosted, quit and another started in the same process, a load, Quit, the idle credits), leaves a lost game's game over by a script's Select, and has a guest's credits run on to its menu after the host's end.
 
 ## The save/load screen (item 2)
 
@@ -61,7 +61,7 @@ Press **Esc** for the hyperspace menu, **Down** twice to Game menu and **Enter**
 
 - **Save** opens the Save screen (item 2); a save made closes the game menu, back to the menu or screen it came from. **Load** opens the Load screen, guests in the game or not; a load made closes the game menu with it (item 4, below).
 - **Settings** says it comes in a later stage (item 8).
-- **Quit** asks "Really Quit?" with No lit: **Left** and **Right** choose, **Enter** answers, **Esc** is No. Yes ends the game (until the main menu, item 5): the host's saves its autosave and lets the guests go, a guest's leaves. **F10** asks it anywhere, menu or not, but over a naming line (the starbase's or the save screen's) or the about screen.
+- **Quit** asks "Really Quit?" with No lit: **Left** and **Right** choose, **Enter** answers, **Esc** is No. Yes ends the game (back at the main menu since item 5, below): the host's saves its autosave and lets the guests go, a guest's leaves. **F10** asks it anywhere, menu or not, but over a naming line (the starbase's or the save screen's) or the about screen.
 
 While a host alone in the game has the menu, its Save or Load screen or "Really Quit?" up, the game waits (the status says so); with a guest in the game (one watching their intro too) it runs on, and a guest joining lifts the wait. Join as a guest (`--join 127.0.0.1`) and open the game menu there: its Save and Load say only the host saves and loads.
 
@@ -91,7 +91,7 @@ Fly A a little, save to a slot from the host's game menu and quit both. Start th
 - Every screen of the old game is gone on everyone's side: a talk, a battle, a menu, the giving screen, a report; ships in a system move on smoothly from the loaded game's frames.
 - A guest joining after the load (`--name C --id guest-c`) joins the loaded game, as any join.
 
-Once the game is over (lost or won) Load loads nothing (that comes with the main menu, item 5). Headless, the game menu's Load is the testing entry: a host's `--script` opening the game menu and choosing Load, `--save-screen-keys` picking the slot, as the network test does:
+Once the game is over (lost or won) Load loads nothing: the game ends back at the main menu, whose Load Game loads one (item 5, below). Headless, the game menu's Load is the testing entry: a host's `--script` opening the game menu and choosing Load, `--save-screen-keys` picking the slot, as the network test does:
 
 ```
 godot --headless --path game -- --host --skip-intro --start-orbit 82:3 --saves /tmp/crateris-saves \
@@ -99,3 +99,40 @@ godot --headless --path game -- --host --skip-intro --start-orbit 82:3 --saves /
 ```
 
 A guest's `intro:N` step holds nothing for N frames and then waits until the intro plays on its screen (`none:120,cancel:1,intro:24,none:48,cancel:1` ends whichever intro it's shown, its first or the one the load brings).
+
+## The main menu and the program's flow (item 5)
+
+Start the game with no options:
+
+```
+godot --path game
+```
+
+(With no content the first-run content screen comes first, as before.) The title shows for 3 seconds, or until a key, then the screen goes black for half a second and UQM's main menu fades in: New Game, Load Game, Super Melee, Setup and Quit, the entry under the cursor lit (its lit frame; UQM's flashing comes with the visual-fidelity pass), and "v0.8.0" in the tiny font at the bottom right.
+
+- **Up and Down** move the cursor, wrapping round the five. Left and Right do nothing but count as a key; Esc does nothing.
+- **New Game** asks "Host or join?": Left, Right, Up or Down choose, Enter answers, Esc goes back. **Host** fades out and starts a new game, the intro first (Esc ends it). **Join** says joining a friend's game comes in a later stage (item 6); Enter or Esc closes it.
+- **Load Game** fades out to the Load screen (item 2) with its autosaves' page (Up from slot 0). A save picked is hosted (no intro); Esc goes back to the menu, the cursor on New Game.
+- **Super Melee** and **Setup** say they come in a later stage (6d, item 7), in a box as UQM's popups; Enter or Esc closes it.
+- **Quit** fades to black and ends the program, asking nothing. Closing the window ends it from anywhere.
+- Leave the menu alone for 20 seconds: after a second's wait it fades to black, shows the title and plays the credits (without the out-takes; Enter or Esc ends them at once), then the menu again on New Game.
+
+**Every game ends back at the menu**, each player at their own end:
+
+- The game over's words: Enter or Esc.
+- The victory: after the ending's slides and the credits.
+- The game menu's Quit or F10, "Really Quit?" answered Yes: the host's game saves its autosave, closes the server and lets the guests go.
+- A guest whose host has gone is told "The host closed the game." in a box over the menu; a refused join says why the same way.
+- A guest watching the game over or the credits keeps them when the host goes, and comes to the menu at their end.
+
+From the menu a new game or a load starts afresh in the same program. Try it: Host a new game, end the intro, press F10, Left and Enter; at the menu choose Load Game and pick the autosave (A1) to carry on.
+
+The command-line options skip the menu and start as before: `--host` (alone it loads the newest autosave), `--join ADDRESS`, `--load FILE`, `--save FILE` and the testing options (`--start-at`, `--start-orbit` and so on); the game they start still ends at the menu. Headless, a start with no options takes its menu keys from `--menu-script` (one each frame the menu takes keys: `up`, `down`, `left`, `right`, `select`, `cancel`, `key` for any key, `wait:N` for N frames), carried on across visits to the menu; `--script` drives each game it starts, afresh for each, and `--save-screen-keys` the Load screen. A headless run with no `--menu-script` key left ends at the menu. Use a scratch folder for the saves and the user folder:
+
+```
+XDG_DATA_HOME=/tmp/crateris-xdg godot --headless --path game -- --saves /tmp/crateris-saves --skip-intro \
+  --menu-script "key,select,select,down,select,up,select" --save-screen-keys "up,select" \
+  --script "none:48,f10:1,menuleft:1,select:1" --quit-after 2400
+```
+
+hosts a new game from the menu, quits it back to the menu, loads its autosave from Load Game, quits that too and ends with Quit. `--credits-speed N` runs the credits N times as fast (testing; the network test's guest watches its credits run on after the host's end).

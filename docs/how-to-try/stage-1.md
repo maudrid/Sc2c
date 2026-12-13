@@ -35,7 +35,7 @@ What should happen: `dotnet test` reports 26 passed at stage 1, and more after l
 
 **Since the content stage** the game needs the UQM 0.8.0 content to host or join: the first start shows the content screen (Download, or use a file you already have), once. The network test needs it too: start the game once with a window, or set `CRATERIS_CONTENT` to the package (`docs/how-to-try/content-stage.md`).
 
-**Solo (you are the host):** open the project in the Godot editor (`godot --path game`) and press Play, or run `godot --path game`. Fly with the arrow keys: left and right turn, up thrusts. *[since endgame item 9 a new game opens with the intro on your screen, the game waiting until it ends (Esc ends it); add `--skip-intro` to start as written (`godot --path game -- --skip-intro`)]*
+**Solo (you are the host):** open the project in the Godot editor (`godot --path game`) and press Play, or run `godot --path game`. *[since stage 6a item 5 this shows UQM's title and main menu: choose New Game, then Host, to start a new game; Load Game carries on a saved one; every game ends back at the menu (`docs/how-to-try/menus.md`). `godot --path game -- --host` starts at once, as written here.]* Fly with the arrow keys: left and right turn, up thrusts. *[since endgame item 9 a new game opens with the intro on your screen, the game waiting until it ends (Esc ends it); add `--skip-intro` to start as written (`godot --path game -- --skip-intro`)]*
 
 What should happen:
 
@@ -60,7 +60,7 @@ What should happen:
 2. Each player flies their own ship and sees the other move.
 3. Close the guest's window. The guest's ship disappears from the host's view.
 4. Start the guest again with the same `--id`. It says "Welcome back", with no undocking, and the ship is where it was left, stopped.
-5. Close the host's window. The game is saved to Godot's user folder (`~/.local/share/godot/app_userdata/Attack on Crateris/` on Linux), as the game's autosave in its `saves` folder (`saves/auto-ID.json`, one a game, the newest three games kept: since stage 6a item 1). Starting the host again continues the newest saved game, and the guest can rejoin.
+5. Close the host's window *[or quit the game: F10, Left, Enter; since stage 6a item 5 that goes back to the main menu, and the guest's to its own]*. The game is saved to Godot's user folder (`~/.local/share/godot/app_userdata/Attack on Crateris/` on Linux), as the game's autosave in its `saves` folder (`saves/auto-ID.json`, one a game, the newest three games kept: since stage 6a item 1). Starting the host again continues the newest saved game, and the guest can rejoin.
 6. A fifth player trying to join is told "The game is full (4 players)."
 
 Without `--id`, each machine makes up its own player id once and keeps it in the same user folder, so rejoining just works.

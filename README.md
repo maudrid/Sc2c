@@ -28,10 +28,10 @@ godot --headless --import --path game
 dotnet test                                    # core tests
 python3 tools/test_network.py                  # host and guests, end to end
 python3 -m unittest discover -s tools/extract  # data checks
-godot --path game                              # play (solo host)
+godot --path game                              # play: the title, then the main menu
 ```
 
-The game needs the UQM 0.8.0 content, which it downloads on first start (with your click). `python3 tools/test_network.py` uses that copy, or the package named by `CRATERIS_CONTENT`.
+The game needs the UQM 0.8.0 content, which it downloads on first start (with your click). Then it shows UQM's title and main menu: New Game hosts a new game, Load Game loads a saved one, and every game ends back at the menu. `godot --path game -- --host` hosts at once (the newest autosave) and `godot --path game -- --join ADDRESS` joins a friend's game, skipping the menu (`docs/how-to-try/menus.md`). `python3 tools/test_network.py` uses that copy, or the package named by `CRATERIS_CONTENT`.
 
 ## Documents
 
