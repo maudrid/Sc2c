@@ -421,8 +421,11 @@ def main():
     check(rd["welcome"] == "Joined" and "Undocking" in lines, "D joined and started undocking")
     check(closed >= 0 and not any(l.startswith("Undocked") for l in lines),
           "D was told the host closed the game before it finished undocking")
-    check(closed >= 0 and rd["status"] == "The host closed the game." and lines[-1] == lines[closed],
-          "nothing happened on D after the host closed the game")
+    # (Since stage 6a item 5 its game then ends at the main menu, where a headless run with no key ends.)
+    check(closed >= 0 and rd["status"] == "The host closed the game."
+          and lines[closed + 1:] == ["The game is over: the main menu (The host closed the game.)",
+                                     "The main menu, with no key to press (headless): the program ends"],
+          "nothing happened on D after the host closed the game but its going back to the main menu")
 
     # Snapshots are deltas from what each guest has (stage 2b, item 4).
     for name, r in (("A", ra1), ("B", rb), ("C", rc)):
