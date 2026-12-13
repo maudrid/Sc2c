@@ -97,7 +97,7 @@ public sealed class ClientSettingsTests : IDisposable
         // Review round 1: a key unknown, the game's own or another control's is left out, not the whole file (the player id kept).
         var warnings = new List<string>();
         var s = ClientSettings.Parse("{ \"id\": \"me\", \"port\": 25000, \"keys\": { \"thrust\": [\"Kp8\", \"W\", \"F10\"], "
-                                     + "\"left\": [\"w\", \"A\"], \"special\": [\"Enter\"] } }", KnownKey, warnings);
+                                     + "\"left\": [\"w\", \"A\", \"a\"], \"special\": [\"Enter\"] } }", KnownKey, warnings);
         Assert.Equal(("me", 25000), (s.PlayerId, s.Port));
         Assert.Equal(new[] { "W" }, s.Keys[FlightControl.Thrust]);
         Assert.Equal(new[] { "A" }, s.Keys[FlightControl.Left]);   // W was thrust's
@@ -110,6 +110,7 @@ public sealed class ClientSettingsTests : IDisposable
             "keys.thrust's \"Kp8\" isn't a key: left out",
             "keys.thrust's \"F10\" is the game's own key: left out",
             "keys.left's \"w\" is another control's: left out",
+            "keys.left's \"a\" is there twice: left out",   // review round 2: the control's own first
         }, warnings);
         // As the file reads it: not bad, the warnings kept to say, nothing written.
         string path = Path.Combine(_dir, "settings.json");

@@ -111,7 +111,7 @@ public sealed class SetupScreen
     }
 
     /// <summary>The settings as Setup opened.</summary>
-    public ClientSettings Opened { get; }
+    public ClientSettings Opened { get; private set; }
 
     /// <summary>The settings as they stand (what leaving gives back).</summary>
     public ClientSettings Settings { get; private set; }
@@ -405,7 +405,9 @@ public sealed class SetupScreen
     /// <summary>The window's fullscreen changed outside Setup (F11) while it's up: its Display line follows.</summary>
     public void FullscreenChanged(bool fullscreen)
     {
+        // F11 alone is no change of Setup's (review round 2): it holds for the run, not saved unless something else is.
         Settings = Settings with { Fullscreen = fullscreen };
+        Opened = Opened with { Fullscreen = fullscreen };
         if (Focus == SetupLine.Fullscreen)
             Highlight = Chosen(SetupLine.Fullscreen);
     }

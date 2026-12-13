@@ -43,7 +43,10 @@ public partial class Main
     private readonly SaveScreenKeys _setupKeys = new();
     private int _setupVisits, _settingsSaves;
     private string? _settingsSaveError;
-    private bool _settingsProblemSaid;
+    private bool _setupSaved;   // whether Setup has written the settings (its note about the file said until then)
+
+    /// <summary>Whether the window is fullscreen now (F11's or the settings'); never in a headless run.</summary>
+    private bool WindowFullscreen => !Headless && GetWindow().Mode is Window.ModeEnum.Fullscreen or Window.ModeEnum.ExclusiveFullscreen;
 
     /// <summary>The main menu's popup as it first shows when the settings file wasn't taken (Setup says why).</summary>
     private const string SettingsNotTaken = "The settings couldn't be read: the defaults are used. Setup says why.";
@@ -213,7 +216,7 @@ public partial class Main
     private SetupScreen NewSetupScreen()
     {
         ++_setupVisits;
-        bool fullscreen = !Headless && GetWindow().Mode is Window.ModeEnum.Fullscreen or Window.ModeEnum.ExclusiveFullscreen;
+        bool fullscreen = WindowFullscreen;
         var overrides = new Dictionary<SetupLine, string>();
         if (_options.Name is { } name)
             overrides[SetupLine.Name] = $"--name {name}";
@@ -223,9 +226,11 @@ public partial class Main
             overrides[SetupLine.Port] = $"--port {port}";
         if (!_options.UseUpnp)
             overrides[SetupLine.Upnp] = "--no-upnp";
-        // What's wrong with the file, until a save has written over it (review round 1).
-        string? note = _settingsFile.Written ? null
-            : _settingsFile.Problem ?? (_settingsFile.Warnings.Count > 0 ? $"The settings in {_settingsFile.Path}: {string.Join("; ", _settingsFile.Warnings)}." : null);
+        // What's wrong with the file, until Setup has written it (review rounds 1 and 2: the keys left out are said
+        // until then, though the player id's or the join's save has written the file without them).
+        string? note = _setupSaved ? null
+            : _settingsFile.Problem ?? (_settingsFile.Warnings.Count > 0
+                ? $"The settings in {_settingsFile.Path}: {string.Join("; ", _settingsFile.Warnings)} (the settings saved leave them out)." : null);
         return new SetupScreen(Headless ? _settings : _settings with { Fullscreen = fullscreen }, SystemName(), overrides,
             note, _saveView.Joystick, KnownKey);
     }
@@ -243,9 +248,16 @@ public partial class Main
         if (setup.Changed)
             _settings = setup.Settings;
         Log($"Setup left{(setup.Changed ? "" : ", nothing changed")}: {SettingsWords(_settings)}");
-        if (setup.Changed && !SaveSettings("Setup"))
-            menu.Tell($"The settings couldn't be saved: {_settingsSaveError}");
-        ApplySettings(before);
+        if (setup.Changed)
+        {
+            if (SaveSettings("Setup"))
+                _setupSaved = true;
+            else
+                menu.Tell($"The settings couldn't be saved: {_settingsSaveError}");
+        }
+        // The window set to what Setup shows, compared with what it really is (F11's fullscreen isn't in the settings:
+        // review round 2); left unchanged, the window stays as it is.
+        ApplySettings(setup.Changed && !Headless ? before with { Fullscreen = WindowFullscreen } : before);
         var lines = menu.JoinLines;
         menu.JoinLines = (lines.Address, lines.Port == oldPort ? JoinLinePort : lines.Port, lines.Name == oldName ? _name : lines.Name);
         _joinLines = menu.JoinLines;

@@ -150,8 +150,16 @@ public class SetupScreenTests
         var s = OnPage(SetupLine.Display);
         s.FullscreenChanged(true);
         Assert.Equal((true, 1), (s.Settings.Fullscreen, s.Highlight));
+        Assert.False(s.Changed);   // F11 alone is no change (review round 2): Esc after it saves nothing
+        Assert.True(s.Opened.Fullscreen);
         s.FullscreenChanged(false);
         Assert.False(s.Settings.Fullscreen);
+        Assert.False(s.Changed);
+        // Chosen in Setup it's a change, F11 after it or not.
+        s.Press(TextKey.Right);
+        s.Press(TextKey.Select);
+        Assert.True(s.Changed && s.Settings.Fullscreen);
+        s.FullscreenChanged(false);   // F11 back: Setup shows the window as it is, nothing changed
         Assert.False(s.Changed);
     }
 

@@ -174,7 +174,7 @@ public sealed class FlightKeys : IEquatable<FlightKeys>
     /// <see cref="Slots"/>). A key itself that can't be taken is left out,
     /// said in <paramref name="warnings"/>, the rest of the file kept (review
     /// round 1): one the keyboard doesn't know by <paramref name="knownKey"/>,
-    /// a reserved key, a key an earlier control has.
+    /// a reserved key, a key the control has already, a key an earlier control has.
     /// </summary>
     public static FlightKeys FromJson(JsonNode? node, Func<string, bool> knownKey, ICollection<string>? warnings = null)
     {
@@ -208,6 +208,7 @@ public sealed class FlightKeys : IEquatable<FlightKeys>
             {
                 string? why = !knownKey(key) ? "isn't a key"
                     : IsReserved(key) ? "is the game's own key"
+                    : mine.Any(t => Same(t, key)) ? "is there twice"
                     : taken.Any(t => Same(t, key)) ? "is another control's"
                     : null;
                 if (why is not null)
