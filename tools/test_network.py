@@ -118,6 +118,13 @@ Quit at once, nothing saved; 20 s idle, the title and the credits, back to
 the menu. A host's lost game left by its script's Select comes back to
 the menu; a guest's credits (--credits-speed) run on once the host's game
 has ended at its menu, then the guest's game ends at its own.
+
+Setup (stage 6a item 7): every run reads and writes a settings file of its
+own (--settings), never the player's. A start at the menu opens Setup,
+rebinds a key and sets the name, the port and UPnP off, written to its
+file; its game hosted from the menu listens on that port, UPnP off, under
+that name; a --host run with that file and --port, --no-upnp and --name
+uses the command line's, the file unchanged.
 """
 
 import json
@@ -133,6 +140,7 @@ import threading
 import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SETUP_PORT = "24713"
 GAME = os.path.join(REPO, "game")
 PORT = "24711"
 RELAY_PORT = "24712"
@@ -164,11 +172,15 @@ CONTENT = None
 def start(out, name, *args, content=True, env=None, intro=False):
     """A headless game. Without INTRO it's given --skip-intro (the endgame
     plan's item 9), so a new game and a first join start at once, as the
-    checks before the intro expect."""
+    checks before the intro expect. Unless ARGS name one, its settings are
+    a file of its own in OUT (--settings, stage 6a item 7: none there, the
+    defaults), never the player's own user://settings.json."""
     log = open(os.path.join(out, name + ".log"), "w")
     extra = ["--content", CONTENT] if content else []
     if not intro:
         extra.append("--skip-intro")
+    if "--settings" not in args:
+        extra += ["--settings", os.path.join(out, name + "-settings.json")]
     return subprocess.Popen([GODOT, "--headless", "--path", GAME, "--", *args, *extra,
                              "--report", os.path.join(out, name + ".json")],
                             stdout=log, stderr=subprocess.STDOUT, env=env)
@@ -1161,6 +1173,52 @@ def main():
           and il[il.index("Credits: over") + 1] == "The main menu: > New Game <  Load Game  Super Melee  Setup  Quit",
           "menu-idle: 20 s idle at the main menu, the title and the credits (no out-takes), their Select back to the menu")
 
+    # Setup (stage 6a item 7): menu-setup, a start at the menu with no --port,
+    # --no-upnp, --name or --id, opens Setup from the main menu and changes a
+    # control's key (Thrust to W), the name, the port and UPnP (off); leaving
+    # it writes its settings file (the player id made at the start kept in
+    # it), and New Game's Host then listens on the port set, UPnP off, under
+    # the name set; the game quit, then Quit. setup-cli hosts with that file
+    # and --port, --no-upnp and --name: the command line holds for its run,
+    # the file unchanged, its id the player's.
+    setup_settings = os.path.join(out, "menu-setup-settings.json")
+    menu_setup = start(out, "menu-setup", "--saves", os.path.join(out, "menu-setup-saves"), "--menu-script",
+                       "key,down,down,down,select,down,select,select,bind:W,cancel,down,select,select,type:Setter,select,"
+                       "cancel,down,select,select,backspace,backspace,backspace,backspace,backspace,type:" + SETUP_PORT
+                       + ",select,down,left,select,cancel,cancel,up,up,up,select,select,select,up,select",
+                       "--script", quit_game, "--quit-after", "2400",
+                       env=dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-menu-setup")))
+    menu_setup.wait(timeout=180)
+    rs = report(out, "menu-setup")
+    sl = [line.split("] ", 1)[1] for line in rs["log"]]
+    with open(setup_settings) as f:
+        saved = json.load(f)
+    check(menu_setup.returncode == 0 and "Settings saved (the player id made): " + setup_settings in sl
+          and "Settings saved (Setup): " + setup_settings in sl
+          and "Setup: Controls: Press the new key for Thrust (now Up)." in sl
+          and saved["port"] == int(SETUP_PORT) and saved["name"] == "Setter" and saved["upnp"] is False
+          and saved["keys"]["thrust"] == ["W"] and saved["keys"]["weapon"] == ["Enter", "Space", "Ctrl"]
+          and len(saved["id"] or "") == 32 and rs["settings"]["setup_visits"] == 1 and rs["settings"]["saves"] == 2,
+          "menu-setup: Setup from the main menu changed the thrust key, the name, the port and UPnP, written to its "
+          "settings file with the player id made")
+    setup_screen = next((l for l in sl if l.startswith("The host screen: ")), "")
+    check(setup_screen.startswith(f"The host screen: Hosting on port {SETUP_PORT}. / ") and " / UPnP is off: " in setup_screen
+          and rs["settings"]["run"] == {"name": "Setter", "id": saved["id"], "port": int(SETUP_PORT), "upnp": False}
+          and "The host quits: the game ends" in sl and sl[-1] == "Main menu: Quit: the program ends",
+          f"menu-setup: New Game's Host listened on Setup's port ({SETUP_PORT}), UPnP off, as Setter; quit, then Quit")
+    with open(setup_settings, "rb") as f:
+        before = f.read()
+    setup_cli = start(out, "setup-cli", "--host", "--no-upnp", "--port", PORT, "--name", "Cli", "--settings", setup_settings,
+                      "--save", os.path.join(out, "save-setup-cli.json"), "--quit-after", "48")
+    setup_cli.wait(timeout=60)
+    rc = report(out, "setup-cli")
+    with open(setup_settings, "rb") as f:
+        after = f.read()
+    check(setup_cli.returncode == 0 and f"Hosting on port {PORT}." in [l.split("] ", 1)[1] for l in rc["log"]]
+          and rc["settings"]["run"] == {"name": "Cli", "id": saved["id"], "port": int(PORT), "upnp": False}
+          and rc["player_id"] == saved["id"] and before == after,
+          "setup-cli: --port, --no-upnp and --name held for the run over the settings, the file unchanged, its id the player's")
+
     # The join screen's Cancel while connecting (stage 6a item 6, review round
     # 1): a guest connects from the join screen to the port while nothing
     # answers there (a socket swallowing what comes), its script's cancel
@@ -1210,6 +1268,12 @@ def main():
     check(host_gu.returncode == 0 and sum("(guest-gave-up): " in l for l in hgul) == 1
           and "Gave (guest-gave-up): Joined" in hgul and not any(l.startswith("Peer ") for l in hgul),
           "the host saw one join from that guest and no connection from the one given up")
+    # Its Connect kept the join in its settings file (stage 6a item 7): the address typed and the port, for next time.
+    with open(os.path.join(out, "gave-up-settings.json")) as f:
+        gave_settings = json.load(f)
+    check(gave_settings["join_address"] == "127.0.0.1" and gave_settings["join_port"] == int(PORT)
+          and rgu["settings"]["saves"] == 2,
+          "the join screen's Connect kept the address and the port in the guest's settings file")
 
     # Back to the main menu at a game's end (stage 6a item 5): a host whose
     # game is lost (--start-state KOHR_AH_KILLED_ALL=1: the Black Ur-Quan's

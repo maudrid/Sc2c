@@ -1,0 +1,133 @@
+// Attack on Crateris
+// Copyright (C) 2026 Attack on Crateris contributors.
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+
+using Crateris.Core.Session;
+
+namespace Crateris.Presentation;
+
+/// <summary>How a piece of a Setup line is drawn.</summary>
+public enum SetupInk
+{
+    /// <summary>A line's label, or a button's name.</summary>
+    Label,
+    /// <summary>The line with the focus's label (lit).</summary>
+    Lit,
+    /// <summary>A choice's option not chosen.</summary>
+    Option,
+    /// <summary>A choice's chosen option, a text's value, a control's key.</summary>
+    Value,
+    /// <summary>The option, slot or text the keys act on (on the line with the focus).</summary>
+    Highlight,
+    /// <summary>A line's note (the command line's option holding for the run), the file's problem, the keys' help.</summary>
+    Note,
+}
+
+/// <summary>A piece of a Setup line: its words and how they're drawn.</summary>
+public sealed record SetupPiece(string Text, SetupInk Ink);
+
+/// <summary>A Setup line: its pieces left to right, and whether it has the focus.</summary>
+public sealed record SetupRow(IReadOnlyList<SetupPiece> Pieces, bool Focused)
+{
+    /// <summary>The line's words.</summary>
+    public string Text => string.Concat(Pieces.Select(p => p.Text));
+}
+
+/// <summary>
+/// What Setup shows (stage 6a item 7), drawn as the port's content screens
+/// are (the stage 6 plan's question 11: the first-run and about screens'
+/// look, not UQM's setup widgets): the title and the page's, the settings
+/// file's problem if it wasn't taken, a row a line (the label lit on the
+/// line with the focus; a choice's options, the chosen one as a value and
+/// the highlighted one marked; a control's slots, its keys and the slot
+/// highlighted; a text's value, with the cursor while it's typed in), each
+/// setting's note of a command-line option holding for the run, the keys'
+/// help, and the popup (a message, or the binding's prompt).
+/// </summary>
+public static class SetupDrawing
+{
+    /// <summary>The keys' help under the lines, by what the keys act on.</summary>
+    public const string LinesHelp = "Up/Down: choose a line   Enter: select   Esc: back",
+        ChoiceHelp = "Left/Right: an option   Enter: choose it   Esc: back",
+        ControlHelp = "Left/Right: a slot   Enter: a new key   Delete: clear the slot   Esc: back",
+        TextHelp = "Enter: type in it   Esc: back",
+        EditingHelp = "Type, then Enter to keep it or Esc to put it back",
+        PopupHelp = "Enter or Esc: close";
+
+    /// <summary>The marks round the highlighted option or slot.</summary>
+    public const string HighlightOpen = "[", HighlightClose = "]";
+
+    /// <summary>The page's heading: Setup, and the page's title past the first.</summary>
+    public static string Heading(SetupScreen s) =>
+        s.Page == SetupPage.Main ? SetupScreen.Title : $"{SetupScreen.Title}: {SetupScreen.PageTitle(s.Page)}";
+
+    /// <summary>The page's rows, top to bottom.</summary>
+    public static IReadOnlyList<SetupRow> Rows(SetupScreen s) => SetupScreen.Lines(s.Page).Select(l => Row(s, l)).ToList();
+
+    private static SetupRow Row(SetupScreen s, SetupLine line)
+    {
+        bool focused = line == s.Focus;
+        var pieces = new List<SetupPiece>();
+        bool button = s.ValueText(line) is null && !SetupScreen.IsChoice(line);
+        pieces.Add(new SetupPiece(button ? SetupScreen.Label(line) : $"{SetupScreen.Label(line)}: ", focused ? SetupInk.Lit : SetupInk.Label));
+        if (SetupScreen.IsChoice(line))
+        {
+            var options = SetupScreen.Options(line);
+            for (int i = 0; i < options.Count; ++i)
+            {
+                if (i > 0)
+                    pieces.Add(new SetupPiece("  ", SetupInk.Option));
+                bool marked = focused && s.State == SetupState.Lines && i == s.Highlight;
+                var ink = marked ? SetupInk.Highlight : i == s.Chosen(line) ? SetupInk.Value : SetupInk.Option;
+                pieces.Add(new SetupPiece(marked ? $"{HighlightOpen}{options[i]}{HighlightClose}" : options[i], ink));
+            }
+        }
+        else if (SetupScreen.ControlOf(line) is FlightControl control)
+        {
+            for (int slot = 0; slot < FlightKeys.Slots; ++slot)
+            {
+                if (slot > 0)
+                    pieces.Add(new SetupPiece("  ", SetupInk.Option));
+                string key = s.Settings.Keys.At(control, slot) ?? "-";
+                bool marked = focused && slot == s.Slot;
+                pieces.Add(new SetupPiece(marked ? $"{HighlightOpen}{key}{HighlightClose}" : key, marked ? SetupInk.Highlight : SetupInk.Value));
+            }
+        }
+        else if (s.ValueText(line) is { } value)
+        {
+            bool editing = focused && s.State == SetupState.Editing && s.Entry is not null;
+            if (editing)
+            {
+                // The text with the cursor where it is.
+                var e = s.Entry!;
+                var runes = e.Text.EnumerateRunes().Select(r => r.ToString()).ToList();
+                string before = string.Concat(runes.Take(e.Cursor)), after = string.Concat(runes.Skip(e.Cursor));
+                pieces.Add(new SetupPiece(before + "_" + after, SetupInk.Highlight));
+            }
+            else
+                pieces.Add(new SetupPiece(value, SetupInk.Value));
+        }
+        if (s.Overrides.TryGetValue(line, out string? note))
+            pieces.Add(new SetupPiece($"   ({note} holds for this run)", SetupInk.Note));
+        return new SetupRow(pieces, focused);
+    }
+
+    /// <summary>The keys' help for what has the focus.</summary>
+    public static string Help(SetupScreen s) => s.State switch
+    {
+        SetupState.Editing => EditingHelp,
+        SetupState.Message => PopupHelp,
+        SetupState.Binding => "",
+        _ when SetupScreen.IsChoice(s.Focus) => ChoiceHelp,
+        _ when SetupScreen.ControlOf(s.Focus) is not null => ControlHelp,
+        _ when SetupScreen.IsText(s.Focus) => TextHelp,
+        _ => LinesHelp,
+    };
+
+    /// <summary>The popup's words (a message, or the binding's prompt), or null when none is up.</summary>
+    public static string? Popup(SetupScreen s) => s.State is SetupState.Message or SetupState.Binding ? s.Message : null;
+}

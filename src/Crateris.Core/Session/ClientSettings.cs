@@ -1,0 +1,445 @@
+// Attack on Crateris
+// Copyright (C) 2026 Attack on Crateris contributors.
+// The keys follow The Ur-Quan Masters 0.8.0 (content/uqm.key's flight
+// controls; src/libs/input/sdl/input.c RebindInputState), Copyright Paul
+// Reiche, Fred Ford and the UQM contributors.
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Crateris.Core.Hyperspace;
+using Crateris.Core.Net;
+using Crateris.Core.World;
+
+namespace Crateris.Core.Session;
+
+/// <summary>
+/// The flight and battle controls a player can rebind (UQM's flight controls,
+/// uqm.key's up, left, right, weapon, special and escape; "down" comes with
+/// Super Melee's picks, stage 6d).
+/// </summary>
+public enum FlightControl { Thrust, Left, Right, Weapon, Special, Escape }
+
+/// <summary>
+/// The keys of the flight and battle controls (stage 6a item 7): up to
+/// <see cref="Slots"/> keys a control, each by the name the client's
+/// keyboard gives it (Godot's key names: "Up", "Enter", "Ctrl", "Kp 8", "W").
+/// A key is one control's at most: binding it to one takes it from any
+/// other. The port's own keys (<see cref="Reserved"/>) can't be bound.
+/// Immutable; compared by value.
+/// </summary>
+public sealed class FlightKeys : IEquatable<FlightKeys>
+{
+    /// <summary>The keys a control may have (UQM's two, MAX_FLIGHT_ALTERNATES; the port's three: its weapon has Enter, Space and Ctrl).</summary>
+    public const int Slots = 3;
+
+    /// <summary>The controls, in the Setup page's order.</summary>
+    public static readonly IReadOnlyList<FlightControl> Controls =
+        new[] { FlightControl.Thrust, FlightControl.Left, FlightControl.Right, FlightControl.Weapon, FlightControl.Special, FlightControl.Escape };
+
+    /// <summary>
+    /// The keys the port keeps for itself, which no control may have: F1 (the
+    /// about screen), F2 and F3 (renaming at the starbase), F10 ("Really
+    /// Quit?"), F11 (fullscreen), P and Pause (the host's pause), T (the
+    /// giving screen).
+    /// </summary>
+    public static readonly IReadOnlyList<string> Reserved = new[] { "F1", "F2", "F3", "F10", "F11", "P", "Pause", "T" };
+
+    /// <summary>
+    /// The port's keys as they were before Setup (stage 6a item 7): the
+    /// arrows, Enter, Space and Ctrl the weapon (in flight the action key),
+    /// Shift the special and Escape the retreat (a lander's take-off).
+    /// </summary>
+    public static readonly FlightKeys Defaults = new(new[]
+    {
+        new[] { "Up" }, new[] { "Left" }, new[] { "Right" }, new[] { "Enter", "Space", "Ctrl" }, new[] { "Shift" }, new[] { "Escape" },
+    });
+
+    private readonly string[][] _keys;   // by FlightControl; each a list of up to Slots names, no gaps
+
+    private FlightKeys(string[][] keys) => _keys = keys;
+
+    /// <summary>The keys of a control (none, or up to <see cref="Slots"/>), in their slots' order.</summary>
+    public IReadOnlyList<string> this[FlightControl control] => _keys[(int)control];
+
+    /// <summary>The key in a control's slot, or null for an empty slot.</summary>
+    public string? At(FlightControl control, int slot) => slot < _keys[(int)control].Length ? _keys[(int)control][slot] : null;
+
+    /// <summary>Whether a key is one of the port's own (<see cref="Reserved"/>; names compared as the keyboard's are, case aside).</summary>
+    public static bool IsReserved(string key) => Reserved.Any(r => Same(r, key));
+
+    private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The control a key is bound to, or null.</summary>
+    public FlightControl? ControlOf(string key)
+    {
+        foreach (var c in Controls)
+            if (_keys[(int)c].Any(k => Same(k, key)))
+                return c;
+        return null;
+    }
+
+    /// <summary>
+    /// The keys with <paramref name="key"/> in a control's slot (a slot past
+    /// the control's keys adds it after them), taken from any other slot or
+    /// control that had it. A reserved key throws.
+    /// </summary>
+    public FlightKeys With(FlightControl control, int slot, string key)
+    {
+        if (slot is < 0 or >= Slots)
+            throw new ArgumentOutOfRangeException(nameof(slot), slot, $"a slot is 0 to {Slots - 1}");
+        if (string.IsNullOrWhiteSpace(key))
+            throw new ArgumentException("a key has a name", nameof(key));
+        if (IsReserved(key))
+            throw new ArgumentException($"{key} is the game's own key", nameof(key));
+        var keys = _keys.Select(k => k.ToList()).ToArray();
+        var mine = keys[(int)control];
+        // The slot marked, the key taken from every place it was, then put in the slot marked.
+        const string mark = "\0";
+        if (slot < mine.Count)
+            mine[slot] = mark;
+        else
+            mine.Add(mark);
+        foreach (var list in keys)
+            list.RemoveAll(k => Same(k, key));
+        mine[mine.IndexOf(mark)] = key;
+        return new FlightKeys(keys.Select(k => k.ToArray()).ToArray());
+    }
+
+    /// <summary>The keys with a control's slot cleared (the keys after it move up); an empty slot changes nothing.</summary>
+    public FlightKeys Without(FlightControl control, int slot)
+    {
+        if (slot < 0 || slot >= _keys[(int)control].Length)
+            return this;
+        var keys = _keys.Select(k => k.ToArray()).ToArray();
+        keys[(int)control] = _keys[(int)control].Where((_, i) => i != slot).ToArray();
+        return new FlightKeys(keys);
+    }
+
+    /// <summary>
+    /// The ship's input from the controls held: Thrust, Left and Right; on a
+    /// planet's surface and in a battle the weapon fires, Escape retreats (the
+    /// lander takes off) and, in a battle, the special; elsewhere the weapon
+    /// is the action key.
+    /// </summary>
+    public static ShipInput Read(Func<FlightControl, bool> held, bool onSurface, bool inBattle)
+    {
+        var input = ShipInput.None;
+        if (held(FlightControl.Left))
+            input |= ShipInput.Left;
+        if (held(FlightControl.Right))
+            input |= ShipInput.Right;
+        if (held(FlightControl.Thrust))
+            input |= ShipInput.Thrust;
+        bool weapon = held(FlightControl.Weapon);
+        if (onSurface || inBattle)
+        {
+            if (weapon)
+                input |= ShipInput.Fire;
+            if (held(FlightControl.Escape))
+                input |= ShipInput.TakeOff;
+            if (inBattle && held(FlightControl.Special))
+                input |= ShipInput.Special;
+        }
+        else if (weapon)
+            input |= ShipInput.Action;
+        return input;
+    }
+
+    /// <summary>The ship's input from the keys held, by name (<see cref="Read(Func{FlightControl, bool}, bool, bool)"/>).</summary>
+    public ShipInput Read(Func<string, bool> keyHeld, bool onSurface, bool inBattle) =>
+        Read(c => _keys[(int)c].Any(keyHeld), onSurface, inBattle);
+
+    /// <summary>The keys as the settings file has them: each control's name and its keys.</summary>
+    public JsonObject ToJson()
+    {
+        var o = new JsonObject();
+        foreach (var c in Controls)
+            o[ControlName(c)] = new JsonArray(_keys[(int)c].Select(k => (JsonNode)JsonValue.Create(k)!).ToArray());
+        return o;
+    }
+
+    /// <summary>A control's name in the settings file.</summary>
+    public static string ControlName(FlightControl control) => control.ToString().ToLowerInvariant();
+
+    /// <summary>
+    /// The keys from the settings file (a control it doesn't name keeps its
+    /// default): an <see cref="ArgumentException"/> says what's wrong with
+    /// them (not a list of names, more than <see cref="Slots"/>, a key the
+    /// keyboard doesn't know by <paramref name="knownKey"/>, a reserved key,
+    /// a key twice).
+    /// </summary>
+    public static FlightKeys FromJson(JsonNode? node, Func<string, bool> knownKey)
+    {
+        if (node is not JsonObject o)
+            throw new ArgumentException("keys is an object of the controls' keys");
+        var keys = Defaults._keys.Select(k => k.ToArray()).ToArray();
+        foreach (var (name, value) in o)
+        {
+            if (Controls.Where(c => ControlName(c) == name).Select(c => (FlightControl?)c).FirstOrDefault() is not FlightControl control)
+                throw new ArgumentException($"keys has no control \"{name}\" ({string.Join(", ", Controls.Select(ControlName))})");
+            if (value is not JsonArray list || list.Count > Slots)
+                throw new ArgumentException($"keys.{name} is a list of up to {Slots} key names");
+            var names = new List<string>();
+            foreach (var item in list)
+            {
+                if (item is not JsonValue v || !v.TryGetValue(out string? key) || string.IsNullOrWhiteSpace(key))
+                    throw new ArgumentException($"keys.{name} is a list of key names");
+                if (!knownKey(key))
+                    throw new ArgumentException($"keys.{name} has \"{key}\", which isn't a key");
+                if (IsReserved(key))
+                    throw new ArgumentException($"keys.{name} has {key}, the game's own key");
+                names.Add(key);
+            }
+            keys[(int)control] = names.ToArray();
+        }
+        var all = keys.SelectMany(k => k).ToList();
+        if (all.FirstOrDefault(k => all.Count(o2 => Same(o2, k)) > 1) is { } twice)
+            throw new ArgumentException($"keys has {twice} twice (a key is one control's)");
+        return new FlightKeys(keys);
+    }
+
+    /// <summary>The controls and their keys as words, for the log and the report.</summary>
+    public override string ToString() =>
+        string.Join(", ", Controls.Select(c => $"{ControlName(c)} {(_keys[(int)c].Length == 0 ? "-" : string.Join("/", _keys[(int)c]))}"));
+
+    public bool Equals(FlightKeys? other) =>
+        other is not null && _keys.Length == other._keys.Length
+        && _keys.Zip(other._keys).All(p => p.First.SequenceEqual(p.Second, StringComparer.OrdinalIgnoreCase));
+
+    public override bool Equals(object? obj) => obj is FlightKeys k && Equals(k);
+
+    public override int GetHashCode() => _keys.Sum(k => k.Length);
+}
+
+/// <summary>
+/// The client's own settings (stage 6a item 7, the stage 6 plan's rule 8),
+/// kept in <c>user://settings.json</c> (<see cref="ClientSettingsFile"/>),
+/// never sent but the name at a join: the display (windowed or fullscreen,
+/// the window's scale, the frames a second shown), the flight and battle
+/// keys, the player's name and id, the network port and UPnP, and the last
+/// join's address and port. The sound page's settings come with stage 6c.
+/// </summary>
+public sealed record ClientSettings
+{
+    /// <summary>The window's scales offered, in percent of the game's 1024 by 768.</summary>
+    public static readonly IReadOnlyList<int> Scales = new[] { 100, 125, 150, 175, 200 };
+
+    /// <summary>Fullscreen (else windowed).</summary>
+    public bool Fullscreen { get; init; }
+
+    /// <summary>The window's size when windowed, in percent of 1024 by 768 (one of <see cref="Scales"/>).</summary>
+    public int WindowScale { get; init; } = 100;
+
+    /// <summary>The frames a second shown in the window's corner.</summary>
+    public bool ShowFps { get; init; }
+
+    /// <summary>The player's name, or null for the system's user name.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>The player's id (hosts know a player by it), or null until one is made.</summary>
+    public string? PlayerId { get; init; }
+
+    /// <summary>The port a hosted game listens on, and a join's when none is given.</summary>
+    public int Port { get; init; } = Protocol.DefaultPort;
+
+    /// <summary>Whether a hosted game asks the router to forward its port (UPnP).</summary>
+    public bool Upnp { get; init; } = true;
+
+    /// <summary>The join screen's Host line as the last join left it.</summary>
+    public string JoinAddress { get; init; } = "";
+
+    /// <summary>The join screen's Port as the last join left it, or null for <see cref="Port"/>.</summary>
+    public int? JoinPort { get; init; }
+
+    /// <summary>The flight and battle keys.</summary>
+    public FlightKeys Keys { get; init; } = FlightKeys.Defaults;
+
+    /// <summary>The settings as the file has them.</summary>
+    public string ToJson()
+    {
+        var o = new JsonObject
+        {
+            ["fullscreen"] = Fullscreen,
+            ["window_scale"] = WindowScale,
+            ["show_fps"] = ShowFps,
+            ["name"] = Name,
+            ["id"] = PlayerId,
+            ["port"] = Port,
+            ["upnp"] = Upnp,
+            ["join_address"] = JoinAddress,
+            ["join_port"] = JoinPort,
+            ["keys"] = Keys.ToJson(),
+        };
+        return o.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
+    }
+
+    /// <summary>
+    /// The settings a file holds: a field it leaves out has its default (a
+    /// field it has that isn't one is ignored). An <see cref="ArgumentException"/>
+    /// says what's wrong with a file that isn't settings (not JSON, not an
+    /// object, a field of the wrong kind or out of its range, a name or id no
+    /// host would take, keys as <see cref="FlightKeys.FromJson"/> refuses).
+    /// </summary>
+    /// <param name="knownKey">Whether the keyboard knows a key by that name.</param>
+    public static ClientSettings Parse(string text, Func<string, bool> knownKey)
+    {
+        JsonNode? root;
+        try
+        {
+            root = JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+        }
+        catch (JsonException e)
+        {
+            throw new ArgumentException($"it isn't JSON: {e.Message}");
+        }
+        if (root is not JsonObject o)
+            throw new ArgumentException("it isn't a JSON object");
+        var s = new ClientSettings();
+        if (o.TryGetPropertyValue("fullscreen", out var fullscreen))
+            s = s with { Fullscreen = Bool(fullscreen, "fullscreen") };
+        if (o.TryGetPropertyValue("window_scale", out var scale))
+        {
+            int v = Int(scale, "window_scale");
+            s = Scales.Contains(v) ? s with { WindowScale = v }
+                : throw new ArgumentException($"window_scale is one of {string.Join(", ", Scales)}, not {v}");
+        }
+        if (o.TryGetPropertyValue("show_fps", out var fps))
+            s = s with { ShowFps = Bool(fps, "show_fps") };
+        if (o.TryGetPropertyValue("name", out var name) && name is not null)
+        {
+            string v = Text(name, "name");
+            s = Protocol.PlayerProblem("x", v) is { } problem ? throw new ArgumentException($"name: {problem}") : s with { Name = v };
+        }
+        if (o.TryGetPropertyValue("id", out var id) && id is not null)
+        {
+            string v = Text(id, "id");
+            s = Protocol.PlayerProblem(v, "") is { } problem ? throw new ArgumentException($"id: {problem}") : s with { PlayerId = v };
+        }
+        if (o.TryGetPropertyValue("port", out var port))
+            s = s with { Port = PortOf(port, "port") };
+        if (o.TryGetPropertyValue("upnp", out var upnp))
+            s = s with { Upnp = Bool(upnp, "upnp") };
+        if (o.TryGetPropertyValue("join_address", out var address) && address is not null)
+            s = s with { JoinAddress = Text(address, "join_address") };
+        if (o.TryGetPropertyValue("join_port", out var joinPort) && joinPort is not null)
+            s = s with { JoinPort = PortOf(joinPort, "join_port") };
+        if (o.TryGetPropertyValue("keys", out var keys))
+            s = s with { Keys = FlightKeys.FromJson(keys, knownKey) };
+        return s;
+    }
+
+    private static bool Bool(JsonNode? node, string field) =>
+        node is JsonValue v && v.TryGetValue(out bool b) ? b : throw new ArgumentException($"{field} is true or false");
+
+    private static int Int(JsonNode? node, string field) =>
+        node is JsonValue v && v.GetValueKind() == JsonValueKind.Number && v.TryGetValue(out int i) ? i
+            : throw new ArgumentException($"{field} is a whole number");
+
+    private static string Text(JsonNode node, string field) =>
+        node is JsonValue v && v.TryGetValue(out string? t) ? t : throw new ArgumentException($"{field} is a string or null");
+
+    private static int PortOf(JsonNode? node, string field)
+    {
+        int v = Int(node, field);
+        return v is >= 1 and <= 65535 ? v : throw new ArgumentException($"{field} is a port, 1 to 65535, not {v}");
+    }
+}
+
+/// <summary>
+/// The settings file (<c>user://settings.json</c>, or --settings FILE): read
+/// once as the program starts. A file that isn't there gives the defaults;
+/// one that can't be read, or isn't settings, gives the defaults for the run
+/// and says why (<see cref="Problem"/>), and isn't written over unasked: the
+/// first save after it (Setup left with a change) keeps it beside, as
+/// <c>settings.json.STAMP.bad</c>, before writing. Writes are whole or not
+/// at all (<see cref="SaveFiles"/>).
+/// </summary>
+public sealed class ClientSettingsFile
+{
+    private bool _badKept;
+
+    private ClientSettingsFile(string path, ClientSettings settings, string? problem, bool existed)
+    {
+        Path = path;
+        Settings = settings;
+        Problem = problem;
+        Existed = existed;
+    }
+
+    /// <summary>The file's path.</summary>
+    public string Path { get; }
+
+    /// <summary>The settings as last read or written (the defaults if the file was missing or bad).</summary>
+    public ClientSettings Settings { get; private set; }
+
+    /// <summary>Why the file's settings weren't taken (it couldn't be read, or isn't settings), or null.</summary>
+    public string? Problem { get; }
+
+    /// <summary>Whether the file was there as the program started.</summary>
+    public bool Existed { get; }
+
+    /// <summary>Whether the file was there but its settings weren't taken (<see cref="Problem"/>).</summary>
+    public bool Bad => Problem is not null;
+
+    /// <summary>The file read: its settings, or the defaults (and why, if it was there).</summary>
+    public static ClientSettingsFile Load(string path, Func<string, bool> knownKey)
+    {
+        string? text;
+        bool existed;
+        try
+        {
+            existed = File.Exists(path) || Directory.Exists(path);   // a folder in its place is there, unreadable
+            text = existed ? File.ReadAllText(path) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new ClientSettingsFile(path, new ClientSettings(), $"The settings in {path} couldn't be read ({e.Message}): the defaults are used.", true);
+        }
+        if (text is null)
+            return new ClientSettingsFile(path, new ClientSettings(), null, false);
+        try
+        {
+            return new ClientSettingsFile(path, ClientSettings.Parse(text, knownKey), null, true);
+        }
+        catch (ArgumentException e)
+        {
+            return new ClientSettingsFile(path, new ClientSettings(), $"The settings in {path} aren't settings ({e.Message}): the defaults are used.", true);
+        }
+    }
+
+    /// <summary>
+    /// Writes <paramref name="settings"/> (a bad file kept beside first, as
+    /// <c>.STAMP.bad</c>): false, with why, if it couldn't be (the file as it was).
+    /// </summary>
+    public bool Save(ClientSettings settings, DateTime now, out string? error)
+    {
+        if (Bad && !_badKept)
+        {
+            string kept = $"{Path}.{now:yyyyMMdd-HHmmss}.bad";
+            try
+            {
+                if (File.Exists(Path))
+                    File.Move(Path, kept);
+                _badKept = true;
+                KeptAs = kept;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                error = $"the bad settings file couldn't be kept as {kept}: {e.Message}";
+                return false;
+            }
+        }
+        if (!SaveFiles.TryWrite(Path, settings.ToJson(), out error))
+            return false;
+        Settings = settings;
+        return true;
+    }
+
+    /// <summary>Where the bad file was kept, once a save has kept it.</summary>
+    public string? KeptAs { get; private set; }
+}

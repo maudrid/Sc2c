@@ -20,7 +20,9 @@ namespace Crateris.Core.Tests;
 /// cursor on New Game, each entry's outcome, New Game's choice (host or
 /// join, cancel back), the popups (DoPopupWindow: Select or Cancel), Load
 /// Game's screen and its cancel, a game's end back at the menu with its
-/// message; and the --menu-script.
+/// message; Setup (stage 6a item 7) opened over the menu with no fade, its
+/// leave back on Setup, a key bound through the menu, the start's message;
+/// and the --menu-script.
 /// </summary>
 [Trait("Topic", "world")]
 public class MainMenuTests
@@ -412,7 +414,7 @@ public class MainMenuTests
     }
 
     [Fact]
-    public void SuperMeleeAndSetupComeLaterInAPopupAndQuitFadesOutAskingNothing()
+    public void SuperMeleeComesLaterInAPopupAndQuitFadesOutAskingNothing()
     {
         var menu = AtMenu();
         menu.Press(MenuKey.Down);
@@ -422,10 +424,6 @@ public class MainMenuTests
         Assert.Equal(MainMenuPress.Closed, menu.Press(MenuKey.Cancel));
         Assert.Equal(MainMenuItem.SuperMelee, menu.Selected);   // the cursor stays
         menu.Press(MenuKey.Down);
-        menu.Press(MenuKey.Select);
-        Assert.Equal((MainMenuBox.Popup, MainMenu.SetupLater), (menu.Box, menu.PopupText));
-        Assert.Equal(MainMenu.SetupLater, menu.Describe());
-        menu.Press(MenuKey.Select);
         menu.Press(MenuKey.Down);
         Assert.Equal(MainMenuPress.Chosen, menu.Press(MenuKey.Select));
         Assert.Equal((MainMenuPhase.Leaving, MainMenuOutcome.Quit), (menu.Phase, menu.Outcome));
@@ -453,6 +451,83 @@ public class MainMenuTests
         Assert.Equal("> New Game <  Load Game  Super Melee  Setup  Quit", told.Describe());
     }
 
+    // ------------------------------------------------------------ Setup (stage 6a item 7)
+
+    private static MainMenu AtSetup(ClientSettings? settings = null)
+    {
+        var menu = AtMenu();
+        menu.NewSetup = () => new SetupScreen(settings ?? new ClientSettings(), "sys");
+        menu.Press(MenuKey.Up);
+        menu.Press(MenuKey.Up);
+        Assert.Equal(MainMenuItem.Setup, menu.Selected);
+        Assert.Equal(MainMenuPress.Opened, menu.Press(MenuKey.Select));
+        return menu;
+    }
+
+    [Fact]
+    public void SetupOpensOverTheMenuWithNoFadeHoldingTheIdleCountAndItsQuitComesBackOnSetup()
+    {
+        var opened = new ClientSettings { WindowScale = 150 };
+        var menu = AtSetup(opened);
+        Assert.Equal((MainMenuPhase.Menu, MainMenuBox.Setup), (menu.Phase, menu.Box));   // restart.c's SETUP_GAME: no fade
+        Assert.Same(opened, menu.Setup!.Opened);
+        Assert.Equal((SetupPage.Main, SetupLine.Display), (menu.Setup.Page, menu.Setup.Focus));
+        Assert.StartsWith("Setup: > Display <", menu.Describe());
+        menu.Advance(MainMenu.IdleTicks * 2);
+        Assert.Equal((MainMenuPhase.Menu, MainMenuBox.Setup), (menu.Phase, menu.Box));   // Setup is its own loop: no idle timeout
+        // The menu keys go to it (Up on its first line wraps to Quit Setup), the text keys too; nothing to the menu's cursor.
+        Assert.Equal(MainMenuPress.Moved, menu.Press(MenuKey.Up));
+        Assert.Equal((SetupLine.Quit, MainMenuItem.Setup), (menu.Setup.Focus, menu.Selected));
+        Assert.Equal(SetupPress.Changed, menu.PressSetup(TextKey.Down));
+        Assert.Equal(SetupLine.Display, menu.Setup.Focus);
+        var setup = menu.Setup;
+        // Quit Setup (Cancel on the first page goes to it and selects it): closed, back on Setup, the idle count set again.
+        Assert.Equal(SetupPress.Leave, menu.PressSetup(TextKey.Cancel));
+        Assert.Equal((MainMenuBox.None, (SetupScreen?)null, MainMenuItem.Setup), (menu.Box, menu.Setup, menu.Selected));
+        Assert.Equal(0, menu.IdleTicksCounted);
+        Assert.Equal(SetupLine.Quit, setup.Focus);
+        Assert.Equal(SetupPress.None, menu.PressSetup(TextKey.Select));   // nothing once it's closed
+        Assert.Equal(SetupPress.None, menu.BindSetup("W"));
+        // Opened again: a fresh Setup from the client's settings as they stand.
+        Assert.Equal(MainMenuPress.Opened, menu.Press(MenuKey.Select));
+        Assert.NotSame(setup, menu.Setup);
+    }
+
+    [Fact]
+    public void SetupsQuitThroughTheMenusPressClosesItAndAControlsKeyIsBoundThroughTheMenu()
+    {
+        var menu = AtSetup();
+        menu.PressSetup(TextKey.Down);   // Controls
+        menu.PressSetup(TextKey.Select);
+        Assert.Equal((SetupPage.Controls, SetupLine.Thrust), (menu.Setup!.Page, menu.Setup.Focus));
+        menu.PressSetup(TextKey.Select);
+        Assert.Equal(SetupState.Binding, menu.Setup.State);
+        Assert.Equal(SetupPress.Changed, menu.BindSetup("W"));
+        Assert.Equal(new[] { "W" }, menu.Setup.Settings.Keys[FlightControl.Thrust]);
+        var setup = menu.Setup;
+        Assert.Equal(MainMenuPress.Moved, menu.Press(MenuKey.Cancel));   // the page's Done: back to the first page
+        Assert.Equal(SetupPage.Main, setup.Page);
+        Assert.Equal(MainMenuPress.Closed, menu.Press(MenuKey.Cancel));   // Quit Setup
+        Assert.Equal(MainMenuBox.None, menu.Box);
+        Assert.True(setup.Changed);
+    }
+
+    [Fact]
+    public void TheStartsMessageShowsOnceTheMenuIsUpAndTellSaysOneOverTheBareMenu()
+    {
+        var menu = MainMenu.AtStart("The settings couldn't be read.");
+        Assert.Equal(MainMenuPhase.Title, menu.Phase);
+        Assert.Equal(MainMenuPress.Closed, menu.Press(null));   // the title takes its key as ever
+        ToMenu(menu);
+        Assert.Equal((MainMenuBox.Popup, "The settings couldn't be read."), (menu.Box, menu.PopupText));
+        menu.Press(MenuKey.Select);
+        Assert.Equal(MainMenuBox.None, menu.Box);
+        menu.Tell("Not saved.");
+        Assert.Equal((MainMenuBox.Popup, "Not saved."), (menu.Box, menu.PopupText));
+        menu.Tell("Another.");
+        Assert.Equal("Not saved.", menu.PopupText);   // not over a box
+    }
+
     // ------------------------------------------------------------ --menu-script
 
     [Fact]
@@ -473,6 +548,9 @@ public class MainMenuTests
             new(null, Typed: "["), new(null, Typed: ":"), new(null, Typed: " "), new(null, Typed: "1"), new(null, Typed: "]"),
         }, MainMenuScript.Parse("pageup,pagedown,home,end,delete,backspace, type:[: 1]").Steps);
         Assert.Throws<ArgumentException>(() => MainMenuScript.Parse("type:"));
+        // Setup's (stage 6a item 7): the key a control's slot waits for, by name.
+        Assert.Equal(new MainMenuScript.Step[] { new(null, Bind: "W"), new(null, Bind: "Kp 8") }, MainMenuScript.Parse("bind:W, bind:Kp 8").Steps);
+        Assert.Throws<ArgumentException>(() => MainMenuScript.Parse("bind:"));
         Assert.Empty(MainMenuScript.Parse("").Steps);
         Assert.Throws<ArgumentException>(() => MainMenuScript.Parse("select,jump"));
         Assert.Throws<ArgumentException>(() => MainMenuScript.Parse("wait:0"));

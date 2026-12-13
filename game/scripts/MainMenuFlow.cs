@@ -72,15 +72,19 @@ public partial class Main
     private void BeginProgram()
     {
         if (_options.ShowsMenu)
-            OpenMainMenu(MainMenu.AtStart());
+        {
+            // A bad settings file said once the menu shows (stage 6a item 7); Setup says why.
+            OpenMainMenu(MainMenu.AtStart(_settingsFile.Bad ? SettingsNotTaken : null));
+        }
         else
             StartGame();
     }
 
     private void OpenMainMenu(MainMenu menu)
     {
-        menu.JoinLines = _joinLines ?? ("", _options.Port.ToString(System.Globalization.CultureInfo.InvariantCulture), _name);
+        menu.JoinLines = _joinLines ?? (_settings.JoinAddress, JoinLinePort, _name);
         menu.Joystick = _saveView.Joystick;
+        menu.NewSetup = NewSetupScreen;   // Setup (stage 6a item 7)
         _menu = menu;
         ++_menuVisits;
         _menuPhaseSeen = null;
@@ -156,6 +160,7 @@ public partial class Main
         {
             _menu = null;
             _menuView.Show(null);
+            _setupView.Show(null);
             switch (menu.Outcome)
             {
                 case MainMenuOutcome.Quit:
@@ -180,6 +185,7 @@ public partial class Main
             }
         }
         _menuView.Show(menu);
+        _setupView.Show(menu.Phase == MainMenuPhase.Menu && menu.Box == MainMenuBox.Setup ? menu.Setup : null);
         // A testing run with no key left to press would stay at the menu, or its Load screen, for ever: it ends there
         // (code 1 if the game before it ended in a failure), its report written. Not while a game runs under the join
         // screen: its end (the refusal said) ends the run, as a game's end at the menu does.
@@ -249,6 +255,7 @@ public partial class Main
             case JoinPress.Connect:
                 Log($"The join screen: connecting to {join.Target} as {join.Target!.Name}");
                 _joinSaid = null;
+                KeepJoin(join, join.Target);   // the join's address, port and name kept in the settings (stage 6a item 7)
                 StartGame(fromMenu: true, join: join.Target);
                 break;
             case JoinPress.GaveUp:
@@ -272,27 +279,15 @@ public partial class Main
         var state = menu.Join!.State == JoinState.Editing ? SaveScreenState.Naming : SaveScreenState.List;
         if (_joinKeys.Down(SaveInput(k.Keycode), (int)k.Unicode, k.Echo, state) is not var (key, typed))
             return;
-        TextKey? edit = key switch
-        {
-            SaveKey.Up => TextKey.Up,
-            SaveKey.Down => TextKey.Down,
-            SaveKey.Left => TextKey.Left,
-            SaveKey.Right => TextKey.Right,
-            SaveKey.PageUp => TextKey.PageUp,
-            SaveKey.PageDown => TextKey.PageDown,
-            SaveKey.Select => TextKey.Select,
-            SaveKey.Cancel or SaveKey.Escape => TextKey.Cancel,
-            SaveKey.Home => TextKey.Home,
-            SaveKey.End => TextKey.End,
-            SaveKey.Delete => TextKey.Delete,
-            SaveKey.Backspace => TextKey.Backspace,
-            _ => null,
-        };
-        PressJoinScreen(menu, edit, typed);
+        PressJoinScreen(menu, TextKeyOf(key), typed);
     }
 
-    /// <summary>A key coming up between games (the join screen's select key let go).</summary>
-    private void MainMenuKeyUp(Key key) => _joinKeys.Up(SaveInput(key));
+    /// <summary>A key coming up between games (the join screen's or Setup's select key let go).</summary>
+    private void MainMenuKeyUp(Key key)
+    {
+        _joinKeys.Up(SaveInput(key));
+        _setupKeys.Up(SaveInput(key));
+    }
 
     // The --menu-script's next step, one a frame while the flow takes keys (from the frame after it came to that phase).
     private void MenuScriptStep(MainMenu menu)
@@ -334,11 +329,21 @@ public partial class Main
                 PressJoinScreen(menu, step.Edit, step.Typed);
             return;
         }
+        // Setup (stage 6a item 7) takes the menu keys, the text entries' and bind:NAME.
+        if (menu.Phase == MainMenuPhase.Menu && menu.Box == MainMenuBox.Setup && menu.Setup is not null)
+        {
+            ++_menuStep;
+            if (step.Bind is { } bind)
+                PressSetupScreen(menu, null, null, bind);
+            else if (step.Edit is not null || step.Typed is not null)
+                PressSetupScreen(menu, step.Edit, step.Typed);
+            return;
+        }
         if (!menu.TakesKeys)
             return;
         ++_menuStep;
         if (step.Key is null && !step.Any)
-            return;   // a join screen's key or a character elsewhere: nothing
+            return;   // a join screen's or Setup's key, or a character elsewhere: nothing
         PressMainMenu(menu, step.Key);
     }
 
@@ -373,6 +378,8 @@ public partial class Main
                 MainMenuOutcome.Load => "Main menu: Load Game",
                 _ => "Main menu: Quit",
             });
+        else if (did == MainMenuPress.Opened && menu.Box == MainMenuBox.Setup)
+            Log($"Main menu: {menu.Describe()}");
         else if (did == MainMenuPress.Opened && menu.Box == MainMenuBox.Popup)
             Log($"Main menu: {(before.Box == MainMenuBox.NewGame ? "New Game: Join" : MainMenu.Name(before.Selected))}: {menu.PopupText}");
         else
@@ -403,6 +410,11 @@ public partial class Main
         if (menu.Phase == MainMenuPhase.Menu && menu.Box == MainMenuBox.Join)
         {
             JoinScreenKey(menu, k);   // (its own repeats: a held key types and moves on)
+            return;
+        }
+        if (menu.Phase == MainMenuPhase.Menu && menu.Box == MainMenuBox.Setup)
+        {
+            SetupScreenKey(menu, k);   // (as the join screen's; a slot waiting takes the next key down)
             return;
         }
         var key = MenuKeyOf(k.Keycode);

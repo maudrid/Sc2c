@@ -1,0 +1,256 @@
+// Attack on Crateris
+// Copyright (C) 2026 Attack on Crateris contributors.
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+
+using Crateris.Core.Hyperspace;
+using Crateris.Core.Net;
+using Crateris.Core.Session;
+
+namespace Crateris.Core.Tests;
+
+/// <summary>
+/// The client's settings (stage 6a item 7): the file's round trip, a
+/// partial file, a bad file's defaults and what it says, the bad file kept
+/// beside on the first save, and the key mapping (the flight and battle
+/// controls' keys to the ship's input, rebinding and clearing them).
+/// </summary>
+[Trait("Topic", "world")]
+public sealed class ClientSettingsTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "crateris-settings-" + Guid.NewGuid().ToString("N"));
+
+    public ClientSettingsTests() => Directory.CreateDirectory(_dir);
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    // The keys a keyboard knows, for these tests (Godot's names, case aside).
+    private static readonly string[] Known = { "Up", "Down", "Left", "Right", "Enter", "Space", "Ctrl", "Shift", "Escape", "W", "A", "S", "D", "V", "B", "Kp 8", "Kp 0", "F10", "T" };
+
+    private static bool KnownKey(string name) => Known.Contains(name, StringComparer.OrdinalIgnoreCase);
+
+    // ------------------------------------------------------------ the file
+
+    [Fact]
+    public void TheDefaultsAreThePortsAsBeforeSetup()
+    {
+        var s = new ClientSettings();
+        Assert.Equal((false, 100, false, (string?)null, (string?)null, Protocol.DefaultPort, true, "", (int?)null),
+            (s.Fullscreen, s.WindowScale, s.ShowFps, s.Name, s.PlayerId, s.Port, s.Upnp, s.JoinAddress, s.JoinPort));
+        Assert.Equal(new[] { "Up" }, s.Keys[FlightControl.Thrust]);
+        Assert.Equal(new[] { "Left" }, s.Keys[FlightControl.Left]);
+        Assert.Equal(new[] { "Right" }, s.Keys[FlightControl.Right]);
+        Assert.Equal(new[] { "Enter", "Space", "Ctrl" }, s.Keys[FlightControl.Weapon]);
+        Assert.Equal(new[] { "Shift" }, s.Keys[FlightControl.Special]);
+        Assert.Equal(new[] { "Escape" }, s.Keys[FlightControl.Escape]);
+    }
+
+    [Fact]
+    public void EverySettingMakesTheRoundTripThroughTheFile()
+    {
+        var keys = FlightKeys.Defaults.With(FlightControl.Thrust, 0, "W").With(FlightControl.Weapon, 1, "Kp 0")
+            .Without(FlightControl.Escape, 0);
+        var s = new ClientSettings
+        {
+            Fullscreen = true, WindowScale = 175, ShowFps = true, Name = "Zoë \"Z\" Ann", PlayerId = "abc-123", Port = 30000,
+            Upnp = false, JoinAddress = "[::1]:4000", JoinPort = 4000, Keys = keys,
+        };
+        var back = ClientSettings.Parse(s.ToJson(), KnownKey);
+        Assert.Equal(s, back);
+        Assert.Equal(new[] { "Enter", "Kp 0", "Ctrl" }, back.Keys[FlightControl.Weapon]);
+        Assert.Empty(back.Keys[FlightControl.Escape]);
+        // The defaults too, and a file written and read back.
+        Assert.Equal(new ClientSettings(), ClientSettings.Parse(new ClientSettings().ToJson(), KnownKey));
+        string path = Path.Combine(_dir, "settings.json");
+        var file = ClientSettingsFile.Load(path, KnownKey);
+        Assert.True(file.Save(s, DateTime.Now, out string? error), error);
+        Assert.Equal(s, ClientSettingsFile.Load(path, KnownKey).Settings);
+    }
+
+    [Fact]
+    public void AFieldLeftOutHasItsDefaultAndAFieldThatIsntOneIsIgnored()
+    {
+        var s = ClientSettings.Parse("{ \"port\": 25000, \"colour\": \"blue\", \"keys\": { \"special\": [\"B\"] } }", KnownKey);
+        Assert.Equal(new ClientSettings { Port = 25000, Keys = FlightKeys.Defaults.With(FlightControl.Special, 0, "B") }, s);
+        Assert.Equal(new[] { "Up" }, s.Keys[FlightControl.Thrust]);   // a control the file doesn't name keeps its keys
+        Assert.Equal(new ClientSettings(), ClientSettings.Parse("{}", KnownKey));
+        Assert.Equal(new ClientSettings(), ClientSettings.Parse("{ \"name\": null, \"id\": null, \"join_port\": null }", KnownKey));
+        // A key's name kept as the file writes it.
+        Assert.Equal(new[] { "w" }, ClientSettings.Parse("{ \"keys\": { \"thrust\": [\"w\"] } }", KnownKey).Keys[FlightControl.Thrust]);
+    }
+
+    [Theory]
+    [InlineData("not json", "isn't JSON")]
+    [InlineData("[1, 2]", "isn't a JSON object")]
+    [InlineData("{ \"fullscreen\": \"yes\" }", "fullscreen is true or false")]
+    [InlineData("{ \"window_scale\": 130 }", "window_scale is one of 100, 125, 150, 175, 200, not 130")]
+    [InlineData("{ \"window_scale\": 1.5 }", "window_scale is a whole number")]
+    [InlineData("{ \"show_fps\": 1 }", "show_fps is true or false")]
+    [InlineData("{ \"port\": 0 }", "port is a port, 1 to 65535, not 0")]
+    [InlineData("{ \"port\": 70000 }", "port is a port, 1 to 65535, not 70000")]
+    [InlineData("{ \"port\": \"24642\" }", "port is a whole number")]
+    [InlineData("{ \"join_port\": -1 }", "join_port is a port")]
+    [InlineData("{ \"upnp\": null }", "upnp is true or false")]
+    [InlineData("{ \"id\": \"\" }", "id: A player id has 1 to 64 characters, not 0.")]
+    [InlineData("{ \"id\": 5 }", "id is a string or null")]
+    [InlineData("{ \"name\": \"a\\u0007b\" }", "name: A player id or name has a control character.")]
+    [InlineData("{ \"join_address\": [] }", "join_address is a string or null")]
+    [InlineData("{ \"keys\": [] }", "keys is an object of the controls' keys")]
+    [InlineData("{ \"keys\": { \"jump\": [\"Up\"] } }", "keys has no control \"jump\"")]
+    [InlineData("{ \"keys\": { \"thrust\": \"Up\" } }", "keys.thrust is a list of up to 3 key names")]
+    [InlineData("{ \"keys\": { \"thrust\": [\"Up\", \"W\", \"Kp 8\", \"S\"] } }", "keys.thrust is a list of up to 3 key names")]
+    [InlineData("{ \"keys\": { \"thrust\": [7] } }", "keys.thrust is a list of key names")]
+    [InlineData("{ \"keys\": { \"thrust\": [\"Hyperdrive\"] } }", "keys.thrust has \"Hyperdrive\", which isn't a key")]
+    [InlineData("{ \"keys\": { \"thrust\": [\"F10\"] } }", "keys.thrust has F10, the game's own key")]
+    [InlineData("{ \"keys\": { \"thrust\": [\"t\"] } }", "keys.thrust has t, the game's own key")]
+    [InlineData("{ \"keys\": { \"thrust\": [\"Enter\"] } }", "keys has Enter twice")]
+    [InlineData("{ \"keys\": { \"thrust\": [\"W\", \"w\"] } }", "keys has W twice")]
+    public void AFileThatIsntSettingsSaysWhy(string text, string said)
+    {
+        var e = Assert.Throws<ArgumentException>(() => ClientSettings.Parse(text, KnownKey));
+        Assert.Contains(said, e.Message);
+    }
+
+    [Fact]
+    public void AMissingFileGivesTheDefaultsSayingNothing()
+    {
+        var file = ClientSettingsFile.Load(Path.Combine(_dir, "none.json"), KnownKey);
+        Assert.Equal((new ClientSettings(), (string?)null, false, false), (file.Settings, file.Problem, file.Existed, file.Bad));
+    }
+
+    [Fact]
+    public void ABadFileLeavesTheDefaultsAndSaysSoAndItsFirstSaveKeepsItBeside()
+    {
+        string path = Path.Combine(_dir, "settings.json");
+        File.WriteAllText(path, "{ \"port\": 99999, \"name\": \"Kept\" }");
+        var file = ClientSettingsFile.Load(path, KnownKey);
+        Assert.True(file.Bad && file.Existed);
+        Assert.Equal(new ClientSettings(), file.Settings);   // the defaults, not the file's good fields
+        Assert.Equal($"The settings in {path} aren't settings (port is a port, 1 to 65535, not 99999): the defaults are used.", file.Problem);
+        Assert.Equal("{ \"port\": 99999, \"name\": \"Kept\" }", File.ReadAllText(path));   // read, not written over
+        // The first save keeps the bad file beside, stamped; the next writes over the new one alone.
+        var now = new DateTime(2026, 12, 13, 10, 20, 30);
+        Assert.True(file.Save(new ClientSettings { Port = 30000 }, now, out string? error), error);
+        string kept = $"{path}.20261213-102030.bad";
+        Assert.Equal(kept, file.KeptAs);
+        Assert.Equal("{ \"port\": 99999, \"name\": \"Kept\" }", File.ReadAllText(kept));
+        Assert.Equal(new ClientSettings { Port = 30000 }, ClientSettingsFile.Load(path, KnownKey).Settings);
+        Assert.True(file.Save(new ClientSettings { Port = 30001 }, now.AddSeconds(5), out error), error);
+        Assert.Equal(new[] { kept }, Directory.GetFiles(_dir, "*.bad"));
+        Assert.Equal(30001, file.Settings.Port);
+        // A good file's save keeps nothing beside.
+        string good = Path.Combine(_dir, "good.json");
+        var goodFile = ClientSettingsFile.Load(good, KnownKey);
+        Assert.True(goodFile.Save(new ClientSettings { ShowFps = true }, now, out error), error);
+        Assert.Null(goodFile.KeptAs);
+        Assert.Single(Directory.GetFiles(_dir, "*.bad"));
+    }
+
+    [Fact]
+    public void AFileThatCantBeReadIsBadToo()
+    {
+        // A folder where the file should be: there, but not readable as a file.
+        string path = Path.Combine(_dir, "folder.json");
+        Directory.CreateDirectory(path);
+        var file = ClientSettingsFile.Load(path, KnownKey);
+        Assert.True(file.Bad);
+        Assert.Equal(new ClientSettings(), file.Settings);
+        Assert.Contains("couldn't be read", file.Problem);
+    }
+
+    [Fact]
+    public void ASaveThatFailsSaysWhyAndKeepsTheSettingsAsTheyWere()
+    {
+        string blocked = Path.Combine(_dir, "file");
+        File.WriteAllText(blocked, "x");
+        var file = ClientSettingsFile.Load(Path.Combine(blocked, "settings.json"), KnownKey);   // its folder is a file
+        Assert.False(file.Save(new ClientSettings { Port = 30000 }, DateTime.Now, out string? error));
+        Assert.NotNull(error);
+        Assert.Equal(new ClientSettings(), file.Settings);
+    }
+
+    // ------------------------------------------------------------ the key mapping
+
+    private static ShipInput Read(FlightKeys keys, bool onSurface, bool inBattle, params string[] held) =>
+        keys.Read(k => held.Contains(k, StringComparer.OrdinalIgnoreCase), onSurface, inBattle);
+
+    [Fact]
+    public void TheDefaultKeysGiveTheShipsInputAsBefore()
+    {
+        var d = FlightKeys.Defaults;
+        foreach (var (surface, battle) in new[] { (false, false), (true, false), (false, true) })
+        {
+            Assert.Equal(ShipInput.Thrust, Read(d, surface, battle, "Up"));
+            Assert.Equal(ShipInput.Left | ShipInput.Right, Read(d, surface, battle, "Left", "Right"));
+            Assert.Equal(ShipInput.None, Read(d, surface, battle, "Down", "W", "Kp 8"));   // no control's
+        }
+        // In flight the weapon's keys are the action key; Shift and Escape nothing.
+        foreach (var key in new[] { "Enter", "Space", "Ctrl" })
+            Assert.Equal(ShipInput.Action, Read(d, false, false, key));
+        Assert.Equal(ShipInput.None, Read(d, false, false, "Shift", "Escape"));
+        // On a planet's surface: the weapon fires, Escape takes off, Shift nothing.
+        foreach (var key in new[] { "Enter", "Space", "Ctrl" })
+            Assert.Equal(ShipInput.Fire, Read(d, true, false, key));
+        Assert.Equal(ShipInput.TakeOff, Read(d, true, false, "Escape"));
+        Assert.Equal(ShipInput.None, Read(d, true, false, "Shift"));
+        // In a battle: fire, the special, the retreat.
+        Assert.Equal(ShipInput.Fire | ShipInput.Special | ShipInput.TakeOff | ShipInput.Thrust,
+            Read(d, false, true, "Ctrl", "Shift", "Escape", "Up"));
+    }
+
+    [Fact]
+    public void ReboundKeysDriveTheShipAndTheOldOnesDont()
+    {
+        var keys = FlightKeys.Defaults.With(FlightControl.Thrust, 0, "W").With(FlightControl.Left, 0, "A")
+            .With(FlightControl.Right, 1, "D").With(FlightControl.Weapon, 0, "V").With(FlightControl.Special, 0, "B");
+        Assert.Equal(ShipInput.Thrust | ShipInput.Left | ShipInput.Right, Read(keys, false, false, "w", "a", "d"));
+        Assert.Equal(ShipInput.Right, Read(keys, false, false, "Right"));   // Right's first key kept, D its second
+        Assert.Equal(ShipInput.None, Read(keys, false, false, "Up", "Left"));
+        Assert.Equal(ShipInput.Fire | ShipInput.Special, Read(keys, false, true, "V", "B"));
+        Assert.Equal(ShipInput.None, Read(keys, false, true, "Shift"));
+        Assert.Equal(ShipInput.Fire, Read(keys, false, true, "Space"));   // the weapon's other keys kept
+        // A control with no keys does nothing.
+        Assert.Equal(ShipInput.None, Read(FlightKeys.Defaults.Without(FlightControl.Thrust, 0), false, false, "Up"));
+    }
+
+    [Fact]
+    public void BindingAKeyPutsItInTheSlotAndTakesItFromAnyOtherControl()
+    {
+        var d = FlightKeys.Defaults;
+        // A slot past the control's keys adds the key after them; a slot it has replaces that key.
+        Assert.Equal(new[] { "Up", "Kp 8" }, d.With(FlightControl.Thrust, 2, "Kp 8")[FlightControl.Thrust]);
+        Assert.Equal(new[] { "Enter", "V", "Ctrl" }, d.With(FlightControl.Weapon, 1, "V")[FlightControl.Weapon]);
+        // Space bound to the special leaves the weapon (its later keys moving up), case aside.
+        var moved = d.With(FlightControl.Special, 1, "space");
+        Assert.Equal(new[] { "Shift", "space" }, moved[FlightControl.Special]);
+        Assert.Equal(new[] { "Enter", "Ctrl" }, moved[FlightControl.Weapon]);
+        Assert.Equal(FlightControl.Special, moved.ControlOf("SPACE"));
+        // Within a control: Ctrl moved from the weapon's third slot to its first.
+        Assert.Equal(new[] { "Ctrl", "Space" }, d.With(FlightControl.Weapon, 0, "Ctrl")[FlightControl.Weapon]);
+        // The same key in its own slot changes nothing.
+        Assert.Equal(d, d.With(FlightControl.Thrust, 0, "Up"));
+        // The port's own keys are refused, and slots past the three.
+        foreach (var key in FlightKeys.Reserved.Append("f10").Append("pause"))
+            Assert.Throws<ArgumentException>(() => d.With(FlightControl.Thrust, 0, key));
+        Assert.Throws<ArgumentOutOfRangeException>(() => d.With(FlightControl.Thrust, FlightKeys.Slots, "W"));
+        Assert.Throws<ArgumentException>(() => d.With(FlightControl.Thrust, 0, " "));
+    }
+
+    [Fact]
+    public void ClearingASlotMovesTheKeysAfterItUp()
+    {
+        var d = FlightKeys.Defaults;
+        Assert.Equal(new[] { "Enter", "Ctrl" }, d.Without(FlightControl.Weapon, 1)[FlightControl.Weapon]);
+        Assert.Equal((string?)null, d.Without(FlightControl.Weapon, 1).At(FlightControl.Weapon, 2));
+        Assert.Same(d, d.Without(FlightControl.Thrust, 2));   // an empty slot: nothing
+        Assert.Empty(d.Without(FlightControl.Thrust, 0)[FlightControl.Thrust]);
+        // The keys compare by value, case aside.
+        Assert.Equal(d, ClientSettings.Parse("{ \"keys\": { \"thrust\": [\"UP\"] } }", KnownKey).Keys);
+        Assert.NotEqual(d, d.Without(FlightControl.Thrust, 0));
+        Assert.Equal("thrust Up, left Left, right Right, weapon Enter/Space/Ctrl, special Shift, escape -",
+            d.Without(FlightControl.Escape, 0).ToString());
+    }
+}

@@ -327,8 +327,11 @@ public partial class Main : Node2D
         _about = new AboutScreen(ProjectSettings.GlobalizePath("user://")) { Visible = _options.ShowAbout };
         _screens.AddChild(_about);
 
-        _name = _options.Name ?? new string(System.Environment.UserName.Where(c => !char.IsControl(c)).Take(Protocol.MostNameChars).ToArray());
-        _playerId = _ownPlayerId = _options.PlayerId ?? LoadOrCreatePlayerId();
+        // The client's settings (stage 6a item 7): the window, the keys, the name, id, port and UPnP, the command line's
+        // --name, --id, --port and --no-upnp holding over them for the run.
+        LoadSettings(pauseLayer);
+        _name = _options.Name ?? _settings.Name ?? SystemName();
+        _playerId = _ownPlayerId = SettingsPlayerId();
         // The saves' folder (stage 6a item 1): the slots and each game's autosave.
         _saves = new SaveSlots(_options.SavesPath ?? ProjectSettings.GlobalizePath("user://saves"));
         ConnectNetworkSignals();
@@ -563,7 +566,7 @@ public partial class Main : Node2D
         }
         else if (_options.Join)
         {
-            _joinTarget = new JoinTarget(_options.Address, _options.JoinTargetPort, _name);
+            _joinTarget = new JoinTarget(_options.Address, _options.JoinPort ?? HostPort, _name);
             StartClient();
         }
         else
@@ -603,24 +606,6 @@ public partial class Main : Node2D
         if (!string.IsNullOrEmpty(env))
             return env;
         return Path.GetFullPath(Path.Combine(ProjectSettings.GlobalizePath("res://"), "..", "data"));
-    }
-
-    private static string LoadOrCreatePlayerId()
-    {
-        // A missing or empty file is made again (never an empty id), written whole or not at all (SaveFiles).
-        string path = ProjectSettings.GlobalizePath("user://player-id.txt");
-        if (!SaveFiles.TryRead(path, out string? saved))
-        {
-            // There but unreadable (held by another program): this run's own id, the file kept for the next.
-            GD.PrintErr("The player id couldn't be read: a new one for this run only.");
-            return Guid.NewGuid().ToString("N");
-        }
-        if (saved is not null && Protocol.PlayerProblem(saved, "") is null)
-            return saved;   // one no host would take (too long, a control character) is made again (audit finding F62)
-        string id = Guid.NewGuid().ToString("N");
-        if (!SaveFiles.TryWrite(path, id, out string? error))
-            GD.PrintErr($"The player id couldn't be kept ({error}): a new one next time.");
-        return id;
     }
 
     // ------------------------------------------------------------- host
@@ -767,25 +752,26 @@ public partial class Main : Node2D
         // One connection more than the guests a game seats: a newcomer to a full game connects, is told the game
         // is full (JoinResult.Full) and let go, not refused by ENet unseen ("Could not reach host": audit
         // finding F35). The spare also takes a guest's rejoin while its old connection is still timing out.
-        var err = peer.CreateServer(_options.Port, _host.World.Settings.MaxPlayers);
+        int port = HostPort;   // --port's, else the settings' (stage 6a item 7)
+        var err = peer.CreateServer(port, _host.World.Settings.MaxPlayers);
         if (err != Error.Ok)
-            SetStatus($"Could not open port {_options.Port} ({err}). Playing solo.");
+            SetStatus($"Could not open port {port} ({err}). Playing solo.");
         else
         {
             Multiplayer.MultiplayerPeer = peer;   // its signals connected once (ConnectNetworkSignals)
-            SetStatus($"Hosting on port {_options.Port}.");
+            SetStatus($"Hosting on port {port}.");
         }
         // A game the main menu hosts shows the host screen first (stage 6a item 6): the port, the addresses to share and
         // what the router says, which it's given as it comes.
         if (_menu is { Phase: MainMenuPhase.Host } menu)
         {
-            menu.Hosting = new HostScreen(_options.Port, err != Error.Ok ? err.ToString() : null, IP.GetLocalAddresses(),
-                err == Error.Ok && _options.UseUpnp);
+            menu.Hosting = new HostScreen(port, err != Error.Ok ? err.ToString() : null, IP.GetLocalAddresses(),
+                err == Error.Ok && UseUpnp);
             ++_hostScreens;
             Log($"The host screen: {menu.Describe()}");
         }
-        if (err == Error.Ok && _options.UseUpnp)
-            OpenPortWithUpnp(_options.Port);
+        if (err == Error.Ok && UseUpnp)
+            OpenPortWithUpnp(port);
         _player!.Observe(_host.World.Snapshot());
         // A new game's intro on the host's screen, the game waiting for it (the endgame plan's item 9); not a loaded
         // game's, a testing start's or with --skip-intro. Under the host screen it plays once that closes.
@@ -1704,6 +1690,7 @@ public partial class Main : Node2D
         if (_player != null)
             _orbitView.Show(_player.OrbitMenu, _player.Taken, _player.Snapshot, _player.PlayerId, _player.OrbitMessage);
         _systemView.Advance(delta);
+        FollowFps();
         if (_host == null)
             return;
         _saveTimer += delta;
@@ -1712,36 +1699,6 @@ public partial class Main : Node2D
             _saveTimer = 0;
             SaveGame();
         }
-    }
-
-    /// <summary>The ship keys held (the session ignores them when a script plays, or in orbit).</summary>
-    // The keys held. On a planet's surface, as UQM's: Space, Enter or Ctrl
-    // fires, Esc takes off (a key of its own, never leaving orbit); in a
-    // battle the same, Esc retreating where allowed, and Shift the special
-    // (a guest's too, the host taking it since stage 4a item 11); elsewhere Space and Enter are
-    // the action key.
-    private ShipInput ReadKeys(bool onSurface, bool inBattle)
-    {
-        var input = ShipInput.None;
-        if (Held(Key.Left))
-            input |= ShipInput.Left;
-        if (Held(Key.Right))
-            input |= ShipInput.Right;
-        if (Held(Key.Up))
-            input |= ShipInput.Thrust;
-        bool select = Held(Key.Enter) || Held(Key.Space);
-        if (onSurface || inBattle)
-        {
-            if (select || Held(Key.Ctrl))
-                input |= ShipInput.Fire;
-            if (Held(Key.Escape))
-                input |= ShipInput.TakeOff;
-            if (inBattle && Held(Key.Shift))
-                input |= ShipInput.Special;
-        }
-        else if (select)
-            input |= ShipInput.Action;
-        return input;
     }
 
     // A key held for the game: not one taken by another screen (TakenKeys) and held since.
@@ -1790,6 +1747,14 @@ public partial class Main : Node2D
                 _reportView.KeyUp(up.PhysicalKeycode);   // the key itself, whatever the layout
             if (_sellingView.Active)
                 _sellingView.KeyUp(up.PhysicalKeycode);
+        }
+        // F11 (UQM's fullscreen key, stage 6a item 7): fullscreen toggled for the run, anywhere.
+        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F11 } fk)
+        {
+            ToggleFullscreen();
+            _taken.Take((long)fk.Keycode);
+            GetViewport().SetInputAsHandled();
+            return;
         }
         // "Really Quit?" (stage 6a item 3): F10 asks it anywhere, for anyone (not over the about screen, which has the
         // keys, nor the starbase's or the save screen's naming line, where keys are typed); while it's up it takes every key, held on afterwards not the game's.
@@ -2396,6 +2361,7 @@ public partial class Main : Node2D
             report["status"] = _status;
             report["log"] = _log;
             report["menu"] = MenuReport();
+            report["settings"] = SettingsReport();
             if (!SaveFiles.TryWrite(_options.ReportPath, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }),
                     out string? error))
                 Log($"The report couldn't be written to {_options.ReportPath}: {error}");   // the quit goes on

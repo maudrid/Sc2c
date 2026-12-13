@@ -26,6 +26,9 @@ namespace Crateris.Game;
 /// is 1 to 65535)
 /// Both take --content PATH: the UQM content package (or its folder), if
 /// not the game's own downloaded copy.
+/// --name, --id, --port and --no-upnp hold for the run over the player's settings (stage 6a item 7: the name, the id,
+/// the port and UPnP Setup keeps in user://settings.json), which they don't change; --settings FILE (testing) reads and
+/// writes the settings in FILE instead (one that isn't there gives the defaults), so a testing run leaves the player's own alone.
 /// Testing options: --id ID (player id instead of the saved one),
 /// --script "thrust:40,right:10,none:20" (scripted input instead of keys; left, right, thrust, action, fire, takeoff
 /// (Escape: in a battle, a retreat), special (a battle's special) and none are held for their frames;
@@ -138,6 +141,8 @@ namespace Crateris.Game;
 /// wait:N (N frames with no key); the join screen's text entries take pageup, pagedown, home, end, delete, backspace and
 /// type:TEXT too (TEXT's characters one a frame; stage 6a item 6), the script waiting while the join screen connects
 /// unless its next step is cancel, which gives the connection up (wait:N still counts its frames meanwhile);
+/// Setup (stage 6a item 7) takes the menu keys, delete, the text entries' keys and bind:NAME, the key a control's slot
+/// waits for by the keyboard's name for it (bind:W, "bind:Kp 8");
 /// the host screen takes select or cancel; the Load screen it opens takes --save-screen-keys'; a headless run, or one
 /// with --report, at the menu, its Load screen or the host screen with no key left to press ends there (a windowed
 /// --quit-after run without --report stays to its frame limit, the exit code the same), with code 1 if the last game
@@ -146,7 +151,8 @@ namespace Crateris.Game;
 /// With no options naming a game (Options.ShowsMenu: not --host, --join, --load, --save nor an option of the host's
 /// game) the program starts at the title and the main menu (stage 6a item 5): New Game hosts a new game with the intro
 /// or opens the join screen (the host's address and port, the player's name; stage 6a item 6), Load Game opens the
-/// Load screen, Quit ends the program; a game hosted from it shows the host screen first (the port, the addresses to
+/// Load screen, Setup opens Setup (the display, the keys, the player's name and id, the port and UPnP, kept in
+/// user://settings.json; stage 6a item 7), Quit ends the program; a game hosted from it shows the host screen first (the port, the addresses to
 /// share, UPnP's answer); every game ends back at the menu (the game over, the credits, a quit, the host gone, a join
 /// refused), however it started. --host alone hosts at once, loading the newest autosave in
 /// the saves' folder (user://saves/, or --saves DIR) if there is one; the host saves every minute and on quitting to
@@ -160,14 +166,17 @@ public sealed class Options
     /// <summary>--host: a host's game started at once, the main menu skipped.</summary>
     public bool Host { get; private set; }
     public string Address { get; private set; } = "127.0.0.1";
-    /// <summary>--port: the port a host listens on, and a join's when <c>--join</c> names none.</summary>
-    public int Port { get; private set; } = Protocol.DefaultPort;
+    /// <summary>
+    /// --port: the port a host listens on, and a join's when <c>--join</c> names none, over the settings' (null:
+    /// the settings' port, stage 6a item 7).
+    /// </summary>
+    public int? Port { get; private set; }
 
     /// <summary>The port <c>--join ADDRESS:PORT</c> names: the join's only, never a game the main menu hosts later.</summary>
     public int? JoinPort { get; private set; }
 
-    /// <summary>The port a join connects to: <c>--join</c>'s own, else <see cref="Port"/>.</summary>
-    public int JoinTargetPort => JoinPort ?? Port;
+    /// <summary>--settings FILE: the settings file instead of user://settings.json (testing; stage 6a item 7).</summary>
+    public string? SettingsPath { get; private set; }
     public string? Name { get; private set; }
     public string? PlayerId { get; private set; }
     public string? LoadPath { get; private set; }
@@ -194,6 +203,7 @@ public sealed class Options
 
     /// <summary>--quit-after-join FRAMES: a host quits this many frames after the first guest joins (testing).</summary>
     public long QuitAfterJoinFrames { get; private set; }
+    /// <summary>False with --no-upnp, which holds for the run over the settings' UPnP (stage 6a item 7).</summary>
     public bool UseUpnp { get; private set; } = true;
 
     /// <summary>--skip-intro: no intro, at a new game's start (host) or at a first join (guest) (testing; the endgame plan's item 9).</summary>
@@ -317,7 +327,7 @@ public sealed class Options
     /// --guests-in-orbit, --guests-in-battle, --quit-after-join,
     /// --bad-save-new-game) or --hello-version, all of which start the game
     /// at once as before. The run's own options (--content, --name, --id,
-    /// --port, --saves, --no-upnp, --skip-intro, --seconds-per-day, --script,
+    /// --port, --saves, --settings, --no-upnp, --skip-intro, --seconds-per-day, --script,
     /// --save-screen-keys, --report, --quit-after, --screenshot, --show-about,
     /// --first-run-tick, --first-run-use, --credits-speed, --menu-script)
     /// leave it.
@@ -354,6 +364,7 @@ public sealed class Options
                 case "--id": o.PlayerId = Next(); break;
                 case "--load": o.LoadPath = Next(); break;
                 case "--save": o.SavePath = Next(); break;
+                case "--settings": o.SettingsPath = Next(); break;
                 case "--saves": o.SavesPath = Next(); break;
                 case "--report": o.ReportPath = Next(); break;
                 case "--screenshot": o.ScreenshotPath = Next(); break;
@@ -487,6 +498,19 @@ public sealed class Options
         // An id or name no host would take (audit finding F62).
         if ((o.PlayerId is not null || o.Name is not null) && Protocol.PlayerProblem(o.PlayerId ?? "x", o.Name ?? "") is { } problem)
             throw new ArgumentException($"--id or --name: {problem}");
+        if (o.SettingsPath is not null)
+        {
+            try
+            {
+                if (o.SettingsPath.Trim().Length == 0)
+                    throw new ArgumentException("it's empty");
+                Path.GetFullPath(o.SettingsPath);
+            }
+            catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                throw new ArgumentException($"--settings \"{o.SettingsPath}\" isn't a file: {e.Message}");
+            }
+        }
         // A saves folder that's empty or blank, or one .NET won't take is a command-line error, not a throw from Main's _Ready.
         if (o.SavesPath is not null)
         {
