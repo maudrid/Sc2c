@@ -136,7 +136,8 @@ namespace Crateris.Game;
 /// --menu-script KEYS (the main menu's keys at a start that shows it, one a frame while it takes keys, going on each
 /// time a game ends back at it: up, down, left, right, select, cancel, key (any other key, which the title takes) and
 /// wait:N (N frames with no key); the join screen's text entries take pageup, pagedown, home, end, delete, backspace and
-/// type:TEXT too (TEXT's characters one a frame; stage 6a item 6), the script waiting while the join screen connects;
+/// type:TEXT too (TEXT's characters one a frame; stage 6a item 6), the script waiting while the join screen connects
+/// unless its next step is cancel, which gives the connection up (wait:N still counts its frames meanwhile);
 /// the host screen takes select or cancel; the Load screen it opens takes --save-screen-keys'; a headless run, or one
 /// with --report, at the menu, its Load screen or the host screen with no key left to press ends there (a windowed
 /// --quit-after run without --report stays to its frame limit, the exit code the same), with code 1 if the last game

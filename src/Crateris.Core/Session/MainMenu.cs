@@ -424,7 +424,7 @@ public sealed class MainMenu
         return did;
     }
 
-    private void KeepJoinLines(JoinScreen join) => JoinLines = (join.Address, join.PortText, join.Name);
+    private void KeepJoinLines(JoinScreen join) => JoinLines = (join.Address, join.PortText, join.NameKept);
 
     /// <summary>The join screen's game was refused, or failed to connect: the join screen says why (only while it's connecting).</summary>
     public bool JoinFailed(string why) => Box == MainMenuBox.Join && Join is { } join && join.Failed(why);

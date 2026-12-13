@@ -323,6 +323,17 @@ public class MainMenuTests
         return menu;
     }
 
+    // Review round 1: a name longer than the buffer, its line untouched, is kept whole for the next opening.
+    [Fact]
+    public void ALongNameUntouchedIsKeptWholeWhenTheJoinScreenCloses()
+    {
+        string longName = new string('n', 60);
+        var menu = AtJoin("10.0.0.2", "5000", longName);
+        Assert.Equal(new string('n', 48), menu.Join!.Name);
+        Assert.Equal(JoinPress.Leave, menu.PressJoin(TextKey.Cancel));
+        Assert.Equal(("10.0.0.2", "5000", longName), menu.JoinLines);
+    }
+
     [Fact]
     public void TheJoinScreenStartsFromTheLinesLastTypedAndKeepsThemWhenItCloses()
     {

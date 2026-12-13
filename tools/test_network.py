@@ -75,6 +75,10 @@ A full game: with three guests in, a fifth player, joining from the main
 menu's join screen (stage 6a item 6: the address typed, Connect), is
 told the game is full on the join screen and let go (the host keeps a
 connection spare for telling it); its Select goes back to the main menu.
+A guest connecting from the join screen while nothing answers on the
+port gives the connection up with its script's cancel and connects
+again; the host, started only then, sees one join (item 6, review
+round 1).
 
 The save/load screen (stage 6a item 2): a host docked at the starbase
 opens the Save screen (--save-screen), names slot 2 and saves to it in a
@@ -170,15 +174,15 @@ def start(out, name, *args, content=True, env=None, intro=False):
                             stdout=log, stderr=subprocess.STDOUT, env=env)
 
 
-def wait_for_log(out, name, text, timeout=60):
-    """Waits until NAME's output (its .log, written as it goes) has a line
-    with TEXT: a step waiting on an event, not on time. False if it doesn't
-    come within TIMEOUT seconds."""
+def wait_for_log(out, name, text, timeout=60, count=1):
+    """Waits until NAME's output (its .log, written as it goes) has COUNT
+    lines with TEXT: a step waiting on an event, not on time. False if they
+    don't come within TIMEOUT seconds."""
     path = os.path.join(out, name + ".log")
     end = time.time() + timeout
     while time.time() < end:
         with open(path, errors="replace") as f:
-            if any(text in line for line in f):
+            if sum(text in line for line in f) >= count:
                 return True
         time.sleep(0.2)
     return False
@@ -1156,6 +1160,56 @@ def main():
           and not any(l.startswith("Credits: out-take") for l in il)
           and il[il.index("Credits: over") + 1] == "The main menu: > New Game <  Load Game  Super Melee  Setup  Quit",
           "menu-idle: 20 s idle at the main menu, the title and the credits (no out-takes), their Select back to the menu")
+
+    # The join screen's Cancel while connecting (stage 6a item 6, review round
+    # 1): a guest connects from the join screen to the port while nothing
+    # answers there (a socket swallowing what comes), its script's cancel
+    # gives the connection up, back on the join screen's lines, and its
+    # Select connects again; only then (the guest's log says so) does the
+    # host start on that port, and it welcomes the guest's second connection:
+    # one join, and no connection from the one given up.
+    swallowed = []
+    hole = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    hole.bind(("127.0.0.1", int(PORT)))
+    hole.settimeout(0.1)
+    hole_open = [True]
+
+    def swallow():
+        while hole_open[0]:
+            try:
+                swallowed.append(hole.recvfrom(65536)[1])
+            except socket.timeout:
+                pass
+
+    hole_thread = threading.Thread(target=swallow, daemon=True)
+    hole_thread.start()
+    gave_up = start(out, "gave-up", "--port", PORT, "--name", "Gave", "--id", "guest-gave-up",
+                    "--menu-script", "key,select,right,select,select,type:127.0.0.1,select,up,up,select,wait:30,cancel,select",
+                    "--script", "none:48,f10:1,menuleft:1,select:1", "--quit-after", "3000",
+                    env=dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-gave-up")))
+    again = wait_for_log(out, "gave-up", "The join screen: connecting to", count=2)
+    hole_open[0] = False
+    hole_thread.join()
+    hole.close()
+    tried = len(swallowed)
+    host_gu = start(out, "host-gave-up", "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
+                    "--save", os.path.join(out, "save-gave-up.json"), "--quit-after", "1500")
+    for proc in (gave_up, host_gu):
+        proc.wait(timeout=120)
+    rgu, hgu = report(out, "gave-up"), report(out, "host-gave-up")
+    gul = [line.split("] ", 1)[1] for line in rgu["log"]]
+    hgul = [line.split("] ", 1)[1] for line in hgu["log"]]
+    connecting = [i for i, l in enumerate(gul) if l == f"The join screen: connecting to 127.0.0.1:{PORT} as Gave"]
+    given_up = gul.index("The join screen: the connection given up") if "The join screen: the connection given up" in gul else None
+    check(again and tried > 0 and len(connecting) == 2 and given_up is not None and connecting[0] < given_up < connecting[1]
+          and gul[given_up + 1] == "The game is over: the main menu"   # the given-up game torn down, its connection closed
+          and any(l.startswith("The join screen: welcomed: ") for l in gul[connecting[1]:])
+          and rgu["menu"]["games"] == 2 and rgu.get("welcome") == "Joined" and gave_up.returncode == 0,
+          f"the join screen's Cancel gave up a connection nothing answered ({tried} datagrams swallowed), its game torn "
+          "down, and its Connect again was welcomed by the host started after")
+    check(host_gu.returncode == 0 and sum("(guest-gave-up): " in l for l in hgul) == 1
+          and "Gave (guest-gave-up): Joined" in hgul and not any(l.startswith("Peer ") for l in hgul),
+          "the host saw one join from that guest and no connection from the one given up")
 
     # Back to the main menu at a game's end (stage 6a item 5): a host whose
     # game is lost (--start-state KOHR_AH_KILLED_ALL=1: the Black Ur-Quan's

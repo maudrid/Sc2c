@@ -73,7 +73,10 @@ public sealed record JoinTarget(string Address, int Port, string Name)
 /// ADDRESS:PORT..." while the client's game connects: Cancel gives it up,
 /// the host's welcome closes the screen (the game shows), and a refusal or
 /// a failure (<see cref="Failed"/>) is said in a popup whose Select or
-/// Cancel goes back to the main menu.
+/// Cancel goes back to the main menu. A name given longer than the buffer
+/// (--name's or the system's, up to a player's 64 characters) shows cut to
+/// it, but goes whole to Connect and <see cref="NameKept"/> unless its line
+/// is changed (review round 1).
 /// </summary>
 public sealed class JoinScreen
 {
@@ -96,6 +99,8 @@ public sealed class JoinScreen
 
     private readonly string[] _values = new string[3];
     private readonly JoystickAlphabet? _joystick;
+    // The name given (whole) and its line's text as it started (cut to the buffer).
+    private readonly string _givenName, _fittedName;
 
     /// <param name="address">The Host line's text (the last typed, or empty).</param>
     /// <param name="port">The Port line's text.</param>
@@ -105,7 +110,8 @@ public sealed class JoinScreen
     {
         _values[0] = Fit(address);
         _values[1] = Fit(port);
-        _values[2] = Fit(name);
+        _values[2] = _fittedName = Fit(name);
+        _givenName = name ?? "";
         _joystick = joystick;
     }
 
@@ -146,6 +152,13 @@ public sealed class JoinScreen
 
     /// <summary>The Name line's text.</summary>
     public string Name => _values[2];
+
+    /// <summary>
+    /// The player's name as the screen leaves it: the name given, whole,
+    /// while its line is as it started (a name longer than the buffer shows
+    /// cut), else the line's text.
+    /// </summary>
+    public string NameKept => Name == _fittedName ? _givenName : Name;
 
     /// <summary>A text entry's line's text as it stands (the entry's while it's typed in), or null for a button.</summary>
     public string? Value(JoinWidget widget) => widget switch
@@ -258,7 +271,7 @@ public sealed class JoinScreen
         {
             return Problem(e.Message);
         }
-        string name = Name.Trim();
+        string name = NameKept.Trim();
         if (name.Length == 0)
             return Problem(NoName);
         if (Protocol.PlayerProblem("x", name) is { } problem)

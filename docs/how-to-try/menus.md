@@ -147,7 +147,7 @@ hosts a new game from the menu (a `select` closing the host screen, item 6), qui
 - A refusal or a failure is said in a box on the join screen: the game full (with the host's number of players), a version mismatch, the player already connected, the game over, a bad name, the host unreachable or gone. Enter or Esc goes back to the main menu.
 - **Cancel**, or Esc on the lines, goes back to the main menu.
 
-The name you type is yours for the rest of the run (the settings file that keeps it comes with Setup, item 7). `--join ADDRESS[:PORT]` still joins at once, skipping the menu.
+A name longer than a line holds (`--name` takes up to 64 characters) shows cut, but joins whole unless you change the line. The name you type is yours for the rest of the run (the settings file that keeps it comes with Setup, item 7). `--join ADDRESS[:PORT]` still joins at once, skipping the menu.
 
 **Host.** Whenever you host from the main menu (New Game's Host, or a save picked on Load Game) the host screen shows over black before the game: the port, up to three of this computer's addresses that friends on your network join with (`ADDRESS:PORT`), and what the router said to UPnP: "Asking the router to open the port...", then the port opened with the address friends on the internet join with, or that no router answered or it refused (forward the port by hand). With `--no-upnp` it says UPnP is off. The game has started underneath (friends can join already); alone, its world waits, as under the game menu, and a new game's intro plays once you close the screen with Enter or Esc. `--host` skips the menu and the host screen; the status line says the same things as before.
 
@@ -160,7 +160,7 @@ godot --path game -- --port 24901 --name Gus
 
 On the first choose New Game, Host, and read the host screen; Enter. On the second choose New Game, Join, type `127.0.0.1` in Host and choose Connect to remote host. Start a third with the same `--name` and `--id` as the second (`--id guest-g` on both) to see a refusal on the join screen ("That player is already connected.").
 
-Headless, the join screen takes `--menu-script`'s keys, with `pageup`, `pagedown`, `home`, `end`, `delete`, `backspace` and `type:TEXT` (TEXT's characters one a frame) for the text entries; while it connects the script waits for the host's answer. For instance, with a host from the command line:
+Headless, the join screen takes `--menu-script`'s keys, with `pageup`, `pagedown`, `home`, `end`, `delete`, `backspace` and `type:TEXT` (TEXT's characters one a frame) for the text entries; while it connects the script waits for the host's answer, unless its next step is `cancel`, which gives the connection up (a `wait:N` before it still counts its frames), so `...,select,wait:30,cancel,select` connects, gives up half a second later and connects again. For instance, with a host from the command line:
 
 ```
 XDG_DATA_HOME=/tmp/crateris-xdg-h godot --headless --path game -- --host --no-upnp --port 24901 --skip-intro \

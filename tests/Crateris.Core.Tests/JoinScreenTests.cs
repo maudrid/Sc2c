@@ -119,6 +119,38 @@ public class JoinScreenTests
         Assert.Equal(new string('a', 47), Screen(new string('a', 47) + "é").Address);
     }
 
+    // Review round 1: a name given longer than the buffer (--name's or the system's, a player's up to 64 characters)
+    // shows cut, but connects whole while its line is as it started; changed, the line's text is the name.
+    [Fact]
+    public void ANameGivenLongerThanTheBufferConnectsWholeUnlessItsLineIsChanged()
+    {
+        string longName = new string('n', 50), cyrillic = new string('Ж', 25);   // 50 bytes each
+        foreach (string given in new[] { longName, cyrillic })
+        {
+            var s = Screen(name: given);
+            Assert.True(given.StartsWith(s.Name) && s.Name.Length < given.Length, s.Name);
+            Assert.Equal(given, s.NameKept);
+            // Typed in and kept as it was: still the name given.
+            To(s, JoinWidget.Name);
+            s.Press(TextKey.Select);
+            s.Press(TextKey.Select);
+            Assert.Equal(given, s.NameKept);
+            To(s, JoinWidget.Connect);
+            Assert.Equal(JoinPress.Connect, s.Press(TextKey.Select));
+            Assert.Equal(given, s.Target!.Name);
+        }
+        var changed = Screen(name: longName);
+        To(changed, JoinWidget.Name);
+        changed.Press(TextKey.Select);
+        changed.Press(TextKey.Backspace);
+        changed.Press(TextKey.Select);
+        Assert.Equal(new string('n', 47), changed.NameKept);
+        To(changed, JoinWidget.Connect);
+        changed.Press(TextKey.Select);
+        Assert.Equal(new string('n', 47), changed.Target!.Name);
+        Assert.Equal("Ann", Screen().NameKept);
+    }
+
     [Fact]
     public void ConnectChecksWhatWasTypedSayingAProblemInAPopup()
     {

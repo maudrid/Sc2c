@@ -324,10 +324,10 @@ public partial class Main
             return;
         }
         // The join screen (stage 6a item 6) takes the join's keys and the characters typed; while it connects the
-        // script waits for the host's answer.
+        // script waits for the host's answer, but for a cancel, which gives the connection up (review round 1).
         if (menu.Phase == MainMenuPhase.Menu && menu.Box == MainMenuBox.Join && menu.Join is { } join)
         {
-            if (join.Connecting)
+            if (join.Connecting && step.Edit != TextKey.Cancel)
                 return;
             ++_menuStep;
             if (step.Edit is not null || step.Typed is not null)
