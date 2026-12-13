@@ -517,7 +517,9 @@ public sealed class MainMenu
 /// (stage 6a item 6) also pageup, pagedown, home, end, delete, backspace
 /// and type:TEXT (TEXT's characters typed one a frame), which do nothing
 /// elsewhere. While the join screen connects the script waits for the
-/// host's answer. The Load screen's keys are --save-screen-keys'.
+/// host's answer, but for a cancel, which gives the connection up (a wait:N
+/// before it still counts its frames). The Load screen's keys are
+/// --save-screen-keys'.
 /// </summary>
 public sealed record MainMenuScript(IReadOnlyList<MainMenuScript.Step> Steps)
 {
