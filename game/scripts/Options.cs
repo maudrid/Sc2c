@@ -133,14 +133,25 @@ namespace Crateris.Game;
 /// a new game unless --load names one (then they apply to it), saved only to a --save file or a --saves folder (none in the user folder);
 /// --start-minerals, --start-units, --start-credits, --start-fuel, --start-devices, --start-state, --start-bomb-ship,
 /// --start-fleet, --start-allied, --start-extinct and --start-date alone change whatever game is loaded, and are saved with it.
-/// With no options the game starts as a solo host, loading the newest autosave in the saves' folder (user://saves/, or
-/// --saves DIR) if there is one; the host saves every minute and on quitting to its game's autosave there (each game
-/// one, by the game id in its save; the newest three games' kept), or to the --save file. --load FILE without --save
-/// goes on saving to the loaded game's autosave in the saves' folder.
+/// --menu-script KEYS (the main menu's keys at a start that shows it, one a frame while it takes keys, going on each
+/// time a game ends back at it: up, down, left, right, select, cancel, key (any other key, which the title takes) and
+/// wait:N (N frames with no key); the Load screen it opens takes --save-screen-keys'; a headless run at the menu with
+/// no key left to press ends there, with code 1 if the last game ended in a failure (the host gone, a refused join),
+/// else 0: stage 6a item 5), --credits-speed N (the credits' and the out-takes' clock N times as fast, 1 to 100).
+/// With no options naming a game (Options.ShowsMenu: not --host, --join, --load, --save nor an option of the host's
+/// game) the program starts at the title and the main menu (stage 6a item 5): New Game hosts a new game with the intro,
+/// Load Game opens the Load screen, Quit ends the program; every game ends back at the menu (the game over, the
+/// credits, a quit, the host gone), however it started. --host alone hosts at once, loading the newest autosave in
+/// the saves' folder (user://saves/, or --saves DIR) if there is one; the host saves every minute and on quitting to
+/// its game's autosave there (each game one, by the game id in its save; the newest three games' kept), or to the
+/// --save file. --load FILE without --save goes on saving to the loaded game's autosave in the saves' folder.
 /// </summary>
 public sealed class Options
 {
     public bool Join { get; private set; }
+
+    /// <summary>--host: a host's game started at once, the main menu skipped.</summary>
+    public bool Host { get; private set; }
     public string Address { get; private set; } = "127.0.0.1";
     public int Port { get; private set; } = Protocol.DefaultPort;
     public string? Name { get; private set; }
@@ -185,6 +196,12 @@ public sealed class Options
 
     /// <summary>--save-screen and --save-screen-keys: the host's save/load screen opened and given keys (testing; stage 6a item 2).</summary>
     public SaveScreenScript? SaveScreen { get; private set; }
+
+    /// <summary>--menu-script KEYS: the main menu's keys (testing; stage 6a item 5: <see cref="MainMenuScript"/>).</summary>
+    public MainMenuScript? MenuScript { get; private set; }
+
+    /// <summary>--credits-speed N: the credits' and the out-takes' clock N times as fast (testing; stage 6a item 5).</summary>
+    public int CreditsSpeed { get; private set; } = 1;
 
     /// <summary>--start-orbit star:planet[:moon]: a new game starts in orbit there (testing and debugging).</summary>
     public (int Star, int Planet, int? Moon)? StartOrbit { get; private set; }
@@ -278,6 +295,26 @@ public sealed class Options
     public bool StartsNewGame => StartAt != null || StartOrbit != null || StartVisit || StartDocked || StartBattle != null
                                  || StartEncounter != null || StartQuasiSpace != null || StartEnding != null;
 
+    /// <summary>
+    /// Whether the program starts at the title and the main menu (stage 6a
+    /// item 5): unless the command line names a game, --host, --join, --load
+    /// or --save, or an option of the host's game (a --start option,
+    /// --save-screen, --show-report, --encounter-choice, --meeting-replies,
+    /// --guests-in-orbit, --guests-in-battle, --quit-after-join,
+    /// --bad-save-new-game) or --hello-version, all of which start the game
+    /// at once as before. The run's own options (--content, --name, --id,
+    /// --port, --saves, --no-upnp, --skip-intro, --seconds-per-day, --script,
+    /// --save-screen-keys, --report, --quit-after, --screenshot, --show-about,
+    /// --first-run-tick, --first-run-use, --credits-speed, --menu-script)
+    /// leave it.
+    /// </summary>
+    public bool ShowsMenu => !Host && !Join && LoadPath == null && SavePath == null && SaveScreen?.Saving == null && !StartsNewGame
+                             && StartMinerals == null && StartUnits == null && StartCredits == null && StartFuel == null
+                             && StartDevices == null && StartState == null && !StartBombShip && StartFleet == null
+                             && StartAllied == null && StartExtinct == null && StartDate == null && StartSite == null
+                             && ShowReport == null && EncounterChoice == null && MeetingReplies == null && !GuestsInOrbit
+                             && !GuestsInBattle && QuitAfterJoinFrames == 0 && !BadSaveNewGame && HelloVersion == null;
+
     public static Options Parse(string[] args)
     {
         var o = new Options();
@@ -289,9 +326,11 @@ public sealed class Options
             {
                 case "--host":
                     o.Join = false;
+                    o.Host = true;
                     break;
                 case "--join":
                     o.Join = true;
+                    o.Host = false;
                     var (address, joinPort) = Protocol.ParseJoinTarget(Next());
                     o.Address = address;
                     if (joinPort is int jp)
@@ -323,6 +362,12 @@ public sealed class Options
                         ? spd : throw new ArgumentException($"--seconds-per-day is a number of seconds above 0 and at most {GameSettings.MostSeconds}, not {args[i]}");
                     break;
                 case "--script": o.Script = InputScript.Parse(Next()); break;
+                case "--menu-script": o.MenuScript = MainMenuScript.Parse(Next()); break;
+                case "--credits-speed":
+                    o.CreditsSpeed = int.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture);
+                    if (o.CreditsSpeed < 1 || o.CreditsSpeed > 100)
+                        throw new ArgumentException("--credits-speed is 1 to 100");
+                    break;
                 case "--save-screen": saveScreen = Next(); break;
                 case "--save-screen-keys": saveScreenKeys = Next(); break;
                 case "--start-visit":
@@ -414,6 +459,8 @@ public sealed class Options
                 throw new ArgumentException("--save-screen and --save-screen-keys are the host's");
             o.SaveScreen = SaveScreenScript.Parse(saveScreen, saveScreenKeys);
         }
+        if (o.MenuScript != null && !o.ShowsMenu)
+            throw new ArgumentException("--menu-script is for a start at the main menu, which --host, --join, --load, --save and the host's game's options skip");
         if (o.StartAt != null && o.StartOrbit != null)
             throw new ArgumentException("--start-at and --start-orbit can't be used together");
         if (o.StartQuasiSpace != null && (o.StartAt != null || o.StartOrbit != null || o.StartVisit || o.StartDocked

@@ -31,7 +31,10 @@ namespace Crateris.Game;
 /// <see cref="HostSession.MenuHold"/>); with guests, or opened by
 /// --save-screen, it runs on; the host's ship takes no keys while the
 /// screen is up.
-/// The game menu's quit and "Really Quit?" are here too.
+/// The game menu's quit and "Really Quit?" are here too. The main menu's
+/// Load Game opens it too (stage 6a item 5), with no game under it: a load
+/// starts the host's game with the save picked, a cancel goes back to the
+/// main menu.
 /// </summary>
 public partial class Main
 {
@@ -51,6 +54,9 @@ public partial class Main
     // Whether the screen up was opened by the game menu (it's told when the screen closes), not --save-screen.
     private bool _saveFromMenu;
 
+    // Whether the screen up is the main menu's Load Game's (stage 6a item 5): no game under it.
+    private bool _saveFromMainMenu;
+
     // The frame the screen up opened: its keys from the frame after.
     private long _saveOpenedAt = -1;
 
@@ -68,9 +74,9 @@ public partial class Main
     /// slots and (loading) the autosaves read from the saves' folder. False
     /// if it can't open: not the host, no content, or one already up.
     /// </summary>
-    private bool OpenSaveScreen(bool saving, bool fromMenu = false)
+    private bool OpenSaveScreen(bool saving, bool fromMenu = false, bool mainMenu = false)
     {
-        if (_host is null || _player is null || _saveScreen is not null || _saveView.NewCanvas() is not { } canvas
+        if ((!mainMenu && (_host is null || _player is null)) || _saveScreen is not null || _saveView.NewCanvas() is not { } canvas
                 || _saveView.Strings is not { } strings)
             return false;
         var autosaves = saving ? Array.Empty<SaveSummary>() : _saves.ListAutosaves().Select(a => a.Summary).ToArray();
@@ -81,6 +87,7 @@ public partial class Main
         _saveScreen.Open();
         _saveView.Open(_saveScreen);
         _saveFromMenu = fromMenu;
+        _saveFromMainMenu = mainMenu;
         _saveOpenedAt = _frames;
         Log($"The {(saving ? "Save" : "Load")} screen opened on {Pick(model.Cursor)}");
         return true;
@@ -90,12 +97,22 @@ public partial class Main
     // runs on under the screen (UQM's stands still), so the naming line, redrawn as the name is kept, has the save's date.
     private SaveScreenGame SaveScreenGameNow(GameStrings strings)
     {
-        var clock = _host!.World.Clock;
+        if (_host is null)
+        {
+            // The main menu's Load (stage 6a item 5): no game yet, as UQM's load from its main menu has a new game's
+            // start under its screen (InitGameClock's date).
+            return new SaveScreenGame(NewGameYear, NewGameMonth, NewGameDay, StatusMessageMode.Date, 0,
+                ShipNames.FlagshipDefault(strings), ShipNames.CommanderDefault(strings));
+        }
+        var clock = _host.World.Clock;
         int bomb = _host.World.Story?.Get("CHMMR_BOMB_STATE") ?? 0;
         return new SaveScreenGame(clock.Year, clock.Month, clock.Day,
             _player?.Screen == PlayerScreen.Starbase ? StatusMessageMode.ResourceUnits : StatusMessageMode.Date, bomb,
             ShipNames.FlagshipDefault(strings), ShipNames.CommanderDefault(strings));
     }
+
+    // A new game's date (UQM's InitGameClock), under the main menu's Load screen.
+    private const int NewGameYear = 2155, NewGameMonth = 2, NewGameDay = 17;
 
     private static string Pick(SavePick p) => p.Autosave ? $"autosave {p.Index + 1}" : $"slot {p.Index}";
 
@@ -129,9 +146,10 @@ public partial class Main
             error = "not the host";
             return false;
         }
-        if (_options.StartsNewGame && _options.SavesPath is null)
+        if (!_menuGame && _options.StartsNewGame && _options.SavesPath is null)
         {
-            // Its autosave may go to a --save file, but its slots only to a --saves folder: never the user folder's.
+            // Its autosave may go to a --save file, but its slots only to a --saves folder: never the user folder's (a
+            // game the main menu started is the player's own, saved as any: stage 6a item 5).
             error = "a testing start saves to a slot only in a --saves folder";
             return false;
         }
@@ -188,6 +206,10 @@ public partial class Main
         if (_saveFromMenu)
             _player?.SaveScreenClosed(screen.Screen.Success);   // the game menu back, or closed after a save
         _saveFromMenu = false;
+        // The main menu's Load left with no load: back to the menu (stage 6a item 5; a load goes on to its game).
+        if (_saveFromMainMenu && !screen.Screen.Success)
+            _menu?.LoadClosed();
+        _saveFromMainMenu = false;
     }
 
     /// <summary>
@@ -197,7 +219,7 @@ public partial class Main
     /// opened from gone), and the player's "Really Quit?" answered Yes:
     /// the game ends as quitting does (until the main menu, item 5): the
     /// host's autosave saved and the guests let go ("The host closed the
-    /// game."), a guest's a disconnect.
+    /// game."), a guest's a disconnect; then the main menu (stage 6a item 5).
     /// </summary>
     private void FollowGameMenu(PlayerSession player)
     {
@@ -212,7 +234,7 @@ public partial class Main
         if (player.TakeQuit())
         {
             Log(_host != null ? "The host quits: the game ends" : "Quitting: the game ends");
-            Finish(0);
+            EndGame(null, 0);
         }
     }
 
@@ -226,6 +248,11 @@ public partial class Main
     /// </summary>
     private void LoadPicked(SaveScreenDrawing screen)
     {
+        if (_saveFromMainMenu)
+        {
+            MainMenuLoadPicked(screen);
+            return;
+        }
         _loadPending = false;
         var pick = screen.Screen.Pending.Pick;
         var summary = screen.Screen.At(pick);
@@ -278,14 +305,14 @@ public partial class Main
     /// </summary>
     private void FollowSaveScreen()
     {
-        if (_saveScreen is { } up && _host is not null && _saveView.Strings is { } gs)
+        if (_saveScreen is { } up && _saveView.Strings is { } gs)
             up.Game = SaveScreenGameNow(gs);
         if (_saveScreen is { } screen && _loadPending)
         {
             LoadPicked(screen);
             return;
         }
-        if (_options.SaveScreen is not { } script || _host is null)
+        if (_options.SaveScreen is not { } script || (_host is null && !_saveFromMainMenu))
             return;
         if (!_saveScriptOpened && script.Saving is bool saving)
         {

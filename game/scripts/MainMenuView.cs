@@ -1,0 +1,107 @@
+// Attack on Crateris
+// Copyright (C) 2026 Attack on Crateris contributors.
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+
+using System;
+using System.Collections.Generic;
+using Crateris.Core.Content;
+using Crateris.Core.Data;
+using Crateris.Core.Session;
+using Crateris.Presentation;
+using Godot;
+
+namespace Crateris.Game;
+
+/// <summary>
+/// The title and the main menu (stage 6a item 5) on UQM's 320 by 240
+/// screen, as large as the window lets it be in whole pixels, black
+/// round it: the title (graphics.title), or the menu's picture
+/// (graphics.newgame frame 0) with the lit entry's frame over it (a plain
+/// lit frame until the visual-fidelity pass ports the flash overlay's
+/// fade), the version, and New Game's choice or a popup over it; the fades
+/// as the flow (<see cref="MainMenu"/>) has them. A headless run draws
+/// nothing.
+/// </summary>
+public partial class MainMenuView : Node2D
+{
+    private ImageTexture? _title;
+    private readonly List<(ImageTexture Texture, Vector2 At)> _frames = new();
+    private MainMenuDrawing? _drawing;
+    private MainMenu? _menu;
+
+    public MainMenuView() => TextureFilter = TextureFilterEnum.Nearest;
+
+    /// <summary>Whether to draw (not on a headless client).</summary>
+    public bool Drawing { get; set; } = true;
+
+    /// <summary>Reads the pictures and fonts; a failure is the content's (<see cref="ContentPackageException"/>).</summary>
+    public void UseContent(ContentPackage content, AnimationSheets sheets)
+    {
+        if (!Drawing)
+            return;
+        var maps = new ColorMaps();
+        maps.Set(BinaryTable.Load(content, "colortable.main")[0]);
+        _title = Texture(SpriteSheet.Load(sheets, MainMenuDrawing.TitleResource).Render(0, maps));
+        var picture = SpriteSheet.Load(sheets, MainMenuDrawing.PictureResource);
+        _frames.Clear();
+        for (int i = 0; i < picture.Count; ++i)
+        {
+            var image = picture.Render(i, maps);
+            // Frame 0 centred on the screen (DrawRestartMenuGraphic); the lit frames at the screen's origin less their
+            // hot spots (DrawRestartMenu's Flash_setOverlay at (0, 0)).
+            var at = i == 0
+                ? new Vector2((UqmCanvas.ScreenWidth - image.Width) >> 1, (UqmCanvas.ScreenHeight - image.Height) >> 1) - new Vector2(image.HotSpotX, image.HotSpotY)
+                : new Vector2(-image.HotSpotX, -image.HotSpotY);
+            _frames.Add((Texture(image), at));
+        }
+        _drawing = new MainMenuDrawing(UqmFont.Load(content, "font.starcon"), UqmFont.Load(content, "font.tiny"));
+    }
+
+    private static ImageTexture Texture(SpriteImage image) =>
+        ImageTexture.CreateFromImage(Image.CreateFromData(image.Width, image.Height, false, Image.Format.Rgba8, image.Rgba));
+
+    /// <summary>Shows the flow as it stands (null: nothing, a game being played).</summary>
+    public void Show(MainMenu? menu)
+    {
+        _menu = menu;
+        Visible = Drawing && menu is not null && menu.Phase is not (MainMenuPhase.Load or MainMenuPhase.Credits or MainMenuPhase.Done);
+        if (Visible)
+            QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        if (_menu is not { } menu)
+            return;
+        var size = GetViewportRect().Size;
+        float px = Mathf.Max(1, Mathf.Floor(Mathf.Min(size.X / UqmCanvas.ScreenWidth, size.Y / UqmCanvas.ScreenHeight)));
+        var origin = ((size - new Vector2(UqmCanvas.ScreenWidth, UqmCanvas.ScreenHeight) * px) / 2).Floor();
+        DrawRect(new Rect2(Vector2.Zero, size), Colors.Black);
+        DrawSetTransform(origin, 0, new Vector2(px, px));
+        if (menu.ShowsTitle && _title is not null)
+            DrawTexture(_title, Vector2.Zero);
+        else if (menu.ShowsMenu && _frames.Count > 0)
+        {
+            DrawTexture(_frames[0].Texture, _frames[0].At);
+            int lit = MainMenuDrawing.LitFrame(menu.Selected);
+            if (lit < _frames.Count)
+                DrawTexture(_frames[lit].Texture, _frames[lit].At);
+            if (_drawing is { } d)
+            {
+                UqmText.Draw(this, d.VersionText(), Vector2.Zero, 1);
+                if (menu.Box == MainMenuBox.NewGame)
+                    UqmText.Draw(this, d.NewGameChoice(menu.JoinLit), Vector2.Zero, 1);
+                else if (menu.Box == MainMenuBox.Popup && menu.PopupText is { } text)
+                    UqmText.Draw(this, d.Popup(text), Vector2.Zero, 1);
+            }
+        }
+        float black = (float)menu.Black;
+        if (black > 0)
+            DrawRect(new Rect2(0, 0, UqmCanvas.ScreenWidth, UqmCanvas.ScreenHeight), new Color(0, 0, 0, black));
+        DrawSetTransform(Vector2.Zero, 0, Vector2.One);
+    }
+}

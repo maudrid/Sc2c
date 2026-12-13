@@ -368,6 +368,12 @@ public class VictoryTests
             lost.PressMenu(key);
         Assert.Null(lost.FlightMenu);
         Assert.Empty(lost.TakeEndingKeys());
+        // Its Select or Cancel asks to leave the game over screen (stage 6a item 5: back to the main menu), once.
+        Assert.True(lost.TakeGameOverLeft());
+        Assert.False(lost.TakeGameOverLeft());
+        lost.PressMenu(MenuKey.Right);
+        Assert.False(lost.TakeGameOverLeft());
+        Assert.False(flying.TakeGameOverLeft());
         Assert.Empty(lost.TakeGifts());
         Assert.Null(lost.TakeRevive());
         Assert.Equal(PlayerScreen.GameOver, lost.Screen);

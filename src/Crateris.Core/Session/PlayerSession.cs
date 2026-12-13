@@ -1439,6 +1439,21 @@ public sealed partial class PlayerSession
         return keys;
     }
 
+    private bool _gameOverLeft;
+
+    /// <summary>
+    /// Whether a lost game's Select or Cancel (a script's too) has asked to
+    /// leave the game over screen since this was last asked (stage 6a item
+    /// 5): the client ends the game, back to the main menu, once the words
+    /// are shown, as Enter or Esc on the keyboard does.
+    /// </summary>
+    public bool TakeGameOverLeft()
+    {
+        bool left = _gameOverLeft;
+        _gameOverLeft = false;
+        return left;
+    }
+
     /// <summary>How the game over the host told of came: the flagship lost in a battle, its surrender (<see cref="BattleNotice.Surrender"/>), or the Kohr-Ah's victory (<see cref="BattleNotice.KilledAll"/>); <see cref="GameLoss.None"/> before.</summary>
     public GameLoss Loss { get; private set; }
 
@@ -1619,9 +1634,12 @@ public sealed partial class PlayerSession
         if (Screen == PlayerScreen.GameOver)
         {
             // The victory's ending takes the menu keys (a held key's repeats don't count); a game lost takes none, nor
-            // does anything under the game over screen (a menu, a talk, the rescue or giving screen: none is drawn).
+            // does anything under the game over screen (a menu, a talk, the rescue or giving screen: none is drawn),
+            // but its Select or Cancel asks to leave it, as Enter or Esc on the keyboard does (stage 6a item 5).
             if (Won && !repeat)
                 _endingKeys.Enqueue(key);
+            else if (!Won && !repeat && key is MenuKey.Select or MenuKey.Cancel)
+                _gameOverLeft = true;
             return;
         }
         // The game menu, over the menu or screen it was opened from (stage 6a item 3; kept or closed above).

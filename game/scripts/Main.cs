@@ -289,7 +289,7 @@ public partial class Main : Node2D
         AddChild(endingLayer);
         _endingView = new EndingView { Visible = false, Drawing = !Headless, Log = Log };
         endingLayer.AddChild(_endingView);
-        _creditsView = new CreditsView { Visible = false, Drawing = !Headless, Log = Log };
+        _creditsView = new CreditsView { Visible = false, Drawing = !Headless, Log = Log, Speed = _options.CreditsSpeed };
         endingLayer.AddChild(_creditsView);
         // The intro (the endgame plan's item 9): at a new game on the host's screen, and on a guest's first join on
         // theirs, over every screen but the game's end, which takes over from it.
@@ -313,15 +313,23 @@ public partial class Main : Node2D
         };
         layer.AddChild(_boxNotice);
 
+        // The title and the main menu (stage 6a item 5): over the game's views and status lines, under the content
+        // screens and the about screen (F1 opens it at the menu too), the credits (its idle credits) and the game's end.
+        var mainMenuLayer = new CanvasLayer { Layer = 5 };
+        AddChild(mainMenuLayer);
+        _menuView = new MainMenuView { Visible = false, Drawing = !Headless };
+        mainMenuLayer.AddChild(_menuView);
+
         _screens = new CanvasLayer { Layer = 10 };
         AddChild(_screens);
         _about = new AboutScreen(ProjectSettings.GlobalizePath("user://")) { Visible = _options.ShowAbout };
         _screens.AddChild(_about);
 
         _name = _options.Name ?? new string(System.Environment.UserName.Where(c => !char.IsControl(c)).Take(Protocol.MostNameChars).ToArray());
-        _playerId = _options.PlayerId ?? LoadOrCreatePlayerId();
+        _playerId = _ownPlayerId = _options.PlayerId ?? LoadOrCreatePlayerId();
         // The saves' folder (stage 6a item 1): the slots and each game's autosave.
         _saves = new SaveSlots(_options.SavesPath ?? ProjectSettings.GlobalizePath("user://saves"));
+        ConnectNetworkSignals();
 
         PrepareContent();
     }
@@ -362,7 +370,7 @@ public partial class Main : Node2D
         if (found != null)
         {
             if (UseContent(found))
-                StartGame();
+                BeginProgram();
             return;
         }
 
@@ -397,7 +405,7 @@ public partial class Main : Node2D
             _firstRun!.QueueFree();
             _firstRun = null;
             if (UseContent(installed))
-                StartGame();
+                BeginProgram();
         };
         _screens.AddChild(_firstRun);
         AboutOnTop();
@@ -423,6 +431,7 @@ public partial class Main : Node2D
             _endingView.UseContent(content, sheets);   // the ending runs headless too (drawing nothing)
             _introView.UseContent(content, sheets);   // the intro too
             _saveView.UseContent(content, sheets);   // the save/load screen too (a testing run's saves)
+            _menuView.UseContent(content, sheets);   // the title and the main menu (stage 6a item 5; drawing nothing headless)
             _names = Names.Load(content);
             _shapes = ContactShapes.Load(sheets);
             // The battle's shapes, for every ship a battle can have and every planet, headless too.
@@ -514,9 +523,20 @@ public partial class Main : Node2D
         return new YardRace(g.Icons, g.MeleeIcon, r.Crew, r.Cost);
     }
 
-    private void StartGame()
+    /// <summary>
+    /// A game starts: the command line's (<paramref name="fromMenu"/> false:
+    /// --join's, else --host's or --load's), or the main menu's (stage 6a
+    /// item 5: a new game hosted, or <paramref name="loaded"/> from
+    /// <paramref name="load"/>), each with a session of its own (the
+    /// --script afresh for each game).
+    /// </summary>
+    private void StartGame(bool fromMenu = false, HostSession? loaded = null, string? load = null)
     {
-        _player = new PlayerSession(_systems, _names, _playerId, _shapes.HyperFlagship.Count, _options.Script)
+        _menuGame = fromMenu;
+        _playerId = _ownPlayerId;
+        ++_gamesStarted;
+        _player = new PlayerSession(_systems, _names, _playerId, _shapes.HyperFlagship.Count,
+            _options.Script is { } script ? new InputScript(script.Steps) : null)
         {
             StringTables = id => _reportTexts.GetValueOrDefault(id) ?? Array.Empty<string>(),
             ModuleCostScale = _systems.StoryRules?.ModuleCostScale ?? 50,
@@ -525,9 +545,14 @@ public partial class Main : Node2D
         _player.Logged += Log;
         _player.TradeClosed += TradeClosed;
         _player.RescueOpened += TradeClosed;   // its keys likely held as the ship flies into the wreck: taken too
-        if (_options.ShowReport is { } report)
+        if (!fromMenu && _options.ShowReport is { } report)
             _player.ShowReport(new Crateris.Core.Planetside.LanderReport(report.Resource, report.Entry));
-        if (_options.Join)
+        if (fromMenu)
+        {
+            _savesNothing = false;   // the player's own game: saved to its autosave in the saves' folder
+            StartHost(loaded, load);
+        }
+        else if (_options.Join)
             StartClient();
         else
             StartHost();
@@ -591,8 +616,9 @@ public partial class Main : Node2D
     private void StartHost()
     {
         // A testing start (--start-battle and the like) is a new game unless --load names one, and never loads an
-        // autosave nor writes one unless --saves names the folder. Until the main menu (stage 6a item 5) a start with
-        // neither --load nor --save loads the newest autosave in the saves' folder (stage 6a item 1).
+        // autosave nor writes one unless --saves names the folder. A --host start with neither --load nor --save loads
+        // the newest autosave in the saves' folder (stage 6a item 1; the start with no options shows the main menu
+        // since item 5).
         _savesNothing = _options.StartsNewGame && _options.SavePath == null && _options.SavesPath == null;
         string? load = _options.LoadPath
                        ?? (_options.SavePath == null && !_options.StartsNewGame ? _saves.NewestAutosavePath() : null);
@@ -720,7 +746,8 @@ public partial class Main : Node2D
             var host = _host;
             _player.GuestCount = () => host.Guests;   // a --script's guests:N steps (the network test's host waits on its guests)
         }
-        ApplyStartOptions(_host);
+        if (!_menuGame)
+            ApplyStartOptions(_host);   // the main menu's games are the player's own: no testing start
         _host.Version = _handshakeVersion;
         _inputDelay = _host.World.Settings.InputDelayFrames;
 
@@ -733,16 +760,7 @@ public partial class Main : Node2D
             SetStatus($"Could not open port {_options.Port} ({err}). Playing solo.");
         else
         {
-            Multiplayer.MultiplayerPeer = peer;
-            Multiplayer.PeerConnected += peerId =>
-            {
-                _host.Connected(peerId);   // its hello awaited (audit finding F10)
-                // A connection that stops acknowledging is let go within GuestTimeoutMs, not ENet's 30 s: a guest
-                // whose game or network died frees its slot for its own rejoin even in a full game (audit finding F11).
-                peer.GetPeer((int)peerId)?.SetTimeout(32, GuestTimeoutMs, GuestTimeoutMs);
-            };
-            Multiplayer.PeerDisconnected += peerId => _host.GuestLeft(peerId);
-            ((SceneMultiplayer)Multiplayer).PeerPacket += OnPeerPacket;
+            Multiplayer.MultiplayerPeer = peer;   // its signals connected once (ConnectNetworkSignals)
             SetStatus($"Hosting on port {_options.Port}.");
             if (_options.UseUpnp)
                 OpenPortWithUpnp(_options.Port);
@@ -750,7 +768,7 @@ public partial class Main : Node2D
         _player!.Observe(_host.World.Snapshot());
         // A new game's intro on the host's screen, the game waiting for it (the endgame plan's item 9); not a loaded
         // game's, a testing start's or with --skip-intro.
-        if (_host.StartsWithIntro(_options.StartsNewGame, _options.SkipIntro) && _host.BeginHostIntro())
+        if (_host.StartsWithIntro(!_menuGame && _options.StartsNewGame, _options.SkipIntro) && _host.BeginHostIntro())
         {
             _player.PlayIntro();
             _introView.StartIntro();
@@ -828,7 +846,9 @@ public partial class Main : Node2D
     // The router's forwarding this game opened (OpenPortWithUpnp), taken back as the game ends (audit finding F36).
     private Upnp? _upnp;
     private int _upnpPort;
-    private bool _upnpClosed;   // the game ending: a forwarding made after it is taken back at once
+    // Counts the games ended (ClosePortWithUpnp): a forwarding asked for by a game that has ended since isn't made, and
+    // its answer isn't shown (the main menu's next game asks for its own: stage 6a item 5).
+    private int _upnpGeneration;
     private readonly object _upnpLock = new();
 
     // Ask the router to forward the port (OpenRA-style). Runs in the
@@ -837,6 +857,9 @@ public partial class Main : Node2D
     // a game that crashes leaves it, as a router's own setting would be.
     private void OpenPortWithUpnp(int port)
     {
+        int generation;
+        lock (_upnpLock)
+            generation = _upnpGeneration;
         Task.Run(() =>
         {
             var upnp = new Upnp();
@@ -847,7 +870,7 @@ public partial class Main : Node2D
             {
                 // The game ending while the router was found (or as it opens the port: the lock held through it, so
                 // the ending waits for it and then takes it back): no forwarding left behind.
-                if (_upnpClosed)
+                if (generation != _upnpGeneration)
                     return "";
                 if (upnp.AddPortMapping(port, port, "Attack on Crateris", "UDP") != (int)Upnp.UpnpResult.Success)
                     return "The router refused to open the port; forward it by hand.";
@@ -857,7 +880,10 @@ public partial class Main : Node2D
         }).ContinueWith(t =>
         {
             string said = t.IsFaulted ? "Couldn't ask the router to open the port; forward it by hand." : t.Result;
-            if (IsInstanceValid(this) && !_upnpClosed)
+            bool current;
+            lock (_upnpLock)
+                current = generation == _upnpGeneration;
+            if (IsInstanceValid(this) && current)
                 CallDeferred(MethodName.SetStatus, $"Hosting on port {port}. {said}");
         });
     }
@@ -868,7 +894,7 @@ public partial class Main : Node2D
         Upnp? upnp;
         lock (_upnpLock)
         {
-            _upnpClosed = true;
+            ++_upnpGeneration;
             (upnp, _upnp) = (_upnp, null);
         }
         if (upnp is not null && upnp.DeletePortMapping(_upnpPort, "UDP") is var r && r != (int)Upnp.UpnpResult.Success)
@@ -898,8 +924,73 @@ public partial class Main : Node2D
     {
         if (_host != null)
             HostHello(from, packet);
-        else if (from == 1)
+        else if (from == 1 && _player != null)
             Welcomed(packet);
+    }
+
+    /// <summary>
+    /// The network's signals, connected once for every game the program
+    /// plays (the main menu starts one after another: stage 6a item 5), each
+    /// handler acting for the game running, the host's or a guest's.
+    /// </summary>
+    private void ConnectNetworkSignals()
+    {
+        Multiplayer.PeerConnected += OnPeerConnected;
+        Multiplayer.PeerDisconnected += OnPeerDisconnected;
+        ((SceneMultiplayer)Multiplayer).PeerPacket += OnPeerPacket;
+        Multiplayer.ConnectedToServer += OnConnectedToServer;
+        Multiplayer.ConnectionFailed += OnConnectionFailed;
+        Multiplayer.ServerDisconnected += OnServerDisconnected;
+    }
+
+    private void OnPeerConnected(long peerId)
+    {
+        if (_host is null)
+            return;
+        _host.Connected(peerId);   // its hello awaited (audit finding F10)
+        // A connection that stops acknowledging is let go within GuestTimeoutMs, not ENet's 30 s: a guest whose game or
+        // network died frees its slot for its own rejoin even in a full game (audit finding F11).
+        (Multiplayer.MultiplayerPeer as ENetMultiplayerPeer)?.GetPeer((int)peerId)?.SetTimeout(32, GuestTimeoutMs, GuestTimeoutMs);
+    }
+
+    private void OnPeerDisconnected(long peerId) => _host?.GuestLeft(peerId);
+
+    // A guest's game: the hello, a raw packet led by this client's version (protocol 47), says whether this client plays
+    // the intro at a first join (the endgame plan's item 9).
+    private void OnConnectedToServer()
+    {
+        if (_host != null || _player is null)
+            return;
+        // The host's packets may go unacknowledged as long as the host lets this guest's (GuestTimeoutMs), so a stall of the
+        // host's game short of that keeps the connection from this side too.
+        (Multiplayer.MultiplayerPeer as ENetMultiplayerPeer)?.GetPeer(1)?.SetTimeout(32, GuestTimeoutMs, GuestTimeoutMs);
+        SendHello(0);
+    }
+
+    private void OnConnectionFailed()
+    {
+        if (_host == null && _player != null)
+            Fail($"Could not reach {Protocol.AddressText(_options.Address)}:{_options.Port}.");
+    }
+
+    private void OnServerDisconnected()
+    {
+        if (_host != null || _player is null)
+            return;
+        if (_player.GameOver)
+        {
+            // Let go after the game over (its screen stays till a key leaves) or the victory (its credits play on), each
+            // client at its own end, then the main menu (stage 6a item 5).
+            _connected = false;
+            Log("The host has gone; the game's end stays");
+        }
+        else
+            Fail("The host closed the game.");
+        if (_quitWhenLetGo)
+        {
+            _quitWhenLetGo = false;
+            EndGameLater(1.0, _failure, 1);
+        }
     }
 
     // The version this build's handshake says it is: its own, but for --hello-version (testing the mismatch).
@@ -915,7 +1006,14 @@ public partial class Main : Node2D
         SendWelcome(peer, welcome);
         // A refused newcomer is let go; a player already on this connection stays.
         if (!Protocol.Accepted(welcome.Result) && !_host.InGame(peer))
-            GetTree().CreateTimer(0.5).Timeout += () => Multiplayer.MultiplayerPeer?.DisconnectPeer((int)peer);
+        {
+            int game = _gameNumber;   // (not a peer of a later game's server: stage 6a item 5)
+            GetTree().CreateTimer(0.5).Timeout += () =>
+            {
+                if (game == _gameNumber)
+                    Multiplayer.MultiplayerPeer?.DisconnectPeer((int)peer);
+            };
+        }
     }
 
     // A guest's input, with the game it's for (the load's number, protocol 51: stage 6a item 4).
@@ -1116,7 +1214,7 @@ public partial class Main : Node2D
     private void ShowReport(string resource, int entry, string foundBy) =>
         _player?.ShowReport(new Crateris.Core.Planetside.LanderReport(resource, entry, foundBy == "" ? null : foundBy));
 
-    // The host's save: to the --save file, or else the game's autosave in the saves' folder (stage 6a item 1: the
+    // The host's save: to the --save file (the command line's game), or else the game's autosave in the saves' folder (stage 6a item 1: the
     // newest three games' kept); none once the flagship is lost or has surrendered (the save before its battle or
     // talk is kept, decision 12), nor from a testing start without --save or --saves (the user folder untouched).
     // A save that can't be made or written is logged and false (the file as it was: SaveFiles writes whole
@@ -1138,7 +1236,8 @@ public partial class Main : Node2D
         if (json is null)
             return false;
         string? error;
-        if (_options.SavePath is { } file)
+        // The --save file is the command line's game's; a game the main menu started saves to its autosave (item 5).
+        if (_options.SavePath is { } file && !_menuGame)
         {
             if (SaveFiles.TryWrite(file, json, out error))
                 return true;
@@ -1162,35 +1261,7 @@ public partial class Main : Node2D
             Fail($"Could not connect to {Protocol.AddressText(_options.Address)}:{_options.Port} ({err}).");
             return;
         }
-        Multiplayer.MultiplayerPeer = peer;
-        ((SceneMultiplayer)Multiplayer).PeerPacket += OnPeerPacket;
-        // The hello, a raw packet led by this client's version (protocol 47), says whether this client plays the intro
-        // at a first join (the endgame plan's item 9).
-        Multiplayer.ConnectedToServer += () =>
-        {
-            // The host's packets may go unacknowledged as long as the host lets this guest's (GuestTimeoutMs), so a
-            // stall of the host's game short of that keeps the connection from this side too.
-            peer.GetPeer(1)?.SetTimeout(32, GuestTimeoutMs, GuestTimeoutMs);
-            SendHello(0);
-        };
-        Multiplayer.ConnectionFailed += () => Fail($"Could not reach {Protocol.AddressText(_options.Address)}:{_options.Port}.");
-        Multiplayer.ServerDisconnected += () =>
-        {
-            if (_player?.GameOver == true)
-            {
-                // Let go after the game over (its screen stays till a key leaves) or the victory (its credits play on,
-                // their end ending the program).
-                _connected = false;
-                Log("The host has gone; the game's end stays");
-            }
-            else
-                Fail("The host closed the game.");
-            if (_quitWhenLetGo)
-            {
-                _quitWhenLetGo = false;
-                GetTree().CreateTimer(1.0).Timeout += () => Finish(1);
-            }
-        };
+        Multiplayer.MultiplayerPeer = peer;   // its signals connected once (ConnectNetworkSignals)
         SetStatus($"Connecting to {Protocol.AddressText(_options.Address)}:{_options.Port}...");
     }
 
@@ -1234,6 +1305,13 @@ public partial class Main : Node2D
     /// </summary>
     private void ResetForLoadedGame(int game)
     {
+        ResetViews();
+        _player = _player!.ForLoadedGame(game);
+    }
+
+    // Every view of the game reset (a load in the session, a game ended: stage 6a items 4 and 5).
+    private void ResetViews()
+    {
         CloseSaveScreen();
         _loadPending = false;
         if (_naming is not null)
@@ -1249,7 +1327,6 @@ public partial class Main : Node2D
         _systemView.Reset();   // the frames start again from the save's: the clocks and smoothing taking them
         _orbitView.Reset();
         _fade = new ScreenFade();
-        _player = _player!.ForLoadedGame(game);
     }
 
     // A welcome from the host (a raw packet, protocol 47): one from a host of another version is a refusal saying so.
@@ -1343,17 +1420,16 @@ public partial class Main : Node2D
         }
         _failure = message;
         SetStatus(message);
-        // A second's grace before quitting, so a report shows what the
-        // game did after the failure (the network test checks it). A refused
-        // client, still connected, has its second from when the host lets it
-        // go (half a second on, HostHello), so its report shows that too (the
-        // network test's guest Z); at most 5 s if the host never does.
-        if ((_options.QuitAfterFrames > 0 || _options.ReportPath != null) && !_failing)
+        // A second's grace, the failure on the screen, before the game ends back at the main menu (stage 6a item 5),
+        // which says it again; a report shows what the game did after the failure (the network test checks it). A
+        // refused client, still connected, has its second from when the host lets it go (half a second on,
+        // HostHello), so its report shows that too (the network test's guest Z); at most 5 s if the host never does.
+        if (!_failing)
         {
             _failing = true;
             _quitWhenLetGo = _host == null
                 && Multiplayer.MultiplayerPeer?.GetConnectionStatus() == MultiplayerPeer.ConnectionStatus.Connected;
-            GetTree().CreateTimer(_quitWhenLetGo ? 5.0 : 1.0).Timeout += () => Finish(1);
+            EndGameLater(_quitWhenLetGo ? 5.0 : 1.0, _failure, 1);
         }
     }
 
@@ -1364,6 +1440,8 @@ public partial class Main : Node2D
         if (!_running)
             return;
         _frames++;
+        if (_menu is not null)
+            FollowMainMenu();   // the title, the main menu and its Load screen, the idle credits (stage 6a item 5)
         if (_player != null)
         {
             // A guest's script starts once it is in the game, so a slow join
@@ -1510,9 +1588,12 @@ public partial class Main : Node2D
                     RpcId(1, MethodName.UndockShown);
             }
             FollowIntro(_player);
-            FollowGameMenu(_player);
-            FollowSaveScreen();
-            ShowViews(_player);
+            FollowGameMenu(_player);   // a quit answered Yes ends the game, back to the main menu (stage 6a item 5)
+            if (_player != null)
+            {
+                FollowSaveScreen();
+                ShowViews(_player);
+            }
         }
         UpdateHud();
 
@@ -1711,6 +1792,14 @@ public partial class Main : Node2D
             GetViewport().SetInputAsHandled();
             return;
         }
+        // The title, the main menu and what it opens (stage 6a item 5) take the keys between games.
+        if (_menu is not null)
+        {
+            if (!_about.Visible)
+                MainMenuKey(k);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (_about.Visible || _player == null || _player.Scripted || _naming is not null)
             return;
         // The save/load screen up takes every key (stage 6a item 2).
@@ -1751,7 +1840,10 @@ public partial class Main : Node2D
                     _creditsView.Press(creditsKey);
             }
             else if (_gameOverView.Shown && !k.Echo && k.Keycode is Key.Enter or Key.KpEnter or Key.Escape)
-                Finish(0);
+            {
+                Log("The game over left: the game ends");
+                EndGame(null, 0);   // back to the main menu (stage 6a item 5)
+            }
             GetViewport().SetInputAsHandled();
             return;
         }
@@ -2025,8 +2117,20 @@ public partial class Main : Node2D
         _gameOverView.Instant = ending && _endingView.Started;
         _gameOverView.Follow(screen == PlayerScreen.GameOver && (!ending || (_endingView.Over && _creditsView.Broken)),
             1.0 / Engine.PhysicsTicksPerSecond);
+        // A lost game's script's Select or Cancel leaves the game over once its words are shown, as Enter or Esc does
+        // (stage 6a item 5); one taken before they show does nothing, as the keyboard's.
+        if (player.TakeGameOverLeft() && !player.Won && _gameOverView.Shown)
+        {
+            Log("The game over left: the game ends");
+            EndGame(null, 0);
+            return;
+        }
         if (ending && _creditsView.Done)
-            Finish(0);
+        {
+            Log("The credits are over: the game ends");
+            EndGame(null, 0);   // back to the main menu (stage 6a item 5), as RestartMenu goes on after Credits (TRUE)
+            return;
+        }
         // The captain's log while the player's ship is on its journey to the Ur-Quan (stage 3c item 10).
         _logView.Visible = screen == PlayerScreen.HypnosisLog && !Headless;
         if (_logView.Visible)
@@ -2105,7 +2209,7 @@ public partial class Main : Node2D
         AboutOnTop();
         if (_player != null)
             _player.Status = _status;
-        _hud.Text = _player == null ? _status : string.Join("\n", _player.StatusLines());
+        _hud.Text = _menu is not null ? MenuStatus() : _player == null ? _status : string.Join("\n", _player.StatusLines());
         _paused.Visible = _player?.HostPaused == true && _host?.MenuHeld != true && _firstRun == null && _contentError == null && _saveError == null && _player.Screen != PlayerScreen.Intro;
         _paused.Text = _player?.HostPaused == true && _host == null ? "PAUSED by the host" : "PAUSED";
         // Those screens stand alone; the cargo display covers the status area, as UQM's does (the
@@ -2117,7 +2221,7 @@ public partial class Main : Node2D
             || (_flightMenuView.Visible && (_player?.FlightMenu?.CargoOpen == true || _player?.FlightMenu?.Roster is not null))
             || _devicesView.Visible;
         _hud.Visible = _firstRun == null && _contentError == null && _saveError == null && !box && !_sellingView.Visible && !_givingView.Visible
-            && !_rescueView.Visible;
+            && !_rescueView.Visible && (_menu is null || _menu.Phase == MainMenuPhase.Load);   // the menu's picture covers it
         _boxNotice.Text = _player?.Notice ?? "";
         _boxNotice.Visible = _firstRun == null && _contentError == null && _saveError == null && box && !_sellingView.Visible && !_givingView.Visible
             && !_rescueView.Visible && _boxNotice.Text != "";
@@ -2155,6 +2259,67 @@ public partial class Main : Node2D
         GetTree().Quit(code);
     }
 
+    /// <summary>
+    /// The report's account of the game: the host's or the guest's (mode
+    /// "none" if no game has been played), as it stands; kept as the game
+    /// ends (<see cref="_lastGameReport"/>) for a report made at the main
+    /// menu (stage 6a item 5).
+    /// </summary>
+    private Dictionary<string, object?> GameReport() => new()
+    {
+        ["mode"] = _host != null ? "host" : _player != null ? "client" : "none",
+        ["player_id"] = _player?.PlayerId ?? _playerId,
+        ["welcome"] = _welcome?.Result.ToString(),
+        ["notice"] = _player?.Notice ?? "",
+        ["talk"] = _player?.Talk,
+        ["story_pause"] = _player?.Snapshot?.StoryPause,
+        ["host_paused"] = _player?.Snapshot?.HostPaused,
+        ["snapshot"] = _player?.Snapshot,
+        ["snapshots"] = new
+        {
+            full = _player?.SnapshotsFull ?? 0,
+            deltas = _player?.SnapshotsDelta ?? 0,
+            without_base = _player?.SnapshotsWithoutBase ?? 0,
+            bad = _badSnapshots,
+            bytes = _snapshotBytes,
+            in_battle = _battleSnapshots,
+            most_battle_bytes = _mostBattleBytes,
+            most_marks = _mostMarks,
+            most_own_marks = _mostOwnMarks,
+        },
+        ["battle"] = _player?.Battle is { } b
+            ? new
+            {
+                id = b.Id, enemy = b.Enemy.Ship, ships = b.Fighters.Count, elements = b.Elements.Count,
+                // The host's fleet ships and pick screen, as this player is sent them (stage 4b item 9).
+                armadas = b.Fighters.Where(f => f.Armada is not null).Select(f => new
+                {
+                    player = f.PlayerId,
+                    ship = f.Status.Ship,
+                    picking = f.Armada!.Pick is not null,
+                    ships = f.Armada.Ships.Select(s => new
+                    {
+                        slot = s.Slot, ship = s.Ship, crew = s.Crew, exit = s.Exit?.ToString(), flown = s.Flown, can_pick = s.CanPick,
+                    }).ToList(),
+                }).ToList(),
+            }
+            : null,
+        ["battle_notices"] = _player?.BattleNotices.Select(n => n.Kind.ToString()).ToList(),
+        // The game over, and whether it was the victory with the host's flagship's slots (the endgame plan's item 6).
+        ["game_over"] = _player?.GameOver,
+        ["won"] = _player?.Won,
+        ["victory_flagship"] = _player?.VictoryFlagship is { } vf
+            ? new { drives = vf.Drives!.Select(b => (int)b).ToList(), jets = vf.Jets!.Select(b => (int)b).ToList(), modules = vf.Modules!.Select(b => (int)b).ToList() }
+            : null,
+        // The victory's ending (item 7): whether it has played through, its clock, each sequence's start and end.
+        ["ending"] = _endingView.Report(),
+        ["intro"] = _introView.Report(),
+        // The credits and the out-takes (item 10): over or given up, their clock and speed, each out-take's events.
+        ["credits"] = _creditsView.Report(),
+        // The host's fleet, on the host (stage 4b item 6; the wire sends it in the host's ship since item 9).
+        ["fleet"] = _host?.World.Fleet.Ships.Select(f => new { race = f.Race, crew = f.Crew, captain = f.Captain, slot = f.Slot }).ToList(),
+    };
+
     private void Finish(int code)
     {
         if (_finished)
@@ -2165,63 +2330,12 @@ public partial class Main : Node2D
             GetViewport().GetTexture().GetImage().SavePng(_options.ScreenshotPath);
         if (_options.ReportPath != null)
         {
-            var report = new
-            {
-                mode = _host != null ? "host" : "client",
-                player_id = _player?.PlayerId ?? _playerId,
-                frames = _frames,
-                welcome = _welcome?.Result.ToString(),
-                status = _status,
-                notice = _player?.Notice ?? "",
-                talk = _player?.Talk,
-                story_pause = _player?.Snapshot?.StoryPause,
-                host_paused = _player?.Snapshot?.HostPaused,
-                log = _log,
-                snapshot = _player?.Snapshot,
-                snapshots = new
-                {
-                    full = _player?.SnapshotsFull ?? 0,
-                    deltas = _player?.SnapshotsDelta ?? 0,
-                    without_base = _player?.SnapshotsWithoutBase ?? 0,
-                    bad = _badSnapshots,
-                    bytes = _snapshotBytes,
-                    in_battle = _battleSnapshots,
-                    most_battle_bytes = _mostBattleBytes,
-                    most_marks = _mostMarks,
-                    most_own_marks = _mostOwnMarks,
-                },
-                battle = _player?.Battle is { } b
-                    ? new
-                    {
-                        id = b.Id, enemy = b.Enemy.Ship, ships = b.Fighters.Count, elements = b.Elements.Count,
-                        // The host's fleet ships and pick screen, as this player is sent them (stage 4b item 9).
-                        armadas = b.Fighters.Where(f => f.Armada is not null).Select(f => new
-                        {
-                            player = f.PlayerId,
-                            ship = f.Status.Ship,
-                            picking = f.Armada!.Pick is not null,
-                            ships = f.Armada.Ships.Select(s => new
-                            {
-                                slot = s.Slot, ship = s.Ship, crew = s.Crew, exit = s.Exit?.ToString(), flown = s.Flown, can_pick = s.CanPick,
-                            }).ToList(),
-                        }).ToList(),
-                    }
-                    : null,
-                battle_notices = _player?.BattleNotices.Select(n => n.Kind.ToString()).ToList(),
-                // The game over, and whether it was the victory with the host's flagship's slots (the endgame plan's item 6).
-                game_over = _player?.GameOver,
-                won = _player?.Won,
-                victory_flagship = _player?.VictoryFlagship is { } vf
-                    ? new { drives = vf.Drives!.Select(b => (int)b).ToList(), jets = vf.Jets!.Select(b => (int)b).ToList(), modules = vf.Modules!.Select(b => (int)b).ToList() }
-                    : null,
-                // The victory's ending (item 7): whether it has played through, its clock, each sequence's start and end.
-                ending = _endingView.Report(),
-                intro = _introView.Report(),
-                // The credits and the out-takes (item 10): over or given up, their clock and speed, each out-take's events.
-                credits = _creditsView.Report(),
-                // The host's fleet, on the host (stage 4b item 6; the wire sends it in the host's ship since item 9).
-                fleet = _host?.World.Fleet.Ships.Select(f => new { race = f.Race, crew = f.Crew, captain = f.Captain, slot = f.Slot }).ToList(),
-            };
+            // The game played (or, at the main menu, the last one as it ended: stage 6a item 5), with the run's own.
+            var report = _host != null || _player != null ? GameReport() : _lastGameReport ?? GameReport();
+            report["frames"] = _frames;
+            report["status"] = _status;
+            report["log"] = _log;
+            report["menu"] = MenuReport();
             if (!SaveFiles.TryWrite(_options.ReportPath, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }),
                     out string? error))
                 Log($"The report couldn't be written to {_options.ReportPath}: {error}");   // the quit goes on

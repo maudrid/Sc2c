@@ -86,13 +86,21 @@ public partial class CreditsView : Node2D
     /// <summary>Whether the credits were given up (they couldn't be played): the victory's words come instead.</summary>
     public bool Broken { get; private set; }
 
-    /// <summary>The client's clock, in UQM's ticks (ONE_SECOND 840).</summary>
-    private static long Clock => (long)(Time.GetTicksMsec() * (ulong)Credits.OneSecond / 1000);
+    /// <summary>How many times as fast as real time the credits' clock runs: 1, or --credits-speed's (testing).</summary>
+    public int Speed { get; set; } = 1;
+
+    /// <summary>The client's clock, in UQM's ticks (ONE_SECOND 840), <see cref="Speed"/> times as fast.</summary>
+    private long Clock => (long)(Time.GetTicksMsec() * (ulong)Credits.OneSecond / 1000) * Speed;
 
     private long Now => Clock - _start;
 
-    /// <summary>Starts the credits with the out-takes, as RestartMenu runs them after the victory.</summary>
-    public void Start()
+    /// <summary>
+    /// Starts the credits: with the out-takes, as RestartMenu runs them
+    /// after the victory (<c>Credits (TRUE)</c>), or without, as the main
+    /// menu's idle timeout runs them (<c>Credits (FALSE)</c>, stage 6a item 5:
+    /// Enter or Esc ends them at once, or they end 5 s after running through).
+    /// </summary>
+    public void Start(bool withOutTakes = true)
     {
         if (_credits != null || Broken)
             return;
@@ -107,8 +115,11 @@ public partial class CreditsView : Node2D
             maps.Set(BinaryTable.Load(_content, "colortable.main")[0]);
             var background = SpriteSheet.Load(_sheets, CreditsContent.BackgroundResource).Render(0, maps);
             var content = CreditsContent.Load(_content, background);
-            var list = Enumerable.Range(0, OutTakes.Count).Select(i => OutTakes.Run(_talks, _rules, i)).ToList();
-            _outTakes = new OutTakePlayer(list, i => Window(i).Height);
+            if (withOutTakes)
+            {
+                var list = Enumerable.Range(0, OutTakes.Count).Select(i => OutTakes.Run(_talks, _rules, i)).ToList();
+                _outTakes = new OutTakePlayer(list, i => Window(i).Height);
+            }
             if (Drawing)
             {
                 _screen = new CreditsScreen(background);
@@ -118,12 +129,31 @@ public partial class CreditsView : Node2D
             _credits = new Credits(content, _outTakes);
             _start = Clock;
             Visible = Drawing;
-            Log?.Invoke("Credits: begin");
+            Log?.Invoke(withOutTakes ? "Credits: begin" : "Credits: begin (the main menu's, without the out-takes)");
         }
         catch (Exception e)
         {
             GiveUp(e.Message);
         }
+    }
+
+    /// <summary>
+    /// Back to before they started (a game ended, or the main menu's run
+    /// over: stage 6a item 5), so they can be started again.
+    /// </summary>
+    public void Reset()
+    {
+        _credits = null;
+        _outTakes = null;
+        _screen = null;
+        _comm = null;
+        _commOver = false;
+        _texture = _window = null;
+        _windows.Clear();
+        _events = _eventsLogged = 0;
+        _runThroughLogged = false;
+        Broken = false;
+        Visible = false;
     }
 
     // Out-take i's race's window (its picture, its animations), made when first asked for.
@@ -180,7 +210,7 @@ public partial class CreditsView : Node2D
         credits.Advance(Now);
         foreach (var c in credits.Calls)
         {
-            if (c.Name == "playmusic")
+            if (c.Name == "playmusic" && _outTakes is not null)
                 Log?.Invoke("Credits: the out-takes are over");
             else if (c.Name == "over")
                 Log?.Invoke("Credits: over");
@@ -188,7 +218,7 @@ public partial class CreditsView : Node2D
         // Read: let go (the run-through credits wait for a key as long as the player likes, a record or two a
         // second: audit finding F57). Only the golden tests keep them all.
         credits.Calls.Clear();
-        for (; _eventsLogged < _outTakes!.Events.Count; ++_eventsLogged)
+        for (; _outTakes is not null && _eventsLogged < _outTakes.Events.Count; ++_eventsLogged)
         {
             var e = _outTakes.Events[_eventsLogged];
             if (e.Kind is "begin" or "skip" or "replay" or "forward")
@@ -201,12 +231,12 @@ public partial class CreditsView : Node2D
         }
         if (!Drawing)
             return;
-        // The out-takes' window: each talk's screen as the credits' loops played it.
-        var events = _outTakes!.Events;
+        // The out-takes' window: each talk's screen as the credits' loops played it (none in the main menu's).
+        var events = _outTakes?.Events ?? new();
         for (; _events < events.Count; ++_events)
         {
             var e = events[_events];
-            var o = _outTakes.List[e.Index];
+            var o = _outTakes!.List[e.Index];
             long at = _start + e.Time;
             switch (e.Kind)
             {

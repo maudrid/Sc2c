@@ -100,6 +100,16 @@ intro again (its script's intro:N step waiting on it) and joins after it;
 guest C, connecting once the host's output says the load is made, joins
 the loaded game, its welcome naming the load, and plays in it; the host
 plays no intro, and its autosave is the loaded game's.
+
+The main menu (stage 6a item 5): starts with no option (a scratch
+XDG_DATA_HOME, a --saves folder, --menu-script for the keys) show the
+title and the main menu: a new game hosted from it (the intro played),
+quit back to the menu and a second one started in the same process, then
+the menu's Quit; the Load screen cancelled and an autosave loaded from it;
+Quit at once, nothing saved; 20 s idle, the title and the credits, back to
+the menu. A host's lost game left by its script's Select comes back to
+the menu; a guest's credits (--credits-speed) run on once the host's game
+has ended at its menu, then the guest's game ends at its own.
 """
 
 import json
@@ -1040,6 +1050,127 @@ def main():
     check(not any("intro plays on the host's screen" in l for l in hl2)
           and sorted(f for f in os.listdir(load_saves2) if f.startswith("auto-")) == [f"auto-{game_l}.json"],
           "the host played no intro, and its autosave is the loaded game's")
+
+    # The main menu (stage 6a item 5): a start with no option shows the title
+    # and the menu, driven by --menu-script, each run in a scratch
+    # XDG_DATA_HOME with a --saves folder. menu-new: New Game, Host (the
+    # intro played, its Esc ending it), the game quit by its --script (F10,
+    # Yes), back at the menu; New Game and Host again in the same process (a
+    # game of its own, the --script afresh), quit again; then the menu's
+    # Quit. menu-load, in the same saves folder: Load Game, the Load screen
+    # cancelled (back on New Game), Load Game again and an autosave loaded
+    # (--save-screen-keys), the game quit; then Quit. menu-quit: Quit at once,
+    # nothing saved. menu-idle: 20 s idle, the title and Credits (FALSE),
+    # their Select ending them, back at the menu.
+    menu_saves = os.path.join(out, "main-menu-saves")
+    menu_env = dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-main-menu"))
+    quit_game = "none:120,cancel:2,none:48,f10:2,menuleft:2,select:2"
+    menu_new = start(out, "menu-new", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host", "--saves", menu_saves,
+                     "--menu-script", "key,select,select,select,select,up,select", "--script", quit_game,
+                     "--quit-after", "2400", env=menu_env, intro=True)
+    menu_new.wait(timeout=180)
+    rn = report(out, "menu-new")
+    nl = [line.split("] ", 1)[1] for line in rn["log"]]
+    autos = sorted(f for f in os.listdir(menu_saves) if f.startswith("auto-")) if os.path.isdir(menu_saves) else []
+    check(menu_new.returncode == 0 and "The title" in nl and "New Game: Host: a new game" in nl
+          and nl.index("The title") < nl.index("New Game: Host: a new game") and nl.count("New Game: Host: a new game") == 2
+          and nl.count("New game: the intro plays on the host's screen, the game waiting for it") == 2
+          and nl.count("The host quits: the game ends") == 2
+          and nl.count("The host's game is over: the main menu") == 2 and nl[-1] == "Main menu: Quit: the program ends"
+          and rn["menu"]["games"] == 2 and rn["menu"]["visits"] == 3 and len(autos) == 2,
+          "menu-new: the title, then a new game hosted from the main menu (its intro played), quit back to the menu, "
+          f"a second one in the same process, then Quit ({len(autos)} autosaves)")
+    menu_load = start(out, "menu-load", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host", "--saves", menu_saves,
+                      "--menu-script", "key,down,select,down,select,up,select", "--save-screen-keys", "cancel,up,select",
+                      "--script", quit_game, "--quit-after", "2400", env=menu_env)
+    menu_load.wait(timeout=180)
+    rl = report(out, "menu-load")
+    ll = [line.split("] ", 1)[1] for line in rl["log"]]
+    closed = ll.index("The Load screen closed") if "The Load screen closed" in ll else None
+    loaded = next((l for l in ll if l.startswith("Load Game: ") and " loaded: game " in l), None)
+    loaded_id = loaded.rsplit(" ", 1)[1] if loaded else None
+    check(menu_load.returncode == 0 and closed is not None
+          and ll[closed + 1] == "The main menu: > New Game <  Load Game  Super Melee  Setup  Quit"
+          and loaded_id is not None and f"auto-{loaded_id}.json" in autos
+          and "The Load screen closed, the game loaded" in ll and not any("intro plays" in l for l in ll)
+          and "The host quits: the game ends" in ll and ll[-1] == "Main menu: Quit: the program ends"
+          and rl["menu"]["games"] == 1,
+          f"menu-load: the Load screen cancelled back to the menu on New Game, then an autosave loaded "
+          f"(game {loaded_id}) and hosted, quit back to the menu, then Quit")
+    quit_saves = os.path.join(out, "menu-quit-saves")
+    menu_quit = start(out, "menu-quit", "--no-upnp", "--port", PORT, "--saves", quit_saves, "--menu-script", "key,up,select",
+                      "--quit-after", "600", env=dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-menu-quit-at-once")))
+    menu_quit.wait(timeout=60)
+    rq = report(out, "menu-quit")
+    ql = [line.split("] ", 1)[1] for line in rq["log"]]
+    check(menu_quit.returncode == 0 and "Main menu: Quit" in ql and ql[-1] == "Main menu: Quit: the program ends"
+          and rq["menu"]["games"] == 0 and rq["mode"] == "none"
+          and not (os.path.isdir(quit_saves) and os.listdir(quit_saves)),
+          "menu-quit: the main menu's Quit ends the program, no game started, nothing saved")
+    menu_idle = start(out, "menu-idle", "--no-upnp", "--port", PORT, "--saves", quit_saves,
+                      "--menu-script", "key,wait:520,key,wait:24,select", "--quit-after", "2400",
+                      env=dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-menu-idle")))
+    menu_idle.wait(timeout=120)
+    ri = report(out, "menu-idle")
+    il = [line.split("] ", 1)[1] for line in ri["log"]]
+    idle = il.index("The main menu idle 20 s: the title and the credits") \
+        if "The main menu idle 20 s: the title and the credits" in il else None
+    check(menu_idle.returncode == 0 and idle is not None and il[idle + 1] == "The main menu idle: the title"
+          and "Credits: begin (the main menu's, without the out-takes)" in il[idle:] and "Credits: over" in il[idle:]
+          and not any(l.startswith("Credits: out-take") for l in il)
+          and il[il.index("Credits: over") + 1] == "The main menu: > New Game <  Load Game  Super Melee  Setup  Quit",
+          "menu-idle: 20 s idle at the main menu, the title and the credits (no out-takes), their Select back to the menu")
+
+    # Back to the main menu at a game's end (stage 6a item 5): a host whose
+    # game is lost (--start-state KOHR_AH_KILLED_ALL=1: the Black Ur-Quan's
+    # last talk, then the game over), its script's Select leaving the game
+    # over screen once its words are shown, as Enter does: the game ends at
+    # the menu.
+    lost = start(out, "lost", "--host", "--no-upnp", "--port", PORT, "--save", os.path.join(out, "lost.json"),
+                 "--start-state", "KOHR_AH_KILLED_ALL=1", "--script", ",".join(["select:24"] * 40),
+                 "--quit-after", "2400")
+    lost.wait(timeout=120)
+    rlo = report(out, "lost")
+    lol = [line.split("] ", 1)[1] for line in rlo["log"]]
+    over = lol.index("Game over: the Kohr-Ah have destroyed every race.") \
+        if "Game over: the Kohr-Ah have destroyed every race." in lol else None
+    check(lost.returncode == 0 and over is not None and lol[over:].count("The game over left: the game ends") == 1
+          and "The host's game is over: the main menu" in lol[over:] and rlo["menu"]["visits"] == 1
+          and rlo.get("game_over") is True,
+          "a lost game's game over left by the host's script's Select: back at the main menu")
+
+    # A guest's credits run on to the main menu after the host's end (stage
+    # 6a item 5): the host brings the victory and its credits run fast
+    # (--credits-speed, testing); its script's Escs end the ending's
+    # sequences and its Selects end the credits once they've run through, so
+    # the host's game ends at the menu, which lets guest V3 go. V3, joined
+    # once the host is hosting, plays its own credits slower; they run on
+    # once the host has gone, its Selects ending them, and then V3's game
+    # ends at the menu too.
+    endings = "none:120,cancel:120,cancel:120,cancel:120,cancel:120"
+    selects = ",".join(["select:24"] * 400)
+    host15 = start(out, "host15", "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
+                   "--save", os.path.join(out, "save15.json"), "--start-bomb-ship", "--start-ending", "96",
+                   "--credits-speed", "60", "--script", endings + "," + selects, "--quit-after", "20000")
+    hosting = wait_for_log(out, "host15", "Hosting on port")
+    gv3 = start(out, "v3", "--join", f"127.0.0.1:{PORT}", "--name", "V", "--id", "guest-v", "--credits-speed", "20",
+                "--script", endings + "," + selects, "--quit-after", "20000")
+    for proc in (host15, gv3):
+        proc.wait(timeout=240)
+    h15, rv3 = report(out, "host15"), report(out, "v3")
+    hl15 = [line.split("] ", 1)[1] for line in h15["log"]]
+    v3l = [line.split("] ", 1)[1] for line in rv3["log"]]
+    check(hosting and host15.returncode == 0 and "Credits: run through" in hl15
+          and "The credits are over: the game ends" in hl15 and hl15[-1] == "The main menu, with no key to press (headless): the program ends"
+          and "The host's game is over: the main menu" in hl15,
+          "the host's credits ended by its Select once run through: back at the main menu")
+    gone3 = v3l.index("The host has gone; the game's end stays") if "The host has gone; the game's end stays" in v3l else None
+    check(gv3.returncode == 0 and rv3["welcome"] == "Joined" and gone3 is not None
+          and v3l.index("Credits: begin") < gone3 < v3l.index("Credits: run through") < v3l.index("Credits: over")
+          and v3l.index("Credits: over") < v3l.index("The credits are over: the game ends")
+          < v3l.index("The game is over: the main menu")
+          and "The host closed the game." not in v3l and rv3["menu"]["visits"] == 1,
+          "V3's credits ran on once the host had gone back to its menu, then its Select ended them: back at its main menu")
 
     print(f"\nlogs and reports in {out}")
     if failures:

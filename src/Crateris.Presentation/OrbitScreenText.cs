@@ -212,16 +212,7 @@ public sealed class OrbitScreenText
     {
         int x = (UqmCanvas.ScreenWidth - ConfirmWidth) >> 1, y = (UqmCanvas.ScreenHeight - ConfirmHeight) >> 1;
         int w = ConfirmWidth, h = ConfirmHeight;
-        // DrawShadowedBox: the dark box 2 out, the medium one from the corner, its bottom line a pixel out and a
-        // pixel at its top right, then the background.
-        var rects = new List<DrawnRect>
-        {
-            new(x - 2, y - 2, w + 4, h + 4, ShadowBoxDark),
-            new(x, y, w + 2, h + 2, ShadowBoxMedium),
-            new(x - 1, y + h + 1, w + 2, 1, ShadowBoxMedium),
-            new(x + w + 1, y - 1, 1, 1, ShadowBoxMedium),   // its height still the line's 1, as widgets.c leaves it
-            new(x, y, w, h, ShadowBoxBackground),
-        };
+        var rects = ShadowedBox(x, y, w, h, ShadowBoxBackground, ShadowBoxDark, ShadowBoxMedium);
         int bx = x + (w >> 1), by = y + 8;
         var texts = new List<DrawnText>
         {
@@ -231,4 +222,19 @@ public sealed class OrbitScreenText
         };
         return new DrawnMenu(rects, texts);
     }
+
+    /// <summary>
+    /// DrawShadowedBox (widgets.c) round the box at (<paramref name="x"/>,
+    /// <paramref name="y"/>): the dark box 2 out, the medium one from the
+    /// corner, its bottom line a pixel out and a pixel at its top right,
+    /// then the background.
+    /// </summary>
+    public static List<DrawnRect> ShadowedBox(int x, int y, int w, int h, Rgb background, Rgb dark, Rgb medium) => new()
+    {
+        new(x - 2, y - 2, w + 4, h + 4, dark),
+        new(x, y, w + 2, h + 2, medium),
+        new(x - 1, y + h + 1, w + 2, 1, medium),
+        new(x + w + 1, y - 1, 1, 1, medium),   // its height still the line's 1, as widgets.c leaves it
+        new(x, y, w, h, background),
+    };
 }
