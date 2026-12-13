@@ -102,6 +102,14 @@ public partial class ReportView : Node2D
         }
     }
 
+    /// <summary>The report given up where it is, unseen (the host's load in the session: stage 6a item 4).</summary>
+    public void Stop()
+    {
+        _report = null;
+        _raster = null;
+        QueueRedraw();
+    }
+
     /// <summary>A key went down (any key: UQM's AnyButtonPress).</summary>
     public void KeyDown(Key key) => _report?.KeyDown(Now, (int)key);
 

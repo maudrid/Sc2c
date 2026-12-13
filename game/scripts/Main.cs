@@ -88,12 +88,13 @@ public partial class Main : Node2D
     private CreditsView _creditsView = null!;   // the credits and the out-takes, after the ending (the endgame plan's item 10)
     private EndingView _introView = null!;   // the intro (the endgame plan's item 9)
     private bool _introJoinAsked;   // a guest has said its intro is over and waits for the welcome of its join
+    private bool _rejoiningLoad;   // a guest told of the host's load in the session, waiting for the welcome of its rejoin
     private Label _hud = null!;
     private Label _paused = null!;
     // The whole screen's fade to black and back (a time skip's, a talk's fade-in: stage 3c item 2).
     private ColorRect _fadeRect = null!;
     private HypnosisLogView _logView = null!;
-    private readonly ScreenFade _fade = new();
+    private ScreenFade _fade = new();
     private BoxNoticeView _boxNotice = null!;   // the notice, below the cargo display or the Devices list (the panel hidden)
     private SystemCatalog _systems = null!;
 
@@ -717,7 +718,7 @@ public partial class Main : Node2D
             _player.Fleet = _host.World.RosterFor(_host.HostId);   // the roster acts on the host's own fleet (stage 4b item 7)
             _player.PickScreen = _host.World.PickScreenFor(_host.HostId);   // the host's pick screen in a battle (item 8)
             var host = _host;
-            _player.GuestCount = () => host.Guests;   // the game menu's Load waits for item 4 while guests are in (stage 6a item 3)
+            _player.GuestCount = () => host.Guests;   // a --script's guests:N steps (the network test's host waits on its guests)
         }
         ApplyStartOptions(_host);
         _host.Version = _handshakeVersion;
@@ -917,8 +918,10 @@ public partial class Main : Node2D
             GetTree().CreateTimer(0.5).Timeout += () => Multiplayer.MultiplayerPeer?.DisconnectPeer((int)peer);
     }
 
+    // A guest's input, with the game it's for (the load's number, protocol 51: stage 6a item 4).
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.UnreliableOrdered)]
-    private void SendInput(long frame, int input, long has) => _host?.GuestInput(Multiplayer.GetRemoteSenderId(), frame, input, has);
+    private void SendInput(long frame, int input, long has, int game) =>
+        _host?.GuestInput(Multiplayer.GetRemoteSenderId(), frame, input, has, game);
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void UndockShown() => _host?.GuestUndockShown(Multiplayer.GetRemoteSenderId());
@@ -1166,8 +1169,7 @@ public partial class Main : Node2D
             // The host's packets may go unacknowledged as long as the host lets this guest's (GuestTimeoutMs), so a
             // stall of the host's game short of that keeps the connection from this side too.
             peer.GetPeer(1)?.SetTimeout(32, GuestTimeoutMs, GuestTimeoutMs);
-            ((SceneMultiplayer)Multiplayer).SendBytes(Protocol.EncodeHandshake(new Protocol.Hello(_playerId, _name, !_options.SkipIntro), _handshakeVersion),
-                1, MultiplayerPeer.TransferModeEnum.Reliable);
+            SendHello(0);
         };
         Multiplayer.ConnectionFailed += () => Fail($"Could not reach {Protocol.AddressText(_options.Address)}:{_options.Port}.");
         Multiplayer.ServerDisconnected += () =>
@@ -1188,6 +1190,62 @@ public partial class Main : Node2D
             }
         };
         SetStatus($"Connecting to {Protocol.AddressText(_options.Address)}:{_options.Port}...");
+    }
+
+    // The hello: a raw packet led by this client's version (protocol 47), saying whether this client plays the intro at
+    // a first join (the endgame plan's item 9) and, rejoining after the host's load in the session, the load's number
+    // (protocol 51, stage 6a item 4).
+    private void SendHello(int game) =>
+        ((SceneMultiplayer)Multiplayer).SendBytes(
+            Protocol.EncodeHandshake(new Protocol.Hello(_playerId, _name, !_options.SkipIntro, game), _handshakeVersion),
+            1, MultiplayerPeer.TransferModeEnum.Reliable);
+
+    /// <summary>
+    /// The host has loaded a saved game in the session (stage 6a item 4,
+    /// the stage 6 plan's rule 4; reliable, protocol 51): this guest's side
+    /// of the old game goes (its session afresh for the load, every view
+    /// reset, nothing sent meanwhile), and it says hello again on the same
+    /// connection with the load's number, rejoining through the join path;
+    /// the welcome of that join says what came of it (a rejoin where the
+    /// save has its ship, a first join, the intro first if this client plays
+    /// it). Told again before that welcome (a second load), it does it again.
+    /// </summary>
+    [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void GameLoaded(int game)
+    {
+        if (_host != null || _player is null || _failure != null)
+            return;
+        Log($"{Protocol.LoadedNotice} (load {game}): rejoining it");
+        _connected = false;   // out of the game until the welcome of the rejoin
+        _welcome = null;
+        _introJoinAsked = false;
+        _rejoiningLoad = true;
+        ResetForLoadedGame(game);   // (its session says the host loaded a game)
+        SendHello(game);
+    }
+
+    /// <summary>
+    /// Loading in a session (stage 6a item 4): every view of the old game
+    /// reset and the player's session afresh for load <paramref name="game"/>
+    /// (<see cref="PlayerSession.ForLoadedGame"/>), the host's and each
+    /// guest's alike.
+    /// </summary>
+    private void ResetForLoadedGame(int game)
+    {
+        CloseSaveScreen();
+        _loadPending = false;
+        if (_naming is not null)
+            EndNaming();
+        _commView.Close();
+        _sellingView.Stop();
+        _sellingView.ShowCredits(null);
+        _reportView.Stop();
+        _reportOnSystem = false;
+        _battleView.Leave();
+        _starbaseView.Lose();
+        _introView.Reset();
+        _fade = new ScreenFade();
+        _player = _player!.ForLoadedGame(game);
     }
 
     // A welcome from the host (a raw packet, protocol 47): one from a host of another version is a refusal saying so.
@@ -1217,7 +1275,9 @@ public partial class Main : Node2D
         _connected = true;
         _introJoinAsked = false;
         _status = $"Playing in the game at {Protocol.AddressText(_options.Address)}:{_options.Port}.";
-        _player?.Notify(_welcome.Message);
+        // The rejoin after the host's load (stage 6a item 4) says so with what came of it.
+        _player?.Notify(_rejoiningLoad ? $"{Protocol.LoadedNotice} {_welcome.Message}" : _welcome.Message);
+        _rejoiningLoad = false;
         // A first join's intro (the endgame plan's item 9): on this screen alone, the ship joining when it ends.
         if (welcome.Result == JoinResult.Intro && _player != null)
         {
@@ -1235,12 +1295,18 @@ public partial class Main : Node2D
     // in one, and the most the player's own ship had.
     private int _mostBattleBytes, _mostMarks, _mostOwnMarks;
 
+    // A snapshot, with the game it's of (the load's number, protocol 51: one of the game before the host's load is dropped).
     [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.UnreliableOrdered)]
-    private void ReceiveSnapshot(byte[] data)
+    private void ReceiveSnapshot(byte[] data, int game)
     {
+        if (_player is not null && game != _player.Game)
+        {
+            _player.ReceiveSnapshot(data, game);   // counted, dropped
+            return;
+        }
         try
         {
-            _player?.ReceiveSnapshot(data);
+            _player?.ReceiveSnapshot(data, game);
             _snapshotBytes += data.Length;
             if (_player?.Battle is { } battle)
             {
@@ -1368,7 +1434,7 @@ public partial class Main : Node2D
                             enet.DisconnectPeer((int)peer);
                     foreach (long peer in _host.GuestPeers)
                         if (_host.SnapshotFor(peer) is { } message)   // none once it has the latest
-                            RpcId(peer, MethodName.ReceiveSnapshot, message);
+                            RpcId(peer, MethodName.ReceiveSnapshot, message, _host.Game);
                     // The meeting before its talk (both reliable, in order).
                     foreach (var (peer, view) in _host.MeetingUpdates())
                         RpcId(peer, MethodName.ShowMeeting, view);
@@ -1431,7 +1497,7 @@ public partial class Main : Node2D
                     RpcId(1, MethodName.RenameShip, ship ?? "", captain ?? "");
                 if (_player.TakeRevive() is var (wreck, crew))
                     RpcId(1, MethodName.Revive, wreck, crew);
-                RpcId(1, MethodName.SendInput, snap.Frame + _inputDelay, (int)input, snap.Frame);
+                RpcId(1, MethodName.SendInput, snap.Frame + _inputDelay, (int)input, snap.Frame, _player.Game);
                 if (_player.UndockTick())
                     RpcId(1, MethodName.UndockShown);
             }

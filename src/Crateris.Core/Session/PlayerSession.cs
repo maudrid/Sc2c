@@ -118,7 +118,52 @@ public sealed partial class PlayerSession
         _names = names;
         PlayerId = playerId;
         _script = script;
+        if (script is not null)
+            script.IntroPlaying = () => IntroPlaying;   // intro:N steps (a fresh session for a loaded game takes it over)
+        _entryFrameCount = entryFrameCount;
         Entries = new StarEntryTracker(systems.Map, entryFrameCount);
+    }
+
+    private readonly int _entryFrameCount;
+
+    /// <summary>
+    /// The game this session shows: 0 for the one the host's session started
+    /// with, else the number of the host's load it was told of (stage 6a
+    /// item 4: <see cref="HostSession.Game"/>). Snapshots of another game are dropped.
+    /// </summary>
+    public int Game { get; private set; }
+
+    /// <summary>
+    /// The host has loaded a saved game in the session (stage 6a item 4, the
+    /// stage 6 plan's rule 4): this player's side of the old game goes, a
+    /// fresh session for <paramref name="game"/> in its place: no snapshot,
+    /// screen, talk, meeting, battle, starbase, menu (the game menu, its
+    /// save/load screen, "Really Quit?", the flight and orbit menus), giving
+    /// or rescue screen, intro, notice or request waiting for the host is
+    /// kept. What belongs to the player and the program stays: the player's
+    /// id, the script (where it has got to), the string tables, the costs'
+    /// scale, the landing site's start, the status line, the guests' count
+    /// and those listening to the log, the giving screen's close and the
+    /// rescue screen's opening. The host's game sets the roster and pick
+    /// screen of the new world. The new session says the host loaded a game
+    /// (<see cref="Protocol.LoadedNotice"/>).
+    /// </summary>
+    public PlayerSession ForLoadedGame(int game)
+    {
+        var fresh = new PlayerSession(_systems, _names, PlayerId, _entryFrameCount, _script)
+        {
+            Game = game,
+            StringTables = StringTables,
+            ModuleCostScale = ModuleCostScale,
+            SiteStart = SiteStart,
+            Status = Status,
+        };
+        fresh._guestCount = _guestCount;
+        fresh.Logged = Logged;
+        fresh.TradeClosed = TradeClosed;
+        fresh.RescueOpened = RescueOpened;
+        fresh.Notify(Protocol.LoadedNotice);
+        return fresh;
     }
 
     private string _playerId = "";
@@ -392,9 +437,18 @@ public sealed partial class PlayerSession
     /// it has. Bad data is refused with <see cref="InvalidDataException"/>:
     /// the decoder's, and a ship's or container's place or a star entry not on this player's
     /// star map (audit finding F59), as a meeting's is (<see cref="ShowMeeting"/>).
+    /// A message of another game than this session's (<paramref name="game"/>,
+    /// the host's load's number: <see cref="Game"/>) is dropped.
     /// </summary>
-    public void ReceiveSnapshot(ReadOnlySpan<byte> data)
+    public void ReceiveSnapshot(ReadOnlySpan<byte> data, int game = 0)
     {
+        // One of another game than this session's (the old game's, come after the host's load in the session: stage
+        // 6a item 4), dropped unread.
+        if (game != Game)
+        {
+            SnapshotsOtherGame++;
+            return;
+        }
         if (_snapshots.Receive(data, out bool full) is { } snapshot)
         {
             foreach (var s in snapshot.Ships)
@@ -442,6 +496,9 @@ public sealed partial class PlayerSession
 
     /// <inheritdoc cref="SnapshotsFull"/>
     public int SnapshotsWithoutBase { get; private set; }
+
+    /// <summary>Snapshot messages of another game than this session's, dropped (stage 6a item 4: <see cref="Game"/>).</summary>
+    public int SnapshotsOtherGame { get; private set; }
 
     private readonly SnapshotReceiver _snapshots = new();
 

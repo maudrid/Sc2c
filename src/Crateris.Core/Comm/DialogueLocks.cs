@@ -56,6 +56,13 @@ public sealed class DialogueLocks
     /// </summary>
     public string? ConversationOf(string race) => _talkOf.GetValueOrDefault(race);
 
+    /// <summary>
+    /// The same races and conversations with no lock held: a world loaded in
+    /// the session's place (stage 6a item 4) starts with none, as one loaded
+    /// at the start does.
+    /// </summary>
+    public DialogueLocks Unheld() => new(_raceOf, _talkOf);
+
     /// <summary>Each conversation id's race, from data/races.json (INVALID_CONVERSATION isn't one).</summary>
     public static DialogueLocks Load(string dataDirectory)
     {

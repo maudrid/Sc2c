@@ -257,7 +257,15 @@ public static class Protocol
     /// 50: a docked player's starbase view counts the Save/Loads chosen
     /// (StarbaseView.GameMenus), which open the player's game menu (stage 6a
     /// item 3), a guest's too.
-    public const int Version = 50;
+    /// 51: loading in a session (stage 6a item 4): the host tells each guest
+    /// it has loaded a saved game (GameLoaded, reliable, with the load's
+    /// number, <see cref="Session.HostSession.Game"/>), and the guest, its
+    /// game and screens reset, says hello again on the same connection, the
+    /// hello carrying that number (<see cref="Hello.Game"/>), to rejoin
+    /// through the join path; each snapshot (ReceiveSnapshot's second
+    /// argument) and each guest's input (SendInput's fourth) carry the load's
+    /// number too, so neither side takes the old game's for the new one's.
+    public const int Version = 51;
     public const int DefaultPort = 24642;
 
     /// <summary>
@@ -329,8 +337,20 @@ public static class Protocol
     /// A client's hello: its stable player id, its name, and whether it plays
     /// the intro at a first join (the endgame plan's item 9). Its version
     /// comes before it in the packet (<see cref="EncodeHandshake{T}"/>).
+    /// <paramref name="Game"/>: after the host has loaded a saved game in the
+    /// session (stage 6a item 4), the load's number the client was told
+    /// (GameLoaded), so the host takes the hello as the rejoin it asked for
+    /// and drops one answering an earlier load; 0 at a connection's first
+    /// hello, where the host doesn't read it.
     /// </summary>
-    public sealed record Hello(string PlayerId, string Name, bool Intro);
+    public sealed record Hello(string PlayerId, string Name, bool Intro, int Game = 0);
+
+    /// <summary>
+    /// What a guest is told as the host loads a saved game in the session
+    /// (stage 6a item 4, the stage 6 plan's rule 4), before the welcome of
+    /// its rejoin.
+    /// </summary>
+    public const string LoadedNotice = "The host loaded a saved game.";
 
     /// <summary>
     /// A handshake message (<see cref="Hello"/> or <see cref="Welcome"/>) as

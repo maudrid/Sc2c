@@ -143,6 +143,19 @@ public partial class EndingView : Node2D
         Release(over: false);
     }
 
+    /// <summary>
+    /// Stops it and forgets it, its report too, so it can start again (the
+    /// host's load in the session, stage 6a item 4: a guest new to the
+    /// loaded game is shown the intro again). One given up stays given up.
+    /// </summary>
+    public void Reset()
+    {
+        Stop();
+        _report = null;
+        _logged = _words = 0;
+        _begun = false;
+    }
+
     // What the report says of a show let go: kept, and nothing else of it.
     private sealed record Finished(bool Over, long Ticks, List<string> Shows, List<string> Words);
 

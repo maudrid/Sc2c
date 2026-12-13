@@ -76,8 +76,8 @@ full and let go (the host keeps a connection spare for telling it).
 The save/load screen (stage 6a item 2): a host docked at the starbase
 opens the Save screen (--save-screen), names slot 2 and saves to it in a
 --saves folder, whose summary reads back; then the Load screen refuses an
-empty slot and, on slot 2, says loading into the running game comes with
-item 4; a testing start without --saves (with or without --save) can't save to a slot ("Unable to
+empty slot and, on slot 2, loads it into the running game (item 4); a
+testing start without --saves (with or without --save) can't save to a slot ("Unable to
 save game!"), writing nothing.
 
 The game menu (stage 6a item 3): five hosts, each in a --saves folder of
@@ -90,6 +90,14 @@ place. Then a host and guests G and H, the host's script waiting on them
 holds nothing with guests in, G's "Really Quit?" answered Yes ends its
 game (a disconnect), and once G has gone the host's F10 "Really Quit?"
 answered Yes ends the game, saving the autosave, H told the host closed it.
+
+Loading in a session (stage 6a item 4): a host with guest A saves to slot 0
+from its game menu; a second host, A and guest B (playing the intro) in
+its game, loads that slot from its game menu (its --script waiting on its
+guests, --save-screen-keys picking the slot) with the server kept open: A
+rejoins where the save has its ship, B, new to the save, is shown the
+intro again (its script's intro:N step waiting on it) and joins after it;
+the host plays none, and its autosave is the loaded game's.
 """
 
 import json
@@ -812,9 +820,28 @@ def main():
     r17 = report(out, "host17")
     hl17 = [line.split("] ", 1)[1] for line in r17["log"]]
     check(host17.returncode == 0 and "The Load screen opened on slot 0" in hl17
-          and "Loading slot 2 into the running game comes with stage 6a item 4" in hl17
-          and not any("Loading slot 0" in l for l in hl17),
-          "the Load screen refused the empty slot 0 and, on slot 2, said loading comes with item 4")
+          and "Loading slot 2" in hl17 and not any("Loading slot 0" in l for l in hl17)
+          and any(l.startswith('Loaded slot 2 ("My first savE") into the running game: game ') for l in hl17)
+          and "The Load screen closed, the game loaded" in hl17,
+          "the Load screen refused the empty slot 0 and loaded slot 2 into the running game")
+    # A slot that lists but won't load (its summary whole, the rest cut short) is UQM's failed load: back to the
+    # list, the problem said, the game as it was.
+    saves17b = os.path.join(out, "saves17b")
+    os.makedirs(saves17b, exist_ok=True)
+    if os.path.exists(slot2):
+        with open(slot2) as f:
+            text = f.read()
+        with open(os.path.join(saves17b, "slot-03.json"), "w") as f:
+            f.write(text[:len(text) * 2 // 3])
+    host17b = start(out, "host17b", "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
+                    "--start-docked", "--saves", saves17b, "--save-screen", "load:30",
+                    "--save-screen-keys", "down,down,down,select,escape", "--quit-after", "120")
+    host17b.wait(timeout=90)
+    hl17b = [line.split("] ", 1)[1] for line in report(out, "host17b")["log"]]
+    check(host17b.returncode == 0 and "Loading slot 3" in hl17b
+          and any(l.startswith("The game in slot 3 couldn't be loaded: ") for l in hl17b)
+          and "The Load screen closed" in hl17b and not any(l.startswith("Loaded ") for l in hl17b),
+          "a slot that won't load sent the Load screen back to its list, saying so, the game as it was")
     xdg = os.path.join(out, "xdg18")
     host18 = start(out, "host18", "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
                    "--start-docked", "--save-screen", "save:30", "--save-screen-keys", "select,select,escape,escape",
@@ -915,6 +942,77 @@ def main():
           and os.path.isdir(menu_saves) and any(f.startswith("auto-") for f in os.listdir(menu_saves)),
           "the host's F10 Really Quit? answered Yes ended the game, the autosave saved")
     check(rh["status"] == "The host closed the game.", "H was told the host closed the game")
+
+    # Loading in a session (stage 6a item 4). First a game with guest A in
+    # it, saved to slot 0 from the host's game menu once A has flown a little.
+    load_saves = os.path.join(out, "load-first")
+    hostl1 = start(out, "load-host1", "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
+                   "--start-at", "1752:1450", "--saves", load_saves,
+                   "--script", "guests:1,none:120,cancel:2,down:2,down:2,select:2,select:2",
+                   "--save-screen-keys", "select,type:With A,select", "--quit-after-join", "240",
+                   env=dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-load-first")))
+    time.sleep(1.5)
+    guestl1 = start(out, "load-a1", "--join", "127.0.0.1", "--port", PORT, "--name", "A", "--id", "guest-a",
+                    "--script", "none:24,right:6,thrust:40,none:2000", "--quit-after", "2400")
+    hostl1.wait(timeout=120)
+    guestl1.wait(timeout=120)
+    hl1 = [line.split("] ", 1)[1] for line in report(out, "load-host1")["log"]]
+    slot0 = os.path.join(load_saves, "slot-00.json")
+    saved_l = None
+    if os.path.exists(slot0):
+        with open(slot0) as f:
+            saved_l = json.load(f)
+    check(hostl1.returncode == 0 and 'Saved the game in slot 0, named "With A"' in hl1 and saved_l is not None
+          and {p["id"] for p in saved_l["players"]} == {"host", "guest-a"},
+          "a host with guest A in its game saved it to slot 0")
+    # Then another game, A and B (playing the intro, new to the save) in it; the host loads slot 0 from its game
+    # menu once both are in (guests:2: B counts while it watches its intro), the server kept open. The load comes
+    # during B's first intro, which it resets: B's script, paused while it rejoins, goes on in the intro the load
+    # brings, ending it. Should the load come after B ended its first intro, the script's intro:N step waits for
+    # the one the load brings and ends that.
+    load_saves2 = os.path.join(out, "load-second")
+    os.makedirs(load_saves2, exist_ok=True)
+    if saved_l is not None:
+        shutil.copy(slot0, os.path.join(load_saves2, "slot-00.json"))
+    hostl2 = start(out, "load-host2", "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
+                   "--start-orbit", "82:3", "--saves", load_saves2,
+                   "--script", "guests:2,none:24,down:2,down:2,down:2,select:2,down:2,select:2",
+                   "--save-screen-keys", "select", "--quit-after-join", "720",
+                   env=dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-load-second")))
+    time.sleep(1.5)
+    guestl2 = start(out, "load-a2", "--join", "127.0.0.1", "--port", PORT, "--name", "A", "--id", "guest-a",
+                    "--script", "none:2000", "--quit-after", "600")
+    time.sleep(1.5)
+    guestb = start(out, "load-b", "--join", "127.0.0.1", "--port", PORT, "--name", "B", "--id", "guest-b",
+                   "--script", "none:120,cancel:1,intro:24,none:48,cancel:1,none:2000", "--quit-after", "600",
+                   intro=True)
+    for p in (guestl2, guestb, hostl2):
+        p.wait(timeout=180)
+    rl2, ra, rb = (report(out, n) for n in ("load-host2", "load-a2", "load-b"))
+    hl2, al, bl = ([line.split("] ", 1)[1] for line in r["log"]] for r in (rl2, ra, rb))
+    game_l = (saved_l or {}).get("summary", {}).get("game_id")
+    saved_la = next((p for p in (saved_l or {}).get("players", []) if p["id"] == "guest-a"), None)
+    place = f'log {saved_la["flight"]["log_x"]}:{saved_la["flight"]["log_y"]}' if saved_la else None
+    check(hostl2.returncode == 0 and game_l is not None
+          and any(l.startswith('Loaded slot 0 ("With A") into the running game: game ' + game_l) for l in hl2)
+          and any(l.startswith(f"Loaded a saved game into the session (load 1, game {game_l}): 2 guests told") for l in hl2)
+          and "The game menu closed, the game loaded" in hl2,
+          "the host loaded slot 0 from its game menu with A and B in its game, both told")
+    # (The host's log says where A rejoined: the save went on moving A, which still drifts once back.)
+    check(place is not None and any(l.startswith("A (guest-a): Rejoined, in the loaded game, ") and l.endswith(place)
+                                    for l in hl2)
+          and ra["welcome"] == "Rejoined" and "The host loaded a saved game. (load 1): rejoining it" in al,
+          "A, in the save, rejoined the loaded game where the save has its ship")
+    told_b = bl.index("The host loaded a saved game. (load 1): rejoining it") \
+        if "The host loaded a saved game. (load 1): rejoining it" in bl else len(bl)
+    b_intro = hl2.index("B (guest-b): Intro, in the loaded game") if "B (guest-b): Intro, in the loaded game" in hl2 else None
+    check(b_intro is not None and "B (guest-b): the intro is over, Joined" in hl2[b_intro:]
+          and "The intro begins" in bl[told_b:] and "The intro is over" in bl[told_b:]
+          and rb["welcome"] == "Joined" and ship(rb["snapshot"], "guest-b") is not None,
+          "B, new to the save, joined the loaded game as a first join, the intro on its screen first")
+    check(not any("intro plays on the host's screen" in l for l in hl2)
+          and sorted(f for f in os.listdir(load_saves2) if f.startswith("auto-")) == [f"auto-{game_l}.json"],
+          "the host played no intro, and its autosave is the loaded game's")
 
     print(f"\nlogs and reports in {out}")
     if failures:

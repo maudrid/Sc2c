@@ -31,7 +31,10 @@ public sealed class HostSession
     // The guests watching the intro before their first join (the endgame plan's item 9), by peer: no ship yet, so
     // sent no snapshot or view, only the notices of the game's end (GameWorld.WatchingIntro).
     private readonly Dictionary<long, string> _watching = new();
-    private readonly SnapshotSender _snapshots = new();
+    private SnapshotSender _snapshots = new();
+    // The connections told of a load in the session (stage 6a item 4), by peer, with the load's number they were told:
+    // out of the game until they say hello again with that number, which rejoins them through the join path.
+    private readonly Dictionary<long, int> _rejoining = new();
     // The connections not yet in the game, by when they connected (seconds by Clock), and when each connection last
     // sent input; the connections to close (audit findings F10 and F11: TakePeersToDrop).
     private readonly Dictionary<long, double> _connected = new();
@@ -75,7 +78,16 @@ public sealed class HostSession
     /// <summary>A host session over a world made otherwise (tests: a world set up as the endgame's helpers make it).</summary>
     internal static HostSession Over(GameWorld world) => new(world);
 
-    public GameWorld World { get; }
+    /// <summary>The game: the one the session started with, or the save the host last loaded in the session (<see cref="LoadInSession"/>).</summary>
+    public GameWorld World { get; private set; }
+
+    /// <summary>
+    /// How many saved games the host has loaded in the session (stage 6a
+    /// item 4): 0 for the game it started with. Guests are told it with each
+    /// load; each snapshot and each guest's input carry it (protocol 51), so
+    /// the old game's aren't taken for the new one's.
+    /// </summary>
+    public int Game { get; private set; }
 
     /// <summary>The host's player id (a loaded game's is the save's).</summary>
     public string HostId => World.Host.Id;
@@ -133,7 +145,7 @@ public sealed class HostSession
         new(GameWorld.NewGame(settings, data, hostId, hostName, systems, shapes)) { NewGame = true };
 
     /// <summary>Whether this is a new game (<see cref="New"/>), not a loaded one.</summary>
-    public bool NewGame { get; private init; }
+    public bool NewGame { get; private set; }
 
     /// <summary>
     /// Whether the host's screen starts with the intro (the endgame plan's
@@ -151,6 +163,89 @@ public sealed class HostSession
         var world = HostSave.FromJson(json, systems, shapes);
         world.Join(world.Host.Id, hostName);
         return new HostSession(world);
+    }
+
+    /// <summary>
+    /// Loading in a session (stage 6a item 4, the stage 6 plan's rule 4 and
+    /// question 5): the save in <paramref name="json"/> replaces the running
+    /// game, the server and its connections kept, the host not asked first.
+    /// The save loads as at the start (<see cref="Load"/>: its finale's
+    /// step, the days' events since; the host back in it, the save's host,
+    /// with no intro: a loaded game), and the content the running world was
+    /// given goes to the new one (its dialogue locks none held). Nothing of
+    /// the old game is kept: each guest's pending views, notices, battles,
+    /// meetings and logs, the snapshots sent, the hold for the host's game
+    /// menu and the host's intro go with it; the testing settings
+    /// (<see cref="EncounterChoice"/>, <see cref="MeetingReplies"/>, the
+    /// guests' start) stay. Every guest connected (one watching their intro
+    /// too, and one still rejoining an earlier load) is out of the game until
+    /// it says hello again with this load's number (<see cref="Game"/>,
+    /// within <see cref="HelloSeconds"/>, or its connection is closed), which
+    /// rejoins it through the join path: a player the save holds as a rejoin,
+    /// their ship where the save has it; one it doesn't as a first join, with
+    /// the intro if their client plays it. Returns the peers to tell
+    /// (GameLoaded). A save that won't load throws (as <see cref="Load"/>),
+    /// and so does a load once the game is over (InvalidOperationException:
+    /// from the main menu, item 5), the running game left as it was.
+    /// </summary>
+    public IReadOnlyList<long> LoadInSession(string json, SystemCatalog systems, ContactShapes shapes)
+    {
+        if (World.GameOver)
+            throw new InvalidOperationException("The game is over.");
+        var old = World;
+        var world = HostSave.FromJson(json, systems, shapes);
+        world.Join(world.Host.Id, old.Host.Name);
+        world.TalkLibrary = old.TalkLibrary;
+        world.DeviceNames = old.DeviceNames;
+        world.BattleKit = old.BattleKit;
+        world.DialogueLocks = old.DialogueLocks?.Unheld();
+        var told = _peers.Keys.Concat(_watching.Keys).Concat(_rejoining.Keys).Distinct().ToList();
+        World = world;
+        Game++;
+        NewGame = false;
+        HostIntro = false;
+        MenuHeld = false;   // the new world isn't held; the host's menu has gone with the old game
+        _startedAt = false;
+        _endingAt = null;
+        _snapshots = new SnapshotSender();
+        _lastSnapshot = null;
+        _gameOverSnapshot = false;
+        _gameOverLogged = false;
+        _talkSent.Clear();
+        _meetingSent.Clear();
+        _journeySent.Clear();
+        _starbaseSent.Clear();
+        _logEntriesLogged.Clear();
+        _pausesLogged.Clear();
+        _visitLogged = default;
+        _meetingsLogged.Clear();
+        _inBattle.Clear();
+        _wrecks.Clear();
+        _notices.Clear();
+        _awayNotices.Clear();
+        _toldOut.Clear();
+        _toJoinBattle.Clear();
+        _peers.Clear();
+        _watching.Clear();
+        double now = Clock();
+        foreach (var peer in told)
+        {
+            _rejoining[peer] = Game;
+            _connected[peer] = now;   // its hello awaited, as a new connection's
+            _heard.Remove(peer);
+        }
+        Logged?.Invoke($"Loaded a saved game into the session (load {Game}, game {world.GameId}): "
+            + (told.Count == 0 ? "no guests to tell" : $"{told.Count} guest{(told.Count == 1 ? "" : "s")} told, each to rejoin it"));
+        return told;
+    }
+
+    // Where a player's ship is, for the log of a rejoin into a loaded game.
+    private string PlaceOf(string id)
+    {
+        if (World.Find(id)?.Ship is not { } ship)
+            return "";
+        var f = ship.Flight;
+        return $", {ship.Activity}{(ship.SystemStar is int star ? $" in system {star}" : "")}, log {f.LogX}:{f.LogY}";
     }
 
     /// <summary>
@@ -713,6 +808,14 @@ public sealed class HostSession
     /// </summary>
     public Protocol.Welcome? Hello(long peer, byte[] packet)
     {
+        // A rejoin's hello answering an earlier load than the last one it was told of (stage 6a item 4): dropped,
+        // its connection kept, as the hello answering the last load is on its way.
+        if (_rejoining.TryGetValue(peer, out int told) && Protocol.HandshakeVersion(packet) == Version
+            && TryReadHello(packet) is { } stale && stale.Game != told)
+        {
+            Logged?.Invoke($"Peer {peer}: a hello for load {stale.Game}, not the last one it was told of ({told}): dropped");
+            return null;
+        }
         if (HelloOf(peer, packet) is { } welcome)
             return welcome;
         // Not a hello, from a connection not in the game: closed (audit finding F10), not left holding a slot.
@@ -790,6 +893,9 @@ public sealed class HostSession
             GuestLeft(dead);
             Drop(dead);
         }
+        // A connection told of a load in the session saying hello again (stage 6a item 4): its rejoin, through the
+        // join path as any hello.
+        bool rejoin = _rejoining.Remove(peer);
         JoinResult result;
         string message;
         if (_peers.TryGetValue(peer, out var already) || _watching.TryGetValue(peer, out already))
@@ -813,9 +919,9 @@ public sealed class HostSession
         }
         // A repeated hello is answered (and logged) with the player already on the connection.
         string answered = already ?? playerId;
-        Logged?.Invoke(already is null
-            ? $"{name} ({playerId}): {result}"
-            : $"{name} ({playerId}): {result}, peer {peer} is already {already}");
+        Logged?.Invoke(already is not null ? $"{name} ({playerId}): {result}, peer {peer} is already {already}"
+            : rejoin ? $"{name} ({playerId}): {result}, in the loaded game{(result == JoinResult.Rejoined ? PlaceOf(playerId) : "")}"
+            : $"{name} ({playerId}): {result}");
         if (result == JoinResult.Intro)
         {
             _watching[peer] = playerId;
@@ -866,11 +972,14 @@ public sealed class HostSession
     /// <summary>
     /// A guest's input for a frame (only the seven input bits count, Special among them), with
     /// the frame of the newest snapshot it has (<paramref name="has"/>),
-    /// which the host's next snapshots for it are deltas from.
+    /// which the host's next snapshots for it are deltas from. Input for
+    /// another game than this one (<paramref name="game"/>, the load's number:
+    /// sent before the guest heard of a load in the session, stage 6a item 4)
+    /// is dropped.
     /// </summary>
-    public void GuestInput(long peer, long frame, int input, long has)
+    public void GuestInput(long peer, long frame, int input, long has, int game = 0)
     {
-        if (!_peers.TryGetValue(peer, out var id))
+        if (game != Game || !_peers.TryGetValue(peer, out var id))
             return;
         _heard[peer] = Clock();   // alive (F11: SilentPeerOf)
         World.SubmitInput(id, frame, (ShipInput)(input & 127));   // Special (64) too: the battle's
@@ -1318,6 +1427,7 @@ public sealed class HostSession
     /// <summary>A guest's connection has gone: it leaves the game (its ship is kept for its return).</summary>
     public void GuestLeft(long peer)
     {
+        _rejoining.Remove(peer);
         _snapshots.Forget(peer);
         _connected.Remove(peer);
         _heard.Remove(peer);

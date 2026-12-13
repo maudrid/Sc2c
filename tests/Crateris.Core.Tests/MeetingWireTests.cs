@@ -717,8 +717,9 @@ public class MeetingWireTests
         // (the endgame plan's item 9), 47 the handshake as raw packets led by the version (item 9, review round 1),
         // 48 a talk's view with the round its lines answer (audit finding F18's review), 49 a battle ship's arrival
         // in its status (audit finding F44), 50 the starbase view's count of Save/Loads chosen, which opens the
-        // player's game menu (stage 6a item 3).
-        Assert.Equal(50, Protocol.Version);
+        // player's game menu (stage 6a item 3), 51 loading in a session: the host's GameLoaded, the hello's and
+        // each snapshot's and input's load number (stage 6a item 4).
+        Assert.Equal(51, Protocol.Version);
         var game = NewGame(guests: 0);
         var refused = game.Host.Hello(9, "old", "Old", 45);
         Assert.False(Protocol.Accepted(refused.Result));

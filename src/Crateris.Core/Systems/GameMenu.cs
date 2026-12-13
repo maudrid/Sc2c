@@ -29,12 +29,10 @@ public enum GameMenuOutcome
     Closed,
     /// <summary>Save chosen by the host: the Save screen opens (PickGame (TRUE, FALSE)).</summary>
     Save,
-    /// <summary>Load chosen by the host with no guest present: the Load screen opens (PickGame (FALSE, FALSE)).</summary>
+    /// <summary>Load chosen by the host: the Load screen opens (PickGame (FALSE, FALSE)), guests in or not (item 4: loading in a session).</summary>
     Load,
     /// <summary>Save or Load chosen by a guest: refused, only the host saves and loads (the stage 6 plan's rule 1).</summary>
     HostOnly,
-    /// <summary>Load chosen by the host with guests present: loading into a session with guests is item 4's.</summary>
-    LoadLater,
     /// <summary>Settings chosen: the in-game Settings come later (item 8).</summary>
     SettingsLater,
     /// <summary>Quit chosen: "Really Quit?" (<see cref="QuitConfirm"/>) opens over the menu.</summary>
@@ -48,8 +46,8 @@ public enum GameMenuOutcome
 /// five (DoMenuChooser's NextMenuState and PreviousMenuState for
 /// PM_SAVE_GAME); Cancel, or Select on Exit, closes it; Select on Save or
 /// Load opens the save/load screen (the host's alone: a guest is refused
-/// in words, the stage 6 plan's rule 1, and the host's Load waits for item
-/// 4 while guests are present); Quit asks "Really Quit?"
+/// in words, the stage 6 plan's rule 1; the host's Load replaces the
+/// running game, guests and all, item 4); Quit asks "Really Quit?"
 /// (<see cref="QuitConfirm"/>); Settings comes later (item 8). Each
 /// player's own; what it holds of the world is the session's (rule 6).
 /// </summary>
@@ -72,11 +70,8 @@ public sealed class GameMenu
     /// <summary>The entry lit (MenuState.CurState, SAVE_GAME as it opens).</summary>
     public GameMenuItem Selected { get; private set; } = GameMenuItem.Save;
 
-    /// <summary>
-    /// One key. <paramref name="guestsPresent"/>: whether any guest is in
-    /// the game (one watching their intro counts), for the host's Load.
-    /// </summary>
-    public GameMenuOutcome Press(MenuKey key, bool guestsPresent = false)
+    /// <summary>One key.</summary>
+    public GameMenuOutcome Press(MenuKey key)
     {
         switch (key)
         {
@@ -87,7 +82,7 @@ public sealed class GameMenu
                 return Selected switch
                 {
                     GameMenuItem.Save => Host ? GameMenuOutcome.Save : GameMenuOutcome.HostOnly,
-                    GameMenuItem.Load => !Host ? GameMenuOutcome.HostOnly : guestsPresent ? GameMenuOutcome.LoadLater : GameMenuOutcome.Load,
+                    GameMenuItem.Load => Host ? GameMenuOutcome.Load : GameMenuOutcome.HostOnly,
                     GameMenuItem.Quit => GameMenuOutcome.AskQuit,
                     _ => GameMenuOutcome.SettingsLater,
                 };

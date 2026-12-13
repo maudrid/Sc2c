@@ -23,16 +23,23 @@ namespace Crateris.Core.Session;
 /// (as T does) then, pause is the host's pause key, and f10 asks "Really
 /// Quit?" (F10, stage 6a item 3). guests:N (the host's) waits, with no
 /// input, until the game has exactly N guests (<see cref="Guests"/>), so a
-/// test's host goes on only once its guests have joined or left.
+/// test's host goes on only once its guests have joined or left. intro:N
+/// holds no input for N frames, then waits until the intro plays on this
+/// screen (<see cref="IntroPlaying"/>), so a guest's next key reaches an
+/// intro that starts at a time the test can't know (a guest new to a game
+/// the host loads in the session: stage 6a item 4).
 /// </summary>
 public sealed class InputScript
 {
     /// <summary>One step: input held for some frames; a menu key is pressed once as the step starts.</summary>
     public sealed record Step(int Frames, ShipInput Input, MenuKey? Key = null, bool Give = false, bool Pause = false, bool Quit = false,
-        int? WaitGuests = null);
+        int? WaitGuests = null, bool WaitIntro = false);
 
     /// <summary>How many guests the game has, for guests:N steps (the host's game sets it); none if not set, so they wait for ever.</summary>
     public Func<int>? Guests { get; set; }
+
+    /// <summary>Whether the intro plays on this screen, for intro:N steps (the player's session sets it); none if not set, so they wait for ever.</summary>
+    public Func<bool>? IntroPlaying { get; set; }
 
     private readonly IReadOnlyList<Step> _steps;
     private int _step;
@@ -63,6 +70,13 @@ public sealed class InputScript
                 if (!int.TryParse(kv[1], out int guests) || guests < 0)
                     throw new ArgumentException($"A guests step is guests:N, N a count of guests, not '{part}'");
                 steps.Add(new Step(1, ShipInput.None, WaitGuests: guests));
+                continue;
+            }
+            if (kv.Length == 2 && kv[0].Trim() == "intro")
+            {
+                if (!int.TryParse(kv[1], out int wait) || wait < 1)
+                    throw new ArgumentException($"An intro step is intro:N, N its frames (at least one), not '{part}'");
+                steps.Add(new Step(wait, ShipInput.None, WaitIntro: true));
                 continue;
             }
             if (kv.Length != 2 || !int.TryParse(kv[1], out int frames) || frames < 1)
@@ -155,7 +169,8 @@ public sealed class InputScript
     private void Skip()
     {
         while (_step < _steps.Count && _frame >= _steps[_step].Frames
-               && (_steps[_step].WaitGuests is not int guests || Guests is { } count && count() == guests))
+               && (_steps[_step].WaitGuests is not int guests || Guests is { } count && count() == guests)
+               && (!_steps[_step].WaitIntro || IntroPlaying is { } intro && intro()))
         {
             _step++;
             _frame = 0;

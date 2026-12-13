@@ -51,8 +51,7 @@ public sealed partial class PlayerSession
 
     /// <summary>
     /// How many guests are in the game (one watching their intro counts),
-    /// for the host's Load (item 4's while any is present); set by the
-    /// host's game (and given to a --script's guests:N steps). None if not set.
+    /// set by the host's game for a --script's guests:N steps. None if not set.
     /// </summary>
     public Func<int>? GuestCount
     {
@@ -83,6 +82,7 @@ public sealed partial class PlayerSession
     public bool HoldsWorld => GameMenu is not null || QuitBox is not null;
 
     private bool? _saveScreenAsked;
+    private bool _saveScreenSaving;   // the save/load screen up is the Save screen
     private PlayerScreen _gameMenuOver;   // the screen the game menu was opened over
     private bool _quitChosen;
 
@@ -126,11 +126,10 @@ public sealed partial class PlayerSession
         if (SaveScreenUp || repeat && key is MenuKey.Select or MenuKey.Cancel)
             return;
         var item = menu.Selected;
-        var outcome = menu.Press(key, (GuestCount?.Invoke() ?? 0) > 0);
+        var outcome = menu.Press(key);
         GameMenuMessage = outcome switch
         {
             GameMenuOutcome.HostOnly => item == GameMenuItem.Save ? "Only the host saves the game." : "Only the host loads a game.",
-            GameMenuOutcome.LoadLater => "Loading a game while guests are in it comes in a later stage.",
             GameMenuOutcome.SettingsLater => "Settings comes in a later stage.",
             GameMenuOutcome.None => GameMenuMessage,
             _ => "",
@@ -142,7 +141,7 @@ public sealed partial class PlayerSession
                 break;
             case GameMenuOutcome.Save:
             case GameMenuOutcome.Load:
-                _saveScreenAsked = outcome == GameMenuOutcome.Save;
+                _saveScreenAsked = _saveScreenSaving = outcome == GameMenuOutcome.Save;
                 SaveScreenUp = true;
                 Log($"Game menu: {item}");
                 break;
@@ -151,7 +150,6 @@ public sealed partial class PlayerSession
                 Log("Really Quit?");
                 break;
             case GameMenuOutcome.HostOnly:
-            case GameMenuOutcome.LoadLater:
             case GameMenuOutcome.SettingsLater:
                 Log($"Game menu: {item}: {GameMenuMessage}");
                 break;
@@ -221,7 +219,7 @@ public sealed partial class PlayerSession
         SaveScreenUp = false;
         _saveScreenAsked = null;
         if (success)
-            CloseGameMenu(", the game saved");
+            CloseGameMenu(_saveScreenSaving ? ", the game saved" : ", the game loaded");
     }
 
     // Keeps the game menu while what it was opened from is up (UQM's holds its world still, so it never sees it go):

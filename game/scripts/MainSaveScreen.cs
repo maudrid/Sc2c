@@ -22,10 +22,12 @@ namespace Crateris.Game;
 /// The save/load screen (stage 6a item 2): the host's (the stage 6 plan's
 /// rule 1), over the space window, opened by the game menu's Save and Load
 /// (item 3), or by the testing entry --save-screen. Saving writes the
-/// host's game to the slot picked (<see cref="SaveSlots"/>); loading a save
-/// into the running game comes with item 4, so a load picked shows
-/// "Loading . . ." and goes back to the list, saying so. Opened from the
-/// game menu, a solo host's game is held while it's up (item 3:
+/// host's game to the slot picked (<see cref="SaveSlots"/>); loading puts
+/// "Loading . . ." up and, the frame after, loads the save picked into the
+/// running game, the server kept, guests and all (item 4:
+/// <see cref="HostSession.LoadInSession"/>), or, if it won't load, goes
+/// back to the list saying why (UQM's failed load), the game as it was.
+/// Opened from the game menu, a solo host's game is held while it's up (item 3:
 /// <see cref="HostSession.MenuHold"/>); with guests, or opened by
 /// --save-screen, it runs on; the host's ship takes no keys while the
 /// screen is up.
@@ -39,9 +41,8 @@ public partial class Main
     // lastUsedSlot: where the next screen opens, kept while the program runs (as UQM's static).
     private SavePick _lastSaveSlot = SavePick.Slot(0);
 
-    // A load picked: frames left with "Loading . . ." up before the screen goes back to its list.
-    private int _loadingFrames = -1;
-    private const int LoadingFrames = 24;
+    // A load picked: "Loading . . ." is up, the load made the next frame (stage 6a item 4).
+    private bool _loadPending;
 
     // --save-screen-keys: the next step to give the screen.
     private int _saveScriptStep;
@@ -155,7 +156,7 @@ public partial class Main
     /// <summary>A key (and the characters it typed) to the screen up, and what it leads to done.</summary>
     private void SaveScreenPress(SaveKey? key, string? typed)
     {
-        if (_saveScreen is not { } screen || _loadingFrames >= 0)
+        if (_saveScreen is not { } screen || _loadPending)
             return;
         var r = screen.Press(key, typed);
         if (r == SaveScreenResult.Save)
@@ -167,8 +168,8 @@ public partial class Main
         }
         else if (r == SaveScreenResult.Load)
         {
-            Log($"Loading {Pick(screen.Screen.Pending.Pick)} into the running game comes with stage 6a item 4");
-            _loadingFrames = LoadingFrames;
+            Log($"Loading {Pick(screen.Screen.Pending.Pick)}");
+            _loadPending = true;
         }
         if (r == SaveScreenResult.Closed)
             CloseSaveScreen();
@@ -180,10 +181,10 @@ public partial class Main
         if (_saveScreen is not { } screen)
             return;
         _lastSaveSlot = screen.Screen.LastUsed;
-        Log($"The {(screen.Screen.Saving ? "Save" : "Load")} screen closed{(screen.Screen.Success ? ", the game saved" : "")}");
+        Log($"The {(screen.Screen.Saving ? "Save" : "Load")} screen closed{(!screen.Screen.Success ? "" : screen.Screen.Saving ? ", the game saved" : ", the game loaded")}");
         _saveScreen = null;
         _saveView.Close();
-        _loadingFrames = -1;
+        _loadPending = false;
         if (_saveFromMenu)
             _player?.SaveScreenClosed(screen.Screen.Success);   // the game menu back, or closed after a save
         _saveFromMenu = false;
@@ -216,20 +217,72 @@ public partial class Main
     }
 
     /// <summary>
-    /// Each frame: a load's "Loading . . ." taken down, --save-screen's screen
-    /// opened, and --save-screen-keys' keys given to the screen up, however
-    /// it was opened (the game menu's too), one a frame.
+    /// Loading in a session (stage 6a item 4): the save picked on the Load
+    /// screen up replaces the running game (<see cref="HostSession.LoadInSession"/>),
+    /// the screen closed, every view and the host's session afresh, each
+    /// guest told (GameLoaded) to rejoin; one that won't read or load (gone,
+    /// damaged or of another version since it was listed) is UQM's failed
+    /// load: back to the list, read afresh, the problem said, the game as it was.
+    /// </summary>
+    private void LoadPicked(SaveScreenDrawing screen)
+    {
+        _loadPending = false;
+        var pick = screen.Screen.Pending.Pick;
+        var summary = screen.Screen.At(pick);
+        string path = pick.Autosave && summary is not null ? _saves.AutosavePath(summary.GameId) : _saves.SlotPath(pick.Index);
+        IReadOnlyList<long>? told = null;
+        string? why = null;
+        if (_host is null)
+            why = "not the host";
+        else if (!SaveSlots.TryRead(path, out string? json, out string? error))
+            why = error;
+        else
+        {
+            try
+            {
+                told = _host.LoadInSession(json!, _systems, _shapes);
+            }
+            catch (Exception e)
+            {
+                why = e.Message;
+            }
+        }
+        if (told is null)
+        {
+            Log($"The game in {Pick(pick)} couldn't be loaded: {why}");
+            screen.Loaded(false);
+            _player?.Notify($"The saved game couldn't be loaded: {why}", 20);   // (UQM says nothing: a TODO in PickGame)
+            _saveView.Paint();
+            return;
+        }
+        screen.Loaded(true);
+        Log($"Loaded {Pick(pick)}{(summary is { Name.Length: > 0 } ? $" (\"{summary.Name}\")" : "")} into the running game: game {_host!.World.GameId}");
+        ResetForLoadedGame(_host.Game);   // the screen closed with the rest
+        var player = _player!;
+        _playerId = player.PlayerId = _host.HostId;   // the save belongs to its host
+        player.Fleet = _host.World.RosterFor(_host.HostId);
+        player.PickScreen = _host.World.PickScreenFor(_host.HostId);
+        player.Notify($"Loaded the saved game{(summary is { Name.Length: > 0 } ? $" \"{summary.Name}\"" : "")}.");
+        _inputDelay = _host.World.Settings.InputDelayFrames;
+        _saveTimer = 0;   // the loaded game's autosave a minute on (to its own game id: SaveGame)
+        player.Observe(_host.World.Snapshot());
+        if (Multiplayer.MultiplayerPeer is ENetMultiplayerPeer)
+            foreach (long peer in told)
+                RpcId(peer, MethodName.GameLoaded, _host.Game);
+    }
+
+    /// <summary>
+    /// Each frame: a load picked made (stage 6a item 4), --save-screen's
+    /// screen opened, and --save-screen-keys' keys given to the screen up,
+    /// however it was opened (the game menu's too), one a frame.
     /// </summary>
     private void FollowSaveScreen()
     {
         if (_saveScreen is { } up && _host is not null && _saveView.Strings is { } gs)
             up.Game = SaveScreenGameNow(gs);
-        if (_saveScreen is { } screen && _loadingFrames >= 0 && --_loadingFrames < 0)
+        if (_saveScreen is { } screen && _loadPending)
         {
-            // Loading into the running game is item 4's: back to the list, as UQM's after a load that fails.
-            screen.Loaded(false);
-            SetStatus("Loading a save into the running game comes with stage 6a item 4.");
-            _saveView.Paint();
+            LoadPicked(screen);
             return;
         }
         if (_options.SaveScreen is not { } script || _host is null)
@@ -244,7 +297,7 @@ public partial class Main
             }
             return;
         }
-        if (_saveScreen is null || _saveOpenedAt == _frames || _loadingFrames >= 0 || _saveScriptStep >= script.Steps.Count)
+        if (_saveScreen is null || _saveOpenedAt == _frames || _loadPending || _saveScriptStep >= script.Steps.Count)
             return;
         var (key, typed) = script.Steps[_saveScriptStep++];
         SaveScreenPress(key, typed);

@@ -56,19 +56,17 @@ public class GameMenuTests
     }
 
     [Fact]
-    public void EachEntryDoesWhatDoGameOptionsDoesTheHostsSaveAndLoadAloneLoadWaitingWhileGuestsAreIn()
+    public void EachEntryDoesWhatDoGameOptionsDoesTheHostsSaveAndLoadAlone()
     {
-        GameMenuOutcome Chosen(bool host, GameMenuItem item, bool guests = false)
+        GameMenuOutcome Chosen(bool host, GameMenuItem item)
         {
             var menu = new GameMenu(host, GameMenuFrom.System);
             while (menu.Selected != item)
                 menu.Press(MenuKey.Down);
-            return menu.Press(MenuKey.Select, guests);
+            return menu.Press(MenuKey.Select);
         }
         Assert.Equal(GameMenuOutcome.Save, Chosen(true, GameMenuItem.Save));
-        Assert.Equal(GameMenuOutcome.Save, Chosen(true, GameMenuItem.Save, guests: true));   // saving with guests in: rule 1
-        Assert.Equal(GameMenuOutcome.Load, Chosen(true, GameMenuItem.Load));
-        Assert.Equal(GameMenuOutcome.LoadLater, Chosen(true, GameMenuItem.Load, guests: true));   // item 4's
+        Assert.Equal(GameMenuOutcome.Load, Chosen(true, GameMenuItem.Load));   // guests in or not: loading in a session (item 4)
         Assert.Equal(GameMenuOutcome.AskQuit, Chosen(true, GameMenuItem.Quit));
         Assert.Equal(GameMenuOutcome.SettingsLater, Chosen(true, GameMenuItem.Settings));
         Assert.Equal(GameMenuOutcome.Closed, Chosen(true, GameMenuItem.Exit));
@@ -247,17 +245,24 @@ public class GameMenuTests
     }
 
     [Fact]
-    public void TheHostsLoadWaitsForItemFourWhileAGuestIsInIncludingOneWatchingTheirIntro()
+    public void TheHostsLoadOpensTheLoadScreenWithGuestsInAsWithoutThem()
     {
-        int guests = 1;
-        var me = At(Ship("h", true));
-        me.GuestCount = () => guests;
-        Press(me, MenuKey.Cancel, MenuKey.Down, MenuKey.Down, MenuKey.Select, MenuKey.Down, MenuKey.Select);
-        Assert.Equal("Loading a game while guests are in it comes in a later stage.", me.GameMenuMessage);
-        Assert.Null(me.TakeSaveScreen());
-        guests = 0;
-        me.PressMenu(MenuKey.Select);
-        Assert.False(me.TakeSaveScreen());
+        // Loading in a session (item 4): the host's Load isn't refused while guests are in (item 3 refused it).
+        foreach (int guests in new[] { 1, 0 })
+        {
+            var me = At(Ship("h", true));
+            me.GuestCount = () => guests;
+            Press(me, MenuKey.Cancel, MenuKey.Down, MenuKey.Down, MenuKey.Select, MenuKey.Down, MenuKey.Select);
+            Assert.Equal("", me.GameMenuMessage);
+            Assert.False(me.TakeSaveScreen());   // the Load screen
+            Assert.True(me.SaveScreenUp);
+            // A load made closes the game menu, saying so.
+            var log = new List<string>();
+            me.Logged += log.Add;
+            me.SaveScreenClosed(true);
+            Assert.Null(me.GameMenu);
+            Assert.Contains("The game menu closed, the game loaded", log);
+        }
     }
 
     [Fact]
