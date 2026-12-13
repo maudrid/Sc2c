@@ -970,7 +970,7 @@ public partial class Main : Node2D
     private void OnConnectionFailed()
     {
         if (_host == null && _player != null)
-            Fail($"Could not reach {Protocol.AddressText(_options.Address)}:{_options.Port}.");
+            Fail($"Could not reach {Protocol.AddressText(_options.Address)}:{_options.JoinTargetPort}.");
     }
 
     private void OnServerDisconnected()
@@ -1257,14 +1257,14 @@ public partial class Main : Node2D
     private void StartClient()
     {
         var peer = new ENetMultiplayerPeer();
-        var err = peer.CreateClient(_options.Address, _options.Port);
+        var err = peer.CreateClient(_options.Address, _options.JoinTargetPort);
         if (err != Error.Ok)
         {
-            Fail($"Could not connect to {Protocol.AddressText(_options.Address)}:{_options.Port} ({err}).");
+            Fail($"Could not connect to {Protocol.AddressText(_options.Address)}:{_options.JoinTargetPort} ({err}).");
             return;
         }
         Multiplayer.MultiplayerPeer = peer;   // its signals connected once (ConnectNetworkSignals)
-        SetStatus($"Connecting to {Protocol.AddressText(_options.Address)}:{_options.Port}...");
+        SetStatus($"Connecting to {Protocol.AddressText(_options.Address)}:{_options.JoinTargetPort}...");
     }
 
     // The hello: a raw packet led by this client's version (protocol 47), saying whether this client plays the intro at

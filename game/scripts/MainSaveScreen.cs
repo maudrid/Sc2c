@@ -314,8 +314,9 @@ public partial class Main
         }
         if (_options.SaveScreen is not { } script || (_host is null && !_saveFromMainMenu))
             return;
-        // --save-screen's own opening is the command line's game's (testing), never a game the main menu started.
-        if (!_saveScriptOpened && script.Saving is bool saving && !_menuGame)
+        // --save-screen's own opening is the command line's game's (testing), never a game the main menu started,
+        // nor the main menu's Load screen between games (_menuGame still says how the last game began).
+        if (!_saveScriptOpened && script.Saving is bool saving && _host is not null && !_menuGame)
         {
             if (_frames >= script.Frame)
             {

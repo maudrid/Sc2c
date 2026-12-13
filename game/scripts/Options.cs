@@ -154,7 +154,14 @@ public sealed class Options
     /// <summary>--host: a host's game started at once, the main menu skipped.</summary>
     public bool Host { get; private set; }
     public string Address { get; private set; } = "127.0.0.1";
+    /// <summary>--port: the port a host listens on, and a join's when <c>--join</c> names none.</summary>
     public int Port { get; private set; } = Protocol.DefaultPort;
+
+    /// <summary>The port <c>--join ADDRESS:PORT</c> names: the join's only, never a game the main menu hosts later.</summary>
+    public int? JoinPort { get; private set; }
+
+    /// <summary>The port a join connects to: <c>--join</c>'s own, else <see cref="Port"/>.</summary>
+    public int JoinTargetPort => JoinPort ?? Port;
     public string? Name { get; private set; }
     public string? PlayerId { get; private set; }
     public string? LoadPath { get; private set; }
@@ -334,8 +341,7 @@ public sealed class Options
                     o.Host = false;
                     var (address, joinPort) = Protocol.ParseJoinTarget(Next());
                     o.Address = address;
-                    if (joinPort is int jp)
-                        o.Port = jp;
+                    o.JoinPort = joinPort;
                     break;
                 case "--port": o.Port = Protocol.ParsePort(Next(), "--port"); break;
                 case "--name": o.Name = Next(); break;
