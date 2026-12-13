@@ -2,7 +2,7 @@
 
 Stage 6a brings UQM's menus: the save slots, the save/load screen, the game menu, loading into a running game, the main menu, joining from it and Setup. This page grows with each item as it's built; the plan, with every decision, is `docs/plans/stage-6.md`; what differs from UQM is in `docs/differences.md`.
 
-So far: the save slots and their summaries (item 1) and the save/load screen (item 2). The game menu that opens the screen is item 3's, so for now a testing option opens it.
+So far: the save slots and their summaries (item 1), the save/load screen (item 2) and the game menu that opens it (item 3).
 
 ## Set up
 
@@ -20,7 +20,7 @@ CRATERIS_CONTENT=~/Downloads/uqm-0.8.0-content.uqm python3 tools/run_tests.py   
 CRATERIS_CONTENT=~/Downloads/uqm-0.8.0-content.uqm python3 tools/test_network.py
 ```
 
-The save/load screen's drawing is checked call for call against UQM's own (`tests/golden/gameopt-screens.json`, recorded by running UQM's `PickGame` with each drawing call written down: `python3 tools/extract/golden_uqm.py --uqm ../uqm-0.8.0/sc2 --content PATH --only gameopt` records it again). Its keys are in `SaveScreenTests`, `TextEntryTests`, `SaveScreenKeysTests` and `SaveScreenScriptTests` (topic `world`), its drawing in `SaveScreenDrawingTests` (topic `drawing`). The network test saves to a slot of a scratch `--saves` folder from the Save screen and reads the slot's summary back, opens the Load screen on it, and checks that a testing start without `--saves` can't save to a slot, with a `--save` file or without.
+The save/load screen's drawing is checked call for call against UQM's own (`tests/golden/gameopt-screens.json`, recorded by running UQM's `PickGame` with each drawing call written down: `python3 tools/extract/golden_uqm.py --uqm ../uqm-0.8.0/sc2 --content PATH --only gameopt` records it again). Its keys are in `SaveScreenTests`, `TextEntryTests`, `SaveScreenKeysTests` and `SaveScreenScriptTests` (topic `world`), its drawing in `SaveScreenDrawingTests` (topic `drawing`). The network test saves to a slot of a scratch `--saves` folder from the Save screen and reads the slot's summary back, opens the Load screen on it, and checks that a testing start without `--saves` can't save to a slot, with a `--save` file or without. The game menu's keys, "Really Quit?" and the solo host's hold are in `GameMenuTests` (topic `world`), its drawing in `OrbitScreenTextTests` (topic `content`); the network test saves from the game menu opened in each of its five places and reads each slot's place back, has a guest's Save and Load refused, and ends a game with the host's F10.
 
 ## The save/load screen (item 2)
 
@@ -49,4 +49,27 @@ godot --headless --path game -- --host --skip-intro --start-docked --saves /tmp/
 
 saves to slot 2, named "My first save" (the log says so; `slot-02.json`'s `summary` holds the name). The keys are `up`, `down`, `left`, `right`, `pageup`, `pagedown`, `select`, `cancel`, `escape`, `home`, `end`, `delete`, `backspace` and `type:TEXT`.
 
-The screen is the host's (a guest's game menu will refuse it, item 3); the game runs on while it's up for now (the solo host's hold is item 3's), the host's ship taking no keys.
+The screen is the host's (a guest's game menu refuses it). Opened by `--save-screen` the game runs on while it's up, the host's ship taking no keys; opened from the game menu, a solo host's game waits (below).
+
+## The game menu (item 3)
+
+```
+godot --path game -- --host --skip-intro --start-at 1752:1450 --saves /tmp/crateris-saves
+```
+
+Press **Esc** for the hyperspace menu, **Down** twice to Game menu and **Enter**: UQM's game menu opens over it, Save, Load, Quit, Settings and Exit, the cursor on Save (Up and Down, or Left and Right, move round it; **Esc** or Exit closes it). It opens the same way from the system menu, from the orbit menu (its fourth entry), from the host's encounter screen (its third choice, below Hail and Attack) and from Save/Load in the starbase's outfitting or shipyard (`--start-docked`).
+
+- **Save** opens the Save screen (item 2); a save made closes the game menu, back to the menu or screen it came from. **Load** opens the Load screen (loading itself is item 4's: "Loading . . ." and back to the list); with a guest in the game Load says it comes later.
+- **Settings** says it comes in a later stage (item 8).
+- **Quit** asks "Really Quit?" with No lit: **Left** and **Right** choose, **Enter** answers, **Esc** is No. Yes ends the game (until the main menu, item 5): the host's saves its autosave and lets the guests go, a guest's leaves. **F10** asks it anywhere, menu or not.
+
+While a host alone in the game has the menu, its Save or Load screen or "Really Quit?" up, the game waits (the status says so); with a guest in the game (one watching their intro too) it runs on, and a guest joining lifts the wait. Join as a guest (`--join 127.0.0.1`) and open the game menu there: its Save and Load say only the host saves and loads.
+
+Headless, a `--script` can open the game menu and `--save-screen-keys` alone gives keys to the screen it opens; for instance from the orbit menu:
+
+```
+godot --headless --path game -- --host --skip-intro --start-orbit 82:3 --saves /tmp/crateris-saves \
+  --script "none:24,down:2,down:2,down:2,select:2,select:2" --save-screen-keys "select,type:In orbit,select" --quit-after 160
+```
+
+saves to slot 0 in Earth's orbit. A script's `f10` step asks "Really Quit?" (`f10:2,menuleft:2,select:2` quits).
