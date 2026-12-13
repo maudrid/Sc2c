@@ -106,4 +106,50 @@ public class OrbitScreenTextTests
         Assert.Equal(OrbitScreenText.MenuSelectedText, menu.Texts[1].Color);
         Assert.Equal(OrbitScreenText.MenuText, menu.Texts[0].Color);
     }
+
+    [ContentFact]
+    public void TheGameMenuIsDrawnAsDrawPcMenuWithUqmsWordsTheCursorsEntryLit()
+    {
+        // DoGameOptions' DrawMenuStateStrings (PM_SAVE_GAME, ...): MAINMENU_STRING_BASE + PM_SAVE_GAME (13) on.
+        var text = TestContent.With(OrbitScreenText.Load);
+        Assert.Equal(new[] { "save game", "load game", "quit game", "settings", "exit menu" },
+            GameMenu.Items.Select(text.GameMenuEntry).Select(w => w.ToLowerInvariant()));
+        var menu = text.GameMenu(GameMenuItem.Quit);
+        // As the orbit menu's five: the area, two borders, the background, the bar behind the third entry.
+        Assert.Equal(5, menu.Rects.Count);
+        Assert.Equal(new DrawnRect(2, 185, 59, 44, OrbitScreenText.MenuTopLeftBorder, true), menu.Rects[1]);
+        Assert.Equal(new DrawnRect(4, 186 + 7 + 16 - 8 + 2, 55, 7, OrbitScreenText.MenuSelectedBackground), menu.Rects[4]);
+        Assert.Equal(5, menu.Texts.Count);
+        Assert.Equal(OrbitScreenText.MenuSelectedText, menu.Texts[2].Color);
+        Assert.All(new[] { 0, 1, 3, 4 }, i => Assert.Equal(OrbitScreenText.MenuText, menu.Texts[i].Color));
+        Assert.Equal(186 + 7 + 16, menu.Texts[2].Layout.Glyphs[0].Y);
+    }
+
+    [ContentFact]
+    public void ReallyQuitIsDrawnAsDrawConfirmationWindowTheAnswerLit()
+    {
+        var text = TestContent.With(OrbitScreenText.Load);
+        Assert.Equal(("Really Quit?", "Yes", "No"), (text.QuitMenu(0), text.QuitMenu(1), text.QuitMenu(2)));
+        var no = text.ConfirmQuit(yes: false);
+        // DrawShadowedBox round CONFIRM_WIN_WIDTH by CONFIRM_WIN_HEIGHT at the screen's middle: (320 - 80) / 2, (240 - 22) / 2.
+        Assert.Equal(new[]
+        {
+            new DrawnRect(118, 107, 84, 26, OrbitScreenText.ShadowBoxDark),
+            new DrawnRect(120, 109, 82, 24, OrbitScreenText.ShadowBoxMedium),
+            new DrawnRect(119, 132, 82, 1, OrbitScreenText.ShadowBoxMedium),
+            new DrawnRect(201, 108, 1, 1, OrbitScreenText.ShadowBoxMedium),
+            new DrawnRect(120, 109, 80, 22, OrbitScreenText.ShadowBoxBackground),
+        }, no.Rects);
+        // The question centred at the box's middle, 8 below its top; Yes and No 10 below, at a quarter and three.
+        Assert.Equal(OrbitScreenText.ConfirmText, no.Texts[0].Color);
+        Assert.Equal((OrbitScreenText.ConfirmText, OrbitScreenText.ConfirmHighlight), (no.Texts[1].Color, no.Texts[2].Color));
+        var yes = text.ConfirmQuit(yes: true);
+        Assert.Equal((OrbitScreenText.ConfirmHighlight, OrbitScreenText.ConfirmText), (yes.Texts[1].Color, yes.Texts[2].Color));
+        int Middle(TextLayout l) => l.X + l.Width / 2;
+        Assert.InRange(Middle(no.Texts[0].Layout), 159, 161);
+        Assert.Equal(117, no.Texts[0].Layout.Glyphs.Max(g => g.Y));
+        Assert.Equal(127, no.Texts[1].Layout.Glyphs.Max(g => g.Y));
+        Assert.InRange(Middle(no.Texts[1].Layout), 139, 141);
+        Assert.InRange(Middle(no.Texts[2].Layout), 179, 181);
+    }
 }

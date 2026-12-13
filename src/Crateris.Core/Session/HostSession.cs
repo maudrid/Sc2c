@@ -1124,14 +1124,15 @@ public sealed class HostSession
 
     /// <summary>
     /// A docked player's key on their starbase screen (the host's own
-    /// through here too): the host choosing Save game saves
-    /// (<see cref="SaveRequested"/>).
+    /// through here too). Save/Load opens the player's game menu, their
+    /// client told by their screen's view (<see cref="Starbase.StarbaseView.GameMenus"/>;
+    /// stage 6a item 3).
     /// </summary>
     public Starbase.OutfitOutcome StarbaseKey(string id, Systems.MenuKey key)
     {
-        var outcome = World.StarbaseKey(id, key, out bool save);
-        if (save)
-            SaveRequested?.Invoke();
+        var outcome = World.StarbaseKey(id, key, out bool gameMenu);
+        if (gameMenu)
+            Logged?.Invoke($"{id}: starbase Save/Load: the game menu");
         if (outcome is Starbase.OutfitOutcome.Acted or Starbase.OutfitOutcome.Refused)
             Logged?.Invoke($"{id}: starbase {key}: {outcome}");
         return outcome;
@@ -1145,14 +1146,47 @@ public sealed class HostSession
     /// </summary>
     public bool TogglePause()
     {
-        if (HostIntro || !World.SetHostPause(!World.HostPaused))   // not while the game waits for the host's intro
+        // Not while the game waits for the host's intro, nor while it's held for the solo host's game menu.
+        if (HostIntro || MenuHeld || !World.SetHostPause(!World.HostPaused))
             return false;
         Logged?.Invoke(World.HostPaused ? "The host paused the game" : "The host lifted the pause");
         return true;
     }
 
-    /// <summary>The host chose Save game at the starbase.</summary>
-    public event Action? SaveRequested;
+    /// <summary>
+    /// Whether the world is held for the solo host's game menu (stage 6a
+    /// item 3, the stage 6 plan's question 6 and rule 6): under the host's
+    /// pause, which this hold set and lifts (<see cref="MenuHold"/>).
+    /// </summary>
+    public bool MenuHeld { get; private set; }
+
+    /// <summary>
+    /// Each frame before <see cref="Step"/>: whether the host's game menu
+    /// (or the save/load screen or "Really Quit?" opened from it, or F10's
+    /// "Really Quit?") is up (<paramref name="menuUp"/>). The world is held
+    /// while it's up and no guest is in the game, one watching their intro
+    /// counting as one (<see cref="Guests"/>), as UQM's one-player menus
+    /// stop its world: under the host's pause, unless the host has paused
+    /// already (that pause stands, the host's to lift) or the game is over.
+    /// A guest joining meanwhile lifts the hold, as the menu closing does;
+    /// one player's menu never holds the world otherwise (row 92's rule).
+    /// </summary>
+    public void MenuHold(bool menuUp)
+    {
+        bool hold = menuUp && Guests == 0 && !World.GameOver;
+        if (hold && !MenuHeld && !World.HostPaused && World.SetHostPause(true))
+        {
+            MenuHeld = true;
+            Logged?.Invoke("The game waits while the host is in the game menu");
+        }
+        else if (!hold && MenuHeld)
+        {
+            MenuHeld = false;
+            if (World.HostPaused)
+                World.SetHostPause(false);
+            Logged?.Invoke(Guests > 0 && menuUp ? "The game goes on: a guest is in the game" : "The game goes on");
+        }
+    }
 
     /// <summary>A guest renames its ship or captain (empty: unchanged), docked at the starbase.</summary>
     public void GuestRename(long peer, string ship, string captain)

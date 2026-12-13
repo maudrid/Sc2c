@@ -77,6 +77,8 @@ public partial class Main : Node2D
     private GivingView _givingView = null!;
     private DevicesView _devicesView = null!;
     private FlightMenuView _flightMenuView = null!;   // the hyperspace and system menus (stage 3c item 8)
+    private GameMenuView _gameMenuView = null!;   // the game menu and "Really Quit?" (stage 6a item 3)
+    private Vector2 _systemScreenAt, _statusOrigin;   // where the system screen and UQM's status area are on the window
     private ColorRect _flashRect = null!;   // the Sun Device's white flash (stage 3c item 8)
     private StarbaseScreenView _starbaseView = null!;
     private BattleScreenView _battleView = null!;
@@ -185,6 +187,7 @@ public partial class Main : Node2D
         // where the orbit screen's cargo display goes (SisScreen.StatusOrigin).
         var statusOrigin = new Vector2(12, systemScreenAt.Y + SisScreen.MenuTop)
             - new Vector2(OrbitScreenText.MenuAreaX - 1, OrbitScreenText.MenuAreaY) * SisScreen.Scale;
+        (_systemScreenAt, _statusOrigin) = (systemScreenAt, statusOrigin);
         _sellingView = new SellingView
         {
             Position = statusOrigin + new Vector2(MineralSelling.Area.X - UqmCanvas.SpaceWidth, MineralSelling.Area.Y) * SisScreen.Scale,
@@ -293,6 +296,11 @@ public partial class Main : Node2D
         AddChild(introLayer);
         _introView = new EndingView { Visible = false, Drawing = !Headless, Log = Log, Label = "Intro" };
         introLayer.AddChild(_introView);
+        // The game menu and "Really Quit?" (stage 6a item 3): over every screen (F10 asks anywhere), under the pause's.
+        var menuLayer = new CanvasLayer { Layer = 90 };
+        AddChild(menuLayer);
+        _gameMenuView = new GameMenuView { Visible = false };
+        menuLayer.AddChild(_gameMenuView);
         // While the Manifest's cargo display or Devices list covers the status area (its panel hidden), the
         // notice (a gift, another player's report) is shown below the box, as the giving screen shows it: eight
         // lines fit above the orbit menu, which hold every page of the content's lander reports.
@@ -439,6 +447,7 @@ public partial class Main : Node2D
                 _orbitView.Surfaces = _planetsideView.Surfaces = new PlanetSurfaces(content);
                 _orbitView.Sprites = _planetsideView.Sprites = new PlanetsideSprites(content, sheets);
                 _flightMenuView.Text = _orbitView.Text;
+                _gameMenuView.Text = _orbitView.Text;
                 _flightMenuView.Sprites = _orbitView.Sprites;
                 _flightMenuView.CategoryWorth = _systems.Generator.Types.CategoryWorth;
                 _commView.UseContent(content, sheets, scripts, _names);
@@ -699,10 +708,6 @@ public partial class Main : Node2D
             Log("New game");
         }
         _host.Logged += Log;
-        _host.SaveRequested += () =>
-        {
-            _player?.Notify(SaveGame() ? "Game saved." : "This game isn't saved.");
-        };
         _host.World.TalkLibrary = _talks;
         _host.World.DeviceNames = d => _names?.Device(d);   // a container taken names its devices (stage 3c item 5)
         _host.World.BattleKit = _battleKit;
@@ -711,6 +716,8 @@ public partial class Main : Node2D
         {
             _player.Fleet = _host.World.RosterFor(_host.HostId);   // the roster acts on the host's own fleet (stage 4b item 7)
             _player.PickScreen = _host.World.PickScreenFor(_host.HostId);   // the host's pick screen in a battle (item 8)
+            var host = _host;
+            _player.GuestCount = () => host.Guests;   // the game menu's Load waits for item 4 while guests are in (stage 6a item 3)
         }
         ApplyStartOptions(_host);
         _host.Version = _handshakeVersion;
@@ -1330,6 +1337,9 @@ public partial class Main : Node2D
                             && no != RescueRefusal.None)
                         _player.RescueRefused(no);
                 }
+                // A solo host's world is held while their game menu, or what it opened, is up (stage 6a item 3).
+                _host.MenuHold(_player.HoldsWorld || SaveScreenUp);
+                _player.WorldHeldForMenu = _host.MenuHeld;
                 var snapshot = _host.Step(input);
                 _player.Observe(snapshot);
                 _player.ShowMeeting(_host.MeetingFor(_host.HostId));
@@ -1425,6 +1435,7 @@ public partial class Main : Node2D
                     RpcId(1, MethodName.UndockShown);
             }
             FollowIntro(_player);
+            FollowGameMenu(_player);
             FollowSaveScreen();
             ShowViews(_player);
         }
@@ -1566,6 +1577,26 @@ public partial class Main : Node2D
             if (_sellingView.Active)
                 _sellingView.KeyUp(up.PhysicalKeycode);
         }
+        // "Really Quit?" (stage 6a item 3): F10 asks it anywhere, for anyone (not over the about screen, which has the
+        // keys, nor the naming line); while it's up it takes every key, held on afterwards not the game's.
+        if (e is InputEventKey { Pressed: true } qk && _player is { Scripted: false } quitter && !_about.Visible && _naming is null)
+        {
+            if (qk.Keycode == Key.F10 && !qk.Echo)
+            {
+                quitter.AskQuit();
+                _taken.Take((long)qk.Keycode);
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            if (quitter.QuitBox is not null)
+            {
+                if (MenuKeyOf(qk.Keycode) is MenuKey quitKey)
+                    quitter.PressMenu(quitKey, qk.Echo);
+                _taken.Take((long)qk.Keycode);
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+        }
         // The minerals' count-down takes every key but F1 while it's up, as the report does (any such key sells the rest at once).
         if (e is InputEventKey sk && SellingHasKeys && !_about.Visible && sk.Keycode != Key.F1 && _player is { Scripted: false })
         {
@@ -1669,18 +1700,7 @@ public partial class Main : Node2D
             GetViewport().SetInputAsHandled();
             return;
         }
-        MenuKey? key = k.Keycode switch
-        {
-            Key.Up => MenuKey.Up,
-            Key.Down => MenuKey.Down,
-            Key.Left => MenuKey.Left,
-            Key.Right => MenuKey.Right,
-            Key.Enter or Key.KpEnter or Key.Space => MenuKey.Select,
-            Key.Escape or Key.Backspace => MenuKey.Cancel,
-            Key.Pageup => MenuKey.PageUp,
-            Key.Pagedown => MenuKey.PageDown,
-            _ => null,
-        };
+        MenuKey? key = MenuKeyOf(k.Keycode);
         // A held Enter mustn't say one reply after another, nor a held Enter or Space (firing) pick a ship.
         if (key == MenuKey.Select && k.Echo && _player.IgnoresRepeatedSelect)
             return;
@@ -1700,12 +1720,27 @@ public partial class Main : Node2D
         }
     }
 
+    // The menu key a key on the keyboard is (the port's menus' keys).
+    private static MenuKey? MenuKeyOf(Key key) => key switch
+    {
+        Key.Up => MenuKey.Up,
+        Key.Down => MenuKey.Down,
+        Key.Left => MenuKey.Left,
+        Key.Right => MenuKey.Right,
+        Key.Enter or Key.KpEnter or Key.Space => MenuKey.Select,
+        Key.Escape or Key.Backspace => MenuKey.Cancel,
+        Key.Pageup => MenuKey.PageUp,
+        Key.Pagedown => MenuKey.PageDown,
+        _ => null,
+    };
+
     private LineEdit? _naming;
 
     // Whether the name line may be up: docked, the outfit screen shown (not a story talk over it: audit finding
     // F32), not the giving screen (which has the keys).
     private static bool Naming(PlayerSession player) =>
-        player.Screen == PlayerScreen.Starbase && player.Starbase is { Screen: StarbaseScreen.Outfit } && player.Trade is null;
+        player.Screen == PlayerScreen.Starbase && player.Starbase is { Screen: StarbaseScreen.Outfit } && player.Trade is null
+        && player.GameMenu is null && player.QuitBox is null;
 
     // UQM's naming (NameCaptainOrShip): a line to type the name in, Enter
     // to keep it, Esc to leave it as it was.
@@ -1938,10 +1973,10 @@ public partial class Main : Node2D
         // The rescue screen, over the menus as the giving screen is: they aren't drawn under it, nor the Devices list,
         // which would be drawn above it.
         _rescueView.Visible = !Headless && _rescueView.Show(player);
-        _orbitView.MenuCovered = _givingView.Visible || _rescueView.Visible;
+        _orbitView.MenuCovered = _givingView.Visible || _rescueView.Visible || player.GameMenu is not null;
         // The hyperspace and system menus, while one is open (stage 3c item 8).
         bool flight = screen is PlayerScreen.Hyperspace or PlayerScreen.System && player.FlightMenu is not null;
-        _flightMenuView.MenuCovered = _givingView.Visible || _rescueView.Visible;
+        _flightMenuView.MenuCovered = _givingView.Visible || _rescueView.Visible || player.GameMenu is not null;
         _flightMenuView.Visible = !Headless && _flightMenuView.Show(player, _systems.StoryRules) && flight;
         // The Manifest's Devices list, while it's open in orbit or from those menus. One that can't be drawn is closed.
         _devicesView.Visible = !Headless && !_rescueView.Visible && (screen == PlayerScreen.Orbit || flight) && _devicesView.Show(player);
@@ -1960,6 +1995,17 @@ public partial class Main : Node2D
             player.ToggleTrade();
             player.Notify("The giving screen couldn't be drawn.");
         }
+        // The game menu where the menu it's opened from is drawn (the starbase's in its own status area), and
+        // "Really Quit?" in the middle of UQM's screen (the starbase's and the battle's whole screens, else the
+        // space window's).
+        bool whole = screen is PlayerScreen.Starbase or PlayerScreen.Battle;
+        var statusAt = screen == PlayerScreen.Starbase
+            ? (_starbaseView.Position + new Vector2(UqmCanvas.SpaceWidth + UqmCanvas.SafeX, UqmCanvas.SafeY) * StarbaseScreenView.Px,
+                StarbaseScreenView.Px)
+            : (_statusOrigin, SisScreen.Scale);
+        var screenAt = whole ? (_starbaseView.Position, StarbaseScreenView.Px)
+            : (_systemScreenAt - new Vector2(UqmCanvas.SisOrgX, UqmCanvas.SisOrgY) * SisScreen.Scale, SisScreen.Scale);
+        _gameMenuView.Visible = !Headless && _gameMenuView.Show(player, statusAt, screenAt);
     }
 
     // The keys held as the giving screen closes (the Esc that closed it, an arrow as a talk closed it) are taken
@@ -1984,7 +2030,7 @@ public partial class Main : Node2D
         if (_player != null)
             _player.Status = _status;
         _hud.Text = _player == null ? _status : string.Join("\n", _player.StatusLines());
-        _paused.Visible = _player?.HostPaused == true && _firstRun == null && _contentError == null && _saveError == null && _player.Screen != PlayerScreen.Intro;
+        _paused.Visible = _player?.HostPaused == true && _host?.MenuHeld != true && _firstRun == null && _contentError == null && _saveError == null && _player.Screen != PlayerScreen.Intro;
         _paused.Text = _player?.HostPaused == true && _host == null ? "PAUSED by the host" : "PAUSED";
         // Those screens stand alone; the cargo display covers the status area, as UQM's does (the
         // Manifest's, and the minerals' count-down's), and the giving screen, laid out after it, and the

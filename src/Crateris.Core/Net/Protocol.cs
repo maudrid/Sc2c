@@ -254,7 +254,10 @@ public static class Protocol
     /// Pkunk's rebirth: BattleShipStatus.Arrival), so a client tells a ship
     /// come in afresh though every snapshot through the change was lost
     /// (audit finding F44).
-    public const int Version = 49;
+    /// 50: a docked player's starbase view counts the Save/Loads chosen
+    /// (StarbaseView.GameMenus), which open the player's game menu (stage 6a
+    /// item 3), a guest's too.
+    public const int Version = 50;
     public const int DefaultPort = 24642;
 
     /// <summary>

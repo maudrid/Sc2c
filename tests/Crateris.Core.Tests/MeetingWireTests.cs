@@ -716,8 +716,9 @@ public class MeetingWireTests
         // intro: the hello says whether the client plays it, JoinResult.Intro, IntroShown and the second welcome
         // (the endgame plan's item 9), 47 the handshake as raw packets led by the version (item 9, review round 1),
         // 48 a talk's view with the round its lines answer (audit finding F18's review), 49 a battle ship's arrival
-        // in its status (audit finding F44).
-        Assert.Equal(49, Protocol.Version);
+        // in its status (audit finding F44), 50 the starbase view's count of Save/Loads chosen, which opens the
+        // player's game menu (stage 6a item 3).
+        Assert.Equal(50, Protocol.Version);
         var game = NewGame(guests: 0);
         var refused = game.Host.Hello(9, "old", "Old", 45);
         Assert.False(Protocol.Accepted(refused.Result));
@@ -1407,11 +1408,11 @@ public class MeetingWireTests
     }
 
     [Fact]
-    public void TheHostsEncounterScreenHasTheGameMenuWhichComesLaterAGuestsHasHailAndAttackOnly()
+    public void TheHostsEncounterScreenHasTheGameMenuAGuestsHasHailAndAttackOnly()
     {
         // The owner, 2026-11-21 (question 9): UQM's third entry, the game
-        // menu, for the host; it says it comes later, as orbit's does, and
-        // chooses nothing.
+        // menu, for the host; it opens the game menu over the screen (stage
+        // 6a item 3) and chooses nothing.
         PlayerSession At(string id, bool host)
         {
             var s = new PlayerSession(SystemGroupTests.Systems.Value, null, id, 32);
@@ -1428,7 +1429,12 @@ public class MeetingWireTests
         Assert.Equal(EncounterEntry.GameMenu, h.EncounterCursor);
         Assert.Contains("  Hail     Attack   > Game menu <", h.StatusLines());
         h.PressMenu(MenuKey.Select);
-        Assert.Equal("Game menu comes in a later stage.", h.Notice);
+        Assert.Equal((GameMenuFrom.Encounter, GameMenuItem.Save), (h.GameMenu!.From, h.GameMenu.Selected));
+        Assert.Null(h.TakeEncounterChoice());
+        h.PressMenu(MenuKey.Down);   // the game menu's keys now
+        Assert.Equal((GameMenuItem.Load, EncounterEntry.GameMenu), (h.GameMenu.Selected, h.EncounterCursor));
+        h.PressMenu(MenuKey.Cancel);   // back to the screen, still up
+        Assert.Null(h.GameMenu);
         Assert.Null(h.TakeEncounterChoice());
         h.PressMenu(MenuKey.Down);   // the screen still up: round to Hail
         Assert.Equal(EncounterEntry.Hail, h.EncounterCursor);

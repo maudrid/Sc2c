@@ -326,17 +326,27 @@ public class StarbaseTests
     }
 
     [ContentFact]
-    public void OnlyTheHostSavesFromTheStarbase()
+    public void SaveLoadAtTheStarbaseOpensEachPlayersGameMenuTheirViewCountingIt()
     {
+        // Stage 6a item 3 (row 46): outfitting's Save/Load is UQM's GameOptions, the player's game menu, a guest's
+        // too (whose Save and Load it refuses in words); the view counts each so the client opens its menu.
         var world = Allied(guest: true);
         Docked(world);
         Docked(world, "guest");
         foreach (var id in new[] { "host", "guest" })
             Keys(world, id, MenuKey.Down, MenuKey.Select, MenuKey.Down, MenuKey.Down);
-        Assert.Equal(OutfitOutcome.SaveLoad, world.StarbaseKey("host", MenuKey.Select, out bool save));
-        Assert.True(save);
-        Assert.Equal(OutfitOutcome.Refused, world.StarbaseKey("guest", MenuKey.Select, out save));
-        Assert.False(save);
+        Assert.Equal(0, world.StarbaseFor("host")!.GameMenus);
+        Assert.Equal(OutfitOutcome.SaveLoad, world.StarbaseKey("host", MenuKey.Select, out bool gameMenu));
+        Assert.True(gameMenu);
+        Assert.Equal(OutfitOutcome.SaveLoad, world.StarbaseKey("guest", MenuKey.Select, out gameMenu));
+        Assert.True(gameMenu);
+        Assert.Equal((1, 1), (world.StarbaseFor("host")!.GameMenus, world.StarbaseFor("guest")!.GameMenus));
+        world.StarbaseKey("guest", MenuKey.Select, out _);
+        Assert.Equal(2, world.StarbaseFor("guest")!.GameMenus);
+        // Another key counts nothing.
+        Assert.Equal(OutfitOutcome.None, world.StarbaseKey("host", MenuKey.Down, out gameMenu));
+        Assert.False(gameMenu);
+        Assert.Equal(1, world.StarbaseFor("host")!.GameMenus);
     }
 
     [ContentFact]
@@ -422,8 +432,13 @@ public class StarbaseTests
     [Fact]
     public void TheStarbaseScreensMessageRoundTripsAndBadOnesAreRefused()
     {
-        var view = new StarbaseView(StarbaseScreen.Outfit, 1, ShipModules.EmptyModule, 15, true, 2, YardMode.Crew, 0xF3, "Zoë", 7);
+        var view = new StarbaseView(StarbaseScreen.Outfit, 1, ShipModules.EmptyModule, 15, true, 2, YardMode.Crew, 0xF3, "Zoë", 7)
+        {
+            GameMenus = 3,   // the Save/Loads chosen (protocol 50, stage 6a item 3)
+        };
         Assert.Equal(view, StarbaseView.Decode(view.Encode()));
+        Assert.Equal(3, StarbaseView.Decode(view.Encode())!.GameMenus);
+        Assert.NotEqual(view, StarbaseView.Decode((view with { GameMenus = 4 }).Encode()));
         Assert.Null(StarbaseView.Decode(Array.Empty<byte>()));
         var bytes = view.Encode();
         Assert.Throws<InvalidDataException>(() => StarbaseView.Decode(bytes.Concat(new byte[] { 0 }).ToArray()));
@@ -583,15 +598,13 @@ public class StarbaseTests
     }
 
     [Fact]
-    public void ARefusedSaveDrawsNothingAndARenameRedrawsTheNames()
+    public void SaveLoadDrawsTheMenuAgainAndARenameRedrawsTheNames()
     {
-        // A guest's Save/Load is refused, and draws nothing, as any refusal; the host's draws the menu again.
+        // Save/Load (the player's game menu, a guest's too since stage 6a item 3) draws the menu again.
         var yard = new ShipyardMenu(YardRules(), _ => true);
         yard.TakeOps();
         yard.Key(MenuKey.Down);
         yard.TakeOps();
-        Assert.Equal(OutfitOutcome.Refused, yard.Key(MenuKey.Select, canSave: false));
-        Assert.Empty(yard.TakeOps());
         Assert.Equal(OutfitOutcome.SaveLoad, yard.Key(MenuKey.Select));
         Assert.Equal(new[] { new ScreenOp(ScreenOpKind.MenuStrings, ScreenOp.PmCrew, ShipyardMenu.SaveLoad) }, yard.TakeOps());
         var rules = YardRules();
@@ -600,8 +613,8 @@ public class StarbaseTests
         outfit.Key(MenuKey.Down);
         outfit.Key(MenuKey.Down);
         outfit.TakeOps();
-        Assert.Equal(OutfitOutcome.Refused, outfit.Key(MenuKey.Select, canSave: false));
-        Assert.Empty(outfit.TakeOps());
+        Assert.Equal(OutfitOutcome.SaveLoad, outfit.Key(MenuKey.Select));
+        Assert.Equal(new[] { new ScreenOp(ScreenOpKind.MenuStrings, ScreenOp.PmFuel, OutfitMenu.SaveLoad) }, outfit.TakeOps());
         // Renamed while outfitting: onNamingDone's flagship name, and the captain's.
         outfit.Renamed(ship: true, captain: true);
         Assert.Equal(new[] { new ScreenOp(ScreenOpKind.FlagshipName), new ScreenOp(ScreenOpKind.CaptainsName) }, outfit.TakeOps());

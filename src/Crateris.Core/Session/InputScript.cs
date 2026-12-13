@@ -20,12 +20,13 @@ namespace Crateris.Core.Session;
 /// the starbase's, the host's pick screen's in a battle: menuleft and
 /// menuright are the menus' left and right, as left and right are the
 /// ship's), give opens or closes the giving screen
-/// (as T does) then, and pause is the host's pause key.
+/// (as T does) then, pause is the host's pause key, and f10 asks "Really
+/// Quit?" (F10, stage 6a item 3).
 /// </summary>
 public sealed class InputScript
 {
     /// <summary>One step: input held for some frames; a menu key is pressed once as the step starts.</summary>
-    public sealed record Step(int Frames, ShipInput Input, MenuKey? Key = null, bool Give = false, bool Pause = false);
+    public sealed record Step(int Frames, ShipInput Input, MenuKey? Key = null, bool Give = false, bool Pause = false, bool Quit = false);
 
     private readonly IReadOnlyList<Step> _steps;
     private int _step;
@@ -55,7 +56,7 @@ public sealed class InputScript
                 throw new ArgumentException($"A script step is name:frames, with at least one frame, not '{part}'");
             var input = ShipInput.None;
             MenuKey? menuKey = null;
-            bool give = false, pause = false;
+            bool give = false, pause = false, quit = false;
             foreach (var key in kv[0].Split('+'))
             {
                 if (key.Trim() == "give")
@@ -67,6 +68,12 @@ public sealed class InputScript
                 if (key.Trim() == "pause")
                 {
                     pause = true;
+                    continue;
+                }
+                // F10: "Really Quit?" (stage 6a item 3).
+                if (key.Trim() == "f10")
+                {
+                    quit = true;
                     continue;
                 }
                 MenuKey? mk = key.Trim() switch
@@ -99,7 +106,7 @@ public sealed class InputScript
                     var k => throw new ArgumentException($"Unknown input '{k}' in --script"),
                 };
             }
-            steps.Add(new Step(frames, input, menuKey, give, pause));
+            steps.Add(new Step(frames, input, menuKey, give, pause, quit));
         }
         return new InputScript(steps);
     }
@@ -114,17 +121,21 @@ public sealed class InputScript
     public ShipInput Next(out MenuKey? press, out bool give) => Next(out press, out give, out _);
 
     /// <summary>The next frame's input, as <see cref="Next(out MenuKey?)"/>, whether its step opens or closes the giving screen, and whether it presses the pause key.</summary>
-    public ShipInput Next(out MenuKey? press, out bool give, out bool pause)
+    public ShipInput Next(out MenuKey? press, out bool give, out bool pause) => Next(out press, out give, out pause, out _);
+
+    /// <summary>The next frame's input, as <see cref="Next(out MenuKey?, out bool, out bool)"/>, and whether its step presses F10.</summary>
+    public ShipInput Next(out MenuKey? press, out bool give, out bool pause, out bool quit)
     {
         press = null;
         give = false;
         pause = false;
+        quit = false;
         Skip();
         if (_step >= _steps.Count)
             return ShipInput.None;
         var step = _steps[_step];
         if (_frame++ == 0)
-            (press, give, pause) = (step.Key, step.Give, step.Pause);
+            (press, give, pause, quit) = (step.Key, step.Give, step.Pause, step.Quit);
         return step.Input;
     }
 

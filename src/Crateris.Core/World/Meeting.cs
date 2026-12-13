@@ -56,7 +56,7 @@ public enum EncounterAction
 /// The encounter screen's entries as a player's cursor goes over them:
 /// Hail and Attack (<see cref="EncounterAction"/>), and for the host the
 /// game menu (DoSelectAction's ATTACK + 1, GameOptions; the owner,
-/// 2026-11-21, question 9), which comes in a later stage as orbit's does.
+/// 2026-11-21, question 9), which opens the game menu (stage 6a item 3).
 /// </summary>
 public enum EncounterEntry
 {

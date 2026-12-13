@@ -28,7 +28,7 @@ public enum OutfitOutcome
     /// <summary>An action was applied (bought or sold).</summary>
     Acted,
 
-    /// <summary>Save and load: the host's own (only the host has them).</summary>
+    /// <summary>Save/Load chosen: the player's game menu opens (UQM's GameOptions; stage 6a item 3).</summary>
     SaveLoad,
 
     /// <summary>Outfitting is left: back to the starbase's menu.</summary>
@@ -188,10 +188,10 @@ public sealed class OutfitMenu
 
     /// <summary>
     /// A key, as DoOutfit (or, in Modules, DoInstallModule) takes it.
-    /// Save/Load is refused, drawing nothing, where
-    /// <paramref name="canSave"/> is false (a guest: only the host saves).
+    /// Save/Load opens the player's game menu (<see cref="OutfitOutcome.SaveLoad"/>;
+    /// stage 6a item 3), a guest's too, whose Save and Load it refuses.
     /// </summary>
-    public OutfitOutcome Key(MenuKey key, bool canSave = true)
+    public OutfitOutcome Key(MenuKey key)
     {
         if (_installing)
             return InstallModule(key);
@@ -222,9 +222,7 @@ public sealed class OutfitMenu
                     _installing = true;
                     return InstallModule(null);
                 case SaveLoad:
-                    if (!canSave)
-                        return OutfitOutcome.Refused;
-                    // GameOptions, then the menu drawn again.
+                    // GameOptions (the player's game menu), then the menu drawn again.
                     Draw(ScreenOpKind.MenuStrings, ScreenOp.PmFuel, SaveLoad);
                     return OutfitOutcome.SaveLoad;
             }

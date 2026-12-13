@@ -20,13 +20,14 @@ namespace Crateris.Game;
 
 /// <summary>
 /// The save/load screen (stage 6a item 2): the host's (the stage 6 plan's
-/// rule 1), over the space window, opened for now by the testing entry
-/// (--save-screen; the game menu, item 3, will open it). Saving writes the
+/// rule 1), over the space window, opened by the game menu's Save and Load
+/// (item 3), or by the testing entry --save-screen. Saving writes the
 /// host's game to the slot picked (<see cref="SaveSlots"/>); loading a save
 /// into the running game comes with item 4, so a load picked shows
-/// "Loading . . ." and goes back to the list, saying so. The game runs on
-/// meanwhile (the solo host's hold is item 3's); the host's ship takes no
-/// keys while the screen is up.
+/// "Loading . . ." and goes back to the list, saying so. A solo host's game
+/// is held while it's up (item 3: <see cref="HostSession.MenuHold"/>); with
+/// guests it runs on; the host's ship takes no keys while the screen is up.
+/// The game menu's quit and "Really Quit?" are here too.
 /// </summary>
 public partial class Main
 {
@@ -44,6 +45,12 @@ public partial class Main
     private int _saveScriptStep;
     private bool _saveScriptOpened;
 
+    // Whether the screen up was opened by the game menu (it's told when the screen closes), not --save-screen.
+    private bool _saveFromMenu;
+
+    // The frame the screen up opened: its keys from the frame after.
+    private long _saveOpenedAt = -1;
+
     /// <summary>Whether the save/load screen is up (it has the keys).</summary>
     private bool SaveScreenUp => _saveScreen is not null;
 
@@ -58,7 +65,7 @@ public partial class Main
     /// slots and (loading) the autosaves read from the saves' folder. False
     /// if it can't open: not the host, no content, or one already up.
     /// </summary>
-    private bool OpenSaveScreen(bool saving)
+    private bool OpenSaveScreen(bool saving, bool fromMenu = false)
     {
         if (_host is null || _player is null || _saveScreen is not null || _saveView.NewCanvas() is not { } canvas
                 || _saveView.Strings is not { } strings)
@@ -70,6 +77,8 @@ public partial class Main
             () => (_saves.ListSlots(), saving ? Array.Empty<SaveSummary>() : _saves.ListAutosaves().Select(a => a.Summary).ToArray()));
         _saveScreen.Open();
         _saveView.Open(_saveScreen);
+        _saveFromMenu = fromMenu;
+        _saveOpenedAt = _frames;
         Log($"The {(saving ? "Save" : "Load")} screen opened on {Pick(model.Cursor)}");
         return true;
     }
@@ -172,9 +181,43 @@ public partial class Main
         Log($"The {(screen.Screen.Saving ? "Save" : "Load")} screen closed{(screen.Screen.Success ? ", the game saved" : "")}");
         _saveScreen = null;
         _saveView.Close();
+        _loadingFrames = -1;
+        if (_saveFromMenu)
+            _player?.SaveScreenClosed(screen.Screen.Success);   // the game menu back, or closed after a save
+        _saveFromMenu = false;
     }
 
-    /// <summary>Each frame: a load's "Loading . . ." taken down, and --save-screen's screen opened and given its keys.</summary>
+    /// <summary>
+    /// Each frame: the save/load screen the player's game menu asks for
+    /// opened (stage 6a item 3; one that can't open said, the menu back),
+    /// the screen closed if the game menu has gone under it (what it was
+    /// opened from gone), and the player's "Really Quit?" answered Yes:
+    /// the game ends as quitting does (until the main menu, item 5): the
+    /// host's autosave saved and the guests let go ("The host closed the
+    /// game."), a guest's a disconnect.
+    /// </summary>
+    private void FollowGameMenu(PlayerSession player)
+    {
+        if (player.TakeSaveScreen() is bool saving && !OpenSaveScreen(saving, fromMenu: true))
+        {
+            Log("The game menu's save/load screen couldn't open (no content?)");
+            player.SaveScreenClosed(false);
+            player.Notify("The save/load screen couldn't be opened.");
+        }
+        if (_saveFromMenu && _saveScreen is not null && !player.SaveScreenUp)
+            CloseSaveScreen();
+        if (player.TakeQuit())
+        {
+            Log(_host != null ? "The host quits: the game ends" : "Quitting: the game ends");
+            Finish(0);
+        }
+    }
+
+    /// <summary>
+    /// Each frame: a load's "Loading . . ." taken down, --save-screen's screen
+    /// opened, and --save-screen-keys' keys given to the screen up, however
+    /// it was opened (the game menu's too), one a frame.
+    /// </summary>
     private void FollowSaveScreen()
     {
         if (_saveScreen is { } up && _host is not null && _saveView.Strings is { } gs)
@@ -189,17 +232,17 @@ public partial class Main
         }
         if (_options.SaveScreen is not { } script || _host is null)
             return;
-        if (!_saveScriptOpened)
+        if (!_saveScriptOpened && script.Saving is bool saving)
         {
             if (_frames >= script.Frame)
             {
                 _saveScriptOpened = true;
-                if (!OpenSaveScreen(script.Saving))
+                if (!OpenSaveScreen(saving))
                     Log("--save-screen: the screen couldn't open (no content?)");
             }
             return;
         }
-        if (_saveScreen is null || _loadingFrames >= 0 || _saveScriptStep >= script.Steps.Count)
+        if (_saveScreen is null || _saveOpenedAt == _frames || _loadingFrames >= 0 || _saveScriptStep >= script.Steps.Count)
             return;
         var (key, typed) = script.Steps[_saveScriptStep++];
         SaveScreenPress(key, typed);

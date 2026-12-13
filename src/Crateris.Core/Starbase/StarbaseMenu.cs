@@ -170,11 +170,11 @@ public sealed class ShipyardMenu
     public bool CrewMode => Mode == YardMode.Crew;
 
     /// <summary>
-    /// A key, as DoShipyard or DoModifyShips takes it. Save/Load is
-    /// refused, drawing nothing, where <paramref name="canSave"/> is false
-    /// (a guest: only the host saves).
+    /// A key, as DoShipyard or DoModifyShips takes it. Save/Load opens the
+    /// player's game menu (<see cref="OutfitOutcome.SaveLoad"/>; stage 6a
+    /// item 3), a guest's too, whose Save and Load it refuses.
     /// </summary>
-    public OutfitOutcome Key(MenuKey key, bool canSave = true)
+    public OutfitOutcome Key(MenuKey key)
     {
         switch (Mode)
         {
@@ -241,9 +241,7 @@ public sealed class ShipyardMenu
         {
             if (State == SaveLoad)
             {
-                if (!canSave)
-                    return OutfitOutcome.Refused;
-                // GameOptions, then the menu drawn again.
+                // GameOptions (the player's game menu), then the menu drawn again.
                 Draw(ScreenOpKind.MenuStrings, ScreenOp.PmCrew, SaveLoad);
                 return OutfitOutcome.SaveLoad;
             }
@@ -389,7 +387,9 @@ public sealed class ShipyardMenu
 /// run on the host from the keys their client sends, as talk replies are:
 /// DoStarBase's menu (Talk, Outfit, Shipyard, Leave; up and left, down and
 /// right move round it), outfitting and the shipyard. Each docked player
-/// has their own at once; save and load are the host's alone.
+/// has their own at once; outfitting's and the shipyard's Save/Load opens
+/// the player's game menu (<see cref="GameMenus"/>), whose save and load
+/// are the host's alone.
 /// </summary>
 public sealed class StarbaseMenu
 {
@@ -410,6 +410,13 @@ public sealed class StarbaseMenu
 
     /// <summary>How many times a key was refused (MENU_SOUND_FAILURE): the client sounds each new one.</summary>
     public int Refusals { get; internal set; }
+
+    /// <summary>
+    /// How many times Save/Load was chosen (outfitting's or the shipyard's,
+    /// UQM's GameOptions): the client opens its game menu at each new one
+    /// (stage 6a item 3).
+    /// </summary>
+    public int GameMenus { get; internal set; }
 
     /// <summary>
     /// The most drawings kept for a player who isn't being sent them (no
@@ -585,6 +592,7 @@ public sealed class StarbaseMenu
         Yard?.State ?? 0, Yard?.Mode ?? YardMode.Menu, Yard?.Cursor ?? ShipyardMenu.Flagship, Busy ?? "", Refusals)
     {
         YardBuildRace = Yard is { Mode: YardMode.Build } yard ? yard.BuildRace : null,
+        GameMenus = GameMenus,
     };
 }
 
@@ -611,6 +619,13 @@ public sealed record StarbaseView(StarbaseScreen Screen, byte State, byte Outfit
     /// </summary>
     public string? YardBuildRace { get; init; }
 
+    /// <summary>
+    /// How many times Save/Load has been chosen in this visit
+    /// (<see cref="StarbaseMenu.GameMenus"/>): the client opens its game
+    /// menu as it goes up. Encoded since protocol 50 (stage 6a item 3).
+    /// </summary>
+    public int GameMenus { get; init; }
+
     public byte[] Encode()
     {
         var w = new WireWriter();
@@ -625,6 +640,7 @@ public sealed record StarbaseView(StarbaseScreen Screen, byte State, byte Outfit
         w.String(Busy);
         w.UInt((ulong)Refusals);
         w.String(YardBuildRace);
+        w.UInt((ulong)GameMenus);
         return w.Written.ToArray();
     }
 
@@ -642,6 +658,7 @@ public sealed record StarbaseView(StarbaseScreen Screen, byte State, byte Outfit
         string busy = r.String() ?? "";
         ulong refusals = r.UInt();
         string? buildRace = r.String();
+        ulong gameMenus = r.UInt();
         // Outfitting's slot within its row (the screen indexes the row's slots by it); off Modules, the menu's
         // entries; the shipyard's cursor a hangar slot or the flagship (its column kept in the low nibble); building
         // into a hangar slot, the race lit (if any) a race's, and none lit otherwise.
@@ -651,7 +668,7 @@ public sealed record StarbaseView(StarbaseScreen Screen, byte State, byte Outfit
             : yardCursor >> 4 == 0xF && (yardCursor & 0xF) < ShipyardMenu.HangarShipsRow;
         if (state > StarbaseMenu.DepartBase || outfitState > World.ShipModules.EmptyLander || outfitItem >= (ulong)slots
                 || installing > 1 || (installing == 0 && outfitState > OutfitMenu.DoFuel) || yardState > ShipyardMenu.Exit
-                || yardMode > (ulong)YardMode.Build || !cursorOk || refusals > int.MaxValue
+                || yardMode > (ulong)YardMode.Build || !cursorOk || refusals > int.MaxValue || gameMenus > int.MaxValue
                 || (yardMode == (ulong)YardMode.Build ? ShipyardMenu.OnFlagship((byte)yardCursor) || buildRace is { Length: 0 }
                     : buildRace is not null))
             throw new InvalidDataException("Bad starbase screen state.");
@@ -661,6 +678,7 @@ public sealed record StarbaseView(StarbaseScreen Screen, byte State, byte Outfit
             installing == 1, (byte)yardState, (YardMode)(int)yardMode, (byte)yardCursor, busy, (int)refusals)
         {
             YardBuildRace = buildRace,
+            GameMenus = (int)gameMenus,
         };
     }
 }

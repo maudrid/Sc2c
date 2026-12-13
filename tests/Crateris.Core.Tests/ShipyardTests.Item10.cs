@@ -197,7 +197,7 @@ public partial class ShipyardTests
         int crew = 30;
         menu.Fleet = new TestFleet(new HostFleet(), () => crew, c => crew = c, () => 50);
         Assert.True(menu.Offers(OrbitMenuItem.Roster));     // the host's, drawn since stage 4b item 10
-        Assert.False(menu.Offers(OrbitMenuItem.GameMenu));
+        Assert.True(menu.Offers(OrbitMenuItem.GameMenu));   // the game menu, since stage 6a item 3
     }
 
     [ContentFact]

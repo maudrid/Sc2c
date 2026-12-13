@@ -111,7 +111,8 @@ public class OrbitMenuTests
         menu.Press(MenuKey.Cancel, NothingTaken);                                     // cancel leaves it too
         Assert.Equal(OrbitMenuItem.Manifest, menu.Selected);
         menu.Press(MenuKey.Down, NothingTaken);
-        Assert.Equal(MenuOutcome.NotYet, menu.Press(MenuKey.Select, NothingTaken));   // Game menu
+        Assert.Equal(MenuOutcome.GameMenu, menu.Press(MenuKey.Select, NothingTaken)); // Game menu: opens it (stage 6a item 3)
+        Assert.True(OrbitMenu.Available(menu.Selected));
 
         menu.Press(MenuKey.Down, NothingTaken);
         menu.Press(MenuKey.Down, NothingTaken);

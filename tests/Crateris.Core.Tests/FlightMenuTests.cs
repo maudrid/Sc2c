@@ -44,12 +44,14 @@ public class FlightMenuTests
         Assert.Equal(OrbitMenuItem.Starmap, menu.Selected);
         // Cancel on the first page does nothing (DoMenuChooser passes it on; the menus ignore it).
         Assert.Equal(MenuOutcome.None, menu.Press(MenuKey.Cancel));
-        // The star map and the game menu come later; Navigate is back to flight.
+        // The star map comes later; the Game menu opens the game menu (stage 6a item 3); Navigate is back to flight.
         Assert.Equal(MenuOutcome.NotYet, menu.Press(MenuKey.Select));
         Assert.False(menu.Offers(OrbitMenuItem.Starmap));
         menu.Press(MenuKey.Down);
         menu.Press(MenuKey.Down);
-        Assert.Equal((OrbitMenuItem.GameMenu, MenuOutcome.NotYet), (menu.Selected, menu.Press(MenuKey.Select)));
+        Assert.Equal((OrbitMenuItem.GameMenu, MenuOutcome.GameMenu), (menu.Selected, menu.Press(MenuKey.Select)));
+        Assert.True(menu.Offers(OrbitMenuItem.GameMenu));
+        Assert.Equal(OrbitMenuItem.GameMenu, menu.Selected);   // the menu stays, under the game menu
         menu.Press(MenuKey.Down);
         Assert.Equal((OrbitMenuItem.Navigate, MenuOutcome.CloseMenu), (menu.Selected, menu.Press(MenuKey.Select)));
     }

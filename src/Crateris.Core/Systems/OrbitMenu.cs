@@ -38,7 +38,7 @@ public enum MenuOutcome
     Moved,
     /// <summary>UQM refuses this here (MENU_SOUND_FAILURE): scanning a shielded world, landing on a gas giant.</summary>
     Refused,
-    /// <summary>The entry works in a later stage (the starmap, the game menu, a guest's roster).</summary>
+    /// <summary>The entry works in a later stage (the starmap, a guest's roster).</summary>
     NotYet,
     /// <summary>A scan started (see <see cref="OrbitMenu.Scan"/>).</summary>
     ScanStarted,
@@ -58,6 +58,9 @@ public enum MenuOutcome
 
     /// <summary>The hyperspace or system menu's Navigate: the menu closes, back to flight (<see cref="FlightMenu"/>).</summary>
     CloseMenu,
+
+    /// <summary>Game menu: the game menu opens over the menu (stage 6a item 3: <see cref="Systems.GameMenu"/>).</summary>
+    GameMenu,
 }
 
 /// <summary>
@@ -233,6 +236,8 @@ public sealed class OrbitMenu : ShipMenu
                 return MenuOutcome.Moved;
             case OrbitMenuItem.Navigate:
                 return MenuOutcome.LeaveOrbit;
+            case OrbitMenuItem.GameMenu:
+                return MenuOutcome.GameMenu;   // GameOptions (stage 6a item 3)
             case OrbitMenuItem.ExitScan:
                 CloseScan();
                 return MenuOutcome.Moved;

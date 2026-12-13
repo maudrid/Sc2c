@@ -1322,13 +1322,15 @@ public sealed partial class GameWorld
 
     /// <summary>
     /// A docked player's key on their starbase screen (DoStarBase, DoOutfit,
-    /// DoShipyard), run here as their client sends it. <paramref name="save"/>
-    /// is set when the host chose Save/Load (a guest is refused it: only
-    /// the host saves). What the key did; None if not docked or paused.
+    /// DoShipyard), run here as their client sends it. <paramref name="gameMenu"/>
+    /// is set when the player chose Save/Load (UQM's GameOptions): their
+    /// game menu opens (stage 6a item 3; <see cref="Starbase.StarbaseMenu.GameMenus"/>
+    /// tells their client), a guest's too, whose Save and Load it refuses.
+    /// What the key did; None if not docked or paused.
     /// </summary>
-    public Starbase.OutfitOutcome StarbaseKey(string id, Crateris.Core.Systems.MenuKey key, out bool save)
+    public Starbase.OutfitOutcome StarbaseKey(string id, Crateris.Core.Systems.MenuKey key, out bool gameMenu)
     {
-        save = false;
+        gameMenu = false;
         if (StoryPaused || Held || Story is null || Find(id) is not { Present: true, Ship.Visit: { AtMenu: true, Menu: { } m } visit } player)
             return Starbase.OutfitOutcome.None;
         var outcome = Starbase.OutfitOutcome.None;
@@ -1373,18 +1375,20 @@ public sealed partial class GameWorld
                 }
                 return outcome;
             case Starbase.StarbaseScreen.Outfit:
-                // GameOptions: the host saves; a guest has no save of their own.
-                outcome = m.Outfit!.Key(key, canSave: player.IsHost);
+                // Save/Load: GameOptions, the player's game menu (stage 6a item 3).
+                outcome = m.Outfit!.Key(key);
                 m.Drew(StarbaseShipOf(player), m.Outfit.TakeOps());   // with the ship as this key left it
                 break;
             case Starbase.StarbaseScreen.Shipyard:
-                outcome = m.Yard!.Key(key, canSave: player.IsHost);
+                outcome = m.Yard!.Key(key);
                 m.Drew(StarbaseShipOf(player), m.Yard.TakeOps());
                 break;
             default:
                 return outcome;   // the talk's replies come as their own messages
         }
-        save = outcome == Starbase.OutfitOutcome.SaveLoad;
+        gameMenu = outcome == Starbase.OutfitOutcome.SaveLoad;
+        if (gameMenu)
+            m.GameMenus++;
         if (outcome == Starbase.OutfitOutcome.Refused)
             m.Refusals++;
         else if (outcome == Starbase.OutfitOutcome.Left)

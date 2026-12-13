@@ -31,8 +31,8 @@ namespace Crateris.Game;
 /// (Escape: in a battle, a retreat), special (a battle's special) and none are held for their frames;
 /// up, down, select, cancel, pageup, pagedown, menuleft and menuright press a menu key once as their step starts (the orbit
 /// menu's and its Manifest's roster's, the hyperspace and system menus' (cancel opens them in flight; stage 3c item 8), the starbase's and its shipyard's, the host's pick screen's in a battle with fleet
-/// ships; menuleft and menuright are the menus' left and right), give opens or closes the giving screen,
-/// pause is the host's pause key),
+/// ships, the game menu's and "Really Quit?"'s (stage 6a item 3); menuleft and menuright are the menus' left and
+/// right), give opens or closes the giving screen, pause is the host's pause key, f10 asks "Really Quit?"),
 /// --first-run-use FILE (the first-run screen acts as if the player chose
 /// that file), --quit-after FRAMES, --quit-after-join FRAMES (host), --report FILE (write what happened as JSON),
 /// --save FILE (the game saved to this file, not to an autosave; a relative path, a bare name too, is from Godot's
@@ -122,10 +122,11 @@ namespace Crateris.Game;
 /// which it offers for the newest autosave only; a headless host quits with code 5 instead, as it does without it),
 /// --start-site X:Y (the landing site starts at this scan map pixel, not the middle: a script can't move it),
 /// --save-screen save|load[:FRAME] (host: the Save or Load screen opens at that frame, 48 if not given, as the game
-/// menu will open it, stage 6a item 3; stage 6a item 2), --save-screen-keys KEYS (its keys, one a frame from the frame
-/// after: up, down, left, right, pageup, pagedown, select, cancel, escape, home, end, delete, backspace and type:TEXT,
-/// TEXT's characters typed one a frame, separated by commas; a save goes to the --saves folder's slot, or fails as
-/// UQM's does, "Unable to save game!", from a testing start without --saves),
+/// menu opens it; stage 6a item 2), --save-screen-keys KEYS (host: the keys of the save/load screen up, opened by
+/// --save-screen or by the game menu, stage 6a item 3, which a --script drives: one a frame from the frame after it
+/// opens, through each screen opened in turn: up, down, left, right, pageup, pagedown, select, cancel, escape, home,
+/// end, delete, backspace and type:TEXT, TEXT's characters typed one a frame, separated by commas; a save goes to the
+/// --saves folder's slot, or fails as UQM's does, "Unable to save game!", from a testing start without --saves),
 /// --show-report RESOURCE[:ENTRY] (shows that lander report, its first entry or the one given, as if the player's lander had found it: on the screen when the game starts in orbit, with --start-orbit; else a notice).
 /// --start-at, --start-quasispace, --start-orbit, --start-visit, --start-docked, --start-battle, --start-encounter and --start-ending never load an autosave:
 /// a new game unless --load names one (then they apply to it), saved only to a --save file or a --saves folder (none in the user folder);
@@ -406,12 +407,10 @@ public sealed class Options
                 default: throw new ArgumentException($"Unknown option {args[i]}");
             }
         }
-        if (saveScreenKeys is not null && saveScreen is null)
-            throw new ArgumentException("--save-screen-keys needs --save-screen");
-        if (saveScreen is not null)
+        if (saveScreen is not null || saveScreenKeys is not null)
         {
             if (o.Join)
-                throw new ArgumentException("--save-screen is the host's");
+                throw new ArgumentException("--save-screen and --save-screen-keys are the host's");
             o.SaveScreen = SaveScreenScript.Parse(saveScreen, saveScreenKeys);
         }
         if (o.StartAt != null && o.StartOrbit != null)

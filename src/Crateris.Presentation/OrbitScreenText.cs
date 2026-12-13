@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Attack on Crateris contributors.
 // Ported from The Ur-Quan Masters 0.8.0 (src/uqm/planets/scan.c
 // PrintCoarseScanPC, PrintScanTitlePC; src/uqm/menu.c DrawPCMenu,
-// DrawPCMenuFrame, DrawMenuStateStrings; src/uqm/colors.h),
+// DrawPCMenuFrame, DrawMenuStateStrings; src/uqm/colors.h; src/uqm/confirm.c
+// DrawConfirmationWindow; src/libs/graphics/widgets.c DrawShadowedBox),
 // Copyright Paul Reiche, Fred Ford and Toys for Bob, Inc. 1992-2002.
 //
 // This program is free software; you can redistribute it and/or modify
@@ -90,6 +91,15 @@ public sealed class OrbitScreenText
     /// <summary>A menu entry's words: GAME_STRING (MAINMENU_STRING_BASE + PM_ALT_...).</summary>
     public string MenuEntry(OrbitMenuItem item) => _strings[GameStrings.MainMenuBase + PmAltScan + (int)item];
 
+    /// <summary>The game menu's first entry (PM_SAVE_GAME in menustat.h); the others follow it in <see cref="GameMenuItem"/>'s order.</summary>
+    public const int PmSaveGame = 13;
+
+    /// <summary>A game menu entry's words: GAME_STRING (MAINMENU_STRING_BASE + PM_SAVE_GAME + ...).</summary>
+    public string GameMenuEntry(GameMenuItem item) => _strings[GameStrings.MainMenuBase + PmSaveGame + (int)item];
+
+    /// <summary>"Really Quit?", "Yes" and "No" (QUITMENU_STRING_BASE + 0, 1, 2).</summary>
+    public string QuitMenu(int index) => _strings[GameStrings.QuitMenuBase + index];
+
     /// <summary>The title, centred at the top of the space screen in MicroFont (PrintCoarseScanPC).</summary>
     public DrawnText Title(string title) =>
         new(Micro, Micro.Layout(title, IpGeometry.ScreenWidth >> 1, 13, TextAlign.Center), TitleColor);
@@ -141,7 +151,15 @@ public sealed class OrbitScreenText
     /// status area's coordinates: the area filled, the framed box centred in
     /// it, a bar behind the selected entry, and each entry in StarConFont.
     /// </summary>
-    public DrawnMenu Menu(IReadOnlyList<OrbitMenuItem> items, int selected, bool highlight = true)
+    public DrawnMenu Menu(IReadOnlyList<OrbitMenuItem> items, int selected, bool highlight = true) =>
+        Menu(items.Select(MenuEntry).ToList(), selected, highlight);
+
+    /// <summary>The game menu (DoGameOptions' DrawMenuStateStrings (PM_SAVE_GAME, ...)), drawn as every PC menu is.</summary>
+    public DrawnMenu GameMenu(GameMenuItem selected) =>
+        Menu(Core.Systems.GameMenu.Items.Select(GameMenuEntry).ToList(), (int)selected);
+
+    /// <summary>A PC menu of these words, as <see cref="Menu(IReadOnlyList{OrbitMenuItem}, int, bool)"/>.</summary>
+    public DrawnMenu Menu(IReadOnlyList<string> items, int selected, bool highlight = true)
     {
         var rects = new List<DrawnRect>();
         var texts = new List<DrawnText>();
@@ -167,10 +185,50 @@ public sealed class OrbitScreenText
             bool isSelected = highlight && i == selected;
             if (isSelected)
                 rects.Add(new DrawnRect(x, baseY - MenuEntryHeight + 2, w, MenuEntryHeight - 1, MenuSelectedBackground));
-            texts.Add(new DrawnText(StarCon, StarCon.Layout(MenuEntry(items[i]), baseX, baseY),
+            texts.Add(new DrawnText(StarCon, StarCon.Layout(items[i], baseX, baseY),
                 isSelected ? MenuSelectedText : MenuText));
             baseY += MenuEntryHeight;
         }
+        return new DrawnMenu(rects, texts);
+    }
+
+    /// <summary>CONFIRM_WIN_WIDTH and CONFIRM_WIN_HEIGHT (confirm.c).</summary>
+    public const int ConfirmWidth = 80, ConfirmHeight = 22;
+
+    public static readonly Rgb ShadowBoxBackground = Rgb.From15(0x14, 0x14, 0x14);  // SHADOWBOX_BACKGROUND_COLOR (MENU_BACKGROUND_COLOR, LTGRAY_COLOR)
+    public static readonly Rgb ShadowBoxMedium = Rgb.From15(0x10, 0x10, 0x10);      // SHADOWBOX_MEDIUM_COLOR
+    public static readonly Rgb ShadowBoxDark = Rgb.From15(0x08, 0x08, 0x08);        // SHADOWBOX_DARK_COLOR
+    public static readonly Rgb ConfirmText = Rgb.From15(0x06, 0x06, 0x06);          // MENU_TEXT_COLOR (VDKGRAY_COLOR)
+    public static readonly Rgb ConfirmHighlight = Rgb.From15(0x1F, 0x1F, 0x00);     // MENU_HIGHLIGHT_COLOR
+
+    /// <summary>
+    /// "Really Quit?" as DrawConfirmationWindow draws it, in the whole
+    /// screen's coordinates: DrawShadowedBox's box in the screen's middle,
+    /// the question centred in StarConFont 8 pixels below its top, and Yes
+    /// and No 10 below that at its width's quarter and three quarters, the
+    /// answer lit (<paramref name="yes"/>) in the highlight colour.
+    /// </summary>
+    public DrawnMenu ConfirmQuit(bool yes)
+    {
+        int x = (UqmCanvas.ScreenWidth - ConfirmWidth) >> 1, y = (UqmCanvas.ScreenHeight - ConfirmHeight) >> 1;
+        int w = ConfirmWidth, h = ConfirmHeight;
+        // DrawShadowedBox: the dark box 2 out, the medium one from the corner, its bottom line a pixel out and a
+        // pixel at its top right, then the background.
+        var rects = new List<DrawnRect>
+        {
+            new(x - 2, y - 2, w + 4, h + 4, ShadowBoxDark),
+            new(x, y, w + 2, h + 2, ShadowBoxMedium),
+            new(x - 1, y + h + 1, w + 2, 1, ShadowBoxMedium),
+            new(x + w + 1, y - 1, 1, 1, ShadowBoxMedium),   // its height still the line's 1, as widgets.c leaves it
+            new(x, y, w, h, ShadowBoxBackground),
+        };
+        int bx = x + (w >> 1), by = y + 8;
+        var texts = new List<DrawnText>
+        {
+            new(StarCon, StarCon.Layout(QuitMenu(0), bx, by, TextAlign.Center), ConfirmText),
+            new(StarCon, StarCon.Layout(QuitMenu(1), x + (w >> 2), by + 10, TextAlign.Center), yes ? ConfirmHighlight : ConfirmText),
+            new(StarCon, StarCon.Layout(QuitMenu(2), x + (w >> 2) + (w >> 1), by + 10, TextAlign.Center), yes ? ConfirmText : ConfirmHighlight),
+        };
         return new DrawnMenu(rects, texts);
     }
 }

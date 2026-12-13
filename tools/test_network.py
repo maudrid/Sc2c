@@ -79,6 +79,16 @@ opens the Save screen (--save-screen), names slot 2 and saves to it in a
 empty slot and, on slot 2, says loading into the running game comes with
 item 4; a testing start without --saves (with or without --save) can't save to a slot ("Unable to
 save game!"), writing nothing.
+
+The game menu (stage 6a item 3): five hosts, each in a --saves folder of
+its own, open the game menu with a --script from the hyperspace menu, the
+system menu, the orbit menu, the encounter screen and the starbase's
+Save/Load, choose Save and name a slot (--save-screen-keys), the solo
+host's world held meanwhile; each slot's summary reads back with its
+place. Then a host and guest G: G's Save and Load are refused in words,
+the host's game menu holds nothing with G in, and the host's F10 "Really
+Quit?" answered Yes ends the game, saving the autosave, G told the host
+closed it.
 """
 
 import json
@@ -825,6 +835,69 @@ def main():
           and not any(os.path.exists(os.path.join(root, f)) for root, _, files in os.walk(xdg) for f in files
                       if f.startswith("slot-")),
           "a testing start with --save but no --saves can't save to a slot either, and writes none")
+
+    # The game menu (stage 6a item 3): saving from each way to it, a solo
+    # host's world held while it's up; each slot's summary read back.
+    menu_runs = [
+        # name, port, start options, the script to the Save screen, the slot (the cursor moved down from slot 0),
+        # the summary's activity and star
+        ("menu-hyper", "24731", ["--start-at", "1752:1450"], "none:24,cancel:2,down:2,down:2,select:2,select:2", 0,
+         "hyperspace", None),
+        ("menu-system", "24732", ["--start-orbit", "82:3"],
+         "none:24,up:2,select:2,none:60,cancel:2,down:2,down:2,select:2,select:2", 1, "interplanetary", 82),
+        ("menu-orbit", "24733", ["--start-orbit", "82:3"], "none:24,down:2,down:2,down:2,select:2,select:2", 2,
+         "planet_orbit", 82),
+        ("menu-encounter", "24734", ["--start-encounter", "spathi", "--start-at", "1752:1450"],
+         "none:120,up:2,select:2,select:2", 3, "hyperspace", None),
+        ("menu-starbase", "24735", ["--start-docked"],
+         "none:24,down:2,select:2,none:24,down:2,down:2,select:2,select:2", 4, "starbase", 82),
+    ]
+    procs = []
+    for name, port, opts, script, slot, _, _ in menu_runs:
+        keys = ",".join(["down"] * slot + ["select", "type:" + name, "select"])
+        procs.append(start(out, name, "--host", "--no-upnp", "--port", port, "--name", "Host", "--id", "host",
+                           *opts, "--saves", os.path.join(out, name), "--script", script,
+                           "--save-screen-keys", keys, "--quit-after", "240",
+                           env=dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-" + name))))
+    for p in procs:
+        p.wait(timeout=120)
+    for (name, _, _, _, slot, activity, star), p in zip(menu_runs, procs):
+        hl = [line.split("] ", 1)[1] for line in report(out, name)["log"]]
+        path = os.path.join(out, name, f"slot-{slot:02d}.json")
+        summary = None
+        if os.path.exists(path):
+            with open(path) as f:
+                summary = json.load(f).get("summary")
+        check(p.returncode == 0 and any(l.startswith("The game menu, from ") for l in hl)
+              and f'Saved the game in slot {slot}, named "{name}"' in hl and "The game menu closed, the game saved" in hl
+              and "The game waits while the host is in the game menu" in hl and "The game goes on" in hl,
+              f"{name}: the host saved to slot {slot} from the game menu, the world held meanwhile")
+        check(summary is not None and summary["name"] == name and summary["activity"] == activity
+              and summary["star"] == star and summary["players"] == ["Host"],
+              f"{name}: slot {slot}'s summary reads back: {activity}" + (f" at star {star}" if star is not None else ""))
+    # A host and guest G: G's refusals, no hold with G in, the host's F10 quit.
+    menu_saves = os.path.join(out, "menu-quit")
+    hostq = start(out, "menu-host", "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
+                  "--start-at", "1752:1450", "--saves", menu_saves,
+                  "--script", "none:96,cancel:2,down:2,down:2,select:2,none:24,cancel:2,f10:2,menuleft:2,select:2",
+                  "--quit-after", "600", env=dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-menu-quit")))
+    time.sleep(1.5)
+    guestg = start(out, "menu-guest", "--join", "127.0.0.1", "--port", PORT, "--name", "G", "--id", "guest-g",
+                   "--script", "none:48,cancel:2,down:2,down:2,select:2,select:2,down:2,select:2",
+                   "--quit-after", "600")
+    hostq.wait(timeout=90)
+    guestg.wait(timeout=90)
+    hq = [line.split("] ", 1)[1] for line in report(out, "menu-host")["log"]]
+    rg = report(out, "menu-guest")
+    gq = [line.split("] ", 1)[1] for line in rg["log"]]
+    check("Game menu: Save: Only the host saves the game." in gq and "Game menu: Load: Only the host loads a game." in gq,
+          "G's game menu refused its Save and Load in words")
+    check(any(l.startswith("The game menu, from ") for l in hq) and "The game waits while the host is in the game menu" not in hq,
+          "the host's game menu held nothing with G in")
+    check(hostq.returncode == 0 and "Really Quit? (F10)" in hq and "The host quits: the game ends" in hq
+          and any(f.startswith("auto-") for f in os.listdir(menu_saves)) if os.path.isdir(menu_saves) else False,
+          "the host's F10 Really Quit? answered Yes ended the game, the autosave saved")
+    check(rg["status"] == "The host closed the game.", "G was told the host closed the game")
 
     print(f"\nlogs and reports in {out}")
     if failures:

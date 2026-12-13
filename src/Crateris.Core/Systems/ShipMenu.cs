@@ -44,10 +44,11 @@ public abstract class ShipMenu
     /// <summary>
     /// Whether an entry does something in this stage for anyone. The others
     /// are shown but say they come later (<see cref="MenuOutcome.NotYet"/>).
-    /// The Roster is the host's (<see cref="Offers"/>).
+    /// The Roster is the host's (<see cref="Offers"/>); the Game menu opens
+    /// since stage 6a item 3 (<see cref="MenuOutcome.GameMenu"/>).
     /// </summary>
     public static bool Available(OrbitMenuItem item) => item is not
-        (OrbitMenuItem.Starmap or OrbitMenuItem.GameMenu or OrbitMenuItem.Roster);
+        (OrbitMenuItem.Starmap or OrbitMenuItem.Roster);
 
     /// <summary>
     /// Whether an entry does something for this player: those
@@ -266,10 +267,12 @@ public abstract class ShipMenu
 /// the Manifest as orbit's (Cargo, Devices, the host's Roster, Exit).
 /// Navigate closes it, back to flight; cancel on the first page does
 /// nothing (DoMenuChooser passes it on, and the menus ignore it), on the
-/// Manifest goes back to it. The star map and the game menu say they come
-/// later (the star map is a stage of its own, question 8; saving stays at
-/// the starbase). The player's own screen, as orbit's: the world goes on
-/// meanwhile (the ship gets no keys).
+/// Manifest goes back to it. The star map says it comes
+/// later (the star map is a stage of its own, question 8); the Game menu
+/// opens the game menu (stage 6a item 3: <see cref="Systems.GameMenu"/>,
+/// the session's), the hyperspace or system menu under it. The player's
+/// own screen, as orbit's: the world goes on meanwhile (the ship gets no
+/// keys; a solo host's world is held while the game menu is up).
 /// </summary>
 public sealed class FlightMenu : ShipMenu
 {
@@ -304,7 +307,12 @@ public sealed class FlightMenu : ShipMenu
             case MenuKey.Select:
                 if (ChooseManifest(Selected) is { } chosen)
                     return chosen;
-                return Selected == OrbitMenuItem.Navigate ? MenuOutcome.CloseMenu : MenuOutcome.NotYet;
+                return Selected switch
+                {
+                    OrbitMenuItem.Navigate => MenuOutcome.CloseMenu,
+                    OrbitMenuItem.GameMenu => MenuOutcome.GameMenu,
+                    _ => MenuOutcome.NotYet,
+                };
         }
         return MenuOutcome.None;
     }

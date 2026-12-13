@@ -311,4 +311,15 @@ public class SaveScreenScriptTests
         foreach (var (mode, keys) in new[] { ("quit", ""), ("save:0", ""), ("save:x", ""), ("save:1:2", ""), ("save", "jump"), ("save", "type:") })
             Assert.Throws<ArgumentException>(() => SaveScreenScript.Parse(mode, keys));
     }
+
+    [Fact]
+    public void TheKeysAloneAreForTheScreensTheGameMenuOpens()
+    {
+        // Stage 6a item 3: --save-screen-keys without --save-screen gives its keys to the screens a --script's game
+        // menu opens; nothing opens on its own.
+        var k = SaveScreenScript.Parse(null, "select,type:A,select");
+        Assert.Null(k.Saving);
+        Assert.Equal(new (SaveKey?, string?)[] { (SaveKey.Select, null), (null, "A"), (SaveKey.Select, null) }, k.Steps);
+        Assert.Throws<ArgumentException>(() => SaveScreenScript.Parse(null, "jump"));
+    }
 }

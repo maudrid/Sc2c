@@ -85,7 +85,7 @@ public enum PlayerScreen
 /// and the status text. The Godot layer feeds it keys, time and snapshots,
 /// and draws what it says.
 /// </summary>
-public sealed class PlayerSession
+public sealed partial class PlayerSession
 {
     /// <summary>How long a notice shows, in seconds.</summary>
     public const double NoticeSeconds = 6;
@@ -484,6 +484,7 @@ public sealed class PlayerSession
         FollowRescue();
         UpdateOrbitMenu();
         UpdateFlightMenu();
+        UpdateGameMenu();
         // The Devices list follows the story the host sends while it's
         // open (another player's talk or lander can change what the group
         // carries; in UQM only using a device could, which leaves the list).
@@ -586,17 +587,20 @@ public sealed class PlayerSession
     {
         UpdateOrbitMenu();   // so a key on the first frame in orbit reaches the menu
         UpdateFlightMenu();
+        UpdateGameMenu();
         ShipInput input;
         if (_script != null)
         {
-            input = _script.Next(out var press, out bool give, out bool pause);
+            input = _script.Next(out var press, out bool give, out bool pause, out bool quit);
             _pausePressed |= pause;
             if (give)
                 ToggleTrade();
+            if (quit)
+                AskQuit();   // F10
             if (press is MenuKey key)
                 PressMenu(key);
-            if (Trade is not null || Rescue is not null || FlightMenu is not null)
-                input = ShipInput.None;   // the ship waits while the giving or rescue screen or the menu is open, as with keys
+            if (Trade is not null || Rescue is not null || FlightMenu is not null || GameMenu is not null || QuitBox is not null)
+                input = ShipInput.None;   // the ship waits while the giving or rescue screen or a menu is open, as with keys
         }
         else
         {
@@ -605,7 +609,7 @@ public sealed class PlayerSession
             if (_waitForRelease && keys == ShipInput.None)
                 _waitForRelease = false;
             input = Me?.Activity is Activity.Orbit or Activity.Talk or Activity.Starbase || StoryPaused || Trade is not null
-                    || Screen == PlayerScreen.BattleWon || FlightMenu is not null
+                    || Screen == PlayerScreen.BattleWon || FlightMenu is not null || GameMenu is not null || QuitBox is not null
                     || Rescue is not null || _waitForRelease
                 ? ShipInput.None : keys;   // on the surface, the lander's keys
         }
@@ -894,7 +898,7 @@ public sealed class PlayerSession
     /// its encounter screen (<see cref="MeetingView.OffersChoice"/>) the
     /// menu keys choose Hail or Attack (<see cref="EncounterCursor"/>), sent
     /// once (<see cref="TakeEncounterChoice"/>), or for the host the game
-    /// menu (which comes in a later stage); the screen is drawn since item 11,
+    /// menu (since stage 6a item 3); the screen is drawn since item 11,
     /// its choices said in the status lines.
     /// </summary>
     public MeetingView? Meeting { get; private set; }
@@ -1038,8 +1042,8 @@ public sealed class PlayerSession
     // At the encounter screen the menu keys move over the entries (up and
     // down, round, as DoMenuChooser) and choose (select): Hail or Attack is
     // one choice a meeting, which the host makes (held through its pause);
-    // the host's game menu says it comes later, as orbit's does, and leaves
-    // the screen up.
+    // the host's Game menu opens the game menu over the screen, which stays
+    // up under it (stage 6a item 3).
     private void PressEncounter(MenuKey key)
     {
         if (Meeting is not { OffersChoice: true } m || _chosenMeeting == m.Id)
@@ -1057,7 +1061,7 @@ public sealed class PlayerSession
                 EncounterCursor = entries[(at + 1) % entries.Length];
                 break;
             case MenuKey.Select when EncounterCursor == EncounterEntry.GameMenu:
-                Notify("Game menu comes in a later stage.");
+                OpenGameMenu(GameMenuFrom.Encounter);   // DoSelectAction's ATTACK + 1: GameOptions (stage 6a item 3)
                 break;
             case MenuKey.Select:
                 var action = EncounterCursor == EncounterEntry.Attack ? EncounterAction.Attack : EncounterAction.Hail;
@@ -1118,7 +1122,10 @@ public sealed class PlayerSession
             Notify($"The commander is talking with {view.Busy}.");
         if (view is null && Starbase is not null)
             _starbaseKeys.Clear();
+        bool gameMenu = view is not null && view.GameMenus > (Starbase?.GameMenus ?? int.MaxValue);
         Starbase = view;
+        if (gameMenu)
+            OpenGameMenu(GameMenuFrom.Starbase);   // outfitting's or the shipyard's Save/Load: GameOptions (stage 6a item 3)
     }
 
     /// <summary>The keys pressed on the starbase screen since the last call, to send to the host.</summary>
@@ -1167,7 +1174,9 @@ public sealed class PlayerSession
             CloseTrade();
             return;
         }
-        if (HostPaused)
+        if (GameMenu is not null || QuitBox is not null)
+            Notify("Close the menu first.");   // the game menu or "Really Quit?" (the solo host's world held under it)
+        else if (HostPaused)
             Notify(Gift.Why(TradeRefusal.HostPaused));
         else if (StoryPaused)
             Notify(Gift.Why(TradeRefusal.Paused));
@@ -1504,6 +1513,12 @@ public sealed class PlayerSession
     /// </summary>
     public void PressMenu(MenuKey key, bool repeat = false)
     {
+        // "Really Quit?" takes every key first, over whatever it was asked over (stage 6a item 3).
+        if (QuitBox is { } box)
+        {
+            PressQuit(box, key, repeat);
+            return;
+        }
         if (Screen == PlayerScreen.Intro)
         {
             // The intro's slides take the menu keys, as the ending's do (the endgame plan's item 9).
@@ -1517,6 +1532,13 @@ public sealed class PlayerSession
             // does anything under the game over screen (a menu, a talk, the rescue or giving screen: none is drawn).
             if (Won && !repeat)
                 _endingKeys.Enqueue(key);
+            return;
+        }
+        // The game menu, over the menu or screen it was opened from (stage 6a item 3).
+        UpdateGameMenu();
+        if (GameMenu is { } gameMenu)
+        {
+            PressGameMenu(gameMenu, key, repeat);
             return;
         }
         if (JourneyShown is not null && Rescue is null && Trade is null && !TalkShown)
@@ -1622,6 +1644,8 @@ public sealed class PlayerSession
             Log("Leaving orbit");
             _leaveFrames = LeaveFrames;
         }
+        if (outcome == MenuOutcome.GameMenu)
+            OpenGameMenu(GameMenuFrom.Orbit);
         // A key can finish the last scan type: log it as when it runs out.
         NoteScanEnd();
     }
@@ -1659,6 +1683,9 @@ public sealed class PlayerSession
         _rosterSaid = menu.Roster;   // the key's message is for the roster as it left it
         switch (outcome)
         {
+            case MenuOutcome.GameMenu:
+                OpenGameMenu(menu.InSystem ? GameMenuFrom.System : GameMenuFrom.Hyperspace);
+                break;
             case MenuOutcome.CloseMenu:
                 FlightMenu = null;
                 _waitForRelease = true;   // the key that chose Navigate isn't the ship's
@@ -1729,7 +1756,8 @@ public sealed class PlayerSession
     /// since before it opened, firing, mustn't pick the flagship under the
     /// cursor, for good; UQM's own menu would take it).
     /// </summary>
-    public bool IgnoresRepeatedSelect => Talk is not null || Picking || Meeting is { OffersChoice: true };
+    public bool IgnoresRepeatedSelect => Talk is not null || Picking || Meeting is { OffersChoice: true } || GameMenu is not null
+        || QuitBox is not null;
 
     // The roster's lit ship and what to do, in words (its drawing is stage 4b item 10's).
     private string RosterMessage(RosterMenu roster, MenuOutcome outcome)
@@ -1949,8 +1977,10 @@ public sealed class PlayerSession
     public IReadOnlyList<string> StatusLines()
     {
         var lines = new List<string> { "Attack on Crateris", Status, Notice };
-        if (HostPaused)
+        if (HostPaused && !WorldHeldForMenu)
             lines.Add(Me?.IsHost == true ? "PAUSED - P or Pause: go on" : "PAUSED by the host");
+        // The game menu and "Really Quit?" (stage 6a item 3), over the screen's own lines.
+        lines.AddRange(GameMenuLines());
         if (Snapshot != null)
         {
             lines.Add($"Date {Snapshot.Year:D4}-{Snapshot.Month:D2}-{Snapshot.Day:D2}");
@@ -2059,12 +2089,13 @@ public sealed class PlayerSession
             lines.Add("P or Pause: pause the game");
         if (!onLog)
             lines.Add("F1: about and credits");
+        lines.Add("F10: quit");
         return lines.Where(l => !string.IsNullOrEmpty(l)).ToList();
     }
 
     private static readonly string[] StarbaseItems = { "Talk to the commander", "Outfit the ship", "The shipyard", "Leave" };
-    private static readonly string[] OutfitItems = { "Fuel", "Modules", "Save game", "Exit" };
-    private static readonly string[] YardItems = { "Crew", "Save game", "Exit" };
+    private static readonly string[] OutfitItems = { "Fuel", "Modules", "Save/Load", "Exit" };
+    private static readonly string[] YardItems = { "Crew", "Save/Load", "Exit" };
 
     /// <summary>A module's name, in words (the status panel's, listing the outfitting menu as its keys' help, row 45).</summary>
     public static string ModuleName(byte piece) => piece switch
