@@ -31,7 +31,7 @@ python3 -m unittest discover -s tools/extract  # data checks
 godot --path game                              # play: the title, then the main menu
 ```
 
-The game needs the UQM 0.8.0 content, which it downloads on first start (with your click). Then it shows UQM's title and main menu: New Game hosts a new game (the host screen shows the address and port friends join with) or joins a friend's (type their address, port and your name), Load Game loads a saved one, and every game ends back at the menu. `godot --path game -- --host` hosts at once (the newest autosave) and `godot --path game -- --join ADDRESS` joins a friend's game, skipping the menu (`docs/how-to-try/menus.md`). `python3 tools/test_network.py` uses that copy, or the package named by `CRATERIS_CONTENT`.
+The game needs the UQM 0.8.0 content, which it downloads on first start (with your click). Then it shows UQM's title and main menu: New Game hosts a new game (the host screen shows the address and port friends join with) or joins a friend's (type their address, port and your name), Load Game loads a saved one, Setup sets the window, the flight and battle keys, your name and the network port (kept in `settings.json` in Godot's user folder), and every game ends back at the menu. `godot --path game -- --host` hosts at once (the newest autosave) and `godot --path game -- --join ADDRESS` joins a friend's game, skipping the menu (`docs/how-to-try/menus.md`). `python3 tools/test_network.py` uses that copy, or the package named by `CRATERIS_CONTENT`.
 
 ## Documents
 

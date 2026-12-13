@@ -1272,7 +1272,7 @@ def main():
     with open(os.path.join(out, "gave-up-settings.json")) as f:
         gave_settings = json.load(f)
     check(gave_settings["join_address"] == "127.0.0.1" and gave_settings["join_port"] == int(PORT)
-          and rgu["settings"]["saves"] == 2,
+          and rgu["settings"]["saves"] == 1,   # once (its --id: no id made; the second Connect the same join)
           "the join screen's Connect kept the address and the port in the guest's settings file")
 
     # Back to the main menu at a game's end (stage 6a item 5): a host whose

@@ -2,7 +2,7 @@
 
 Stage 6a brings UQM's menus: the save slots, the save/load screen, the game menu, loading into a running game, the main menu, joining from it and Setup. This page grows with each item as it's built; the plan, with every decision, is `docs/plans/stage-6.md`; what differs from UQM is in `docs/differences.md`.
 
-So far: the save slots and their summaries (item 1), the save/load screen (item 2), the game menu that opens it (item 3), loading into a running game (item 4), the main menu with the program's flow (item 5) and its join and host screens (item 6).
+So far: the save slots and their summaries (item 1), the save/load screen (item 2), the game menu that opens it (item 3), loading into a running game (item 4), the main menu with the program's flow (item 5), its join and host screens (item 6) and Setup with the settings file (item 7).
 
 ## Set up
 
@@ -20,7 +20,7 @@ CRATERIS_CONTENT=~/Downloads/uqm-0.8.0-content.uqm python3 tools/run_tests.py   
 CRATERIS_CONTENT=~/Downloads/uqm-0.8.0-content.uqm python3 tools/test_network.py
 ```
 
-The save/load screen's drawing is checked call for call against UQM's own (`tests/golden/gameopt-screens.json`, recorded by running UQM's `PickGame` with each drawing call written down: `python3 tools/extract/golden_uqm.py --uqm ../uqm-0.8.0/sc2 --content PATH --only gameopt` records it again). Its keys are in `SaveScreenTests`, `TextEntryTests`, `SaveScreenKeysTests` and `SaveScreenScriptTests` (topic `world`), its drawing in `SaveScreenDrawingTests` (topic `drawing`). The network test saves to a slot of a scratch `--saves` folder from the Save screen and reads the slot's summary back, opens the Load screen on it, and checks that a testing start without `--saves` can't save to a slot, with a `--save` file or without. The game menu's keys, "Really Quit?" and the solo host's hold are in `GameMenuTests` (topic `world`), its drawing in `OrbitScreenTextTests` (topic `content`); the network test saves from the game menu opened in each of its five places and reads each slot's place back, has a guest's Save and Load refused, a guest quit, and ends a game with the host's F10. The main menu's model (the title, the fades, the wrap, the idle timeout, the entries, New Game's choice) is in `MainMenuTests` (topic `world`), its drawing in `MainMenuDrawingTests` (topic `content`); the network test starts with no options and drives the menu with `--menu-script` (a new game hosted, quit and another started in the same process, a load, Quit, the idle credits), leaves a lost game's game over by a script's Select, and has a guest's credits run on to its menu after the host's end. The join and host screens' models are in `JoinScreenTests` and `HostScreenTests` (topic `world`, with the main menu's part in `MainMenuTests`), their drawing in `JoinScreenDrawingTests` (topic `content`); the network test's fifth player joins a full game from the join screen and is told so there, its Select going back to the menu, its version-mismatched guest Z ends at its menu saying the mismatch, and each game hosted from the menu shows the host screen first.
+The save/load screen's drawing is checked call for call against UQM's own (`tests/golden/gameopt-screens.json`, recorded by running UQM's `PickGame` with each drawing call written down: `python3 tools/extract/golden_uqm.py --uqm ../uqm-0.8.0/sc2 --content PATH --only gameopt` records it again). Its keys are in `SaveScreenTests`, `TextEntryTests`, `SaveScreenKeysTests` and `SaveScreenScriptTests` (topic `world`), its drawing in `SaveScreenDrawingTests` (topic `drawing`). The network test saves to a slot of a scratch `--saves` folder from the Save screen and reads the slot's summary back, opens the Load screen on it, and checks that a testing start without `--saves` can't save to a slot, with a `--save` file or without. The game menu's keys, "Really Quit?" and the solo host's hold are in `GameMenuTests` (topic `world`), its drawing in `OrbitScreenTextTests` (topic `content`); the network test saves from the game menu opened in each of its five places and reads each slot's place back, has a guest's Save and Load refused, a guest quit, and ends a game with the host's F10. The main menu's model (the title, the fades, the wrap, the idle timeout, the entries, New Game's choice) is in `MainMenuTests` (topic `world`), its drawing in `MainMenuDrawingTests` (topic `content`); the network test starts with no options and drives the menu with `--menu-script` (a new game hosted, quit and another started in the same process, a load, Quit, the idle credits), leaves a lost game's game over by a script's Select, and has a guest's credits run on to its menu after the host's end. The join and host screens' models are in `JoinScreenTests` and `HostScreenTests` (topic `world`, with the main menu's part in `MainMenuTests`), their drawing in `JoinScreenDrawingTests` (topic `content`); the network test's fifth player joins a full game from the join screen and is told so there, its Select going back to the menu, its version-mismatched guest Z ends at its menu saying the mismatch, and each game hosted from the menu shows the host screen first. The settings (the file, a bad one, the key mapping) are in `ClientSettingsTests`, Setup's keys and drawing in `SetupScreenTests` (topic `world`, with the main menu's part in `MainMenuTests`); every network test run has a settings file of its own (`--settings`), one changes the keys, name, port and UPnP in Setup and then hosts on that port, one hosts with that file and `--port`, `--name` and `--no-upnp` (the file unchanged), and the join screen's Connect keeps the address and port.
 
 ## The save/load screen (item 2)
 
@@ -113,7 +113,7 @@ godot --path game
 - **Up and Down** move the cursor, wrapping round the five. Left and Right do nothing but count as a key; Esc does nothing.
 - **New Game** asks "Host or join?": Left, Right, Up or Down choose, Enter answers, Esc goes back. **Host** fades out and starts a new game, the host screen first (item 6, below), then the intro (Esc ends it). **Join** opens the join screen (item 6, below).
 - **Load Game** fades out to the Load screen (item 2) with its autosaves' page (Up from slot 0). A save picked is hosted (no intro), the host screen first; Esc goes back to the menu, the cursor on New Game.
-- **Super Melee** and **Setup** say they come in a later stage (6d, item 7), in a box as UQM's popups; Enter or Esc closes it.
+- **Super Melee** says it comes in a later stage (6d), in a box as UQM's popups; Enter or Esc closes it. **Setup** opens Setup (item 7, below).
 - **Quit** fades to black and ends the program, asking nothing. Closing the window ends it from anywhere.
 - Leave the menu alone for 20 seconds: after a second's wait it fades to black, shows the title and plays the credits (without the out-takes; Enter or Esc ends them at once), then the menu again on New Game.
 
@@ -139,7 +139,7 @@ hosts a new game from the menu (a `select` closing the host screen, item 6), qui
 
 ## The join and host screens (item 6)
 
-**Join.** At the main menu choose New Game, then Join: the join screen opens over the menu, in the look of UQM's Super Melee network dialog. Its lines are Host (the host's address), Port, Name, "Connect to remote host" and "Cancel"; Port starts as `--port` (or 24642), Name as `--name` (or your system's user name), and each opening after the first starts from what you last typed.
+**Join.** At the main menu choose New Game, then Join: the join screen opens over the menu, in the look of UQM's Super Melee network dialog. Its lines are Host (the host's address), Port, Name, "Connect to remote host" and "Cancel"; Host and Port start as the last join's (kept in the settings, item 7; Port `--port` if given, else the settings' port, 24642 by default), Name as `--name` (or Setup's name, or your system's user name), and each opening after the first starts from what you last typed.
 
 - **Up and Down** move between the lines, wrapping. **Enter** on Host, Port or Name types in it: the text gets a lit box and a cursor at its end; type, Backspace, Delete, Home, End, Left and Right edit; Enter keeps the text, Esc puts it back as it was. A line holds up to 48 bytes.
 - The Host line takes `ADDRESS` or `ADDRESS:PORT` (an IPv6 address bare, or `[ADDRESS]:PORT`); a port given there replaces the Port line's.
@@ -147,7 +147,7 @@ hosts a new game from the menu (a `select` closing the host screen, item 6), qui
 - A refusal or a failure is said in a box on the join screen: the game full (with the host's number of players), a version mismatch, the player already connected, the game over, a bad name, the host unreachable or gone. Enter or Esc goes back to the main menu.
 - **Cancel**, or Esc on the lines, goes back to the main menu.
 
-A name longer than a line holds (`--name` takes up to 64 characters) shows cut, but joins whole unless you change the line. The name you type is yours for the rest of the run (the settings file that keeps it comes with Setup, item 7). `--join ADDRESS[:PORT]` still joins at once, skipping the menu.
+A name longer than a line holds (`--name` takes up to 64 characters) shows cut, but joins whole unless you change the line. The name you type is yours from then on: Connect keeps it in the settings, with the address and port (item 7). `--join ADDRESS[:PORT]` still joins at once, skipping the menu.
 
 **Host.** Whenever you host from the main menu (New Game's Host, or a save picked on Load Game) the host screen shows over black before the game: the port, up to three of this computer's addresses that friends on your network join with (`ADDRESS:PORT`), and what the router said to UPnP: "Asking the router to open the port...", then the port opened with the address friends on the internet join with, or that no router answered or it refused (forward the port by hand). With `--no-upnp` it says UPnP is off. The game has started underneath (friends can join already); alone, its world waits, as under the game menu, and a new game's intro plays once you close the screen with Enter or Esc. `--host` skips the menu and the host screen; the status line says the same things as before.
 
@@ -178,3 +178,33 @@ XDG_DATA_HOME=/tmp/crateris-xdg godot --headless --path game -- --no-upnp --port
 ```
 
 logs "The host screen: Hosting on port 24900. / Friends on your network join with / ..." and, alone, "The game waits while the host has the host screen up" until its `select`. A testing run (headless, or with `--report`) at the host screen with no `--menu-script` key left ends there.
+
+## Setup and the settings (item 7)
+
+At the main menu choose **Setup**: it opens at once over the menu, with five lines, Display, Controls, Player, Network and Quit Setup. Up and Down move (wrapping), Enter opens a page, Esc goes to Quit Setup and takes it; leaving puts you back on the menu's Setup. Each page ends with Done (Esc takes it), back on the main page.
+
+- **Display**: windowed or fullscreen, the window's scale (100% to 200% of 1024 by 768), show FPS (the frame rate in the top right corner). Left and Right move the highlight, Enter chooses it, as UQM's. **F11** toggles fullscreen anywhere for the run, as UQM's, without saving it; Setup shows the window as it is.
+- **Controls**: thrust, turn left, turn right, weapon, special and escape, three keys each (`-` an empty one). Left and Right choose a key, Enter waits for the new key (the next you press: it leaves any control that had it), Delete clears it. F1, F2, F3, F10, F11, P, Pause and T are the game's own and are refused. **Default keys** puts back Up, Left, Right, Enter Space Ctrl, Shift and Escape. The keys apply in flight, on a planet and in battle; the menus keep theirs.
+- **Player**: the name (empty: your system's user name) and the player id; Enter types in them as on the join screen.
+- **Network**: the port you host on (and the join screen's Port) and UPnP.
+
+Leaving Setup applies what changed and writes it to the settings file, `settings.json` in Godot's user folder (on Linux `~/.local/share/godot/app_userdata/Attack on Crateris/settings.json`; `--settings FILE` uses another, for testing). The file also keeps the player id (made at the first start: it used to be `player-id.txt`) and the join screen's last address and port. `--name`, `--id`, `--port` and `--no-upnp` hold for their run over the settings and are never written into them; Setup says so beside the line ("--port 24714 holds for this run").
+
+A settings file that can't be read (not JSON, or a field out of range: try `echo '{"port": 0}' > /tmp/crateris-bad.json` and `--settings /tmp/crateris-bad.json`) leaves the defaults for the run: the log says why, a box over the main menu says "The settings couldn't be read: the defaults are used. Setup says why.", and Setup shows the reason at the top. The file isn't written over until you leave Setup with a change; then it is kept beside as `settings.json.STAMP.bad`.
+
+Headless, `--menu-script` drives Setup with the same steps as the join screen, and `bind:NAME` gives the key a control waits for (Godot's key names: `W`, `Kp 8`, `Ctrl`, `Space`). With `CRATERIS_CONTENT` set (a scratch user folder has no content):
+
+```
+XDG_DATA_HOME=/tmp/crateris-xdg godot --headless --path game -- --settings /tmp/crateris-settings.json --saves /tmp/crateris-saves \
+  --skip-intro --menu-script "key,down,down,down,select,down,select,select,bind:W,cancel,down,select,select,type:Tester,select,cancel,down,select,select,backspace,backspace,backspace,backspace,backspace,type:24713,select,down,left,select,cancel,cancel,down,select" \
+  --report /tmp/crateris-setup.json
+```
+
+sets thrust to W, the name to Tester, the port to 24713 and UPnP off, logs each step ("Setup: Controls: > Thrust: W [slot 1] <  ..."), and on Quit Setup "Setup left: ..." and "Settings saved (Setup): /tmp/crateris-settings.json"; then Quit. The report's `settings` has the file, what was read and saved and the run's own name, id, port and UPnP. Host with that file:
+
+```
+XDG_DATA_HOME=/tmp/crateris-xdg godot --headless --path game -- --host --skip-intro --settings /tmp/crateris-settings.json \
+  --save /tmp/crateris-setup-host.json --quit-after 48
+```
+
+says "Hosting on port 24713." as Tester; with `--port 24714 --name Cli` it hosts on 24714 as Cli, the file unchanged.
