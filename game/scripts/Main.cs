@@ -1361,7 +1361,7 @@ public partial class Main : Node2D
         _inputDelay = _welcome.InputDelayFrames;
         _connected = true;
         _introJoinAsked = false;
-        _status = $"Playing in the game at {Protocol.AddressText(_options.Address)}:{_options.Port}.";
+        _status = $"Playing in the game at {Protocol.AddressText(_options.Address)}:{_options.JoinTargetPort}.";
         // The rejoin after the host's load (stage 6a item 4) says so with what came of it.
         _player?.Notify(_rejoiningLoad ? $"{Protocol.LoadedNotice} {_welcome.Message}" : _welcome.Message);
         _rejoiningLoad = false;
