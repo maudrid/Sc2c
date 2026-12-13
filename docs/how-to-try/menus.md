@@ -2,7 +2,7 @@
 
 Stage 6a brings UQM's menus: the save slots, the save/load screen, the game menu, loading into a running game, the main menu, joining from it and Setup. This page grows with each item as it's built; the plan, with every decision, is `docs/plans/stage-6.md`; what differs from UQM is in `docs/differences.md`.
 
-So far: the save slots and their summaries (item 1), the save/load screen (item 2), the game menu that opens it (item 3), loading into a running game (item 4) and the main menu with the program's flow (item 5).
+So far: the save slots and their summaries (item 1), the save/load screen (item 2), the game menu that opens it (item 3), loading into a running game (item 4), the main menu with the program's flow (item 5) and its join and host screens (item 6).
 
 ## Set up
 
@@ -20,7 +20,7 @@ CRATERIS_CONTENT=~/Downloads/uqm-0.8.0-content.uqm python3 tools/run_tests.py   
 CRATERIS_CONTENT=~/Downloads/uqm-0.8.0-content.uqm python3 tools/test_network.py
 ```
 
-The save/load screen's drawing is checked call for call against UQM's own (`tests/golden/gameopt-screens.json`, recorded by running UQM's `PickGame` with each drawing call written down: `python3 tools/extract/golden_uqm.py --uqm ../uqm-0.8.0/sc2 --content PATH --only gameopt` records it again). Its keys are in `SaveScreenTests`, `TextEntryTests`, `SaveScreenKeysTests` and `SaveScreenScriptTests` (topic `world`), its drawing in `SaveScreenDrawingTests` (topic `drawing`). The network test saves to a slot of a scratch `--saves` folder from the Save screen and reads the slot's summary back, opens the Load screen on it, and checks that a testing start without `--saves` can't save to a slot, with a `--save` file or without. The game menu's keys, "Really Quit?" and the solo host's hold are in `GameMenuTests` (topic `world`), its drawing in `OrbitScreenTextTests` (topic `content`); the network test saves from the game menu opened in each of its five places and reads each slot's place back, has a guest's Save and Load refused, a guest quit, and ends a game with the host's F10. The main menu's model (the title, the fades, the wrap, the idle timeout, the entries, New Game's choice) is in `MainMenuTests` (topic `world`), its drawing in `MainMenuDrawingTests` (topic `content`); the network test starts with no options and drives the menu with `--menu-script` (a new game hosted, quit and another started in the same process, a load, Quit, the idle credits), leaves a lost game's game over by a script's Select, and has a guest's credits run on to its menu after the host's end.
+The save/load screen's drawing is checked call for call against UQM's own (`tests/golden/gameopt-screens.json`, recorded by running UQM's `PickGame` with each drawing call written down: `python3 tools/extract/golden_uqm.py --uqm ../uqm-0.8.0/sc2 --content PATH --only gameopt` records it again). Its keys are in `SaveScreenTests`, `TextEntryTests`, `SaveScreenKeysTests` and `SaveScreenScriptTests` (topic `world`), its drawing in `SaveScreenDrawingTests` (topic `drawing`). The network test saves to a slot of a scratch `--saves` folder from the Save screen and reads the slot's summary back, opens the Load screen on it, and checks that a testing start without `--saves` can't save to a slot, with a `--save` file or without. The game menu's keys, "Really Quit?" and the solo host's hold are in `GameMenuTests` (topic `world`), its drawing in `OrbitScreenTextTests` (topic `content`); the network test saves from the game menu opened in each of its five places and reads each slot's place back, has a guest's Save and Load refused, a guest quit, and ends a game with the host's F10. The main menu's model (the title, the fades, the wrap, the idle timeout, the entries, New Game's choice) is in `MainMenuTests` (topic `world`), its drawing in `MainMenuDrawingTests` (topic `content`); the network test starts with no options and drives the menu with `--menu-script` (a new game hosted, quit and another started in the same process, a load, Quit, the idle credits), leaves a lost game's game over by a script's Select, and has a guest's credits run on to its menu after the host's end. The join and host screens' models are in `JoinScreenTests` and `HostScreenTests` (topic `world`, with the main menu's part in `MainMenuTests`), their drawing in `JoinScreenDrawingTests` (topic `content`); the network test's fifth player joins a full game from the join screen and is told so there, its Select going back to the menu, its version-mismatched guest Z ends at its menu saying the mismatch, and each game hosted from the menu shows the host screen first.
 
 ## The save/load screen (item 2)
 
@@ -111,8 +111,8 @@ godot --path game
 (With no content the first-run content screen comes first, as before.) The title shows for 3 seconds, or until a key, then the screen goes black for half a second and UQM's main menu fades in: New Game, Load Game, Super Melee, Setup and Quit, the entry under the cursor lit (its lit frame; UQM's flashing comes with the visual-fidelity pass), and "v0.8.0" in the tiny font at the bottom right.
 
 - **Up and Down** move the cursor, wrapping round the five. Left and Right do nothing but count as a key; Esc does nothing.
-- **New Game** asks "Host or join?": Left, Right, Up or Down choose, Enter answers, Esc goes back. **Host** fades out and starts a new game, the intro first (Esc ends it). **Join** says joining a friend's game comes in a later stage (item 6); Enter or Esc closes it.
-- **Load Game** fades out to the Load screen (item 2) with its autosaves' page (Up from slot 0). A save picked is hosted (no intro); Esc goes back to the menu, the cursor on New Game.
+- **New Game** asks "Host or join?": Left, Right, Up or Down choose, Enter answers, Esc goes back. **Host** fades out and starts a new game, the host screen first (item 6, below), then the intro (Esc ends it). **Join** opens the join screen (item 6, below).
+- **Load Game** fades out to the Load screen (item 2) with its autosaves' page (Up from slot 0). A save picked is hosted (no intro), the host screen first; Esc goes back to the menu, the cursor on New Game.
 - **Super Melee** and **Setup** say they come in a later stage (6d, item 7), in a box as UQM's popups; Enter or Esc closes it.
 - **Quit** fades to black and ends the program, asking nothing. Closing the window ends it from anywhere.
 - Leave the menu alone for 20 seconds: after a second's wait it fades to black, shows the title and plays the credits (without the out-takes; Enter or Esc ends them at once), then the menu again on New Game.
@@ -122,7 +122,7 @@ godot --path game
 - The game over's words: Enter or Esc.
 - The victory: after the ending's slides and the credits.
 - The game menu's Quit or F10, "Really Quit?" answered Yes: the host's game saves its autosave, closes the server and lets the guests go.
-- A guest whose host has gone is told "The host closed the game." in a box over the menu; a refused join says why the same way.
+- A guest whose host has gone is told "The host closed the game." in a box over the menu; a refused `--join` says why the same way (a join from the join screen says it on the join screen: item 6, below).
 - A guest watching the game over or the credits keeps them when the host goes, and comes to the menu at their end.
 
 From the menu a new game or a load starts afresh in the same program. Try it: Host a new game, end the intro, press F10, Left and Enter; at the menu choose Load Game and pick the autosave (A1) to carry on.
@@ -131,8 +131,50 @@ The command-line options skip the menu and start as before: `--host` (alone it l
 
 ```
 XDG_DATA_HOME=/tmp/crateris-xdg godot --headless --path game -- --saves /tmp/crateris-saves --skip-intro \
-  --menu-script "key,select,select,down,select,up,select" --save-screen-keys "up,select" \
+  --menu-script "key,select,select,select,down,select,select,up,select" --save-screen-keys "up,select" \
   --script "none:48,f10:1,menuleft:1,select:1" --quit-after 2400
 ```
 
-hosts a new game from the menu, quits it back to the menu, loads its autosave from Load Game, quits that too and ends with Quit. `--credits-speed N` runs the credits N times as fast (testing; the network test's guest watches its credits run on after the host's end).
+hosts a new game from the menu (a `select` closing the host screen, item 6), quits it back to the menu, loads its autosave from Load Game (another `select` for its host screen), quits that too and ends with Quit. `--credits-speed N` runs the credits N times as fast (testing; the network test's guest watches its credits run on after the host's end).
+
+## The join and host screens (item 6)
+
+**Join.** At the main menu choose New Game, then Join: the join screen opens over the menu, in the look of UQM's Super Melee network dialog. Its lines are Host (the host's address), Port, Name, "Connect to remote host" and "Cancel"; Port starts as `--port` (or 24642), Name as `--name` (or your system's user name), and each opening after the first starts from what you last typed.
+
+- **Up and Down** move between the lines, wrapping. **Enter** on Host, Port or Name types in it: the text gets a lit box and a cursor at its end; type, Backspace, Delete, Home, End, Left and Right edit; Enter keeps the text, Esc puts it back as it was. A line holds up to 48 bytes.
+- The Host line takes `ADDRESS` or `ADDRESS:PORT` (an IPv6 address bare, or `[ADDRESS]:PORT`); a port given there replaces the Port line's.
+- **Connect to remote host** checks what you typed (an address, a port from 1 to 65535, a name) and says a problem in a box (Enter or Esc back). Then "Connecting to ADDRESS:PORT..." shows with "Press Esc to cancel.": Esc gives it up, back on the lines. When the host welcomes you the screen closes at once and the game shows (your first join's intro, if it's your first time in that game).
+- A refusal or a failure is said in a box on the join screen: the game full (with the host's number of players), a version mismatch, the player already connected, the game over, a bad name, the host unreachable or gone. Enter or Esc goes back to the main menu.
+- **Cancel**, or Esc on the lines, goes back to the main menu.
+
+The name you type is yours for the rest of the run (the settings file that keeps it comes with Setup, item 7). `--join ADDRESS[:PORT]` still joins at once, skipping the menu.
+
+**Host.** Whenever you host from the main menu (New Game's Host, or a save picked on Load Game) the host screen shows over black before the game: the port, up to three of this computer's addresses that friends on your network join with (`ADDRESS:PORT`), and what the router said to UPnP: "Asking the router to open the port...", then the port opened with the address friends on the internet join with, or that no router answered or it refused (forward the port by hand). With `--no-upnp` it says UPnP is off. The game has started underneath (friends can join already); alone, its world waits, as under the game menu, and a new game's intro plays once you close the screen with Enter or Esc. `--host` skips the menu and the host screen; the status line says the same things as before.
+
+Try it with two programs, a host from its menu and a guest from its join screen:
+
+```
+godot --path game -- --port 24901
+godot --path game -- --port 24901 --name Gus
+```
+
+On the first choose New Game, Host, and read the host screen; Enter. On the second choose New Game, Join, type `127.0.0.1` in Host and choose Connect to remote host. Start a third with the same `--name` and `--id` as the second (`--id guest-g` on both) to see a refusal on the join screen ("That player is already connected.").
+
+Headless, the join screen takes `--menu-script`'s keys, with `pageup`, `pagedown`, `home`, `end`, `delete`, `backspace` and `type:TEXT` (TEXT's characters one a frame) for the text entries; while it connects the script waits for the host's answer. For instance, with a host from the command line:
+
+```
+XDG_DATA_HOME=/tmp/crateris-xdg-h godot --headless --path game -- --host --no-upnp --port 24901 --skip-intro \
+  --save /tmp/crateris-h.json --quit-after 600 &
+XDG_DATA_HOME=/tmp/crateris-xdg-g godot --headless --path game -- --no-upnp --port 24901 --skip-intro --name Gus --id guest-g \
+  --menu-script "key,select,right,select,select,type:127.0.0.1,select,down,down,select,backspace,backspace,type:ster,select,down,select,up,select" \
+  --script "none:48,f10:1,menuleft:1,select:1" --report /tmp/crateris-g.json --quit-after 900
+```
+
+joins as "Gster" (the name edited on the join screen), quits back to the menu and ends with Quit. With `--id host` (the host's own id) on the guest and `--menu-script "key,select,right,select,select,type:127.0.0.1,select,up,up,select,select"` the join is refused on the join screen, its Select goes back to the menu, and the run ends there with code 1; the report's `menu.join_said` has the refusal. A host from the menu shows the host screen, which a `select` closes:
+
+```
+XDG_DATA_HOME=/tmp/crateris-xdg godot --headless --path game -- --no-upnp --port 24900 --skip-intro --saves /tmp/crateris-saves \
+  --menu-script "key,select,select,select,up,select" --script "none:48,f10:1,menuleft:1,select:1" --quit-after 1200
+```
+
+logs "The host screen: Hosting on port 24900. / Friends on your network join with / ..." and, alone, "The game waits while the host has the host screen up" until its `select`. A testing run (headless, or with `--report`) at the host screen with no `--menu-script` key left ends there.
