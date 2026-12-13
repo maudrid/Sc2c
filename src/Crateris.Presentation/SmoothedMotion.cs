@@ -64,17 +64,6 @@ public sealed class SmoothedMotion
     }
 
     /// <summary>
-    /// Everything forgotten, as new: the next position is taken whatever
-    /// its frame (the host's load in the session, stage 6a item 4, starts
-    /// the frames again from the save's, which may be lower).
-    /// </summary>
-    public void Reset()
-    {
-        _samples.Clear();
-        _view = null;
-    }
-
-    /// <summary>
     /// The position to draw at a (fractional) world frame time, normally
     /// from a <see cref="PlaybackClock"/>: at most the newest frame, about a
     /// frame behind it.

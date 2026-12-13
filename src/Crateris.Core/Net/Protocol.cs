@@ -267,7 +267,7 @@ public static class Protocol
     /// number too, so neither side takes the old game's for the new one's,
     /// and so does every welcome (<see cref="Welcome.Game"/>), which a client
     /// joining after a load takes up; a guest's device use and its answer
-    /// carry it as well (UseDevice's second argument, DeviceUsed's third).
+    /// carry it as well (UseDevice's second argument, DeviceUsed's second).
     public const int Version = 51;
     public const int DefaultPort = 24642;
 

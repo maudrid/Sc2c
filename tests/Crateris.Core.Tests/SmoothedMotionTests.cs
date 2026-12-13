@@ -100,27 +100,20 @@ public class SmoothedMotionTests
     public void AResetTakesTheLowerFramesOfALoadedGame()
     {
         // The host's load in the session (stage 6a item 4) starts the frames again from the save's, maybe lower:
-        // without a reset the clock and the motion drop them as late, the ships frozen until the old frame is passed.
+        // without a reset the clock drops them as late, the ships frozen until the old frame is passed. (The system
+        // view's ships' motions are thrown away at a load, SystemView.Reset: a new one takes any frame.)
         var clock = new PlaybackClock();
-        var motion = new SmoothedMotion();
         for (long f = 500; f <= 504; ++f)
-        {
             clock.Observe(f);
-            motion.Add(f, f, 0, "sol");
-        }
         clock.Advance(1);
         clock.Observe(100);
-        motion.Add(100, 7, 7, "sol");
         Assert.True(clock.Time > 500);   // dropped, as late
-        Assert.Equal(504, motion.Newest);
         clock.Reset();
-        motion.Reset();
         Assert.Equal(0, clock.Time);
-        Assert.Equal(-1, motion.Newest);
         clock.Observe(100);
-        motion.Add(100, 7, 7, "sol");
         Assert.Equal(100 - PlaybackClock.Delay, clock.Time);
-        Assert.Equal(100, motion.Newest);
+        var motion = new SmoothedMotion();
+        motion.Add(100, 7, 7, "sol");
         motion.Add(101, 9, 7, "sol");
         clock.Observe(101);
         clock.Advance(1);
