@@ -29,8 +29,9 @@ namespace Crateris.Game;
 /// own end: the game is torn down first (the host's autosave saved, the
 /// server or the connection closed, the UPnP forwarding taken back, every
 /// view reset), so the next one starts afresh in the same process. A
-/// headless run's keys come from --menu-script; one at the menu with none
-/// left ends there.
+/// testing run's keys come from --menu-script; a headless one, or one with
+/// --report, at the menu (or its Load screen) with none left ends there,
+/// and the frame limit between games exits with the last game's code.
 /// </summary>
 public partial class Main
 {
@@ -40,7 +41,7 @@ public partial class Main
     private bool _menuGame;           // the game running was started by the main menu (no testing start)
     private int _gameNumber;          // counts the games ended, so a timer of a game gone does nothing to the next
     private int _gamesStarted, _menuVisits;
-    private int _menuExitCode;        // a headless run ending at the menu: 1 if the last game ended in a failure
+    private int _menuExitCode;        // a testing run ending at the menu (no key left, the frame limit): 1 after a failed game
     private Dictionary<string, object?>? _lastGameReport;
 
     // --menu-script: the next step, the frames a wait has left, the phase seen and the frame it was first seen.
@@ -139,12 +140,12 @@ public partial class Main
         // (code 1 if the game before it ended in a failure), its report written.
         if (EndsWithNoKey && menu.Phase == MainMenuPhase.Menu && !MenuScripted)
         {
-            Log("The main menu, with no key to press (headless): the program ends");
+            Log("The main menu, with no key to press (a testing run): the program ends");
             Finish(_menuExitCode);
         }
         else if (EndsWithNoKey && menu.Phase == MainMenuPhase.Load && SaveScreenUp && !SaveScriptKeysLeft && !_loadPending)
         {
-            Log("The main menu's Load screen, with no key to press (headless): the program ends");
+            Log("The main menu's Load screen, with no key to press (a testing run): the program ends");
             Finish(_menuExitCode);
         }
     }
@@ -332,7 +333,8 @@ public partial class Main
     /// go: "The host closed the game."), the UPnP forwarding taken back,
     /// every view reset and hidden, the keys held taken; then the menu,
     /// saying <paramref name="why"/> if given. <paramref name="code"/> is
-    /// the exit code of a headless run that ends at the menu.
+    /// the exit code of a testing run that ends at the menu (headless or
+    /// with --report and no key left, or at its frame limit).
     /// </summary>
     private void EndGame(string? why, int code)
     {
@@ -369,11 +371,11 @@ public partial class Main
         _menuExitCode = code;
         Log($"{(wasHost ? "The host's game" : "The game")} is over: the main menu{(why is not null ? $" ({why})" : "")}");
         OpenMainMenu(MainMenu.AfterGame(why));
-        // A headless run with no key left to press would stay at the menu for ever: it ends as the game does (as before
-        // the main menu, so its report and exit code are the game's: 1 after a failure).
+        // A testing run (headless, or with --report) with no key left to press would stay at the menu for ever: it ends as
+        // the game does (as before the main menu, so its report and exit code are the game's: 1 after a failure).
         if (EndsWithNoKey && !MenuScripted)
         {
-            Log("The main menu, with no key to press (headless): the program ends");
+            Log("The main menu, with no key to press (a testing run): the program ends");
             Finish(code);
         }
     }

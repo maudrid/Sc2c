@@ -994,7 +994,9 @@ public partial class Main : Node2D
     }
 
     // The version this build's handshake says it is: its own, but for --hello-version (testing the mismatch).
-    private int _handshakeVersion => _options.HelloVersion ?? Protocol.Version;
+    // A game the main menu started is the player's own: its own version, whatever the command line said (stage 6a
+    // item 5's review round 2).
+    private int _handshakeVersion => _menuGame ? Protocol.Version : _options.HelloVersion ?? Protocol.Version;
 
     private void SendWelcome(long peer, Protocol.Welcome welcome) =>
         ((SceneMultiplayer)Multiplayer).SendBytes(Protocol.EncodeHandshake(welcome, _handshakeVersion), (int)peer, MultiplayerPeer.TransferModeEnum.Reliable);

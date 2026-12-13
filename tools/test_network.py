@@ -424,7 +424,7 @@ def main():
     # (Since stage 6a item 5 its game then ends at the main menu, where a headless run with no key ends.)
     check(closed >= 0 and rd["status"] == "The host closed the game."
           and lines[closed + 1:] == ["The game is over: the main menu (The host closed the game.)",
-                                     "The main menu, with no key to press (headless): the program ends"],
+                                     "The main menu, with no key to press (a testing run): the program ends"],
           "nothing happened on D after the host closed the game but its going back to the main menu")
 
     # Snapshots are deltas from what each guest has (stage 2b, item 4).
@@ -1164,7 +1164,7 @@ def main():
     hl15 = [line.split("] ", 1)[1] for line in h15["log"]]
     v3l = [line.split("] ", 1)[1] for line in rv3["log"]]
     check(hosting and host15.returncode == 0 and "Credits: run through" in hl15
-          and "The credits are over: the game ends" in hl15 and hl15[-1] == "The main menu, with no key to press (headless): the program ends"
+          and "The credits are over: the game ends" in hl15 and hl15[-1] == "The main menu, with no key to press (a testing run): the program ends"
           and "The host's game is over: the main menu" in hl15,
           "the host's credits ended by its Select once run through: back at the main menu")
     gone3 = v3l.index("The host has gone; the game's end stays") if "The host has gone; the game's end stays" in v3l else None
