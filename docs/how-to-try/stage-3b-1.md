@@ -29,7 +29,7 @@ What should happen: every topic passes and none is skipped (2,384 tests in 16 to
 
 ## Keys
 
-Flying, as before: the arrows turn and thrust. At the encounter screen, up and down move between Hail and Attack (and, for the host, Game menu), Enter chooses; the status lines show the cursor ("> Hail <   Attack     Game menu"). The game menu isn't built: choosing it says "Game menu comes in a later stage." and leaves the screen up (a guest has Hail and Attack only). In a talk, as in stage 3a: Esc skips the alien's lines and then shows the summary, Left plays them again, up and down choose a reply, Enter says it. On the battle-won screen any key held hurries its fades, and Esc pressed afresh ends it.
+Flying, as before: the arrows turn and thrust. At the encounter screen, up and down move between Hail and Attack (and, for the host, Game menu), Enter chooses; the status lines show the cursor ("> Hail <   Attack     Game menu"). Game menu opens the game menu over the screen, which stays up under it (since stage 6a item 3, (`docs/how-to-try/menus.md`); a guest has Hail and Attack only). In a talk, as in stage 3a: Esc skips the alien's lines and then shows the summary, Left plays them again, up and down choose a reply, Enter says it. On the battle-won screen any key held hurries its fades, and Esc pressed afresh ends it.
 
 ## Play it: the drone at Earth
 
@@ -115,7 +115,7 @@ Each is a row of `docs/differences.md`:
 
 - **Five races.** Only the Ur-Quan (and drone), Kohr-Ah, Ilwrath, Spathi and Slylandro probes fly and talk; the rest, their homeworlds and the Melnorme's trading are 3b-2's (built: `docs/how-to-try/stage-3b-2.md`).
 - **What isn't drawn.** The encounter screen's menu and message line, and the battle-won screen's status area (its frame, the resource units counting up), are the status lines'; the host's fleet ships aren't drawn in the battle-won screen's pick frame; the port has no hyperspace radar, so the groups' radar blips aren't drawn; the talk's opening fade (`SetCommIntroMode`) isn't sent (since stage 3c item 2 it is, and a fade-in is drawn: `docs/how-to-try/stage-3c.md`; the crossfades still cut).
-- **The game menu** at the host's encounter screen comes in a later stage.
+- **The game menu** at the host's encounter screen came with stage 6a item 3 (`docs/how-to-try/menus.md`).
 - **Nothing moves the spheres** in 3b-1: the races' growth and missions are 3c's events (they run since its items 1, 3 and 4: `docs/how-to-try/stage-3c.md`).
 - **No sound or music**, as before.
 

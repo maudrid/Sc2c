@@ -24,9 +24,11 @@ namespace Crateris.Game;
 /// (item 3), or by the testing entry --save-screen. Saving writes the
 /// host's game to the slot picked (<see cref="SaveSlots"/>); loading a save
 /// into the running game comes with item 4, so a load picked shows
-/// "Loading . . ." and goes back to the list, saying so. A solo host's game
-/// is held while it's up (item 3: <see cref="HostSession.MenuHold"/>); with
-/// guests it runs on; the host's ship takes no keys while the screen is up.
+/// "Loading . . ." and goes back to the list, saying so. Opened from the
+/// game menu, a solo host's game is held while it's up (item 3:
+/// <see cref="HostSession.MenuHold"/>); with guests, or opened by
+/// --save-screen, it runs on; the host's ship takes no keys while the
+/// screen is up.
 /// The game menu's quit and "Really Quit?" are here too.
 /// </summary>
 public partial class Main

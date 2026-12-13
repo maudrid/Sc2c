@@ -85,10 +85,11 @@ its own, open the game menu with a --script from the hyperspace menu, the
 system menu, the orbit menu, the encounter screen and the starbase's
 Save/Load, choose Save and name a slot (--save-screen-keys), the solo
 host's world held meanwhile; each slot's summary reads back with its
-place. Then a host and guest G: G's Save and Load are refused in words,
-the host's game menu holds nothing with G in, and the host's F10 "Really
-Quit?" answered Yes ends the game, saving the autosave, G told the host
-closed it.
+place. Then a host and guests G and H, the host's script waiting on them
+(guests:N): G's Save and Load are refused in words, the host's game menu
+holds nothing with guests in, G's "Really Quit?" answered Yes ends its
+game (a disconnect), and once G has gone the host's F10 "Really Quit?"
+answered Yes ends the game, saving the autosave, H told the host closed it.
 """
 
 import json
@@ -870,34 +871,47 @@ def main():
                 summary = json.load(f).get("summary")
         check(p.returncode == 0 and any(l.startswith("The game menu, from ") for l in hl)
               and f'Saved the game in slot {slot}, named "{name}"' in hl and "The game menu closed, the game saved" in hl
-              and "The game waits while the host is in the game menu" in hl and "The game goes on" in hl,
+              and 'The game waits while the host has the game menu or "Really Quit?" up' in hl and "The game goes on" in hl,
               f"{name}: the host saved to slot {slot} from the game menu, the world held meanwhile")
         check(summary is not None and summary["name"] == name and summary["activity"] == activity
               and summary["star"] == star and summary["players"] == ["Host"],
               f"{name}: slot {slot}'s summary reads back: {activity}" + (f" at star {star}" if star is not None else ""))
-    # A host and guest G: G's refusals, no hold with G in, the host's F10 quit.
+    # A host and guests G and H: G's refusals, no hold with guests in, G's
+    # quit (a disconnect), the host's F10 quit. The host's script waits on
+    # its guests (guests:N), not on time: its game menu opens once both have
+    # joined, and its quit comes once G has gone.
     menu_saves = os.path.join(out, "menu-quit")
     hostq = start(out, "menu-host", "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
                   "--start-at", "1752:1450", "--saves", menu_saves,
-                  "--script", "none:96,cancel:2,down:2,down:2,select:2,none:24,cancel:2,f10:2,menuleft:2,select:2",
-                  "--quit-after", "600", env=dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-menu-quit")))
+                  "--script", "guests:2,cancel:2,down:2,down:2,select:2,none:24,cancel:2,guests:1,none:2,"
+                              "f10:2,menuleft:2,select:2",
+                  "--quit-after", "2400", env=dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-menu-quit")))
     time.sleep(1.5)
+    # G's script starts as it joins; its escort undocks for 48 frames first.
     guestg = start(out, "menu-guest", "--join", "127.0.0.1", "--port", PORT, "--name", "G", "--id", "guest-g",
-                   "--script", "none:48,cancel:2,down:2,down:2,select:2,select:2,down:2,select:2",
-                   "--quit-after", "600")
-    hostq.wait(timeout=90)
-    guestg.wait(timeout=90)
+                   "--script", "none:96,cancel:2,down:2,down:2,select:2,select:2,down:2,select:2,cancel:2,"
+                               "f10:2,menuleft:2,select:2",
+                   "--quit-after", "2400")
+    guesth = start(out, "menu-guest-h", "--join", "127.0.0.1", "--port", PORT, "--name", "H", "--id", "guest-h",
+                   "--quit-after", "2400")
+    hostq.wait(timeout=180)
+    guestg.wait(timeout=180)
+    guesth.wait(timeout=180)
     hq = [line.split("] ", 1)[1] for line in report(out, "menu-host")["log"]]
     rg = report(out, "menu-guest")
     gq = [line.split("] ", 1)[1] for line in rg["log"]]
+    rh = report(out, "menu-guest-h")
     check("Game menu: Save: Only the host saves the game." in gq and "Game menu: Load: Only the host loads a game." in gq,
           "G's game menu refused its Save and Load in words")
-    check(any(l.startswith("The game menu, from ") for l in hq) and "The game waits while the host is in the game menu" not in hq,
-          "the host's game menu held nothing with G in")
+    check(any(l.startswith("The game menu, from ") for l in hq) and not any(l.startswith("The game waits while the host has") for l in hq),
+          "the host's game menu held nothing with guests in")
+    check(guestg.returncode == 0 and "Really Quit? Yes: the game ends" in gq and "Quitting: the game ends" in gq
+          and any("guest-g" in l and "left" in l for l in hq),
+          "G's Really Quit? answered Yes ended its game, the host seeing it leave")
     check(hostq.returncode == 0 and "Really Quit? (F10)" in hq and "The host quits: the game ends" in hq
-          and any(f.startswith("auto-") for f in os.listdir(menu_saves)) if os.path.isdir(menu_saves) else False,
+          and os.path.isdir(menu_saves) and any(f.startswith("auto-") for f in os.listdir(menu_saves)),
           "the host's F10 Really Quit? answered Yes ended the game, the autosave saved")
-    check(rg["status"] == "The host closed the game.", "G was told the host closed the game")
+    check(rh["status"] == "The host closed the game.", "H was told the host closed the game")
 
     print(f"\nlogs and reports in {out}")
     if failures:

@@ -32,7 +32,7 @@ namespace Crateris.Game;
 /// up, down, select, cancel, pageup, pagedown, menuleft and menuright press a menu key once as their step starts (the orbit
 /// menu's and its Manifest's roster's, the hyperspace and system menus' (cancel opens them in flight; stage 3c item 8), the starbase's and its shipyard's, the host's pick screen's in a battle with fleet
 /// ships, the game menu's and "Really Quit?"'s (stage 6a item 3); menuleft and menuright are the menus' left and
-/// right), give opens or closes the giving screen, pause is the host's pause key, f10 asks "Really Quit?"),
+/// right), give opens or closes the giving screen, pause is the host's pause key, f10 asks "Really Quit?", guests:N (the host's) waits until the game has exactly N guests),
 /// --first-run-use FILE (the first-run screen acts as if the player chose
 /// that file), --quit-after FRAMES, --quit-after-join FRAMES (host), --report FILE (write what happened as JSON),
 /// --save FILE (the game saved to this file, not to an autosave; a relative path, a bare name too, is from Godot's

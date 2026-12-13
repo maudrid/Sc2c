@@ -52,7 +52,7 @@ Things to try on the way:
 
 - Orbit Earth itself: scanning is refused, because Earth is shielded. Jupiter (the fifth planet) can be scanned but the lander can't go down to a gas giant.
 - Fly into the starbase: nothing happens yet, the ship stays beside it. Talking to the starbase is stage 3 (`docs/differences.md` row 27).
-- Starmap, Manifest (Cargo, Devices, Roster) and Game menu are in the orbit menu but say they come later.
+- Starmap, Manifest (Cargo, Devices, Roster) and Game menu are in the orbit menu but say they come later (the Manifest came in stage 3c, the game menu in stage 6a item 3: `docs/how-to-try/menus.md`).
 - Pluto, the outermost planet, has Fwiffo's spot: an energy node from the start.
 - Any star works. Every system's layout, report and nodes are UQM's.
 
@@ -122,7 +122,7 @@ xvfb-run -a -s "-screen 0 1024x768x24" godot --rendering-driver opengl3 --path g
 - **No landing:** Dispatch lander gets as far as picking a site; landing and mining are stage 2b. Nodes can't be taken yet, though what's taken is already shared and saved.
 - **No aliens:** systems are empty of alien ships until conversations (stage 3) and combat (stage 4), including Fwiffo at Pluto. Starbases, the Sa-Matra, the Umgah homeworld and the Slylandro gas giant can't be orbited.
 - **Contact uses circles** instead of UQM's sprite masks until the content stage, so a ship may touch a star or world a frame or two earlier or later than in UQM (`docs/differences.md` rows 23 to 25). There's no star-entry animation yet (row 24). Both came with content stage item 9.
-- **No autopilot or star map**, and Starmap, Manifest and Game menu in orbit say they come later.
+- **No autopilot or star map**, and Starmap, Manifest and Game menu in orbit say they come later (the Manifest and the game menu have come since).
 - **Placeholder undocking scene and escort,** as in stage 1.
 
 ## Bugs

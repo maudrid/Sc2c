@@ -21,12 +21,18 @@ namespace Crateris.Core.Session;
 /// menuright are the menus' left and right, as left and right are the
 /// ship's), give opens or closes the giving screen
 /// (as T does) then, pause is the host's pause key, and f10 asks "Really
-/// Quit?" (F10, stage 6a item 3).
+/// Quit?" (F10, stage 6a item 3). guests:N (the host's) waits, with no
+/// input, until the game has exactly N guests (<see cref="Guests"/>), so a
+/// test's host goes on only once its guests have joined or left.
 /// </summary>
 public sealed class InputScript
 {
     /// <summary>One step: input held for some frames; a menu key is pressed once as the step starts.</summary>
-    public sealed record Step(int Frames, ShipInput Input, MenuKey? Key = null, bool Give = false, bool Pause = false, bool Quit = false);
+    public sealed record Step(int Frames, ShipInput Input, MenuKey? Key = null, bool Give = false, bool Pause = false, bool Quit = false,
+        int? WaitGuests = null);
+
+    /// <summary>How many guests the game has, for guests:N steps (the host's game sets it); none if not set, so they wait for ever.</summary>
+    public Func<int>? Guests { get; set; }
 
     private readonly IReadOnlyList<Step> _steps;
     private int _step;
@@ -52,6 +58,13 @@ public sealed class InputScript
         foreach (var part in text.Split(',', StringSplitOptions.RemoveEmptyEntries))
         {
             var kv = part.Split(':');
+            if (kv.Length == 2 && kv[0].Trim() == "guests")
+            {
+                if (!int.TryParse(kv[1], out int guests) || guests < 0)
+                    throw new ArgumentException($"A guests step is guests:N, N a count of guests, not '{part}'");
+                steps.Add(new Step(1, ShipInput.None, WaitGuests: guests));
+                continue;
+            }
             if (kv.Length != 2 || !int.TryParse(kv[1], out int frames) || frames < 1)
                 throw new ArgumentException($"A script step is name:frames, with at least one frame, not '{part}'");
             var input = ShipInput.None;
@@ -141,7 +154,8 @@ public sealed class InputScript
 
     private void Skip()
     {
-        while (_step < _steps.Count && _frame >= _steps[_step].Frames)
+        while (_step < _steps.Count && _frame >= _steps[_step].Frames
+               && (_steps[_step].WaitGuests is not int guests || Guests is { } count && count() == guests))
         {
             _step++;
             _frame = 0;

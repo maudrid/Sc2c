@@ -1173,11 +1173,11 @@ public sealed class HostSession
     /// </summary>
     public void MenuHold(bool menuUp)
     {
-        bool hold = menuUp && Guests == 0 && !World.GameOver;
+        bool hold = menuUp && Guests == 0;   // (none once the game is over: SetHostPause refuses)
         if (hold && !MenuHeld && !World.HostPaused && World.SetHostPause(true))
         {
             MenuHeld = true;
-            Logged?.Invoke("The game waits while the host is in the game menu");
+            Logged?.Invoke("The game waits while the host has the game menu or \"Really Quit?\" up");
         }
         else if (!hold && MenuHeld)
         {

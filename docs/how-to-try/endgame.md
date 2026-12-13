@@ -470,7 +470,7 @@ Row 2 (the cavalry and the pep talk as story pauses for everyone, their closing 
 ### Known limits of item 5
 
 - **The victory** is item 6's: through the gate the host's log and a notice say the battle is won, and the game goes on as before, nothing saved of the win; a later touch of the Sa-Matra by the bomb ship meets the six again, and destroying them starts the finale again. *[Since item 6 the gate is the victory, the game over for everyone, below.]*
-- **The screen's game menu** says it comes in a later stage, as on every encounter screen; the finale's save is the autosave's and the save on quitting's meanwhile.
+- **The screen's game menu** opens the host's game menu, as on every encounter screen (since stage 6a item 3: `docs/how-to-try/menus.md`); a save made there is the finale's, loading back at this screen.
 - **No sounds or music**: the finale's are the audio stage's.
 
 ## Item 6: the victory

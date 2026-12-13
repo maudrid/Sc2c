@@ -1337,8 +1337,9 @@ public partial class Main : Node2D
                             && no != RescueRefusal.None)
                         _player.RescueRefused(no);
                 }
-                // A solo host's world is held while their game menu, or what it opened, is up (stage 6a item 3).
-                _host.MenuHold(_player.HoldsWorld || SaveScreenUp);
+                // A solo host's world is held while their game menu (with the save/load screen it opened) or "Really
+                // Quit?" is up (stage 6a item 3); not under a --save-screen testing screen, the world running on.
+                _host.MenuHold(_player.HoldsWorld);
                 _player.WorldHeldForMenu = _host.MenuHeld;
                 var snapshot = _host.Step(input);
                 _player.Observe(snapshot);
@@ -1578,8 +1579,9 @@ public partial class Main : Node2D
                 _sellingView.KeyUp(up.PhysicalKeycode);
         }
         // "Really Quit?" (stage 6a item 3): F10 asks it anywhere, for anyone (not over the about screen, which has the
-        // keys, nor the naming line); while it's up it takes every key, held on afterwards not the game's.
-        if (e is InputEventKey { Pressed: true } qk && _player is { Scripted: false } quitter && !_about.Visible && _naming is null)
+        // keys, nor the starbase's or the save screen's naming line, where keys are typed); while it's up it takes every key, held on afterwards not the game's.
+        if (e is InputEventKey { Pressed: true } qk && _player is { Scripted: false } quitter && !_about.Visible && _naming is null
+                && _saveScreen?.Screen.State != SaveScreenState.Naming)
         {
             if (qk.Keycode == Key.F10 && !qk.Echo)
             {

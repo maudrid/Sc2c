@@ -52,9 +52,20 @@ public sealed partial class PlayerSession
     /// <summary>
     /// How many guests are in the game (one watching their intro counts),
     /// for the host's Load (item 4's while any is present); set by the
-    /// host's game. None if not set.
+    /// host's game (and given to a --script's guests:N steps). None if not set.
     /// </summary>
-    public Func<int>? GuestCount { get; set; }
+    public Func<int>? GuestCount
+    {
+        get => _guestCount;
+        set
+        {
+            _guestCount = value;
+            if (_script is not null)
+                _script.Guests = value;
+        }
+    }
+
+    private Func<int>? _guestCount;
 
     /// <summary>
     /// Whether the host's world is held for this solo host's game menu (set
@@ -64,13 +75,15 @@ public sealed partial class PlayerSession
     public bool WorldHeldForMenu { get; set; }
 
     /// <summary>
-    /// Whether the game menu or "Really Quit?" is up: what holds a solo
-    /// host's world (<see cref="HostSession.MenuHold"/>, with the save/load
-    /// screen the game shows).
+    /// Whether the game menu (with the save/load screen it opened) or
+    /// "Really Quit?" is up: what holds a solo host's world
+    /// (<see cref="HostSession.MenuHold"/>). A save/load screen opened by
+    /// the testing option --save-screen doesn't count.
     /// </summary>
     public bool HoldsWorld => GameMenu is not null || QuitBox is not null;
 
     private bool? _saveScreenAsked;
+    private PlayerScreen _gameMenuOver;   // the screen the game menu was opened over
     private bool _quitChosen;
 
     /// <summary>Opens the game menu over what it's opened from (GameOptions: the cursor on Save).</summary>
@@ -79,6 +92,7 @@ public sealed partial class PlayerSession
         if (GameMenu is not null || Me is null)
             return;
         GameMenu = new GameMenu(Me.IsHost, from);
+        _gameMenuOver = Screen;
         GameMenuMessage = "";
         Log($"The game menu, from {FromWords(from)}");
     }
@@ -100,6 +114,8 @@ public sealed partial class PlayerSession
         GameMenuMessage = "";
         SaveScreenUp = false;
         _saveScreenAsked = null;
+        if (QuitBox is { FromGameMenu: true })
+            QuitBox = null;   // its "Really Quit?" goes with it (F10's stays)
         Log($"The game menu closed{why}");
     }
 
@@ -209,17 +225,18 @@ public sealed partial class PlayerSession
     }
 
     // Keeps the game menu while what it was opened from is up (UQM's holds its world still, so it never sees it go):
-    // closed as the ship leaves flight or orbit, its meeting's encounter screen goes or is chosen on, it leaves the
-    // starbase's outfitting or shipyard, or the game ends.
+    // closed as the player's screen changes from the one it was opened over (a talk shown to everyone, a battle), a
+    // rescue is offered, the ship leaves flight or orbit, its meeting's encounter screen goes or is chosen on, it leaves
+    // the starbase's outfitting or shipyard, or the game ends; the save/load screen and "Really Quit?" it opened with it.
     private void UpdateGameMenu()
     {
         if (GameMenu is not { } menu)
             return;
-        bool still = !GameOver && Me is not null && menu.From switch
+        bool still = !GameOver && Me is not null && Screen == _gameMenuOver && Rescue is null && menu.From switch
         {
             GameMenuFrom.Hyperspace or GameMenuFrom.System => FlightMenu is not null,
             GameMenuFrom.Orbit => OrbitMenu is not null && Me.Activity == Activity.Orbit,
-            GameMenuFrom.Encounter => Meeting is { OffersChoice: true } m && _chosenMeeting != m.Id && !StoryPaused,
+            GameMenuFrom.Encounter => Meeting is { OffersChoice: true } && !StoryPaused,   // (no choice is made under it)
             _ => Me.Activity == Activity.Starbase && Starbase is { Screen: StarbaseScreen.Outfit or StarbaseScreen.Shipyard },
         };
         if (!still)
@@ -229,6 +246,8 @@ public sealed partial class PlayerSession
     /// <summary>The game menu and "Really Quit?" in words, for the status lines.</summary>
     private IEnumerable<string> GameMenuLines()
     {
+        if (WorldHeldForMenu)
+            yield return "The game waits while you have the game menu or \"Really Quit?\" up.";
         if (QuitBox is { } box)
         {
             yield return box.Yes ? "Really Quit?   > Yes <   No" : "Really Quit?   Yes   > No <";
@@ -244,8 +263,6 @@ public sealed partial class PlayerSession
         yield return "Arrows: choose; Enter: select; Esc: back";
         if (GameMenuMessage != "")
             yield return GameMenuMessage;
-        if (WorldHeldForMenu)
-            yield return "The game waits while you're in the game menu.";
     }
 
     /// <summary>The engine's own label for a game menu entry, in messages.</summary>

@@ -6,6 +6,7 @@
 // the Free Software Foundation; either version 2 of the License, or
 // (at your option) any later version.
 
+using Crateris.Core.Comm;
 using Crateris.Core.Data;
 using Crateris.Core.Hyperspace;
 using Crateris.Core.Net;
@@ -324,6 +325,40 @@ public class GameMenuTests
     }
 
     [Fact]
+    public void AScriptsGuestsStepWaitsForExactlyThatManyGuests()
+    {
+        // The network test's host waits on its guests' joining and leaving, not on time (review round 1).
+        int guests = 0;
+        var script = InputScript.Parse("guests:2,select:1,guests:0,cancel:1");
+        Assert.Null(script.Steps[0].Key);
+        Assert.Equal(2, script.Steps[0].WaitGuests);
+        var me = At(Ship("h", true), script);
+        me.GuestCount = () => guests;
+        for (int i = 0; i < 5; ++i)
+            Assert.Equal(ShipInput.None, me.NextInput(ShipInput.Thrust));
+        guests = 1;
+        me.NextInput(ShipInput.None);
+        Assert.Null(me.FlightMenu);
+        guests = 2;
+        me.NextInput(ShipInput.None);   // select: nothing open, nothing happens
+        me.NextInput(ShipInput.None);   // guests:0, waiting
+        guests = 3;
+        me.NextInput(ShipInput.None);
+        Assert.False(script.Done);
+        guests = 0;
+        me.NextInput(ShipInput.None);   // cancel: the hyperspace menu
+        Assert.NotNull(me.FlightMenu);
+        Assert.True(script.Done);
+        // Without a count (a guest's script), it waits for ever.
+        var guest = InputScript.Parse("guests:0,select:1");
+        guest.Next(out _);
+        guest.Next(out _);
+        Assert.False(guest.Done);
+        foreach (var bad in new[] { "guests:-1", "guests:x" })
+            Assert.Throws<ArgumentException>(() => InputScript.Parse(bad));
+    }
+
+    [Fact]
     public void TheGameMenuClosesWithWhatItWasOpenedFromTheSaveScreenWithIt()
     {
         var me = At(Ship("h", true));
@@ -346,6 +381,77 @@ public class GameMenuTests
     }
 
     [Fact]
+    public void AStoryTalkShownOverTheMenuOrARescueOfferedClosesItAndTheQuestionItAskedF10sStaying()
+    {
+        // A guest's story talk, shown to everyone, over the host's game menu (the host has a guest, so the world ran on):
+        // the menu and the "Really Quit?" it asked go, the talk's keys the talk's.
+        var me = At(Ship("h", true));
+        Press(me, MenuKey.Cancel, MenuKey.Down, MenuKey.Down, MenuKey.Select, MenuKey.Down, MenuKey.Down, MenuKey.Select);
+        Assert.True(me.QuitBox!.FromGameMenu);
+        me.Observe(new WorldSnapshot(++_frame, 2155, 2, 17, new[] { Ship("h", true) }) { StoryPause = "h" });
+        Assert.NotNull(me.GameMenu);   // the pause alone, its talk not yet here: the screen as it was
+        me.ShowTalk(new TalkView(VisitStep.Story, "starbas", new[] { "..." }, new[] { "Yes", "No" }, Replier: "h"));
+        Assert.Equal(PlayerScreen.Comm, me.Screen);
+        Assert.Null(me.GameMenu);
+        Assert.Null(me.QuitBox);
+        Assert.False(me.HoldsWorld);
+        me.PressMenu(MenuKey.Down);
+        Assert.Equal(1, me.ReplyCursor);   // the talk's
+        // F10's own box stays over a talk.
+        Assert.True(me.AskQuit());
+        me.ShowTalk(new TalkView(VisitStep.Story, "starbas", new[] { "...", "More" }, new[] { "Yes", "No" }, Replier: "h"));
+        Assert.NotNull(me.QuitBox);
+
+        // Over the orbit menu likewise.
+        var orbit = At(Ship("h", true, Activity.Orbit) with { SystemStar = Sol, OrbitPlanet = 2, OrbitMoon = 1 });
+        orbit.NextInput(ShipInput.None);
+        Press(orbit, MenuKey.Down, MenuKey.Down, MenuKey.Down, MenuKey.Select);
+        Assert.NotNull(orbit.GameMenu);
+        orbit.Observe(new WorldSnapshot(++_frame, 2155, 2, 17, new[] { Ship("h", true, Activity.Orbit) with { SystemStar = Sol, OrbitPlanet = 2, OrbitMoon = 1 } }) { StoryPause = "g" });
+        orbit.ShowTalk(new TalkView(VisitStep.Story, "starbas", new[] { "..." }, Array.Empty<string>(), Replier: "g"));
+        Assert.Null(orbit.GameMenu);
+
+        // A rescue offered: its screen has the keys, the menu and its Save screen gone.
+        var wreck = At(Ship("g", false));
+        Press(wreck, MenuKey.Cancel, MenuKey.Down, MenuKey.Down, MenuKey.Select);
+        Assert.NotNull(wreck.GameMenu);
+        wreck.ShowBattleNotice(new BattleNotice(BattleNoticeKind.RescueOffer, Other: "g2"));
+        Assert.NotNull(wreck.Rescue);
+        Assert.Null(wreck.GameMenu);
+    }
+
+    [Fact]
+    public void TheEncounterScreensMenuClosesWhenTheMeetingMovesOnOrAStoryPauseComes()
+    {
+        PlayerSession AtMeeting()
+        {
+            var s = At(Ship("h", true, Activity.Talk));
+            s.ShowMeeting(new MeetingView(1, MeetingStep.Encounter, "SPATHI_SHIP", new[] { new EnemyFleetShip("spathi", 30) }));
+            Press(s, MenuKey.Up, MenuKey.Select);
+            Assert.Equal(GameMenuFrom.Encounter, s.GameMenu!.From);
+            return s;
+        }
+        // The meeting moving on to its talk.
+        var talk = AtMeeting();
+        talk.ShowMeeting(new MeetingView(1, MeetingStep.Talk, "SPATHI_SHIP", new[] { new EnemyFleetShip("spathi", 30) }));
+        Assert.Null(talk.GameMenu);
+        // A story pause (another's story talk) with the screen still up under it.
+        var paused = AtMeeting();
+        paused.Observe(new WorldSnapshot(++_frame, 2155, 2, 17, new[] { Ship("h", true, Activity.Talk) }) { StoryPause = "g" });
+        Assert.Equal(PlayerScreen.Encounter, paused.Screen);
+        Assert.Null(paused.GameMenu);
+        // The meeting gone.
+        var gone = AtMeeting();
+        gone.ShowMeeting(null);
+        Assert.Null(gone.GameMenu);
+        // Still there: kept.
+        var kept = AtMeeting();
+        kept.ShowMeeting(new MeetingView(1, MeetingStep.Encounter, "SPATHI_SHIP", new[] { new EnemyFleetShip("spathi", 29) }));
+        kept.NextInput(ShipInput.None);
+        Assert.NotNull(kept.GameMenu);
+    }
+
+    [Fact]
     public void TheStatusSaysTheGameWaitsNotThatItsPausedWhileTheSoloHostsWorldIsHeld()
     {
         var me = At(Ship("h", true));
@@ -353,7 +459,7 @@ public class GameMenuTests
         Observe(me, Ship("h", true), hostPaused: true);
         me.WorldHeldForMenu = true;
         var lines = me.StatusLines();
-        Assert.Contains("The game waits while you're in the game menu.", lines);
+        Assert.Contains("The game waits while you have the game menu or \"Really Quit?\" up.", lines);
         Assert.DoesNotContain(lines, l => l.StartsWith("PAUSED"));
         Assert.Contains("F10: quit", lines);
         Assert.DoesNotContain("", lines);   // no message yet, no empty line for it
@@ -396,8 +502,22 @@ public class GameMenuTests
         host.MenuHold(false);
         Assert.False(host.MenuHeld);
         Assert.False(host.World.HostPaused);
-        Assert.Contains("The game waits while the host is in the game menu", log);
+        Assert.Contains("The game waits while the host has the game menu or \"Really Quit?\" up", log);
         Assert.Contains("The game goes on", log);
+    }
+
+    [ContentFact]
+    public void NoHoldOnceTheGameIsOver()
+    {
+        var host = NewHost();
+        host.World.SetDevice("host", "UTWIG_BOMB_ON_SHIP");
+        host.World.Story!.Set("UTWIG_BOMB", 1);
+        int bomb = Crateris.Core.Story.StoryRules.Load(DataDir).Devices.All.Single(d => d.Name == "UTWIG_BOMB_DEVICE").Id;
+        Assert.Equal(DeviceOutcome.Used, host.UseDevice("host", bomb));
+        Assert.True(host.World.GameOver);
+        host.MenuHold(true);
+        Assert.False(host.MenuHeld);
+        Assert.False(host.World.HostPaused);
     }
 
     [ContentFact]

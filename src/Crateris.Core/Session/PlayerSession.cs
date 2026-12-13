@@ -767,6 +767,7 @@ public sealed partial class PlayerSession
             ReplyCursor = 0;
         Talk = view;
         FollowTalk();
+        UpdateGameMenu();   // a talk shown over the game menu's screen closes it (stage 6a item 3)
     }
 
     private static string OneLine(string text) => text.Replace('\n', ' ').Replace('\r', ' ');
@@ -936,6 +937,7 @@ public sealed partial class PlayerSession
         if (view is null)
             _chosenMeeting = _closingSent = 0;   // a game loaded anew numbers its meetings from 1 again
         Meeting = view;
+        UpdateGameMenu();
     }
 
     /// <summary>
@@ -1126,6 +1128,8 @@ public sealed partial class PlayerSession
         Starbase = view;
         if (gameMenu)
             OpenGameMenu(GameMenuFrom.Starbase);   // outfitting's or the shipyard's Save/Load: GameOptions (stage 6a item 3)
+        else
+            UpdateGameMenu();
     }
 
     /// <summary>The keys pressed on the starbase screen since the last call, to send to the host.</summary>
@@ -1370,6 +1374,7 @@ public sealed partial class PlayerSession
                 if (Trade is not null)
                     CloseTrade();   // the rescue's keys now
                 Rescue = new RescueScreen(notice.Other);
+                UpdateGameMenu();   // the rescue's keys now, not the game menu's (stage 6a item 3)
                 _rescueOfferedAt = Snapshot?.Frame;
                 RescueOpened?.Invoke();
                 break;
@@ -1513,6 +1518,7 @@ public sealed partial class PlayerSession
     /// </summary>
     public void PressMenu(MenuKey key, bool repeat = false)
     {
+        UpdateGameMenu();   // (closing a "Really Quit?" its game menu asked, if the menu's screen has gone)
         // "Really Quit?" takes every key first, over whatever it was asked over (stage 6a item 3).
         if (QuitBox is { } box)
         {
@@ -1534,8 +1540,7 @@ public sealed partial class PlayerSession
                 _endingKeys.Enqueue(key);
             return;
         }
-        // The game menu, over the menu or screen it was opened from (stage 6a item 3).
-        UpdateGameMenu();
+        // The game menu, over the menu or screen it was opened from (stage 6a item 3; kept or closed above).
         if (GameMenu is { } gameMenu)
         {
             PressGameMenu(gameMenu, key, repeat);
