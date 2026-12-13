@@ -21,9 +21,14 @@ namespace Crateris.Game;
 /// The program's flow between games (stage 6a item 5, the stage 6 plan's
 /// rule 7): a start with no option naming a game shows the title and the
 /// main menu (<see cref="MainMenu"/>, drawn by <see cref="MainMenuView"/>);
-/// New Game hosts a new game (with the intro), Load Game opens the Load
-/// screen and hosts the save picked, Quit ends the program; the idle
-/// timeout plays the title and <c>Credits (FALSE)</c>. Every game ends back
+/// New Game hosts a new game (with the intro) or opens the join screen
+/// (item 6), Load Game opens the Load screen and hosts the save picked,
+/// Quit ends the program; the idle timeout plays the title and
+/// <c>Credits (FALSE)</c>. A game hosted shows the host screen first, the
+/// game started under it and held (item 6); the join screen's game starts
+/// under the join screen, which stays until the host's welcome (the game
+/// showing) or says the refusal or failure, its Select or Cancel then
+/// back to the menu, the game ended meanwhile. Every game ends back
 /// at the menu, however it started (the game over left, the credits over,
 /// a quit answered Yes, the host gone, a refused join), each client at its
 /// own end: the game is torn down first (the host's autosave saved, the
@@ -53,6 +58,16 @@ public partial class Main
     private (HostSession Session, string Path)? _menuLoaded;
     private string? _menuLoadProblem;
 
+    // The join screen (stage 6a item 6): its lines as last typed (the next one starts from them), its keyboard, and the
+    // last refusal or failure it said (the report's).
+    private (string Address, string Port, string Name)? _joinLines;
+    private readonly SaveScreenKeys _joinKeys = new();
+    private string? _joinSaid;
+
+    // The host screen (stage 6a item 6): how many were shown, and the intro of the game under it waiting for it to close.
+    private int _hostScreens;
+    private bool _introAfterHostScreen;
+
     /// <summary>After the content: the title and the main menu, or the game the command line names.</summary>
     private void BeginProgram()
     {
@@ -64,6 +79,8 @@ public partial class Main
 
     private void OpenMainMenu(MainMenu menu)
     {
+        menu.JoinLines = _joinLines ?? ("", _options.Port.ToString(System.Globalization.CultureInfo.InvariantCulture), _name);
+        menu.Joystick = _saveView.Joystick;
         _menu = menu;
         ++_menuVisits;
         _menuPhaseSeen = null;
@@ -82,9 +99,18 @@ public partial class Main
     {
         var menu = _menu!;
         NoteMenuPhase(menu);
-        MenuScriptStep(menu);
-        menu.Advance(Math.Max(1, MainMenu.OneSecond / Engine.PhysicsTicksPerSecond));
+        // The join screen's game welcomed by the host (stage 6a item 6): the menu done at once, the game showing.
+        if (_connected && _player is not null && menu.JoinAccepted())
+            Log($"The join screen: welcomed: {_welcome?.Message}");
+        if (menu.Phase != MainMenuPhase.Done)
+        {
+            MenuScriptStep(menu);
+            menu.Advance(Math.Max(1, MainMenu.OneSecond / Engine.PhysicsTicksPerSecond));
+        }
+        if (_menu != menu)
+            return;   // the menu replaced (a game ended under it)
         NoteMenuPhase(menu);
+        _joinLines = menu.JoinLines;
         switch (menu.Phase)
         {
             case MainMenuPhase.Credits:
@@ -115,6 +141,16 @@ public partial class Main
                 if (SaveScreenUp)
                     FollowSaveScreen();
                 break;
+            case MainMenuPhase.Host when _host is null && _player is null:
+                // The game hosted starts under the host screen (stage 6a item 6), which StartHost gives the menu.
+                if (menu.Outcome == MainMenuOutcome.Load && _menuLoaded is var (loaded, path))
+                {
+                    _menuLoaded = null;
+                    StartGame(fromMenu: true, loaded, path);
+                }
+                else
+                    StartGame(fromMenu: true);
+                break;
         }
         if (menu.Phase == MainMenuPhase.Done)
         {
@@ -126,22 +162,36 @@ public partial class Main
                     Log("Main menu: Quit: the program ends");
                     Finish(0);
                     return;
-                case MainMenuOutcome.Load when _menuLoaded is var (loaded, path):
-                    _menuLoaded = null;
-                    StartGame(fromMenu: true, loaded, path);
+                case MainMenuOutcome.Join when _player is not null:
+                    return;   // the join screen's game, welcomed, shows
+                case MainMenuOutcome.HostNewGame or MainMenuOutcome.Load when _host is not null:
+                    // The host screen closed: the game hosted under it shows, its intro playing if it has one.
+                    if (_introAfterHostScreen && _player is not null)
+                    {
+                        _introAfterHostScreen = false;
+                        _player.PlayIntro();
+                        _introView.StartIntro();
+                    }
                     return;
                 default:
-                    StartGame(fromMenu: true);
+                    // (No game under it: one ended there, which can't happen as the menu holds the keys; a fresh menu.)
+                    OpenMainMenu(MainMenu.AfterGame());
                     return;
             }
         }
         _menuView.Show(menu);
         // A testing run with no key left to press would stay at the menu, or its Load screen, for ever: it ends there
-        // (code 1 if the game before it ended in a failure), its report written.
-        if (EndsWithNoKey && menu.Phase == MainMenuPhase.Menu && !MenuScripted)
+        // (code 1 if the game before it ended in a failure), its report written. Not while a game runs under the join
+        // screen: its end (the refusal said) ends the run, as a game's end at the menu does.
+        if (EndsWithNoKey && menu.Phase == MainMenuPhase.Menu && !MenuScripted && _host is null && _player is null)
         {
             Log("The main menu, with no key to press (a testing run): the program ends");
             Finish(_menuExitCode);
+        }
+        else if (EndsWithNoKey && menu.Phase == MainMenuPhase.Host && menu.Hosting is not null && !MenuScripted)
+        {
+            Log("The host screen, with no key to press (a testing run): the program ends");
+            Finish(0);
         }
         else if (EndsWithNoKey && menu.Phase == MainMenuPhase.Load && SaveScreenUp && !SaveScriptKeysLeft && !_loadPending)
         {
@@ -182,6 +232,68 @@ public partial class Main
         }
     }
 
+    /// <summary>
+    /// A key (and the characters typed with it) to the join screen (stage 6a
+    /// item 6), logged with what it did: Connect starts the guest's game to
+    /// the screen's target; Cancel while connecting ends that game, back on
+    /// the screen's lines; the screen left (Cancel, or a refusal said) ends
+    /// any game still under it, back on the menu.
+    /// </summary>
+    private void PressJoinScreen(MainMenu menu, TextKey? key, string? typed)
+    {
+        var join = menu.Join!;
+        var before = join.State;
+        var did = menu.PressJoin(key, typed);
+        switch (did)
+        {
+            case JoinPress.Connect:
+                Log($"The join screen: connecting to {join.Target} as {join.Target!.Name}");
+                _joinSaid = null;
+                StartGame(fromMenu: true, join: join.Target);
+                break;
+            case JoinPress.GaveUp:
+                Log("The join screen: the connection given up");
+                EndGame(null, 0);
+                break;
+            case JoinPress.Leave:
+                Log("The join screen closed: back to the main menu");
+                if (_host is not null || _player is not null)
+                    EndGame(null, _failure is null ? 0 : 1);
+                break;
+            case JoinPress.Changed when join.State != JoinState.Editing || before != JoinState.Editing:
+                Log($"The join screen: {join.Describe()}");
+                break;
+        }
+    }
+
+    // A key going down on the join screen, as the save screen's keyboard takes it (its naming's while a line is typed in).
+    private void JoinScreenKey(MainMenu menu, InputEventKey k)
+    {
+        var state = menu.Join!.State == JoinState.Editing ? SaveScreenState.Naming : SaveScreenState.List;
+        if (_joinKeys.Down(SaveInput(k.Keycode), (int)k.Unicode, k.Echo, state) is not var (key, typed))
+            return;
+        TextKey? edit = key switch
+        {
+            SaveKey.Up => TextKey.Up,
+            SaveKey.Down => TextKey.Down,
+            SaveKey.Left => TextKey.Left,
+            SaveKey.Right => TextKey.Right,
+            SaveKey.PageUp => TextKey.PageUp,
+            SaveKey.PageDown => TextKey.PageDown,
+            SaveKey.Select => TextKey.Select,
+            SaveKey.Cancel or SaveKey.Escape => TextKey.Cancel,
+            SaveKey.Home => TextKey.Home,
+            SaveKey.End => TextKey.End,
+            SaveKey.Delete => TextKey.Delete,
+            SaveKey.Backspace => TextKey.Backspace,
+            _ => null,
+        };
+        PressJoinScreen(menu, edit, typed);
+    }
+
+    /// <summary>A key coming up between games (the join screen's select key let go).</summary>
+    private void MainMenuKeyUp(Key key) => _joinKeys.Up(SaveInput(key));
+
     // The --menu-script's next step, one a frame while the flow takes keys (from the frame after it came to that phase).
     private void MenuScriptStep(MainMenu menu)
     {
@@ -211,9 +323,22 @@ public partial class Main
             Log($"--menu-script: {key} to the credits");
             return;
         }
+        // The join screen (stage 6a item 6) takes the join's keys and the characters typed; while it connects the
+        // script waits for the host's answer.
+        if (menu.Phase == MainMenuPhase.Menu && menu.Box == MainMenuBox.Join && menu.Join is { } join)
+        {
+            if (join.Connecting)
+                return;
+            ++_menuStep;
+            if (step.Edit is not null || step.Typed is not null)
+                PressJoinScreen(menu, step.Edit, step.Typed);
+            return;
+        }
         if (!menu.TakesKeys)
             return;
         ++_menuStep;
+        if (step.Key is null && !step.Any)
+            return;   // a join screen's key or a character elsewhere: nothing
         PressMainMenu(menu, step.Key);
     }
 
@@ -237,6 +362,10 @@ public partial class Main
             return;
         if (before.Phase == MainMenuPhase.Title)
             Log("The title: a key");
+        else if (before.Phase == MainMenuPhase.Host)
+            Log("The host screen closed: the game goes on");
+        else if (before.Box == MainMenuBox.NewGame && menu.Box == MainMenuBox.Join)
+            Log($"New Game: Join: the join screen: {menu.Describe()}");
         else if (did == MainMenuPress.Chosen)
             Log(menu.Outcome switch
             {
@@ -269,6 +398,11 @@ public partial class Main
         {
             if (!k.Echo && CreditsKeyOf(k.Keycode) is CreditsKey c)
                 _creditsView.Press(c);
+            return;
+        }
+        if (menu.Phase == MainMenuPhase.Menu && menu.Box == MainMenuBox.Join)
+        {
+            JoinScreenKey(menu, k);   // (its own repeats: a held key types and moves on)
             return;
         }
         var key = MenuKeyOf(k.Keycode);
@@ -340,6 +474,9 @@ public partial class Main
     {
         if (_host is null && _player is null)
             return;
+        // A game ending under the main menu (stage 6a item 6: the join screen's, refused, failed or given up) leaves the
+        // menu as it is, the join screen saying why.
+        var menuUp = _menu;
         SaveGame();
         _lastGameReport = GameReport();
         ResetViews();
@@ -356,6 +493,7 @@ public partial class Main
         _failure = null;
         _failing = false;
         _quitWhenLetGo = false;
+        _introAfterHostScreen = false;
         _introJoinAsked = false;
         _rejoiningLoad = false;
         _firstJoinFrame = -1;
@@ -370,7 +508,10 @@ public partial class Main
         _taken.TakeHeld(_down.Select(d => ((long)d.Key, (long)d.Value)), shut: true, except: (long)Key.F1);
         _menuExitCode = code;
         Log($"{(wasHost ? "The host's game" : "The game")} is over: the main menu{(why is not null ? $" ({why})" : "")}");
-        OpenMainMenu(MainMenu.AfterGame(why));
+        if (menuUp is null)
+            OpenMainMenu(MainMenu.AfterGame(why));
+        else
+            _menuView.Show(menuUp);
         // A testing run (headless, or with --report) with no key left to press would stay at the menu for ever: it ends as
         // the game does (as before the main menu, so its report and exit code are the game's: 1 after a failure).
         if (EndsWithNoKey && !MenuScripted)
@@ -414,6 +555,16 @@ public partial class Main
         games = _gamesStarted,
         phase = _menu?.Phase.ToString(),
         selected = _menu?.Selected.ToString(),
+        box = _menu?.Box.ToString(),
+        popup = _menu?.PopupText,
         script_left = _options.MenuScript is { } script ? script.Steps.Count - _menuStep : 0,
+        // The join screen (stage 6a item 6): as it stands, if it's up, and the last refusal or failure it said.
+        join = _menu?.Join is { } j
+            ? new { state = j.State.ToString(), focus = j.Focus.ToString(), address = j.Address, port = j.PortText, name = j.Name, said = j.Message }
+            : null,
+        join_said = _joinSaid,
+        // The host screens shown, and the one up.
+        host_screens = _hostScreens,
+        host_screen = _menu?.Hosting?.Lines(),
     };
 }

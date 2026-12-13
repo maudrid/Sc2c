@@ -10,7 +10,9 @@
 // the Free Software Foundation; either version 2 of the License, or
 // (at your option) any later version.
 
+using Crateris.Core.Net;
 using Crateris.Core.Systems;
+using Crateris.Core.World;
 
 namespace Crateris.Core.Session;
 
@@ -40,6 +42,13 @@ public enum MainMenuPhase
     Leaving,
     /// <summary>The Load screen (the client's): <see cref="MainMenu.LoadClosed"/> or <see cref="MainMenu.LoadChosen"/> ends it.</summary>
     Load,
+    /// <summary>
+    /// The host screen over black (stage 6a item 6): the game hosted (New
+    /// Game's Host, or the save picked on the Load screen) has started under
+    /// it, the client's to start as the phase comes and to give its
+    /// <see cref="MainMenu.Hosting"/>; Select or Cancel closes it, and the game shows.
+    /// </summary>
+    Host,
     /// <summary>Gone to what was chosen (<see cref="MainMenu.Outcome"/>).</summary>
     Done,
 }
@@ -54,6 +63,8 @@ public enum MainMenuOutcome
     Load,
     /// <summary>Quit: the program ends.</summary>
     Quit,
+    /// <summary>New Game, join: the join screen's game, the host's welcome taken (stage 6a item 6).</summary>
+    Join,
 }
 
 /// <summary>A box over the menu.</summary>
@@ -64,6 +75,8 @@ public enum MainMenuBox
     NewGame,
     /// <summary>A message (DoPopupWindow): Select or Cancel closes it.</summary>
     Popup,
+    /// <summary>The join screen (<see cref="MainMenu.Join"/>, stage 6a item 6).</summary>
+    Join,
 }
 
 /// <summary>What a key did on the main menu.</summary>
@@ -85,12 +98,17 @@ public enum MainMenuPress { None, Moved, Opened, Closed, Chosen }
 /// title and the idle credits, <c>Credits (FALSE)</c>, then the menu again,
 /// the cursor back on New Game (TryStartGame's fresh menu state). Select:
 /// New Game asks host or join (the port's choice box, the picture having
-/// no room for a sixth word); host fades out to a new game; join comes
-/// later (item 6), as do Super Melee (6d) and Setup (item 7), each said
-/// in a popup (DoPopupWindow: Select or Cancel closes it); Load Game fades
-/// out to the Load screen, whose cancel comes back to the menu with the
-/// cursor on New Game (GameOptions' CHECK_ABORT, a fresh menu state);
-/// Quit fades out and ends the program, asking nothing.
+/// no room for a sixth word); host fades out to a new game; join opens the
+/// join screen over the menu (<see cref="JoinScreen"/>, item 6), whose
+/// game, once the host welcomes it, takes over at once (no fade), and
+/// whose refusal, said, or cancel comes back to the menu; Super Melee (6d)
+/// and Setup (item 7) come later, each said in a popup (DoPopupWindow:
+/// Select or Cancel closes it); Load Game fades out to the Load screen,
+/// whose cancel comes back to the menu with the cursor on New Game
+/// (GameOptions' CHECK_ABORT, a fresh menu state); Quit fades out and ends
+/// the program, asking nothing. A game hosted (New Game's Host, a save
+/// picked on the Load screen) shows the host screen first, over black
+/// (<see cref="MainMenuPhase.Host"/>, item 6).
 /// </summary>
 public sealed class MainMenu
 {
@@ -114,8 +132,7 @@ public sealed class MainMenu
         new[] { MainMenuItem.NewGame, MainMenuItem.LoadGame, MainMenuItem.SuperMelee, MainMenuItem.Setup, MainMenuItem.Quit };
 
     /// <summary>The popups for the entries that come later.</summary>
-    public const string JoinLater = "Joining a friend's game comes in a later stage.",
-        MeleeLater = "Super Melee comes in a later stage.",
+    public const string MeleeLater = "Super Melee comes in a later stage.",
         SetupLater = "Setup comes in a later stage.";
 
     /// <summary>New Game's choice box: its question and its two answers.</summary>
@@ -152,6 +169,22 @@ public sealed class MainMenu
     /// <summary>The popup's message (with <see cref="MainMenuBox.Popup"/>).</summary>
     public string? PopupText { get; private set; }
 
+    /// <summary>The join screen (with <see cref="MainMenuBox.Join"/>).</summary>
+    public JoinScreen? Join { get; private set; }
+
+    /// <summary>
+    /// What the join screen's lines start with as it opens: the client's
+    /// (the last typed in the program, the port, the player's name); kept
+    /// up to date as the join screen closes or its game is welcomed.
+    /// </summary>
+    public (string Address, string Port, string Name) JoinLines { get; set; } = ("", Protocol.DefaultPort.ToString(), "");
+
+    /// <summary>The joystick alphabet the join screen's text entries take (text.joyalpha), if the client has it.</summary>
+    public JoystickAlphabet? Joystick { get; set; }
+
+    /// <summary>The host screen (with <see cref="MainMenuPhase.Host"/>, once the client has started the game and given it).</summary>
+    public HostScreen? Hosting { get; set; }
+
     /// <summary>What was chosen, once <see cref="MainMenuPhase.Done"/>.</summary>
     public MainMenuOutcome Outcome { get; private set; }
 
@@ -168,8 +201,8 @@ public sealed class MainMenu
     /// <summary>Whether the title's picture is up.</summary>
     public bool ShowsTitle => Phase is MainMenuPhase.Title or MainMenuPhase.TitleOut;
 
-    /// <summary>Whether a key does something now: the title, or the menu (and its box) faded in.</summary>
-    public bool TakesKeys => Phase is MainMenuPhase.Title or MainMenuPhase.Menu;
+    /// <summary>Whether a key does something now: the title, the menu (and its box) faded in, or the host screen once it's given.</summary>
+    public bool TakesKeys => Phase is MainMenuPhase.Title or MainMenuPhase.Menu || (Phase == MainMenuPhase.Host && Hosting is not null);
 
     /// <summary>How black the screen is over the picture: 0 none, 1 black (the fades).</summary>
     public double Black => Phase switch
@@ -240,7 +273,12 @@ public sealed class MainMenu
                 Enter(MainMenuPhase.Title);
                 break;
             case MainMenuPhase.Leaving:
-                Enter(Outcome == MainMenuOutcome.Load ? MainMenuPhase.Load : MainMenuPhase.Done);
+                Enter(Outcome switch
+                {
+                    MainMenuOutcome.Load => MainMenuPhase.Load,
+                    MainMenuOutcome.HostNewGame => MainMenuPhase.Host,
+                    _ => MainMenuPhase.Done,
+                });
                 break;
         }
     }
@@ -262,10 +300,26 @@ public sealed class MainMenu
             Enter(MainMenuPhase.TitleOut);
             return MainMenuPress.Closed;
         }
+        if (Phase == MainMenuPhase.Host)
+        {
+            // The host screen (a popup's keys): Select or Cancel closes it, and the game shows.
+            if (Hosting is null || key is not (MenuKey.Select or MenuKey.Cancel))
+                return MainMenuPress.None;
+            Enter(MainMenuPhase.Done);
+            return MainMenuPress.Closed;
+        }
         if (Phase != MainMenuPhase.Menu || key is not MenuKey k)
             return MainMenuPress.None;
         switch (Box)
         {
+            case MainMenuBox.Join:
+                return PressJoin(TextKeyOf(k)) switch
+                {
+                    JoinPress.Leave => MainMenuPress.Closed,
+                    JoinPress.Connect => MainMenuPress.Chosen,
+                    JoinPress.None => MainMenuPress.None,
+                    _ => MainMenuPress.Moved,
+                };
             case MainMenuBox.Popup:
                 // DoPopup: Select or Cancel closes it; RestartMenu's LastInputTime is set again after it.
                 if (k is not (MenuKey.Select or MenuKey.Cancel))
@@ -279,7 +333,8 @@ public sealed class MainMenu
                         Close();
                         return MainMenuPress.Closed;
                     case MenuKey.Select when JoinLit:
-                        Popup(JoinLater);
+                        Join = new JoinScreen(JoinLines.Address, JoinLines.Port, JoinLines.Name, Joystick);
+                        (Box, JoinLit) = (MainMenuBox.Join, false);
                         return MainMenuPress.Opened;
                     case MenuKey.Select:
                         Box = MainMenuBox.None;
@@ -332,8 +387,58 @@ public sealed class MainMenu
 
     private void Close()
     {
-        (Box, PopupText, JoinLit) = (MainMenuBox.None, null, false);
+        (Box, PopupText, JoinLit, Join) = (MainMenuBox.None, null, false, null);
         _idle = 0;
+    }
+
+    private static TextKey? TextKeyOf(MenuKey key) => key switch
+    {
+        MenuKey.Up => TextKey.Up,
+        MenuKey.Down => TextKey.Down,
+        MenuKey.Left => TextKey.Left,
+        MenuKey.Right => TextKey.Right,
+        MenuKey.Select => TextKey.Select,
+        MenuKey.Cancel => TextKey.Cancel,
+        MenuKey.PageUp => TextKey.PageUp,
+        MenuKey.PageDown => TextKey.PageDown,
+        _ => null,
+    };
+
+    /// <summary>
+    /// A key (and the characters typed with it) to the join screen, while
+    /// it's up on the menu: what it did. Its leaving (Cancel, or a refusal
+    /// said) closes it, back on the menu, its lines kept for the next time
+    /// (<see cref="JoinLines"/>); Connect is the client's to act on (the
+    /// guest's game started), as is GaveUp (that game ended).
+    /// </summary>
+    public JoinPress PressJoin(TextKey? key, string? typed = null)
+    {
+        if (Phase != MainMenuPhase.Menu || Box != MainMenuBox.Join || Join is not { } join)
+            return JoinPress.None;
+        var did = join.Press(key, typed);
+        if (did == JoinPress.Leave)
+        {
+            KeepJoinLines(join);
+            Close();
+        }
+        return did;
+    }
+
+    private void KeepJoinLines(JoinScreen join) => JoinLines = (join.Address, join.PortText, join.Name);
+
+    /// <summary>The join screen's game was refused, or failed to connect: the join screen says why (only while it's connecting).</summary>
+    public bool JoinFailed(string why) => Box == MainMenuBox.Join && Join is { } join && join.Failed(why);
+
+    /// <summary>The join screen's game was welcomed by the host: the menu is done at once, the game showing (only while it's connecting).</summary>
+    public bool JoinAccepted()
+    {
+        if (Phase != MainMenuPhase.Menu || Box != MainMenuBox.Join || Join is not { Connecting: true } join)
+            return false;
+        KeepJoinLines(join);
+        (Box, Join) = (MainMenuBox.None, null);
+        Outcome = MainMenuOutcome.Join;
+        Enter(MainMenuPhase.Done);
+        return true;
     }
 
     private void Leave(MainMenuOutcome outcome)
@@ -359,11 +464,11 @@ public sealed class MainMenu
         Fresh();
     }
 
-    /// <summary>A save picked on the Load screen loaded: the game starts.</summary>
+    /// <summary>A save picked on the Load screen loaded: the game starts under the host screen.</summary>
     public void LoadChosen()
     {
         if (Phase == MainMenuPhase.Load)
-            Enter(MainMenuPhase.Done);
+            Enter(MainMenuPhase.Host);
     }
 
     // TryStartGame's fresh menu state: the cursor on New Game, no idle round, by RestartMenu's black.
@@ -371,7 +476,7 @@ public sealed class MainMenu
     {
         Selected = MainMenuItem.NewGame;
         _idleRound = false;
-        (Box, PopupText, JoinLit) = (MainMenuBox.None, null, false);
+        (Box, PopupText, JoinLit, Join) = (MainMenuBox.None, null, false, null);
         Enter(MainMenuPhase.Black);
     }
 
@@ -385,14 +490,17 @@ public sealed class MainMenu
         _ => "Quit",
     };
 
-    /// <summary>The menu as words, for the status lines and the log: the entries with the lit one marked, and the box.</summary>
+    /// <summary>The menu as words, for the status lines and the log: the entries with the lit one marked, and the box (or the host screen).</summary>
     public string Describe()
     {
+        if (Phase == MainMenuPhase.Host)
+            return Hosting is { } host ? string.Join(" / ", host.Lines().Where(l => l.Length > 0)) : "";
         string entries = string.Join("  ", Items.Select(i => i == Selected ? $"> {Name(i)} <" : Name(i)));
         return Box switch
         {
             MainMenuBox.NewGame => $"{ChoiceQuestion}   {(JoinLit ? ChoiceHost : $"> {ChoiceHost} <")}   {(JoinLit ? $"> {ChoiceJoin} <" : ChoiceJoin)}",
             MainMenuBox.Popup => PopupText ?? "",
+            MainMenuBox.Join => Join?.Describe() ?? "",
             _ => entries,
         };
     }
@@ -402,21 +510,37 @@ public sealed class MainMenu
 /// The main menu's testing entry (stage 6a item 5): --menu-script KEYS
 /// gives the program's flow between games its keys, one a frame while it
 /// takes keys (the title, the menu and its boxes, the idle credits once
-/// they run), going on from where it was each time the flow comes back to
-/// the menu: up, down, left, right, select, cancel (the menu keys), key
-/// (any other key: the title takes it) and wait:N (N frames with no key),
-/// separated by commas. The Load screen's keys are --save-screen-keys'.
+/// they run, the host screen), going on from where it was each time the
+/// flow comes back to the menu: up, down, left, right, select, cancel (the
+/// menu keys), key (any other key: the title takes it) and wait:N (N frames
+/// with no key), separated by commas; for the join screen's text entries
+/// (stage 6a item 6) also pageup, pagedown, home, end, delete, backspace
+/// and type:TEXT (TEXT's characters typed one a frame), which do nothing
+/// elsewhere. While the join screen connects the script waits for the
+/// host's answer. The Load screen's keys are --save-screen-keys'.
 /// </summary>
 public sealed record MainMenuScript(IReadOnlyList<MainMenuScript.Step> Steps)
 {
-    /// <summary>A key (null Key: any other key), or a wait of Frames frames.</summary>
-    public sealed record Step(MenuKey? Key, bool Any = false, int Frames = 0);
+    /// <summary>
+    /// A key (null Key: none of the menu's; <paramref name="Any"/>: any
+    /// other key), the join screen's key (<paramref name="Edit"/>) and the
+    /// character typed (<paramref name="Typed"/>), or a wait of Frames frames.
+    /// </summary>
+    public sealed record Step(MenuKey? Key, bool Any = false, int Frames = 0, TextKey? Edit = null, string? Typed = null);
 
     public static MainMenuScript Parse(string text)
     {
         var steps = new List<Step>();
         foreach (var raw in text.Split(',', StringSplitOptions.RemoveEmptyEntries))
         {
+            if (raw.TrimStart() is var typing && typing.StartsWith("type:", StringComparison.Ordinal))
+            {
+                if (typing.Length == 5)
+                    throw new ArgumentException("--menu-script's type: has no text");
+                foreach (var rune in typing[5..].EnumerateRunes())
+                    steps.Add(new Step(null, Typed: rune.ToString()));
+                continue;
+            }
             string part = raw.Trim();
             if (part.StartsWith("wait:", StringComparison.Ordinal))
             {
@@ -428,14 +552,21 @@ public sealed record MainMenuScript(IReadOnlyList<MainMenuScript.Step> Steps)
             }
             steps.Add(part switch
             {
-                "up" => new Step(MenuKey.Up),
-                "down" => new Step(MenuKey.Down),
-                "left" => new Step(MenuKey.Left),
-                "right" => new Step(MenuKey.Right),
-                "select" => new Step(MenuKey.Select),
-                "cancel" => new Step(MenuKey.Cancel),
+                "up" => new Step(MenuKey.Up, Edit: TextKey.Up),
+                "down" => new Step(MenuKey.Down, Edit: TextKey.Down),
+                "left" => new Step(MenuKey.Left, Edit: TextKey.Left),
+                "right" => new Step(MenuKey.Right, Edit: TextKey.Right),
+                "select" => new Step(MenuKey.Select, Edit: TextKey.Select),
+                "cancel" => new Step(MenuKey.Cancel, Edit: TextKey.Cancel),
+                "pageup" => new Step(null, Edit: TextKey.PageUp),
+                "pagedown" => new Step(null, Edit: TextKey.PageDown),
+                "home" => new Step(null, Edit: TextKey.Home),
+                "end" => new Step(null, Edit: TextKey.End),
+                "delete" => new Step(null, Edit: TextKey.Delete),
+                "backspace" => new Step(null, Edit: TextKey.Backspace),
                 "key" => new Step(null, Any: true),
-                _ => throw new ArgumentException($"--menu-script has no step \"{part}\" (up, down, left, right, select, cancel, key, wait:N)"),
+                _ => throw new ArgumentException($"--menu-script has no step \"{part}\" (up, down, left, right, select, cancel, key, "
+                                                 + "wait:N; for the join screen pageup, pagedown, home, end, delete, backspace, type:TEXT)"),
             });
         }
         return new MainMenuScript(steps);

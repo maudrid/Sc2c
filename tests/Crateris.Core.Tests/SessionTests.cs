@@ -258,6 +258,19 @@ public class SessionTests
             Assert.Throws<InvalidDataException>(() => Protocol.ReadWelcome(Protocol.EncodeHandshake(badWelcome)));
     }
 
+    // Stage 6a item 6: a full game's refusal says the players the host's game seats (its MaxPlayers), not always 4.
+    [ContentFact]
+    public void AFullGamesRefusalSaysTheHostsMaxPlayers()
+    {
+        var host = HostSession.New(new GameSettings { MaxPlayers = 2 }, NewGameData.Load(DataDir, Systems.Map), "host", "Host", Systems,
+            TestContent.Shapes);
+        Assert.Equal(JoinResult.Joined, host.Hello(5, Protocol.EncodeHandshake(new Protocol.Hello("guest", "Guest", false)))!.Result);
+        var refused = host.Hello(6, Protocol.EncodeHandshake(new Protocol.Hello("third", "Third", false)))!;
+        Assert.Equal((JoinResult.Full, "The game is full (2 players)."), (refused.Result, refused.Message));
+        Assert.Equal("The game is full (4 players).", Protocol.Describe(JoinResult.Full));
+        Assert.Equal("The game is full (1 player).", Protocol.Full(1));
+    }
+
     // Audit finding F64: --start-fuel's units past what a uint's hundredths hold fill the tanks, not wrap.
     [ContentFact]
     public void StartFuelBeyondAUintsHundredthsFillsTheTanks()

@@ -22,15 +22,17 @@ namespace Crateris.Game;
 /// round it: the title (graphics.title), or the menu's picture
 /// (graphics.newgame frame 0) with the lit entry's frame over it (a plain
 /// lit frame until the visual-fidelity pass ports the flash overlay's
-/// fade), the version, and New Game's choice or a popup over it; the fades
-/// as the flow (<see cref="MainMenu"/>) has them. A headless run draws
-/// nothing.
+/// fade), the version, and New Game's choice, the join screen (stage 6a
+/// item 6, with its popup) or a popup over it; the host screen over black;
+/// the fades as the flow (<see cref="MainMenu"/>) has them. A headless run
+/// draws nothing.
 /// </summary>
 public partial class MainMenuView : Node2D
 {
     private ImageTexture? _title;
     private readonly List<(ImageTexture Texture, Vector2 At)> _frames = new();
     private MainMenuDrawing? _drawing;
+    private JoinScreenDrawing? _join;
     private MainMenu? _menu;
 
     public MainMenuView() => TextureFilter = TextureFilterEnum.Nearest;
@@ -58,7 +60,10 @@ public partial class MainMenuView : Node2D
                 : new Vector2(-image.HotSpotX, -image.HotSpotY);
             _frames.Add((Texture(image), at));
         }
-        _drawing = new MainMenuDrawing(UqmFont.Load(content, "font.starcon"), UqmFont.Load(content, "font.tiny"));
+        var starCon = UqmFont.Load(content, "font.starcon");
+        _drawing = new MainMenuDrawing(starCon, UqmFont.Load(content, "font.tiny"));
+        var strings = GameStrings.Load(content);
+        _join = new JoinScreenDrawing(UqmFont.Load(content, "font.player"), starCon, i => strings[i]);
     }
 
     private static ImageTexture Texture(SpriteImage image) =>
@@ -82,6 +87,14 @@ public partial class MainMenuView : Node2D
         var origin = ((size - new Vector2(UqmCanvas.ScreenWidth, UqmCanvas.ScreenHeight) * px) / 2).Floor();
         DrawRect(new Rect2(Vector2.Zero, size), Colors.Black);
         DrawSetTransform(origin, 0, new Vector2(px, px));
+        if (menu.Phase == MainMenuPhase.Host)
+        {
+            // The host screen over black (stage 6a item 6), once the game hosted under it has said where it listens.
+            if (_drawing is { } d && menu.Hosting is { } host)
+                UqmText.Draw(this, d.Popup(host.Text()), Vector2.Zero, 1);
+            DrawSetTransform(Vector2.Zero, 0, Vector2.One);
+            return;
+        }
         if (menu.ShowsTitle && _title is not null)
             DrawTexture(_title, Vector2.Zero);
         else if (menu.ShowsMenu && _frames.Count > 0)
@@ -97,6 +110,12 @@ public partial class MainMenuView : Node2D
                     UqmText.Draw(this, d.NewGameChoice(menu.JoinLit), Vector2.Zero, 1);
                 else if (menu.Box == MainMenuBox.Popup && menu.PopupText is { } text)
                     UqmText.Draw(this, d.Popup(text), Vector2.Zero, 1);
+                else if (menu.Box == MainMenuBox.Join && menu.Join is { } join && _join is { } j)
+                {
+                    UqmText.Draw(this, j.Dialog(join), Vector2.Zero, 1);
+                    if (join.Message is { } said)
+                        UqmText.Draw(this, d.Popup(said), Vector2.Zero, 1);
+                }
             }
         }
         float black = (float)menu.Black;

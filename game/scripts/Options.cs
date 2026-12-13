@@ -135,14 +135,19 @@ namespace Crateris.Game;
 /// --start-fleet, --start-allied, --start-extinct and --start-date alone change whatever game is loaded, and are saved with it.
 /// --menu-script KEYS (the main menu's keys at a start that shows it, one a frame while it takes keys, going on each
 /// time a game ends back at it: up, down, left, right, select, cancel, key (any other key, which the title takes) and
-/// wait:N (N frames with no key); the Load screen it opens takes --save-screen-keys'; a headless run, or one with
-/// --report, at the menu or its Load screen with no key left to press ends there (a windowed --quit-after run without
-/// --report stays to its frame limit, the exit code the same), with code 1 if the last game ended in a failure (the host gone, a refused join),
-/// else 0: stage 6a item 5), --credits-speed N (the credits' and the out-takes' clock N times as fast, 1 to 100).
+/// wait:N (N frames with no key); the join screen's text entries take pageup, pagedown, home, end, delete, backspace and
+/// type:TEXT too (TEXT's characters one a frame; stage 6a item 6), the script waiting while the join screen connects;
+/// the host screen takes select or cancel; the Load screen it opens takes --save-screen-keys'; a headless run, or one
+/// with --report, at the menu, its Load screen or the host screen with no key left to press ends there (a windowed
+/// --quit-after run without --report stays to its frame limit, the exit code the same), with code 1 if the last game
+/// ended in a failure (the host gone, a refused join), else 0: stage 6a item 5), --credits-speed N (the credits' and the
+/// out-takes' clock N times as fast, 1 to 100).
 /// With no options naming a game (Options.ShowsMenu: not --host, --join, --load, --save nor an option of the host's
-/// game) the program starts at the title and the main menu (stage 6a item 5): New Game hosts a new game with the intro,
-/// Load Game opens the Load screen, Quit ends the program; every game ends back at the menu (the game over, the
-/// credits, a quit, the host gone), however it started. --host alone hosts at once, loading the newest autosave in
+/// game) the program starts at the title and the main menu (stage 6a item 5): New Game hosts a new game with the intro
+/// or opens the join screen (the host's address and port, the player's name; stage 6a item 6), Load Game opens the
+/// Load screen, Quit ends the program; a game hosted from it shows the host screen first (the port, the addresses to
+/// share, UPnP's answer); every game ends back at the menu (the game over, the credits, a quit, the host gone, a join
+/// refused), however it started. --host alone hosts at once, loading the newest autosave in
 /// the saves' folder (user://saves/, or --saves DIR) if there is one; the host saves every minute and on quitting to
 /// its game's autosave there (each game one, by the game id in its save; the newest three games' kept), or to the
 /// --save file. --load FILE without --save goes on saving to the loaded game's autosave in the saves' folder.

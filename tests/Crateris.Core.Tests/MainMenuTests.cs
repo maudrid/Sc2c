@@ -8,6 +8,7 @@
 
 using Crateris.Core.Session;
 using Crateris.Core.Systems;
+using Crateris.Core.World;
 
 namespace Crateris.Core.Tests;
 
@@ -214,7 +215,7 @@ public class MainMenuTests
     // ------------------------------------------------------------ the entries
 
     [Fact]
-    public void NewGameAsksHostOrJoinHostLeadingToANewGameJoinComingLaterCancelBack()
+    public void NewGameAsksHostOrJoinHostLeadingToANewGameUnderTheHostScreenJoinToTheJoinScreenCancelBack()
     {
         var menu = AtMenu();
         Assert.Equal(MainMenuPress.Opened, menu.Press(MenuKey.Select));
@@ -227,11 +228,15 @@ public class MainMenuTests
         menu.Press(MenuKey.Down);
         Assert.True(menu.JoinLit);
         Assert.Equal(MainMenuItem.NewGame, menu.Selected);   // the box has the keys
+        // Join: the join screen over the menu (stage 6a item 6), its Cancel back on the menu.
         Assert.Equal(MainMenuPress.Opened, menu.Press(MenuKey.Select));
-        Assert.Equal((MainMenuBox.Popup, MainMenu.JoinLater), (menu.Box, menu.PopupText));
-        Assert.Equal(MainMenuPress.None, menu.Press(MenuKey.Down));   // DoPopup: only Select or Cancel
-        Assert.Equal(MainMenuPress.Closed, menu.Press(MenuKey.Select));
+        Assert.Equal(MainMenuBox.Join, menu.Box);
+        Assert.Equal((JoinState.Lines, JoinWidget.Host), (menu.Join!.State, menu.Join.Focus));
+        Assert.Equal(MainMenuPress.Moved, menu.Press(MenuKey.Down));   // the join screen has the keys
+        Assert.Equal(JoinWidget.Port, menu.Join.Focus);
+        Assert.Equal(MainMenuPress.Closed, menu.Press(MenuKey.Cancel));
         Assert.Equal((MainMenuBox.None, MainMenuItem.NewGame, MainMenuPhase.Menu), (menu.Box, menu.Selected, menu.Phase));
+        Assert.Null(menu.Join);
         // Cancel goes back to the menu.
         menu.Press(MenuKey.Select);
         Assert.Equal(MainMenuPress.Closed, menu.Press(MenuKey.Cancel));
@@ -244,8 +249,37 @@ public class MainMenuTests
         menu.Advance(MainMenu.FadeTicks - 1);
         Assert.Equal(MainMenuPhase.Leaving, menu.Phase);
         menu.Advance(1);
+        // The host screen over black (stage 6a item 6): no keys until the client has started the game and given it.
+        Assert.Equal((MainMenuPhase.Host, MainMenuOutcome.HostNewGame, 1.0), (menu.Phase, menu.Outcome, menu.Black));
+        Assert.False(menu.TakesKeys || menu.ShowsMenu || menu.ShowsTitle);
+        Assert.Equal(MainMenuPress.None, menu.Press(MenuKey.Select));
+        menu.Advance(MainMenu.IdleTicks * 2);
+        Assert.Equal(MainMenuPhase.Host, menu.Phase);   // it waits for the game, and then for its key
+        menu.Hosting = new HostScreen(24642, null, new[] { "192.168.1.5" }, upnp: false);
+        Assert.True(menu.TakesKeys);
+        Assert.Equal("Hosting on port 24642. / Friends on your network join with / 192.168.1.5:24642 / "
+                     + HostScreen.UpnpText(24642, UpnpState.Off, null) + " / " + HostScreen.PlayLine, menu.Describe());
+        Assert.Equal(MainMenuPress.None, menu.Press(MenuKey.Down));   // a popup's keys: Select or Cancel
+        menu.Advance(MainMenu.IdleTicks * 2);
+        Assert.Equal(MainMenuPhase.Host, menu.Phase);
+        Assert.Equal(MainMenuPress.Closed, menu.Press(MenuKey.Select));
         Assert.Equal(MainMenuPhase.Done, menu.Phase);
         Assert.Equal(MainMenuOutcome.HostNewGame, menu.Outcome);
+    }
+
+    [Fact]
+    public void TheHostScreensCancelClosesItTooAndAnyOtherKeyDoesNothing()
+    {
+        var menu = AtMenu();
+        menu.Press(MenuKey.Select);
+        menu.Press(MenuKey.Select);
+        menu.Advance(MainMenu.FadeTicks);
+        menu.Hosting = new HostScreen(5000, null, Array.Empty<string>(), upnp: true);
+        foreach (var k in new[] { MenuKey.Up, MenuKey.Down, MenuKey.Left, MenuKey.Right, MenuKey.PageUp, MenuKey.PageDown })
+            Assert.Equal(MainMenuPress.None, menu.Press(k));
+        Assert.Equal(MainMenuPress.None, menu.Press(null));
+        Assert.Equal(MainMenuPress.Closed, menu.Press(MenuKey.Cancel));
+        Assert.Equal((MainMenuPhase.Done, MainMenuOutcome.HostNewGame), (menu.Phase, menu.Outcome));
     }
 
     [Fact]
@@ -269,7 +303,101 @@ public class MainMenuTests
         menu.Press(MenuKey.Select);
         menu.Advance(MainMenu.FadeTicks);
         menu.LoadChosen();
+        // The save picked is hosted under the host screen (stage 6a item 6).
+        Assert.Equal((MainMenuPhase.Host, MainMenuOutcome.Load), (menu.Phase, menu.Outcome));
+        menu.Hosting = new HostScreen(24642, null, Array.Empty<string>(), upnp: false);
+        menu.Press(MenuKey.Select);
         Assert.Equal((MainMenuPhase.Done, MainMenuOutcome.Load), (menu.Phase, menu.Outcome));
+    }
+
+    // ------------------------------------------------------------ the join screen (stage 6a item 6)
+
+    private static MainMenu AtJoin(string address = "", string port = "24642", string name = "Me")
+    {
+        var menu = AtMenu();
+        menu.JoinLines = (address, port, name);
+        menu.Press(MenuKey.Select);
+        menu.Press(MenuKey.Right);
+        Assert.Equal(MainMenuPress.Opened, menu.Press(MenuKey.Select));
+        Assert.Equal(MainMenuBox.Join, menu.Box);
+        return menu;
+    }
+
+    [Fact]
+    public void TheJoinScreenStartsFromTheLinesLastTypedAndKeepsThemWhenItCloses()
+    {
+        var menu = AtJoin("10.0.0.2", "5000", "Ann");
+        var join = menu.Join!;
+        Assert.Equal(("10.0.0.2", "5000", "Ann"), (join.Address, join.PortText, join.Name));
+        menu.PressJoin(TextKey.Select);   // typing in Host
+        menu.PressJoin(null, "7");
+        menu.PressJoin(TextKey.Select);
+        Assert.Equal("10.0.0.27", join.Address);
+        Assert.Equal(JoinPress.Leave, menu.PressJoin(TextKey.Cancel));
+        Assert.Equal(MainMenuBox.None, menu.Box);
+        Assert.Equal(("10.0.0.27", "5000", "Ann"), menu.JoinLines);
+        // Opened again: the lines as left.
+        menu.Press(MenuKey.Select);
+        menu.Press(MenuKey.Right);
+        menu.Press(MenuKey.Select);
+        Assert.Equal("10.0.0.27", menu.Join!.Address);
+        Assert.Equal(JoinWidget.Host, menu.Join.Focus);   // the focus on the first line again
+    }
+
+    [Fact]
+    public void TheJoinScreensConnectWaitsForTheHostsAnswerWelcomedTheMenuIsDoneAtOnce()
+    {
+        var menu = AtJoin("127.0.0.1");
+        menu.PressJoin(TextKey.Down);
+        menu.PressJoin(TextKey.Down);
+        menu.PressJoin(TextKey.Down);
+        Assert.Equal(JoinWidget.Connect, menu.Join!.Focus);
+        Assert.False(menu.JoinAccepted());   // not before Connect
+        Assert.Equal(MainMenuPress.Chosen, menu.Press(MenuKey.Select));
+        Assert.True(menu.Join.Connecting);
+        Assert.Equal(new JoinTarget("127.0.0.1", 24642, "Me"), menu.Join.Target);
+        Assert.Equal($"Connecting to 127.0.0.1:24642... {JoinScreen.CancelHint}", menu.Describe());
+        Assert.Equal(MainMenuPress.None, menu.Press(MenuKey.Select));   // only Cancel while it connects
+        menu.Advance(MainMenu.IdleTicks * 2);
+        Assert.Equal(MainMenuPhase.Menu, menu.Phase);   // the box holds the idle count
+        Assert.True(menu.JoinAccepted());
+        Assert.Equal((MainMenuPhase.Done, MainMenuOutcome.Join, MainMenuBox.None), (menu.Phase, menu.Outcome, menu.Box));
+        Assert.Equal(("127.0.0.1", "24642", "Me"), menu.JoinLines);
+        Assert.False(menu.JoinAccepted());
+    }
+
+    [Fact]
+    public void ARefusalIsSaidOnTheJoinScreenAndItsSelectGoesBackToTheMenu()
+    {
+        var menu = AtJoin("127.0.0.1");
+        Assert.False(menu.JoinFailed("too soon"));   // only while it connects
+        for (int i = 0; i < 3; ++i)
+            menu.PressJoin(TextKey.Up);   // wrapping: Cancel, Connect... up from Host
+        Assert.Equal(JoinWidget.Name, menu.Join!.Focus);
+        menu.PressJoin(TextKey.Down);
+        Assert.Equal(JoinPress.Connect, menu.PressJoin(TextKey.Select));
+        Assert.True(menu.JoinFailed("The game is full (4 players)."));
+        Assert.Equal((JoinState.Refused, "The game is full (4 players)."), (menu.Join.State, menu.Join.Message));
+        Assert.Equal("The game is full (4 players).", menu.Describe());
+        Assert.False(menu.JoinAccepted());   // a welcome after a refusal joins nothing
+        Assert.Equal(MainMenuPress.None, menu.Press(MenuKey.Down));
+        Assert.Equal(MainMenuPress.Closed, menu.Press(MenuKey.Select));
+        Assert.Equal((MainMenuPhase.Menu, MainMenuBox.None, MainMenuItem.NewGame), (menu.Phase, menu.Box, menu.Selected));
+        Assert.Equal("> New Game <  Load Game  Super Melee  Setup  Quit", menu.Describe());
+        // The idle count starts again as the screen closes.
+        Assert.Equal(0, menu.IdleTicksCounted);
+    }
+
+    [Fact]
+    public void CancelWhileConnectingGivesItUpBackOnTheJoinScreensLines()
+    {
+        var menu = AtJoin("127.0.0.1");
+        menu.PressJoin(TextKey.Up);
+        menu.PressJoin(TextKey.Up);
+        Assert.Equal(JoinPress.Connect, menu.PressJoin(TextKey.Select));
+        Assert.Equal(JoinPress.GaveUp, menu.PressJoin(TextKey.Cancel));
+        Assert.Equal((MainMenuBox.Join, JoinState.Lines, JoinWidget.Connect), (menu.Box, menu.Join!.State, menu.Join.Focus));
+        Assert.False(menu.JoinFailed("late"));   // the game given up: nothing to say
     }
 
     [Fact]
@@ -322,9 +450,18 @@ public class MainMenuTests
         var s = MainMenuScript.Parse("key, select,down,up,left,right,cancel,wait:30");
         Assert.Equal(new MainMenuScript.Step[]
         {
-            new(null, Any: true), new(MenuKey.Select), new(MenuKey.Down), new(MenuKey.Up), new(MenuKey.Left), new(MenuKey.Right),
-            new(MenuKey.Cancel), new(null, Frames: 30),
+            new(null, Any: true), new(MenuKey.Select, Edit: TextKey.Select), new(MenuKey.Down, Edit: TextKey.Down),
+            new(MenuKey.Up, Edit: TextKey.Up), new(MenuKey.Left, Edit: TextKey.Left), new(MenuKey.Right, Edit: TextKey.Right),
+            new(MenuKey.Cancel, Edit: TextKey.Cancel), new(null, Frames: 30),
         }, s.Steps);
+        // The join screen's (stage 6a item 6): its text entries' keys, and characters typed one a step.
+        Assert.Equal(new MainMenuScript.Step[]
+        {
+            new(null, Edit: TextKey.PageUp), new(null, Edit: TextKey.PageDown), new(null, Edit: TextKey.Home),
+            new(null, Edit: TextKey.End), new(null, Edit: TextKey.Delete), new(null, Edit: TextKey.Backspace),
+            new(null, Typed: "["), new(null, Typed: ":"), new(null, Typed: " "), new(null, Typed: "1"), new(null, Typed: "]"),
+        }, MainMenuScript.Parse("pageup,pagedown,home,end,delete,backspace, type:[: 1]").Steps);
+        Assert.Throws<ArgumentException>(() => MainMenuScript.Parse("type:"));
         Assert.Empty(MainMenuScript.Parse("").Steps);
         Assert.Throws<ArgumentException>(() => MainMenuScript.Parse("select,jump"));
         Assert.Throws<ArgumentException>(() => MainMenuScript.Parse("wait:0"));

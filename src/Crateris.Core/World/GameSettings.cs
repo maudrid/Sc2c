@@ -17,7 +17,10 @@ namespace Crateris.Core.World;
 public sealed record GameSettings
 {
     /// <summary>Most players in one game, the host included.</summary>
-    public int MaxPlayers { get; init; } = 4;
+    public int MaxPlayers { get; init; } = DefaultMaxPlayers;
+
+    /// <summary><see cref="MaxPlayers"/>' default.</summary>
+    public const int DefaultMaxPlayers = 4;
 
     /// <summary>
     /// Constant clock rate (docs/differences.md row 1). Placeholder until

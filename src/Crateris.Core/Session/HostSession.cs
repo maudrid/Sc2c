@@ -915,7 +915,7 @@ public sealed class HostSession
             result = intro ? World.JoinAfterIntro(playerId, name) : World.Join(playerId, name);
             message = Protocol.Accepted(result) && World.Find(playerId)?.Ship.Aboard == true
                 ? Protocol.DescribeAboard(result)   // aboard the hypnotised host's flagship (stage 3c item 10)
-                : Protocol.Describe(result, World.Loss, World.Won);
+                : Protocol.Describe(result, World.Loss, World.Won, World.Settings.MaxPlayers);
         }
         // A repeated hello is answered (and logged) with the player already on the connection.
         string answered = already ?? playerId;
@@ -965,7 +965,7 @@ public sealed class HostSession
         if (!Protocol.Accepted(result))
             return null;
         Admit(peer, id, result);
-        string message = World.Find(id)?.Ship.Aboard == true ? Protocol.DescribeAboard(result) : Protocol.Describe(result);
+        string message = World.Find(id)?.Ship.Aboard == true ? Protocol.DescribeAboard(result) : Protocol.Describe(result, maxPlayers: World.Settings.MaxPlayers);
         return new Protocol.Welcome(result, id, World.Settings.InputDelayFrames, message, Game);
     }
 
@@ -1279,14 +1279,16 @@ public sealed class HostSession
     /// already (that pause stands, the host's to lift) or the game is over.
     /// A guest joining meanwhile lifts the hold, as the menu closing does;
     /// one player's menu never holds the world otherwise (row 92's rule).
+    /// The host screen holds it the same way (stage 6a item 6), its log
+    /// line naming it (<paramref name="what"/>).
     /// </summary>
-    public void MenuHold(bool menuUp)
+    public void MenuHold(bool menuUp, string what = "the game menu or \"Really Quit?\"")
     {
         bool hold = menuUp && Guests == 0;   // (none once the game is over: SetHostPause refuses)
         if (hold && !MenuHeld && !World.HostPaused && World.SetHostPause(true))
         {
             MenuHeld = true;
-            Logged?.Invoke("The game waits while the host has the game menu or \"Really Quit?\" up");
+            Logged?.Invoke($"The game waits while the host has {what} up");
         }
         else if (!hold && MenuHeld)
         {

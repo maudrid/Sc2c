@@ -68,10 +68,13 @@ mid-intro, and its next join plays it again, no ship of Y's saved.
 
 The handshake's version: guest Z, claiming protocol 1 (--hello-version),
 is refused with the mismatch's words on both sides, and Z's screen keeps
-them once the host lets it go.
+them once the host lets it go; Z's game ends at its main menu, which says
+the mismatch (stage 6a item 6).
 
-A full game: with three guests in, a fifth player is told the game is
-full and let go (the host keeps a connection spare for telling it).
+A full game: with three guests in, a fifth player, joining from the main
+menu's join screen (stage 6a item 6: the address typed, Connect), is
+told the game is full on the join screen and let go (the host keeps a
+connection spare for telling it); its Select goes back to the main menu.
 
 The save/load screen (stage 6a item 2): a host docked at the starbase
 opens the Save screen (--save-screen), names slot 2 and saves to it in a
@@ -103,7 +106,8 @@ plays no intro, and its autosave is the loaded game's.
 
 The main menu (stage 6a item 5): starts with no option (a scratch
 XDG_DATA_HOME, a --saves folder, --menu-script for the keys) show the
-title and the main menu: a new game hosted from it (the intro played),
+title and the main menu: a new game hosted from it (the host screen
+first, its Select closing it, item 6; then the intro played),
 quit back to the menu and a second one started in the same process, then
 the menu's Quit; the Load screen cancelled and an autosave loaded from it;
 Quit at once, nothing saved; 20 s idle, the title and the credits, back to
@@ -797,6 +801,9 @@ def main():
     check(gz.returncode == 1 and zsaid.startswith("Version mismatch: host ") and zsaid.endswith(", you 1.")
           and zsaid in zl and rz.get("welcome") is None and "The host closed the game." in zl,
           "the guest of another version said the mismatch and kept saying it once let go")
+    check(rz["menu"]["popup"] == zsaid and f"The game is over: the main menu ({zsaid})" in zl
+          and zl[-1] == "The main menu, with no key to press (a testing run): the program ends",
+          "Z's game ended back at its main menu, which said the mismatch")
 
     # A full game (audit finding F35): with the host and three guests in,
     # a fifth player connects (the host keeps a connection spare for it),
@@ -808,16 +815,29 @@ def main():
     seated = [start(out, f"seat{i}", "--join", f"127.0.0.1:{PORT}", "--name", f"S{i}", "--id", f"guest-s{i}",
                     "--quit-after", "300") for i in range(1, 4)]
     time.sleep(4)
-    fifth = start(out, "fifth", "--join", f"127.0.0.1:{PORT}", "--name", "Fifth", "--id", "guest-fifth",
-                  "--quit-after", "240")
+    # The fifth joins from the main menu's join screen (stage 6a item 6): New Game, Join, the address typed in the Host
+    # line (the Port line --port's), Up twice to Connect; the script waits for the host's answer, then its Select
+    # closes the refusal, back at the main menu, where it ends with no key left.
+    fifth = start(out, "fifth", "--port", PORT, "--name", "Fifth", "--id", "guest-fifth",
+                  "--menu-script", "key,select,right,select,select,type:127.0.0.1,select,up,up,select,select",
+                  "--quit-after", "240", env=dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-fifth")))
     for proc in (fifth, *seated, host15):
         proc.wait(timeout=90)
     h15, r5 = report(out, "host15"), report(out, "fifth")
     hl15 = [line.split("] ", 1)[1] for line in h15["log"]]
+    fl = [line.split("] ", 1)[1] for line in r5["log"]]
     check(all(report(out, f"seat{i}").get("welcome") == "Joined" for i in range(1, 4)),
           "three guests joined the host")
     check(r5.get("welcome") is None and r5["status"] == "The game is full (4 players)." and fifth.returncode == 1,
           "a fifth player was told the game is full, not that the host couldn't be reached")
+    full_said = fl.index("The join screen: The game is full (4 players).") \
+        if "The join screen: The game is full (4 players)." in fl else None
+    check(f"The join screen: connecting to 127.0.0.1:{PORT} as Fifth" in fl and full_said is not None
+          and fl[full_said + 1:] == ["The join screen closed: back to the main menu", "The game is over: the main menu",
+                                     "The main menu, with no key to press (a testing run): the program ends"]
+          and r5["menu"]["join_said"] == "The game is full (4 players)." and r5["menu"]["phase"] == "Menu"
+          and r5["menu"]["box"] == "None",
+          "the fifth, joining from the join screen, was told there the game is full, and its Select went back to the main menu")
     check(any("Fifth (guest-fifth): Full" in l for l in hl15), "the host refused the fifth player as full")
 
     # The save/load screen (stage 6a item 2): the host's, opened by the
@@ -1069,7 +1089,7 @@ def main():
     menu_env = dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-main-menu"))
     quit_game = "none:120,cancel:2,none:48,f10:2,menuleft:2,select:2"
     menu_new = start(out, "menu-new", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host", "--saves", menu_saves,
-                     "--menu-script", "key,select,select,select,select,up,select", "--script", quit_game,
+                     "--menu-script", "key,select,select,select,select,select,select,up,select", "--script", quit_game,
                      "--quit-after", "2400", env=menu_env, intro=True)
     menu_new.wait(timeout=180)
     rn = report(out, "menu-new")
@@ -1083,8 +1103,19 @@ def main():
           and rn["menu"]["games"] == 2 and rn["menu"]["visits"] == 3 and len(autos) == 2,
           "menu-new: the title, then a new game hosted from the main menu (its intro played), quit back to the menu, "
           f"a second one in the same process, then Quit ({len(autos)} autosaves)")
+    # The host screen (stage 6a item 6) before each game's intro: the port and UPnP off (--no-upnp), its Select closing it.
+    screens = [l for l in nl if l.startswith("The host screen: ")]
+    hosted_at = [i for i, l in enumerate(nl) if l == "New Game: Host: a new game"]
+    shut_at = [i for i, l in enumerate(nl) if l == "The host screen closed: the game goes on"]
+    first_intro = [next((i for i, l in enumerate(nl) if i > h and l.startswith("Intro: ") and l.endswith(" begins")), None)
+                   for h in hosted_at]
+    check(rn["menu"]["host_screens"] == 2 and len(screens) == 2
+          and all(l.startswith(f"The host screen: Hosting on port {PORT}. / ") and " / UPnP is off: " in l for l in screens)
+          and len(shut_at) == 2 and len(hosted_at) == 2
+          and all(i is not None and h < s < i for h, s, i in zip(hosted_at, shut_at, first_intro)),
+          "menu-new: each game hosted from the menu showed the host screen (its port, UPnP off), the intro after it closed")
     menu_load = start(out, "menu-load", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host", "--saves", menu_saves,
-                      "--menu-script", "key,down,select,down,select,up,select", "--save-screen-keys", "cancel,up,select",
+                      "--menu-script", "key,down,select,down,select,select,up,select", "--save-screen-keys", "cancel,up,select",
                       "--script", quit_game, "--quit-after", "2400", env=menu_env)
     menu_load.wait(timeout=180)
     rl = report(out, "menu-load")
@@ -1097,7 +1128,9 @@ def main():
           and loaded_id is not None and f"auto-{loaded_id}.json" in autos
           and "The Load screen closed, the game loaded" in ll and not any("intro plays" in l for l in ll)
           and "The host quits: the game ends" in ll and ll[-1] == "Main menu: Quit: the program ends"
-          and rl["menu"]["games"] == 1,
+          and rl["menu"]["games"] == 1 and rl["menu"]["host_screens"] == 1
+          and "The game waits while the host has the host screen up" in ll
+          and "The host screen closed: the game goes on" in ll,
           f"menu-load: the Load screen cancelled back to the menu on New Game, then an autosave loaded "
           f"(game {loaded_id}) and hosted, quit back to the menu, then Quit")
     quit_saves = os.path.join(out, "menu-quit-saves")

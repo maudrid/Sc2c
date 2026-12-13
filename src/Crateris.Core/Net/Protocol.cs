@@ -292,21 +292,23 @@ public static class Protocol
     /// --join's HOST[:PORT] (audit finding F37): a name or IPv4 address with
     /// an optional port after its colon; an IPv6 address bare (its colons
     /// its own, no port) or in brackets with an optional port after them
-    /// (<c>[::1]:5000</c>). The port null when not given.
+    /// (<c>[::1]:5000</c>). The port null when not given. A problem is an
+    /// <see cref="ArgumentException"/> naming <paramref name="what"/> (the
+    /// option, or the join screen's "The host": stage 6a item 6).
     /// </summary>
-    public static (string Address, int? Port) ParseJoinTarget(string target)
+    public static (string Address, int? Port) ParseJoinTarget(string target, string what = "--join")
     {
         if (target.StartsWith('['))
         {
             int close = target.IndexOf(']');
             if (close < 2)
-                throw new ArgumentException($"--join's address \"{target}\" has no closing ]");
+                throw new ArgumentException($"{what}'s address \"{target}\" has no closing ]");
             string inside = target[1..close], rest = target[(close + 1)..];
             if (rest.Length == 0)
                 return (inside, null);
             if (rest[0] != ':')
-                throw new ArgumentException($"--join's address \"{target}\" has something after its ] that isn't :PORT");
-            return (inside, ParsePort(rest[1..], "--join"));
+                throw new ArgumentException($"{what}'s address \"{target}\" has something after its ] that isn't :PORT");
+            return (inside, ParsePort(rest[1..], what));
         }
         int colon = target.IndexOf(':');
         if (colon < 0)
@@ -314,8 +316,8 @@ public static class Protocol
         if (target.IndexOf(':', colon + 1) >= 0)
             return (target, null);   // a bare IPv6 address: its colons are its own
         if (colon == 0)
-            throw new ArgumentException($"--join's address \"{target}\" has no host before its port");
-        return (target[..colon], ParsePort(target[(colon + 1)..], "--join"));
+            throw new ArgumentException($"{what}'s address \"{target}\" has no host before its port");
+        return (target[..colon], ParsePort(target[(colon + 1)..], what));
     }
 
     /// <summary>
@@ -451,16 +453,19 @@ public static class Protocol
     /// <summary>
     /// A join's answer in words; <paramref name="loss"/>: how a game over
     /// came (GameWorld.Loss), or <paramref name="won"/>: the victory ended it
-    /// (GameWorld.Won, the endgame plan's item 6).
+    /// (GameWorld.Won, the endgame plan's item 6); <paramref name="maxPlayers"/>:
+    /// the players the host's game seats (GameSettings.MaxPlayers), which a
+    /// full game's words say (stage 6a item 6).
     /// </summary>
-    public static string Describe(JoinResult result, GameLoss loss = GameLoss.None, bool won = false) => result switch
+    public static string Describe(JoinResult result, GameLoss loss = GameLoss.None, bool won = false,
+        int maxPlayers = GameSettings.DefaultMaxPlayers) => result switch
     {
         JoinResult.GameOver when won => VictoryRefusal,
         JoinResult.Joined => "Joined. Your escort is undocking from the flagship.",
         JoinResult.Intro => IntroWelcome,
         JoinResult.Rejoined => "Welcome back. Your ship is where you left it.",
         JoinResult.AlreadyPresent => "That player is already connected.",
-        JoinResult.Full => "The game is full (4 players).",
+        JoinResult.Full => Full(maxPlayers),
         JoinResult.GameOver => loss switch
         {
             GameLoss.Surrendered => "The game is over: the flagship surrendered.",
@@ -470,6 +475,9 @@ public static class Protocol
         },
         _ => result.ToString(),
     };
+
+    /// <summary>A full game's words, with the players it seats (stage 6a item 6: the host's MaxPlayers).</summary>
+    public static string Full(int maxPlayers) => $"The game is full ({maxPlayers} player{(maxPlayers == 1 ? "" : "s")}).";
 
     /// <summary>A first join's welcome while its player watches the intro (the endgame plan's item 9).</summary>
     public const string IntroWelcome = "Joined. The intro plays first; your escort joins when it ends.";

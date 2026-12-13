@@ -57,6 +57,8 @@ public partial class Main : Node2D
 
     // A guest is connected from an accepted welcome until the connection fails or the host leaves.
     private bool _connected;
+    // Where a guest's game connects: --join's, or the main menu's join screen's (stage 6a item 6).
+    private JoinTarget? _joinTarget;
     private string? _failure;        // the first failure, kept on the screen (Fail)
     private bool _failing;           // quitting after a failure, in a moment
     private bool _quitWhenLetGo;     // a refused client quitting a second after the host lets it go (Fail)
@@ -527,10 +529,11 @@ public partial class Main : Node2D
     /// A game starts: the command line's (<paramref name="fromMenu"/> false:
     /// --join's, else --host's or --load's), or the main menu's (stage 6a
     /// item 5: a new game hosted, or <paramref name="loaded"/> from
-    /// <paramref name="load"/>), each with a session of its own (the
+    /// <paramref name="load"/>; item 6: the join screen's, to
+    /// <paramref name="join"/>), each with a session of its own (the
     /// --script afresh for each game).
     /// </summary>
-    private void StartGame(bool fromMenu = false, HostSession? loaded = null, string? load = null)
+    private void StartGame(bool fromMenu = false, HostSession? loaded = null, string? load = null, JoinTarget? join = null)
     {
         _menuGame = fromMenu;
         _playerId = _ownPlayerId;
@@ -547,13 +550,22 @@ public partial class Main : Node2D
         _player.RescueOpened += TradeClosed;   // its keys likely held as the ship flies into the wreck: taken too
         if (!fromMenu && _options.ShowReport is { } report)
             _player.ShowReport(new Crateris.Core.Planetside.LanderReport(report.Resource, report.Entry));
-        if (fromMenu)
+        if (fromMenu && join is not null)
+        {
+            _name = join.Name;   // the name typed on the join screen is the player's from now on
+            _joinTarget = join;
+            StartClient();
+        }
+        else if (fromMenu)
         {
             _savesNothing = false;   // the player's own game: saved to its autosave in the saves' folder
             StartHost(loaded, load);
         }
         else if (_options.Join)
+        {
+            _joinTarget = new JoinTarget(_options.Address, _options.JoinTargetPort, _name);
             StartClient();
+        }
         else
             StartHost();
     }
@@ -762,16 +774,31 @@ public partial class Main : Node2D
         {
             Multiplayer.MultiplayerPeer = peer;   // its signals connected once (ConnectNetworkSignals)
             SetStatus($"Hosting on port {_options.Port}.");
-            if (_options.UseUpnp)
-                OpenPortWithUpnp(_options.Port);
         }
+        // A game the main menu hosts shows the host screen first (stage 6a item 6): the port, the addresses to share and
+        // what the router says, which it's given as it comes.
+        if (_menu is { Phase: MainMenuPhase.Host } menu)
+        {
+            menu.Hosting = new HostScreen(_options.Port, err != Error.Ok ? err.ToString() : null, IP.GetLocalAddresses(),
+                err == Error.Ok && _options.UseUpnp);
+            ++_hostScreens;
+            Log($"The host screen: {menu.Describe()}");
+        }
+        if (err == Error.Ok && _options.UseUpnp)
+            OpenPortWithUpnp(_options.Port);
         _player!.Observe(_host.World.Snapshot());
         // A new game's intro on the host's screen, the game waiting for it (the endgame plan's item 9); not a loaded
-        // game's, a testing start's or with --skip-intro.
+        // game's, a testing start's or with --skip-intro. Under the host screen it plays once that closes.
+        _introAfterHostScreen = false;
         if (_host.StartsWithIntro(!_menuGame && _options.StartsNewGame, _options.SkipIntro) && _host.BeginHostIntro())
         {
-            _player.PlayIntro();
-            _introView.StartIntro();
+            if (_menu is not null)
+                _introAfterHostScreen = true;
+            else
+            {
+                _player.PlayIntro();
+                _introView.StartIntro();
+            }
         }
     }
 
@@ -865,27 +892,38 @@ public partial class Main : Node2D
             var upnp = new Upnp();
             int result = upnp.Discover(2000, 2, "");
             if (result != (int)Upnp.UpnpResult.Success || upnp.GetGateway() is not { } gw || !gw.IsValidGateway())
-                return "No UPnP router found; forward the port by hand if friends can't connect.";
+                return (UpnpState.NoRouter, "");
             lock (_upnpLock)
             {
                 // The game ending while the router was found (or as it opens the port: the lock held through it, so
                 // the ending waits for it and then takes it back): no forwarding left behind.
                 if (generation != _upnpGeneration)
-                    return "";
+                    return (UpnpState.Off, "");
                 if (upnp.AddPortMapping(port, port, "Attack on Crateris", "UDP") != (int)Upnp.UpnpResult.Success)
-                    return "The router refused to open the port; forward it by hand.";
+                    return (UpnpState.Refused, "");
                 (_upnp, _upnpPort) = (upnp, port);
             }
-            return $"Port {port} opened on the router. Friends join with {Protocol.AddressText(upnp.QueryExternalAddress())}:{port}";
+            return (UpnpState.Opened, upnp.QueryExternalAddress() ?? "");
         }).ContinueWith(t =>
         {
-            string said = t.IsFaulted ? "Couldn't ask the router to open the port; forward it by hand." : t.Result;
+            var (state, external) = t.IsFaulted ? (UpnpState.Failed, "") : t.Result;
             bool current;
             lock (_upnpLock)
                 current = generation == _upnpGeneration;
-            if (IsInstanceValid(this) && current)
-                CallDeferred(MethodName.SetStatus, $"Hosting on port {port}. {said}");
+            if (IsInstanceValid(this) && current && state != UpnpState.Off)
+                CallDeferred(MethodName.UpnpAnswered, generation, port, (int)state, external);
         });
+    }
+
+    // The router's answer, on the main thread: the status line, and the host screen if it's up (stage 6a item 6); not
+    // if the game that asked has ended meanwhile.
+    private void UpnpAnswered(int generation, int port, int state, string external)
+    {
+        lock (_upnpLock)
+            if (generation != _upnpGeneration)
+                return;
+        SetStatus($"Hosting on port {port}. {HostScreen.UpnpText(port, (UpnpState)state, external)}");
+        _menu?.Hosting?.UpnpAnswered((UpnpState)state, external);
     }
 
     // The port's forwarding taken back from the router (once; it blocks while the router answers).
@@ -970,7 +1008,7 @@ public partial class Main : Node2D
     private void OnConnectionFailed()
     {
         if (_host == null && _player != null)
-            Fail($"Could not reach {Protocol.AddressText(_options.Address)}:{_options.JoinTargetPort}.");
+            Fail($"Could not reach {_joinTarget}.");
     }
 
     private void OnServerDisconnected()
@@ -1257,14 +1295,15 @@ public partial class Main : Node2D
     private void StartClient()
     {
         var peer = new ENetMultiplayerPeer();
-        var err = peer.CreateClient(_options.Address, _options.JoinTargetPort);
+        var target = _joinTarget!;
+        var err = peer.CreateClient(target.Address, target.Port);
         if (err != Error.Ok)
         {
-            Fail($"Could not connect to {Protocol.AddressText(_options.Address)}:{_options.JoinTargetPort} ({err}).");
+            Fail($"Could not connect to {target} ({err}).");
             return;
         }
         Multiplayer.MultiplayerPeer = peer;   // its signals connected once (ConnectNetworkSignals)
-        SetStatus($"Connecting to {Protocol.AddressText(_options.Address)}:{_options.JoinTargetPort}...");
+        SetStatus($"Connecting to {target}...");
     }
 
     // The hello: a raw packet led by this client's version (protocol 47), saying whether this client plays the intro at
@@ -1361,7 +1400,7 @@ public partial class Main : Node2D
         _inputDelay = _welcome.InputDelayFrames;
         _connected = true;
         _introJoinAsked = false;
-        _status = $"Playing in the game at {Protocol.AddressText(_options.Address)}:{_options.JoinTargetPort}.";
+        _status = $"Playing in the game at {_joinTarget}.";
         // The rejoin after the host's load (stage 6a item 4) says so with what came of it.
         _player?.Notify(_rejoiningLoad ? $"{Protocol.LoadedNotice} {_welcome.Message}" : _welcome.Message);
         _rejoiningLoad = false;
@@ -1422,6 +1461,13 @@ public partial class Main : Node2D
         }
         _failure = message;
         SetStatus(message);
+        // A join from the main menu's join screen (stage 6a item 6) says it there; the game ends under it as below,
+        // the screen staying until its Select or Cancel goes back to the main menu.
+        if (_menu?.JoinFailed(message) == true)
+        {
+            _joinSaid = message;
+            Log($"The join screen: {message}");
+        }
         // A second's grace, the failure on the screen, before the game ends back at the main menu (stage 6a item 5),
         // which says it again; a report shows what the game did after the failure (the network test checks it). A
         // refused client, still connected, has its second from when the host lets it go (half a second on,
@@ -1450,8 +1496,10 @@ public partial class Main : Node2D
             // doesn't use up its first steps (the network test depends on it).
             // After the victory, once the host has gone, a guest's script goes on, its keys reaching the ending and
             // the credits (nothing is sent: the host is gone).
-            bool inGame = _host != null || (_connected && (_player.Snapshot != null || _player.IntroPlaying))
-                          || (_player.Won && !_connected);
+            // Nor while the main menu is up over the game: the host screen, or the join screen waiting for the welcome
+            // (stage 6a item 6).
+            bool inGame = _menu is null && (_host != null || (_connected && (_player.Snapshot != null || _player.IntroPlaying))
+                                            || (_player.Won && !_connected));
             // No ship keys while the about screen is up (its Esc mustn't take off).
             // Nor while the lander report has them (UQM waits for its keys).
             var keys = _about.Visible || ReportHasKeys || SellingHasKeys || SaveScreenUp ? ShipInput.None
@@ -1492,8 +1540,12 @@ public partial class Main : Node2D
                         _player.RescueRefused(no);
                 }
                 // A solo host's world is held while their game menu (with the save/load screen it opened) or "Really
-                // Quit?" is up (stage 6a item 3); not under a --save-screen testing screen, the world running on.
-                _host.MenuHold(_player.HoldsWorld);
+                // Quit?" is up (stage 6a item 3); not under a --save-screen testing screen, the world running on. So
+                // it is under the host screen (stage 6a item 6).
+                if (_menu is { Phase: MainMenuPhase.Host })
+                    _host.MenuHold(true, "the host screen");
+                else
+                    _host.MenuHold(_player.HoldsWorld);
                 _player.WorldHeldForMenu = _host.MenuHeld;
                 var snapshot = _host.Step(input);
                 _player.Observe(snapshot);
@@ -1591,7 +1643,8 @@ public partial class Main : Node2D
             }
             FollowIntro(_player);
             FollowGameMenu(_player);   // a quit answered Yes ends the game, back to the main menu (stage 6a item 5)
-            if (_player != null)
+            // The game's views stay hidden while the main menu is up over the game (stage 6a item 6).
+            if (_player != null && _menu is null)
             {
                 FollowSaveScreen();
                 ShowViews(_player);
@@ -1732,6 +1785,7 @@ public partial class Main : Node2D
         {
             _taken.Up((long)up.Keycode);
             SaveScreenKeyUp(up.Keycode);
+            MainMenuKeyUp(up.Keycode);
             if (_reportView.Active)
                 _reportView.KeyUp(up.PhysicalKeycode);   // the key itself, whatever the layout
             if (_sellingView.Active)
@@ -1741,7 +1795,7 @@ public partial class Main : Node2D
         // keys, nor the starbase's or the save screen's naming line, where keys are typed); while it's up it takes every key, held on afterwards not the game's.
         // Nor under the save or content error screen, which stands for a game not started (its own choices or the
         // window's close leave it; stage 6a item 5's review round 1).
-        if (e is InputEventKey { Pressed: true } qk && _player is { Scripted: false } quitter && !_about.Visible && _naming is null
+        if (e is InputEventKey { Pressed: true } qk && _player is { Scripted: false } quitter && _menu is null && !_about.Visible && _naming is null
                 && _saveScreen?.Screen.State != SaveScreenState.Naming && _saveError is null && _contentError is null)
         {
             if (qk.Keycode == Key.F10 && !qk.Echo)
@@ -2216,7 +2270,7 @@ public partial class Main : Node2D
         if (_player != null)
             _player.Status = _status;
         _hud.Text = _menu is not null ? MenuStatus() : _player == null ? _status : string.Join("\n", _player.StatusLines());
-        _paused.Visible = _player?.HostPaused == true && _host?.MenuHeld != true && _firstRun == null && _contentError == null && _saveError == null && _player.Screen != PlayerScreen.Intro;
+        _paused.Visible = _player?.HostPaused == true && _host?.MenuHeld != true && _menu is null && _firstRun == null && _contentError == null && _saveError == null && _player.Screen != PlayerScreen.Intro;
         _paused.Text = _player?.HostPaused == true && _host == null ? "PAUSED by the host" : "PAUSED";
         // Those screens stand alone; the cargo display covers the status area, as UQM's does (the
         // Manifest's, and the minerals' count-down's), and the giving screen, laid out after it, and the
