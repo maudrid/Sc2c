@@ -61,7 +61,7 @@ Press **Esc** for the hyperspace menu, **Down** twice to Game menu and **Enter**
 
 - **Save** opens the Save screen (item 2); a save made closes the game menu, back to the menu or screen it came from. **Load** opens the Load screen (loading itself is item 4's: "Loading . . ." and back to the list); with a guest in the game Load says it comes later.
 - **Settings** says it comes in a later stage (item 8).
-- **Quit** asks "Really Quit?" with No lit: **Left** and **Right** choose, **Enter** answers, **Esc** is No. Yes ends the game (until the main menu, item 5): the host's saves its autosave and lets the guests go, a guest's leaves. **F10** asks it anywhere, menu or not.
+- **Quit** asks "Really Quit?" with No lit: **Left** and **Right** choose, **Enter** answers, **Esc** is No. Yes ends the game (until the main menu, item 5): the host's saves its autosave and lets the guests go, a guest's leaves. **F10** asks it anywhere, menu or not, but over a naming line (the starbase's or the save screen's) or the about screen.
 
 While a host alone in the game has the menu, its Save or Load screen or "Really Quit?" up, the game waits (the status says so); with a guest in the game (one watching their intro too) it runs on, and a guest joining lifts the wait. Join as a guest (`--join 127.0.0.1`) and open the game menu there: its Save and Load say only the host saves and loads.
 

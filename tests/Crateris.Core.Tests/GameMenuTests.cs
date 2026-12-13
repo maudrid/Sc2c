@@ -381,6 +381,22 @@ public class GameMenuTests
     }
 
     [Fact]
+    public void F10sQuestionAskedOverTheMenuOutlivesIt()
+    {
+        // The game menu up, F10 asks "Really Quit?" (its own, not the menu's); a story talk closes the menu, not the box.
+        var me = At(Ship("h", true));
+        Press(me, MenuKey.Cancel, MenuKey.Down, MenuKey.Down, MenuKey.Select);
+        Assert.NotNull(me.GameMenu);
+        Assert.True(me.AskQuit());
+        Assert.False(me.QuitBox!.FromGameMenu);
+        me.Observe(new WorldSnapshot(++_frame, 2155, 2, 17, new[] { Ship("h", true) }) { StoryPause = "h" });
+        me.ShowTalk(new TalkView(VisitStep.Story, "starbas", new[] { "..." }, new[] { "Yes", "No" }, Replier: "h"));
+        Assert.Equal(PlayerScreen.Comm, me.Screen);
+        Assert.Null(me.GameMenu);
+        Assert.NotNull(me.QuitBox);
+    }
+
+    [Fact]
     public void AStoryTalkShownOverTheMenuOrARescueOfferedClosesItAndTheQuestionItAskedF10sStaying()
     {
         // A guest's story talk, shown to everyone, over the host's game menu (the host has a guest, so the world ran on):

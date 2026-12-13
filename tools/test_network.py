@@ -887,12 +887,15 @@ def main():
                               "f10:2,menuleft:2,select:2",
                   "--quit-after", "2400", env=dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-menu-quit")))
     time.sleep(1.5)
+    # H (no script) first, so it has joined before G, whose script quits about 5 s after its own join: else the
+    # host's guests:2 could miss them both in at once.
+    guesth = start(out, "menu-guest-h", "--join", "127.0.0.1", "--port", PORT, "--name", "H", "--id", "guest-h",
+                   "--quit-after", "2400")
+    time.sleep(1.5)
     # G's script starts as it joins; its escort undocks for 48 frames first.
     guestg = start(out, "menu-guest", "--join", "127.0.0.1", "--port", PORT, "--name", "G", "--id", "guest-g",
                    "--script", "none:96,cancel:2,down:2,down:2,select:2,select:2,down:2,select:2,cancel:2,"
                                "f10:2,menuleft:2,select:2",
-                   "--quit-after", "2400")
-    guesth = start(out, "menu-guest-h", "--join", "127.0.0.1", "--port", PORT, "--name", "H", "--id", "guest-h",
                    "--quit-after", "2400")
     hostq.wait(timeout=180)
     guestg.wait(timeout=180)
