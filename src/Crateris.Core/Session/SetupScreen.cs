@@ -406,8 +406,11 @@ public sealed class SetupScreen
     public void FullscreenChanged(bool fullscreen)
     {
         // F11 alone is no change of Setup's (review round 2): it holds for the run, not saved unless something else is.
+        // A Display line already chosen in Setup stays a change (review round 3): F11 making the window match it
+        // doesn't take the choice back.
+        if (Settings.Fullscreen == Opened.Fullscreen)
+            Opened = Opened with { Fullscreen = fullscreen };
         Settings = Settings with { Fullscreen = fullscreen };
-        Opened = Opened with { Fullscreen = fullscreen };
         if (Focus == SetupLine.Fullscreen)
             Highlight = Chosen(SetupLine.Fullscreen);
     }

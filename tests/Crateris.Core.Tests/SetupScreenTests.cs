@@ -161,6 +161,20 @@ public class SetupScreenTests
         Assert.True(s.Changed && s.Settings.Fullscreen);
         s.FullscreenChanged(false);   // F11 back: Setup shows the window as it is, nothing changed
         Assert.False(s.Changed);
+        // Review round 3: Fullscreen chosen, then F11 to fullscreen: still a change, saved on leaving.
+        s.Press(TextKey.Right);
+        s.Press(TextKey.Select);
+        Assert.True(s.Changed && s.Settings.Fullscreen && !s.Opened.Fullscreen);
+        s.FullscreenChanged(true);
+        Assert.True(s.Changed && s.Settings.Fullscreen && !s.Opened.Fullscreen);
+        // And the mirror: opened fullscreen, Windowed chosen, F11 to windowed.
+        var m = OnPage(SetupLine.Display, new ClientSettings { Fullscreen = true });
+        Assert.Equal(1, m.Highlight);
+        m.Press(TextKey.Left);
+        m.Press(TextKey.Select);
+        Assert.True(m.Changed && !m.Settings.Fullscreen);
+        m.FullscreenChanged(false);
+        Assert.True(m.Changed && !m.Settings.Fullscreen && m.Opened.Fullscreen);
     }
 
     // ------------------------------------------------------------ controls
