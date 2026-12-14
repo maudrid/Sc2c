@@ -45,7 +45,7 @@ What should happen:
 - The date at the top advances one day every 45 seconds (5 seconds when this stage was built; raised by the owner on 2026-11-29). That's a placeholder rate; the real one is still to be set.
 - Turning and top speed feel like UQM's starting flagship. They come from the same code, checked frame by frame.
 
-**With a friend:** the host runs `godot --path game -- --host`, and the friend runs `godot --path game -- --join HOST_ADDRESS`. The port is 24642 (UDP). The host's game asks the router to open it (UPnP) and shows the address to share in the top-left. If that fails, forward UDP 24642 on the host's router, or use Tailscale or ZeroTier and join with the host's private address. *[since endgame item 9 the intro plays first, on the host's screen at a new game (the game waiting) and on the guest's at its first join (its escort joining when it ends); Esc ends it, or add `--skip-intro` to each to follow the steps as written]*
+**With a friend:** the host runs `godot --path game -- --host`, and the friend runs `godot --path game -- --join HOST_ADDRESS`. The port is 24642 (UDP). The host's game asks the router to open it (UPnP) and shows the address to share in the top-left. If that fails, forward UDP 24642 on the host's router, or use Tailscale or ZeroTier and join with the host's private address. *[since stage 6a item 6 the same can be done from the main menu: the host chooses New Game, then Host, and the host screen shows the port and the addresses to share; the friend chooses New Game, then Join, and types the host's address (`docs/how-to-try/menus.md`); `--host` and `--join` still skip the menu. Since stage 6a item 7 the port is Setup's (24642 by default)]* *[since endgame item 9 the intro plays first, on the host's screen at a new game (the game waiting) and on the guest's at its first join (its escort joining when it ends); Esc ends it, or add `--skip-intro` to each to follow the steps as written]*
 
 To try it on one machine, open two terminals:
 
@@ -63,7 +63,7 @@ What should happen:
 5. Close the host's window *[or quit the game: F10, Left, Enter; since stage 6a item 5 that goes back to the main menu, and the guest's to its own]*. The game is saved to Godot's user folder (`~/.local/share/godot/app_userdata/Attack on Crateris/` on Linux), as the game's autosave in its `saves` folder (`saves/auto-ID.json`, one a game, the newest three games kept: since stage 6a item 1). Starting the host again continues the newest saved game, and the guest can rejoin.
 6. A fifth player trying to join is told "The game is full (4 players)."
 
-Without `--id`, each machine makes up its own player id once and keeps it in the same user folder, so rejoining just works.
+Without `--id`, each machine makes up its own player id once and keeps it in the same user folder *[since stage 6a item 7 in `settings.json`, where Setup's Player page shows it]*, so rejoining just works.
 
 ## Known limits of stage 1
 

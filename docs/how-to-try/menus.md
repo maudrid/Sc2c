@@ -1,8 +1,10 @@
 # How to try it: stage 6a, the menus
 
-Stage 6a brings UQM's menus: the save slots, the save/load screen, the game menu, loading into a running game, the main menu, joining from it, Setup and the in-game Settings. This page grows with each item as it's built; the plan, with every decision, is `docs/plans/stage-6.md`; what differs from UQM is in `docs/differences.md`.
+Stage 6a brings UQM's menus: the save slots, the save/load screen, the game menu, loading into a running game, the main menu, joining from it, Setup and the in-game Settings. The plan, with every decision, is `docs/plans/stage-6.md`; what differs from UQM is in `docs/differences.md` (rows 101 to 111, and 12, 13, 16 and 46 for the pause, the saves, quitting and the starbase).
 
-So far: the save slots and their summaries (item 1), the save/load screen (item 2), the game menu that opens it (item 3), loading into a running game (item 4), the main menu with the program's flow (item 5), its join and host screens (item 6), Setup with the settings file (item 7) and the game menu's Settings, renaming the captain and the flagship (item 8).
+It's built: the save slots and their summaries (item 1), the save/load screen (item 2), the game menu that opens it (item 3), loading into a running game (item 4), the main menu with the program's flow (item 5), its join and host screens (item 6), Setup with the settings file (item 7), the game menu's Settings, renaming the captain and the flagship (item 8), and the docs (item 9). What it leaves for later stages is at the end of this page.
+
+**The keys at a glance:** at the main menu Up, Down, Enter and Esc; in a game Esc opens the flight or orbit menu, whose Game menu (third in hyperspace and a system, fourth in orbit) opens the game menu, as do the host's encounter screen's third choice and the starbase's Save/Load; **F10** asks "Really Quit?" anywhere in a game; **F11** toggles fullscreen; **F1** is the about screen; **P** (or Pause) is the host's pause; **T** the giving screen. The flight and battle keys are Setup's to change.
 
 ## Set up
 
@@ -227,3 +229,11 @@ godot --headless --path game -- --join 127.0.0.1 --name G --id guest-g --skip-in
 ```
 
 logs `Naming the captain` and `The captain renamed "Gee"`, and the host `guest-g renamed: captain "Gee"`.
+
+## Left for later
+
+- **Super Melee** at the main menu says it comes in a later stage: stage 6d (`differences.md` row 108).
+- **Sound:** the main menu's music fade waits in silence (the content has no `music.mainmenu`), and Setup's sound page and the Settings' Sound and Music come with the audio, stage 6c.
+- **The look:** the main menu's lit entry is its plain lit frame, without UQM's flashing (row 108); Setup is drawn as the content screens are, a plain panel; the status area (where a name typed in the Settings shows, and "Enter name") is drawn only at the starbase, the status lines saying it elsewhere (rows 110, 111). All are the visual-fidelity pass's.
+- **Starmap** in the flight and orbit menus still says it comes later: stage 6b.
+- **Waiting on the owner:** an empty name kept in the Settings stays empty, as UQM's text entry keeps it (the stage 6 plan's item 8, reading (fb)); whether to ignore empty names instead is the owner's to say.
