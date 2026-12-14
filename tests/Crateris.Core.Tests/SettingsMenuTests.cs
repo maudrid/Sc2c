@@ -303,6 +303,35 @@ public class SettingsMenuTests
     }
 
     [Fact]
+    public void ALoadInTheSessionKeepsTheNamesMeasureAndTheJoystickAlphabet()
+    {
+        // Review round 1: the fresh session ForLoadedGame makes keeps what the game set for naming.
+        var me = At(Ship("g", false));
+        Func<bool, string, bool> fits = (_, text) => text.Length < 2;
+        me.NameFits = fits;
+        me.Joystick = JoystickAlphabet.Of(new[] { "abc", "ABC", "abc" });
+        Assert.NotNull(me.Joystick);
+        var fresh = me.ForLoadedGame(2);
+        Assert.Same(fits, fresh.NameFits);
+        Assert.Same(me.Joystick, fresh.Joystick);
+    }
+
+    [Fact]
+    public void UnderAStoryPauseTheNameIsRefusedInWords()
+    {
+        // Review round 1: a talkless time skip (or a story pause's snapshot before its talk) leaves the menus up; the
+        // host refuses the rename then, so the client says so and sends nothing.
+        var me = InSettings();
+        me.PressMenu(MenuKey.Select);   // Change Captain
+        me.Observe(new WorldSnapshot(++_frame, 2155, 2, 17, new[] { Ship("g", false) }) { StoryPause = "h" });
+        Assert.NotNull(me.NameEntry);
+        Type(me, "Kat");
+        me.PressName(TextKey.Select, null);
+        Assert.Empty(me.TakeRenames());
+        Assert.Contains("The story is paused: the name stays as it was.", me.StatusLines());
+    }
+
+    [Fact]
     public void AScriptsTypeStepTypesIntoTheNameItsSelectKeepingIt()
     {
         var script = InputScript.Parse("cancel:1,down:1,down:1,select:1,down:1,down:1,down:1,select:1,select:1,type:Gee,"

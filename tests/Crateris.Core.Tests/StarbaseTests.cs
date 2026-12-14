@@ -778,6 +778,7 @@ public class StarbaseTests
         Bad(new StarbaseDrawing(null, new[] { new ScreenOp(ScreenOpKind.MenuStrings, ScreenOp.PmCrew, 3) }));
         Bad(new StarbaseDrawing(null, new[] { new ScreenOp(ScreenOpKind.MenuOpened, 4) }));
         Bad(new StarbaseDrawing(null, new[] { new ScreenOp(ScreenOpKind.CrewPoint, 2, 0) }));
+        Bad(new StarbaseDrawing(null, new[] { new ScreenOp(ScreenOpKind.FlagshipName, ScreenOp.InStatusArea + 1) }));   // over the ship or the status area only
         Bad(new StarbaseDrawing(null, Enumerable.Repeat(new ScreenOp(ScreenOpKind.FlagshipStats), 65).ToList()));
         // A ship the screens can't draw: a slot that's no piece, more landers than there's room for.
         var slots = new byte[ShipModules.ModuleSlotCount];
@@ -789,6 +790,22 @@ public class StarbaseTests
         var bytes = StarbaseDrawing.Encode(drawings);
         Assert.Throws<InvalidDataException>(() => StarbaseDrawing.Decode(bytes.Append((byte)0).ToArray()));
         Assert.Throws<InvalidDataException>(() => StarbaseDrawing.Decode(bytes[..^1]));
+    }
+
+    [ContentFact]
+    public void RenamedAtTheShipyardOnlyTheStatusAreasNamesAreDrawn()
+    {
+        // Stage 6a item 8, review round 1: the shipyard has no flagship over the space window (no onNamingDone).
+        var world = Allied();
+        Docked(world);
+        Keys(world, "host", MenuKey.Down, MenuKey.Down, MenuKey.Select);   // the shipyard
+        Assert.Contains(Drawn(world), d => d.Ops.Any(o => o.Kind == ScreenOpKind.YardOpened));
+        world.Rename("host", "Rocinante", null);
+        var d = Drawn(world).Single();
+        Assert.Equal(("Rocinante", (string?)null), (d.Ship!.ShipName, d.Ship.Captain));
+        Assert.Equal(new[] { new ScreenOp(ScreenOpKind.FlagshipName, ScreenOp.InStatusArea) }, d.Ops);
+        world.Rename("host", null, "Holden");
+        Assert.Equal(new[] { new ScreenOp(ScreenOpKind.CaptainsName) }, Drawn(world).Single().Ops);
     }
 
     [ContentFact]

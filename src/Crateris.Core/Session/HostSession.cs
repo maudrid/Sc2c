@@ -1312,7 +1312,7 @@ public sealed class HostSession
     /// Renames a player's ship or captain, or both (null leaves it), from the
     /// in-game Settings wherever the game menu opens (stage 6a item 8): any
     /// player in the game, each name cut to UQM's 15 bytes (<see cref="ShipNames.Fit"/>).
-    /// Refused (false) while the story is paused (a talk reads the names),
+    /// Refused (false) while the story is paused (the world held for everyone: the client says so),
     /// under the host's own pause (P: row 12), but not the solo host's menu
     /// hold (<see cref="MenuHeld"/>: UQM renames with its world stopped), and
     /// once the game is over; logged.

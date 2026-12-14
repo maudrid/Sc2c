@@ -107,8 +107,8 @@ public sealed partial class PlayerSession
     /// <summary>
     /// A key (and the characters typed with it) for the name typed
     /// (DoTextEntry): Enter keeps the text as the new name, sent to the host
-    /// once (an empty name too, as UQM's; not while the host's own pause is
-    /// on, which refuses renaming: said, nothing sent); Esc leaves the old
+    /// once (an empty name too, as UQM's; not while the host's own pause or
+    /// a story pause is on, which refuse renaming: said, nothing sent); Esc leaves the old
     /// name; either goes back to the Settings, their cursor where it was.
     /// What the key did; nothing without a name being typed.
     /// </summary>
@@ -121,10 +121,13 @@ public sealed partial class PlayerSession
         if ((step & TextEntryStep.Done) != 0)
         {
             NameEntry = null;
-            if (HostPaused && !WorldHeldForMenu)
+            if (HostPaused && !WorldHeldForMenu || StoryPaused)
             {
-                SettingsMessage = "The game is paused: the name stays as it was.";
-                Log($"The {what}'s name \"{entry.Text}\" refused: the game is paused");
+                // The host refuses both (review round 1: a talkless time skip keeps the menu up, and a story pause's
+                // snapshot can come before its talk): said here, nothing sent.
+                SettingsMessage = StoryPaused ? "The story is paused: the name stays as it was."
+                    : "The game is paused: the name stays as it was.";
+                Log($"The {what}'s name \"{entry.Text}\" refused: the {(StoryPaused ? "story" : "game")} is paused");
             }
             else
             {
