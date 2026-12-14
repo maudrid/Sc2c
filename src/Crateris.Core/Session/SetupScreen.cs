@@ -118,14 +118,14 @@ public sealed class SetupScreen
 
     /// <summary>
     /// Whether anything was changed since Setup opened: the Display line only
-    /// if it was chosen in Setup (F11 alone is no change, review round 2) and
+    /// if its last choice in Setup was other than the opening (F11 alone is no change, review round 2) and
     /// stands apart from what Setup opened with, however many F11s came after
     /// (review rounds 3 and 4).
     /// </summary>
     public bool Changed => Settings with { Fullscreen = Opened.Fullscreen } != Opened
                            || (_displayChosen && Settings.Fullscreen != Opened.Fullscreen);
 
-    private bool _displayChosen;   // whether the Display line was chosen in Setup
+    private bool _displayChosen;   // whether the Display line's last choice in Setup was other than what Setup opened with
 
     /// <summary>The system's user name, which an empty Name stands for.</summary>
     public string SystemName { get; }
@@ -357,7 +357,8 @@ public sealed class SetupScreen
         if (IsChoice(Focus))
         {
             Settings = WithChoice(Focus, Highlight);
-            _displayChosen |= Focus == SetupLine.Fullscreen;
+            if (Focus == SetupLine.Fullscreen)
+                _displayChosen = Settings.Fullscreen != Opened.Fullscreen;   // the last choice's (review round 5: one choosing the opening's is none)
             return SetupPress.Changed;
         }
         if (ControlOf(Focus) is FlightControl control)
