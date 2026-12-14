@@ -106,14 +106,8 @@ public sealed class OutfitMenu
         return ops;
     }
 
-    /// <summary>The ship or the captain renamed while outfitting: onNamingDone's DrawFlagshipName, and the captain's name.</summary>
-    public void Renamed(bool ship, bool captain)
-    {
-        if (ship)
-            Draw(ScreenOpKind.FlagshipName);
-        if (captain)
-            Draw(ScreenOpKind.CaptainsName);
-    }
+    /// <summary>The ship or the captain renamed while outfitting: onNamingDone's DrawFlagshipName (FALSE), after either.</summary>
+    public void Renamed() => Draw(ScreenOpKind.FlagshipName);
 
     /// <param name="rules">The player's ship and the prices, as this side sees them.</param>
     /// <param name="act">Does an action (sends it, and applies it here); false if refused.</param>

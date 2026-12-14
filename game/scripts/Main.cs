@@ -80,6 +80,8 @@ public partial class Main : Node2D
     private DevicesView _devicesView = null!;
     private FlightMenuView _flightMenuView = null!;   // the hyperspace and system menus (stage 3c item 8)
     private GameMenuView _gameMenuView = null!;   // the game menu and "Really Quit?" (stage 6a item 3)
+    private OrbitScreenText? _nameText;   // UQM's menus' words and fonts, the Settings' names measured in them (stage 6a item 8)
+    private readonly SaveScreenKeys _nameKeys = new();   // the Settings' name's keyboard (stage 6a item 8)
     private Vector2 _systemScreenAt, _statusOrigin;   // where the system screen and UQM's status area are on the window
     private ColorRect _flashRect = null!;   // the Sun Device's white flash (stage 3c item 8)
     private StarbaseScreenView _starbaseView = null!;
@@ -438,6 +440,7 @@ public partial class Main : Node2D
             _saveView.UseContent(content, sheets);   // the save/load screen too (a testing run's saves)
             _menuView.UseContent(content, sheets);   // the title and the main menu (stage 6a item 5; drawing nothing headless)
             _names = Names.Load(content);
+            _nameText = OrbitScreenText.Load(content);   // the Settings' names measured in UQM's fonts, headless too (stage 6a item 8)
             _shapes = ContactShapes.Load(sheets);
             // The battle's shapes, for every ship a battle can have and every planet, headless too.
             var planetTypes = _systems.Generator.Types;
@@ -458,7 +461,7 @@ public partial class Main : Node2D
             if (!Headless)
             {
                 _view.Sprites = _systemView.Sprites = new SpriteTextures(new SpaceSprites(content, sheets));
-                _orbitView.Text = _planetsideView.Text = OrbitScreenText.Load(content);
+                _orbitView.Text = _planetsideView.Text = _nameText;
                 _orbitView.Surfaces = _planetsideView.Surfaces = new PlanetSurfaces(content);
                 _orbitView.Sprites = _planetsideView.Sprites = new PlanetsideSprites(content, sheets);
                 _flightMenuView.Text = _orbitView.Text;
@@ -547,6 +550,8 @@ public partial class Main : Node2D
             StringTables = id => _reportTexts.GetValueOrDefault(id) ?? Array.Empty<string>(),
             ModuleCostScale = _systems.StoryRules?.ModuleCostScale ?? 50,
             SiteStart = fromMenu ? null : _options.StartSite,   // a testing option: the command line's game's alone
+            NameFits = _nameText is { } nameText ? nameText.NameFits : null,   // the Settings' names' boxes (stage 6a item 8)
+            Joystick = _saveView.Joystick,
         };
         _player.Logged += Log;
         _player.TradeClosed += TradeClosed;
@@ -1199,8 +1204,10 @@ public partial class Main : Node2D
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void StarbaseKey(int key) => _host?.GuestStarbaseKey(Multiplayer.GetRemoteSenderId(), key);
 
+    // A guest's rename from its in-game Settings (stage 6a item 8, protocol 52): the captain's name or the flagship's.
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void RenameShip(string ship, string captain) => _host?.GuestRename(Multiplayer.GetRemoteSenderId(), ship, captain);
+    private void RenameShip(int game, bool captain, string name) =>
+        _host?.GuestRename(Multiplayer.GetRemoteSenderId(), captain, name, game);
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void StarbaseRedraw() => _host?.GuestStarbaseRedraw(Multiplayer.GetRemoteSenderId());
@@ -1341,8 +1348,6 @@ public partial class Main : Node2D
     {
         CloseSaveScreen();
         _loadPending = false;
-        if (_naming is not null)
-            EndNaming();
         _commView.Close();
         _sellingView.Stop();
         _sellingView.ShowCredits(null);
@@ -1519,8 +1524,8 @@ public partial class Main : Node2D
                             _player.TradeRefused(why);
                     foreach (var key in _player.TakeStarbaseKeys())
                         _host.StarbaseKey(_host.HostId, key);
-                    if (_player.TakeRename() is var (ship, captain))
-                        _host.Rename(_host.HostId, ship, captain);
+                    foreach (var (captain, name) in _player.TakeRenames())
+                        _host.Rename(_host.HostId, captain ? null : name, captain ? name : null);
                     if (_player.TakeRevive() is var (wreck, crew) && _host.Revive(_host.HostId, wreck, crew) is var no
                             && no != RescueRefusal.None)
                         _player.RescueRefused(no);
@@ -1619,8 +1624,8 @@ public partial class Main : Node2D
                     RpcId(1, MethodName.StarbaseKey, (int)key);
                 foreach (var gift in _player.TakeGifts())
                     RpcId(1, MethodName.GiveGift, gift.Encode());
-                if (_player.TakeRename() is var (ship, captain))
-                    RpcId(1, MethodName.RenameShip, ship ?? "", captain ?? "");
+                foreach (var (captain, name) in _player.TakeRenames())
+                    RpcId(1, MethodName.RenameShip, _player.Game, captain, name);
                 if (_player.TakeRevive() is var (wreck, crew))
                     RpcId(1, MethodName.Revive, wreck, crew);
                 RpcId(1, MethodName.SendInput, snap.Frame + _inputDelay, (int)input, snap.Frame, _player.Game);
@@ -1742,6 +1747,7 @@ public partial class Main : Node2D
         {
             _taken.Up((long)up.Keycode);
             SaveScreenKeyUp(up.Keycode);
+            _nameKeys.Up(SaveInput(up.Keycode));
             MainMenuKeyUp(up.Keycode);
             if (_reportView.Active)
                 _reportView.KeyUp(up.PhysicalKeycode);   // the key itself, whatever the layout
@@ -1757,10 +1763,10 @@ public partial class Main : Node2D
             return;
         }
         // "Really Quit?" (stage 6a item 3): F10 asks it anywhere, for anyone (not over the about screen, which has the
-        // keys, nor the starbase's or the save screen's naming line, where keys are typed); while it's up it takes every key, held on afterwards not the game's.
+        // keys, nor the Settings' or the save screen's naming line, where keys are typed); while it's up it takes every key, held on afterwards not the game's.
         // Nor under the save or content error screen, which stands for a game not started (its own choices or the
         // window's close leave it; stage 6a item 5's review round 1).
-        if (e is InputEventKey { Pressed: true } qk && _player is { Scripted: false } quitter && _menu is null && !_about.Visible && _naming is null
+        if (e is InputEventKey { Pressed: true } qk && _player is { Scripted: false } quitter && _menu is null && !_about.Visible && quitter.NameEntry is null
                 && _saveScreen?.Screen.State != SaveScreenState.Naming && _saveError is null && _contentError is null)
         {
             if (qk.Keycode == Key.F10 && !qk.Echo)
@@ -1808,10 +1814,6 @@ public partial class Main : Node2D
                 && (_player is null || !PlayerSession.CoversAbout(_player.Screen) || _about.Visible))
         {
             _about.Visible = k.Keycode == Key.F1 && !_about.Visible;
-            // The about screen covers the name line (AboutOnTop), which would take keys unseen: put away, the name
-            // as it was (audit finding F34's review).
-            if (_about.Visible && _naming is not null)
-                EndNaming();
             AboutOnTop();
             _taken.Take((long)k.Keycode);
             GetViewport().SetInputAsHandled();
@@ -1825,7 +1827,7 @@ public partial class Main : Node2D
             GetViewport().SetInputAsHandled();
             return;
         }
-        if (_about.Visible || _player == null || _player.Scripted || _naming is not null)
+        if (_about.Visible || _player == null || _player.Scripted)
             return;
         // The save/load screen up takes every key (stage 6a item 2).
         if (SaveScreenUp)
@@ -1838,6 +1840,19 @@ public partial class Main : Node2D
         // Held since it went down into the about screen or the report (its Esc mustn't leave orbit).
         if (!_taken.Pass((long)k.Keycode, k.Echo))
         {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        // The Settings' name being typed takes every key, as the save screen's naming does (stage 6a item 8): typed
+        // as UQM's text entry takes them, not the game's keys (P, T, F10), the Enter or Esc that ends it taken.
+        if (_player.NameEntry is not null)
+        {
+            if (_nameKeys.Down(SaveInput(k.Keycode), (int)k.Unicode, k.Echo, SaveScreenState.Naming) is var (nameKey, typed))
+            {
+                _player.PressName(TextKeyOf(nameKey), typed);
+                if (_player.NameEntry is null)
+                    _taken.Take((long)k.Keycode);   // held on, the Enter or Esc mustn't act on the Settings
+            }
             GetViewport().SetInputAsHandled();
             return;
         }
@@ -1886,13 +1901,6 @@ public partial class Main : Node2D
             GetViewport().SetInputAsHandled();
             return;
         }
-        // Docked, outfitting: F2 and F3 rename the ship and the captain (not over the giving screen, which has the keys).
-        if (k.Keycode is Key.F2 or Key.F3 && Naming(_player))
-        {
-            StartNaming(k.Keycode == Key.F2);
-            GetViewport().SetInputAsHandled();
-            return;
-        }
         MenuKey? key = MenuKeyOf(k.Keycode);
         // A held Enter mustn't say one reply after another, nor a held Enter or Space (firing) pick a ship.
         if (key == MenuKey.Select && k.Echo && _player.IgnoresRepeatedSelect)
@@ -1910,6 +1918,8 @@ public partial class Main : Node2D
             if (_player.Picking)
                 _taken.Take((long)k.Keycode);
             _player.PressMenu(mk, k.Echo);   // a held key's repeat doesn't open the hyperspace or system menu
+            if (_player.NameEntry is not null)
+                _taken.Take((long)k.Keycode);   // the key that chose Change Captain or Ship: held on, it types nothing
         }
     }
 
@@ -1926,56 +1936,6 @@ public partial class Main : Node2D
         Key.Pagedown => MenuKey.PageDown,
         _ => null,
     };
-
-    private LineEdit? _naming;
-
-    // Whether the name line may be up: docked, the outfit screen shown (not a story talk over it: audit finding
-    // F32), not the giving screen (which has the keys).
-    private static bool Naming(PlayerSession player) =>
-        player.Screen == PlayerScreen.Starbase && player.Starbase is { Screen: StarbaseScreen.Outfit } && player.Trade is null
-        && player.GameMenu is null && player.QuitBox is null;
-
-    // UQM's naming (NameCaptainOrShip): a line to type the name in, Enter
-    // to keep it, Esc to leave it as it was.
-    private void StartNaming(bool ship)
-    {
-        var me = _player.Me;
-        _naming = new LineEdit
-        {
-            Position = new Vector2(12, 320),
-            Size = new Vector2(320, 32),
-            MaxLength = ShipNames.MaxBytes,
-            PlaceholderText = ship ? "The ship's name" : "The captain's name",
-            Text = ship ? me?.ShipName ?? "" : me?.CaptainName ?? "",
-        };
-        _naming.TextSubmitted += text =>
-        {
-            if (text.Trim() != "")
-                _player.Rename(ship ? text.Trim() : null, ship ? null : text.Trim());
-            EndNaming();
-        };
-        _naming.GuiInput += e =>
-        {
-            if (e is InputEventKey { Pressed: true, Keycode: Key.Escape } esc)
-            {
-                _naming?.AcceptEvent();   // not the menu's Esc too, nor, repeating, the line's own (it stops editing)
-                if (!esc.Echo)
-                    EndNaming();   // (the about screen opening puts the line away, so it's never over the line)
-            }
-        };
-        _screens.AddChild(_naming);
-        _naming.GrabFocus();
-    }
-
-    // The Enter or Esc that put the name line away, held, isn't the menu's (TakenKeys).
-    private void EndNaming()
-    {
-        foreach (var key in new[] { Key.Enter, Key.KpEnter, Key.Escape })
-            if (Input.IsKeyPressed(key))
-                _taken.Take((long)key);
-        _naming?.QueueFree();
-        _naming = null;
-    }
 
     /// <summary>The arrow keys held, which move the landing site while it's picked.</summary>
     private HeldKeys HeldArrows() =>
@@ -2076,8 +2036,6 @@ public partial class Main : Node2D
             : screen == PlayerScreen.BattleWon && _encounterView.ShowTally(player,
                 !player.Scripted && !_about.Visible && _down.Count > 0, !player.Scripted && Held(Key.Escape)));
         _starbaseView.Visible = screen == PlayerScreen.Starbase;
-        if (_naming is not null && !Naming(player))
-            EndNaming();   // the screen changed under it (a story talk, the visit's end): put away, the name as it was
         _starbaseView.Show(player.Starbase);
         // The battle, drawn as the host sends each frame (said in the status lines if it can't be).
         if (screen == PlayerScreen.Battle && !Headless)

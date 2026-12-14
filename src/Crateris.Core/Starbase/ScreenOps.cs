@@ -64,7 +64,12 @@ public enum ScreenOpKind : byte
     /// </summary>
     CrewPoint,
 
-    /// <summary>DrawFlagshipName (FALSE): the ship's name over the space window (onNamingDone, renamed).</summary>
+    /// <summary>
+    /// DrawFlagshipName: the ship's name over the space window
+    /// (<see cref="ScreenOp.A"/> 0, FALSE: onNamingDone, renamed at
+    /// outfitting), or in the status area's box (<see cref="ScreenOp.InStatusArea"/>,
+    /// TRUE: DrawNameString's normal state, renamed at the starbase).
+    /// </summary>
     FlagshipName,
 
     /// <summary>DrawCaptainsName: the captain's name in the status area (renamed).</summary>
@@ -135,4 +140,7 @@ public readonly record struct ScreenOp(ScreenOpKind Kind, int A = 0, int B = 0, 
 
     /// <summary>menustat.h's PM_FUEL (outfitting's menu: Fuel, Modules, Save/Load, Exit) and PM_CREW (the shipyard's).</summary>
     public const int PmFuel = 21, PmCrew = 25;
+
+    /// <summary><see cref="ScreenOpKind.FlagshipName"/>'s <see cref="A"/>: DrawFlagshipName (TRUE), the status area's (0: FALSE, over the space window).</summary>
+    public const int InStatusArea = 1;
 }

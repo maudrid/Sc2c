@@ -2215,22 +2215,35 @@ public sealed partial class GameWorld
 
     /// <summary>
     /// Renames a player's ship or captain, or both (UQM's NameCaptainOrShip,
-    /// from the starbase's outfitting): each cut to UQM's 15 bytes; null
-    /// leaves it as it is. False if there's no such player, or the game is over.
+    /// from the in-game Settings): each cut to UQM's 15 bytes; null leaves it
+    /// as it is. Docked at outfitting or the shipyard, the status area's
+    /// name is drawn again (DrawNameString's normal state), and at
+    /// outfitting the ship's name over the space window (onNamingDone).
+    /// False if there's no such player, the game is over, or under the
+    /// host's pause (but for the solo host's menu hold, <paramref name="evenHeldForMenu"/>).
     /// </summary>
-    public bool Rename(string id, string? shipName, string? captainName)
+    public bool Rename(string id, string? shipName, string? captainName, bool evenHeldForMenu = false)
     {
-        if (Held || Find(id) is not { } player)
+        if (GameOver || HostPaused && !evenHeldForMenu || Find(id) is not { } player)
             return false;
         if (shipName is not null)
             player.Ship.Name = ShipNames.Fit(shipName);
         if (captainName is not null)
             player.CaptainName = ShipNames.Fit(captainName);
-        if (player.Ship.Visit is { Menu: { Outfit: { } outfit } menu })
+        if (player.Ship.Visit is { Menu: { Screen: Starbase.StarbaseScreen.Outfit or Starbase.StarbaseScreen.Shipyard } menu })
         {
             menu.Noticed(StarbaseShipOf(player));
-            outfit.Renamed(shipName is not null, captainName is not null);
-            menu.Drew(StarbaseShipOf(player), outfit.TakeOps());
+            var ops = new List<Starbase.ScreenOp>();
+            if (captainName is not null)
+                ops.Add(new(Starbase.ScreenOpKind.CaptainsName));
+            if (shipName is not null)
+                ops.Add(new(Starbase.ScreenOpKind.FlagshipName, Starbase.ScreenOp.InStatusArea));
+            if (menu.Outfit is { } outfit)
+            {
+                outfit.Renamed();
+                ops.AddRange(outfit.TakeOps());
+            }
+            menu.Drew(StarbaseShipOf(player), ops);
         }
         return true;
     }

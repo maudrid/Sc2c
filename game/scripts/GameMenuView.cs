@@ -22,11 +22,16 @@ namespace Crateris.Game;
 /// area), hidden while the save/load screen it opened is up; "Really Quit?"
 /// (<see cref="OrbitScreenText.ConfirmQuit"/>) in the middle of UQM's
 /// screen, over the space window or the starbase's and the battle's whole
-/// screens. Its words and keys are in the status lines.
+/// screens. The in-game Settings (stage 6a item 8) in the menu's place
+/// while they're up (<see cref="OrbitScreenText.SettingsMenu"/>), and the
+/// name being typed in the status area's captain's or flagship's box
+/// (<see cref="OrbitScreenText.NameEntry"/>) where the port draws that
+/// status area: the starbase's (elsewhere the status lines say it). Its
+/// words and keys are in the status lines.
 /// </summary>
 public partial class GameMenuView : Control
 {
-    private DrawnMenu? _menu, _quit;
+    private DrawnMenu? _menu, _quit, _name;
     private Vector2 _menuAt, _quitAt;
     private float _menuScale, _quitScale;
 
@@ -48,7 +53,10 @@ public partial class GameMenuView : Control
     /// </summary>
     public bool Show(PlayerSession player, (Vector2 At, float Scale) statusAt, (Vector2 At, float Scale) screenAt)
     {
-        _menu = Text is not null && player.GameMenu is { } menu && !player.SaveScreenUp ? Text.GameMenu(menu.Selected) : null;
+        _menu = Text is null || player.GameMenu is not { } menu || player.SaveScreenUp ? null
+            : player.Settings is { } settings ? Text.SettingsMenu(settings.Selected) : Text.GameMenu(menu.Selected);
+        _name = Text is not null && player.NameEntry is { } entry && player.Screen == PlayerScreen.Starbase
+            ? Text.NameEntry(player.NamingCaptain, entry.Text, entry.Cursor, entry.JoystickMode) : null;
         _quit = Text is not null && player.QuitBox is { } box ? Text.ConfirmQuit(box.Yes) : null;
         (_menuAt, _menuScale) = statusAt;
         (_quitAt, _quitScale) = screenAt;
@@ -60,6 +68,8 @@ public partial class GameMenuView : Control
     {
         if (_menu is { } menu)
             UqmText.Draw(this, menu, _menuAt, _menuScale);
+        if (_name is { } name)
+            UqmText.Draw(this, name, _menuAt, _menuScale);
         if (_quit is { } quit)
             UqmText.Draw(this, quit, _quitAt, _quitScale);
     }

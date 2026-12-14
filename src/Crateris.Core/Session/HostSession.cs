@@ -1299,16 +1299,33 @@ public sealed class HostSession
         }
     }
 
-    /// <summary>A guest renames its ship or captain (empty: unchanged), docked at the starbase.</summary>
-    public void GuestRename(long peer, string ship, string captain)
-    {
-        if (_peers.TryGetValue(peer, out var id))
-            Rename(id, ship == "" ? null : ship, captain == "" ? null : captain);
-    }
+    /// <summary>
+    /// A guest renames its captain (<paramref name="captain"/>) or flagship
+    /// (the in-game Settings, stage 6a item 8; an empty name is a name, as
+    /// UQM's), as <see cref="Rename"/> takes it; one of another game (sent
+    /// before a load in the session) is dropped. False if refused.
+    /// </summary>
+    public bool GuestRename(long peer, bool captain, string name, int game = 0) =>
+        game == Game && _peers.TryGetValue(peer, out var id) && Rename(id, captain ? null : name, captain ? name : null);
 
-    /// <summary>Renames a docked player's ship or captain (outfitting's naming); false if not docked.</summary>
-    public bool Rename(string id, string? ship, string? captain) =>
-        !World.StoryPaused && World.Find(id)?.Ship.Activity == Activity.Starbase && World.Rename(id, ship, captain);
+    /// <summary>
+    /// Renames a player's ship or captain, or both (null leaves it), from the
+    /// in-game Settings wherever the game menu opens (stage 6a item 8): any
+    /// player in the game, each name cut to UQM's 15 bytes (<see cref="ShipNames.Fit"/>).
+    /// Refused (false) while the story is paused (a talk reads the names),
+    /// under the host's own pause (P: row 12), but not the solo host's menu
+    /// hold (<see cref="MenuHeld"/>: UQM renames with its world stopped), and
+    /// once the game is over; logged.
+    /// </summary>
+    public bool Rename(string id, string? ship, string? captain)
+    {
+        bool done = !World.StoryPaused && World.Find(id) is { Present: true }
+            && World.Rename(id, ship, captain, evenHeldForMenu: MenuHeld);
+        string what = (ship is not null ? $"flagship \"{ship}\"" : "") + (ship is not null && captain is not null ? ", " : "")
+            + (captain is not null ? $"captain \"{captain}\"" : "");
+        Logged?.Invoke(done ? $"{id} renamed: {what}" : $"{id}'s renaming refused: {what}");
+        return done;
+    }
 
     /// <summary>What a docked player's starbase screen is now: null if not docked.</summary>
     public Starbase.StarbaseView? StarbaseFor(string id) => World.StarbaseFor(id);

@@ -152,4 +152,62 @@ public class OrbitScreenTextTests
         Assert.InRange(Middle(no.Texts[1].Layout), 139, 141);
         Assert.InRange(Middle(no.Texts[2].Layout), 179, 181);
     }
+
+    // The in-game Settings (stage 6a item 8): their menu and the name typed in its box.
+
+    [ContentFact]
+    public void TheSettingsAreDrawnAsDrawPcMenuWithUqmsPcWordsForTheEntriesShown()
+    {
+        var text = TestContent.With(OrbitScreenText.Load);
+        // DrawMenuStateStrings (PM_SOUND_ON, ...) draws the strings from PM_SOUND_ON on at the states' places 0 to 5.
+        Assert.Equal(new[] { "sound", "music", "captain", "flagship", "exit menu" },
+            new[] { SettingsItem.Sound, SettingsItem.Music, SettingsItem.ChangeCaptain, SettingsItem.ChangeShip, SettingsItem.Exit }
+                .Select(text.SettingsEntry).Select(w => w.ToLowerInvariant()));
+        var menu = text.SettingsMenu(SettingsItem.ChangeCaptain);
+        // Three entries centred in the menu area: (64 - 24) / 2 down, 3 * 8 + 4 high.
+        Assert.Equal(new DrawnRect(2, 193, 59, 28, OrbitScreenText.MenuTopLeftBorder, true), menu.Rects[1]);
+        Assert.Equal(new DrawnRect(4, 195, 55, 7, OrbitScreenText.MenuSelectedBackground), menu.Rects[4]);
+        Assert.Equal(3, menu.Texts.Count);
+        Assert.Equal(OrbitScreenText.MenuSelectedText, menu.Texts[0].Color);
+        Assert.Equal(201, menu.Texts[0].Layout.Glyphs[0].Y);
+        var exit = text.SettingsMenu(SettingsItem.Exit);
+        Assert.Equal(OrbitScreenText.MenuSelectedText, exit.Texts[2].Color);
+        Assert.Equal(new DrawnRect(4, 195 + 16, 55, 7, OrbitScreenText.MenuSelectedBackground), exit.Rects[4]);
+    }
+
+    [ContentFact]
+    public void ANameFitsItsBoxAsDrawNameStringMeasuresItAndIsDrawnInItsColoursWithItsCursor()
+    {
+        var text = TestContent.With(OrbitScreenText.Load);
+        // The captain's box 58 wide in TinyFont, the flagship's 60 in StarConFont: refused when the width and 2 reach it.
+        foreach (var name in new[] { "", "Zelnick", "Vindicator", "WWWWWWWWWWWWWWW", "Mmmmmmmmmmm", "iiiiiiiiiiiiiii" })
+        {
+            Assert.Equal(text.Tiny.TextRectDeltas(name).Width + 2 < 58, text.NameFits(true, name));
+            Assert.Equal(text.StarCon.TextRectDeltas(name).Width + 2 < 60, text.NameFits(false, name));
+        }
+        Assert.True(text.NameFits(true, "Zelnick"));
+        Assert.True(text.NameFits(false, "Vindicator"));
+        Assert.False(text.NameFits(true, "WWWWWWWWWWWWWWW"));
+        Assert.False(text.NameFits(false, "WWWWWWWWWWWWWWW"));
+        // The empty buffer: the box filled, the cursor a pixel left of the centre (TextRect leaves CharCount at ~0).
+        var empty = text.NameEntry(true, "", 0, false);
+        Assert.Equal(new DrawnRect(3, 10, 58, 7, OrbitScreenText.CaptainNameEditBack), empty.Rects[0]);
+        Assert.Equal(new DrawnRect(30, 10, 1, 7, Rgb.From15(0, 0, 0)), empty.Rects[1]);
+        var ship = text.NameEntry(false, "", 0, false);
+        Assert.Equal(new DrawnRect(2, 20, 60, 7, OrbitScreenText.ShipNameEditBack), ship.Rects[0]);
+        Assert.Equal(new DrawnRect(31, 20, 1, 7, Rgb.From15(0, 0, 0)), ship.Rects[1]);
+        // A name: centred on its baseline, the cursor at its end past its width, at its start a pixel before it.
+        var named = text.NameEntry(true, "Zelnick", 7, false);
+        var layout = named.Texts[0].Layout;
+        Assert.Equal(OrbitScreenText.CaptainNameEditText, named.Texts[0].Color);
+        Assert.Equal(31 - (layout.Width >> 1), layout.X);
+        Assert.Equal(layout.X + layout.Width, named.Rects[1].X);
+        Assert.Equal(layout.X - 1, text.NameEntry(true, "Zelnick", 0, false).Rects[1].X);
+        // After a joystick alphabet change, a block over the character at the cursor.
+        var deltas = text.Tiny.TextRectDeltas("Zelnick").Deltas;
+        Assert.Equal(deltas[0] + 1, text.NameEntry(true, "Zelnick", 0, true).Rects[1].Width);
+        Assert.Equal(deltas[6] + 2, text.NameEntry(true, "Zelnick", 6, true).Rects[1].Width);
+        Assert.Equal(1, text.NameEntry(true, "Zelnick", 7, true).Rects[1].Width);
+        Assert.Equal(OrbitScreenText.ShipNameEditText, text.NameEntry(false, "Vindicator", 3, false).Texts[0].Color);
+    }
 }

@@ -32,7 +32,7 @@ public sealed partial class PlayerSession
     /// </summary>
     public GameMenu? GameMenu { get; private set; }
 
-    /// <summary>What the game menu last said (a refusal, an entry that comes later).</summary>
+    /// <summary>What the game menu last said (a guest's refusal).</summary>
     public string GameMenuMessage { get; private set; } = "";
 
     /// <summary>
@@ -112,6 +112,7 @@ public sealed partial class PlayerSession
             return;
         GameMenu = null;
         GameMenuMessage = "";
+        CloseSettings();   // the Settings and the name typed go with it (stage 6a item 8)
         SaveScreenUp = false;
         _saveScreenAsked = null;
         if (QuitBox is { FromGameMenu: true })
@@ -119,10 +120,20 @@ public sealed partial class PlayerSession
         Log($"The game menu closed{why}");
     }
 
-    // A key for the game menu (DoGameOptions): none while the save/load screen it opened is up; a held Select's or
-    // Cancel's repeats do nothing (one press, one choice).
+    // A key for the game menu (DoGameOptions): none while the save/load screen it opened is up; the Settings' and the
+    // name's while they're up (stage 6a item 8); a held Select's or Cancel's repeats do nothing (one press, one choice).
     private void PressGameMenu(GameMenu menu, MenuKey key, bool repeat)
     {
+        if (NameEntry is not null)
+        {
+            PressNameMenuKey(key, repeat);
+            return;
+        }
+        if (Settings is { } settings)
+        {
+            PressSettings(settings, key, repeat);
+            return;
+        }
         if (SaveScreenUp || repeat && key is MenuKey.Select or MenuKey.Cancel)
             return;
         var item = menu.Selected;
@@ -130,7 +141,6 @@ public sealed partial class PlayerSession
         GameMenuMessage = outcome switch
         {
             GameMenuOutcome.HostOnly => item == GameMenuItem.Save ? "Only the host saves the game." : "Only the host loads a game.",
-            GameMenuOutcome.SettingsLater => "Settings comes in a later stage.",
             GameMenuOutcome.None => GameMenuMessage,
             _ => "",
         };
@@ -149,8 +159,10 @@ public sealed partial class PlayerSession
                 QuitBox = new QuitConfirm(fromGameMenu: true);
                 Log("Really Quit?");
                 break;
+            case GameMenuOutcome.Settings:
+                OpenSettings();
+                break;
             case GameMenuOutcome.HostOnly:
-            case GameMenuOutcome.SettingsLater:
                 Log($"Game menu: {item}: {GameMenuMessage}");
                 break;
         }
@@ -256,6 +268,12 @@ public sealed partial class PlayerSession
             yield break;
         if (SaveScreenUp)
             yield break;   // the save/load screen says its own
+        if (Settings is not null)
+        {
+            foreach (var line in SettingsLines())
+                yield return line;   // the Settings over the menu (stage 6a item 8)
+            yield break;
+        }
         yield return "The game menu: " + string.Join("  ", Systems.GameMenu.Items.Select(i =>
             i == menu.Selected ? $"> {GameMenuLabel(i)} <" : GameMenuLabel(i)));
         yield return "Arrows: choose; Enter: select; Esc: back";

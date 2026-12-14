@@ -97,6 +97,28 @@ public sealed class OrbitScreenText
     /// <summary>A game menu entry's words: GAME_STRING (MAINMENU_STRING_BASE + PM_SAVE_GAME + ...).</summary>
     public string GameMenuEntry(GameMenuItem item) => _strings[GameStrings.MainMenuBase + PmSaveGame + (int)item];
 
+    /// <summary>The in-game Settings' first entry (PM_SOUND_ON in menustat.h).</summary>
+    public const int PmSoundOn = 28;
+
+    /// <summary>
+    /// A Settings entry's words: GAME_STRING (MAINMENU_STRING_BASE +
+    /// PM_SOUND_ON + its place among UQM's six). DrawMenuStateStrings maps
+    /// the settings' states to places 0 to 5 (Sound, Music, Cyborg, Change
+    /// Captain, Change Ship, Exit) and DrawPCMenu draws the strings from
+    /// PM_SOUND_ON on, so the PC menu's words for PM_CHANGE_CAPTAIN,
+    /// PM_CHANGE_SHIP and PM_EXIT_SETTINGS are at places 3, 4 and 5
+    /// ("captain", "flagship", "exit menu"), not at their own numbers (empty
+    /// strings in the PC table).
+    /// </summary>
+    public string SettingsEntry(SettingsItem item) => _strings[GameStrings.MainMenuBase + PmSoundOn + item switch
+    {
+        SettingsItem.Sound => 0,
+        SettingsItem.Music => 1,
+        SettingsItem.ChangeCaptain => 3,
+        SettingsItem.ChangeShip => 4,
+        _ => 5,
+    }];
+
     /// <summary>"Really Quit?", "Yes" and "No" (QUITMENU_STRING_BASE + 0, 1, 2).</summary>
     public string QuitMenu(int index) => _strings[GameStrings.QuitMenuBase + index];
 
@@ -157,6 +179,78 @@ public sealed class OrbitScreenText
     /// <summary>The game menu (DoGameOptions' DrawMenuStateStrings (PM_SAVE_GAME, ...)), drawn as every PC menu is.</summary>
     public DrawnMenu GameMenu(GameMenuItem selected) =>
         Menu(Core.Systems.GameMenu.Items.Select(GameMenuEntry).ToList(), (int)selected);
+
+    /// <summary>The in-game Settings (DoSettings' DrawMenuStateStrings (PM_SOUND_ON, ...)) with the entries shown.</summary>
+    public DrawnMenu SettingsMenu(SettingsItem selected) =>
+        Menu(Core.Systems.SettingsMenu.Shown.Select(SettingsEntry).ToList(),
+            Core.Systems.SettingsMenu.Shown.ToList().IndexOf(selected));
+
+    /// <summary>SHIP_NAME_WIDTH (STATUS_WIDTH - 4) and SHIP_NAME_HEIGHT: the flagship's name's box.</summary>
+    public const int ShipNameWidth = UqmCanvas.StatusWidth - 4, ShipNameHeight = 7;
+
+    /// <summary>captainNameRect (the captain's name's box, TinyFont) and shipNameRect (the flagship's, StarConFont), in the status area (gameopt.c).</summary>
+    public static (int X, int Y, int W, int H) NameBox(bool captain) =>
+        captain ? (3, 10, ShipNameWidth - 2, ShipNameHeight) : (2, 20, ShipNameWidth, ShipNameHeight);
+
+    public static readonly Rgb CaptainNameEditBack = Rgb.From15(0x0A, 0x0A, 0x1F), CaptainNameEditText = Rgb.From15(0x0A, 0x1F, 0x1F),
+        ShipNameEditBack = Rgb.From15(0x0F, 0x00, 0x00), ShipNameEditText = Rgb.From15(0x1F, 0x0A, 0x00);
+
+    private static readonly Rgb Black = Rgb.From15(0x00, 0x00, 0x00);
+
+    // DrawNameString's font and the baseline its text is centred on.
+    private (UqmFont Font, int X, int Y) NameText(bool captain)
+    {
+        var (x, y, w, h) = NameBox(captain);
+        return (captain ? Tiny : StarCon, x + (w >> 1) - (captain ? 1 : 0), y + h - 1);
+    }
+
+    /// <summary>
+    /// Whether a name fits its box (DrawNameString in its editing state: a
+    /// name whose TextRect width and 2 reach the box's width wouldn't fit
+    /// when drawn later, and is refused).
+    /// </summary>
+    public bool NameFits(bool captain, string name)
+    {
+        var (font, _, _) = NameText(captain);
+        return font.TextRectDeltas(name).Width + 2 < NameBox(captain).W;
+    }
+
+    /// <summary>
+    /// The name being typed as DrawNameString draws it in its editing
+    /// state, in the status area's coordinates: the box filled in its
+    /// colour, the cursor a black line (a block over the character at it
+    /// after a joystick alphabet change, DDSHS_BLOCKCUR), and the text
+    /// centred in the box's colour.
+    /// </summary>
+    public DrawnMenu NameEntry(bool captain, string name, int cursor, bool joystick)
+    {
+        var (font, bx, by) = NameText(captain);
+        var (x, y, w, h) = NameBox(captain);
+        var layout = font.Layout(name, bx, by, TextAlign.Center);
+        var (drawn, _, _, _, count, deltas) = font.TextRectDeltas(name);
+        // TextRect leaves the rectangle at the baseline, and an empty text's CharCount as it was given (~0).
+        int cx = drawn ? layout.X : bx;
+        if (name.Length == 0)
+            count = int.MaxValue;
+        int k = 0;
+        for (int i = cursor; i > 0; --i)
+            cx += k < deltas.Length ? deltas[k++] : 0;
+        if (cursor < count)
+            --cx;   // not at the line's end
+        int cw = 1;
+        if (joystick && cursor != count)
+        {
+            int delta = k < deltas.Length ? deltas[k] : 0;
+            cw = cursor + 1 == count ? delta + 2 : delta + 1;
+        }
+        var rects = new List<DrawnRect>
+        {
+            new(x, y, w, h, captain ? CaptainNameEditBack : ShipNameEditBack),
+            new(cx, y, cw, h, Black),
+        };
+        var texts = new List<DrawnText> { new(font, layout, captain ? CaptainNameEditText : ShipNameEditText) };
+        return new DrawnMenu(rects, texts);
+    }
 
     /// <summary>A PC menu of these words, as <see cref="Menu(IReadOnlyList{OrbitMenuItem}, int, bool)"/>.</summary>
     public DrawnMenu Menu(IReadOnlyList<string> items, int selected, bool highlight = true)

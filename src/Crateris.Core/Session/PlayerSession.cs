@@ -157,6 +157,8 @@ public sealed partial class PlayerSession
             ModuleCostScale = ModuleCostScale,
             SiteStart = SiteStart,
             Status = Status,
+            NameFits = NameFits,
+            Joystick = Joystick,
         };
         fresh._guestCount = _guestCount;
         fresh.Logged = Logged;
@@ -675,8 +677,10 @@ public sealed partial class PlayerSession
         ShipInput input;
         if (_script != null)
         {
-            input = _script.Next(out var press, out bool give, out bool pause, out bool quit);
+            input = _script.Next(out var press, out bool give, out bool pause, out bool quit, out string? typed);
             _pausePressed |= pause;
+            if (typed is not null)
+                PressName(null, typed);   // into the Settings' name (stage 6a item 8)
             if (give)
                 ToggleTrade();
             if (quit)
@@ -1197,7 +1201,7 @@ public sealed partial class PlayerSession
     public StarbaseView? Starbase { get; private set; }
 
     private readonly Queue<MenuKey> _starbaseKeys = new();
-    private (string? Ship, string? Captain)? _rename;
+    private readonly Queue<(bool Captain, string Name)> _renames = new();
 
     /// <summary>The host sent this player's starbase screen (null: not docked). A refusal and a busy commander show as notices.</summary>
     public void ShowStarbase(StarbaseView? view)
@@ -1224,18 +1228,15 @@ public sealed partial class PlayerSession
         return keys;
     }
 
-    /// <summary>Renames this player's ship or captain (null leaves it), at the starbase: sent to the host once.</summary>
-    public void Rename(string? ship, string? captain)
+    /// <summary>
+    /// The renamings to send to the host, each once, in order (the in-game
+    /// Settings' Change Captain and Change Ship, stage 6a item 8): whether
+    /// it's the captain's name (else the flagship's), and the name.
+    /// </summary>
+    public IReadOnlyList<(bool Captain, string Name)> TakeRenames()
     {
-        if (Me?.Activity == Activity.Starbase)
-            _rename = (ship, captain);
-    }
-
-    /// <summary>The renaming to send, once; null if none.</summary>
-    public (string? Ship, string? Captain)? TakeRename()
-    {
-        var r = _rename;
-        _rename = null;
+        var r = _renames.ToList();
+        _renames.Clear();
         return r;
     }
 
@@ -2245,7 +2246,7 @@ public sealed partial class PlayerSession
                     ? "Fuel: up, down a unit; PgUp, PgDn a bar; Enter: done"
                     : Menu(OutfitItems, sb.OutfitState);
                 if (sb.OutfitState != OutfitMenu.DoFuel)
-                    yield return "Arrows: choose; Enter: go; F2, F3: rename the ship, the captain";
+                    yield return "Arrows: choose; Enter: go";
                 break;
             case StarbaseScreen.Outfit when me.Modules is { } m:
                 byte state = sb.OutfitState;

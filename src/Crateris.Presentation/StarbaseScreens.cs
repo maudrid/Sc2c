@@ -299,7 +299,7 @@ public sealed class StarbaseScreens
                 break;
             }
             case ScreenOpKind.FlagshipName:
-                FlagshipName(false);
+                FlagshipName(op.A == ScreenOp.InStatusArea);
                 break;
             case ScreenOpKind.CaptainsName:
                 CaptainsName();

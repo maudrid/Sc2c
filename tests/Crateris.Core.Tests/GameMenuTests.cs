@@ -68,13 +68,13 @@ public class GameMenuTests
         Assert.Equal(GameMenuOutcome.Save, Chosen(true, GameMenuItem.Save));
         Assert.Equal(GameMenuOutcome.Load, Chosen(true, GameMenuItem.Load));   // guests in or not: loading in a session (item 4)
         Assert.Equal(GameMenuOutcome.AskQuit, Chosen(true, GameMenuItem.Quit));
-        Assert.Equal(GameMenuOutcome.SettingsLater, Chosen(true, GameMenuItem.Settings));
+        Assert.Equal(GameMenuOutcome.Settings, Chosen(true, GameMenuItem.Settings));
         Assert.Equal(GameMenuOutcome.Closed, Chosen(true, GameMenuItem.Exit));
         // A guest: Save and Load refused, Quit and Settings as the host's.
         Assert.Equal(GameMenuOutcome.HostOnly, Chosen(false, GameMenuItem.Save));
         Assert.Equal(GameMenuOutcome.HostOnly, Chosen(false, GameMenuItem.Load));
         Assert.Equal(GameMenuOutcome.AskQuit, Chosen(false, GameMenuItem.Quit));
-        Assert.Equal(GameMenuOutcome.SettingsLater, Chosen(false, GameMenuItem.Settings));
+        Assert.Equal(GameMenuOutcome.Settings, Chosen(false, GameMenuItem.Settings));
         Assert.Equal(GameMenuOutcome.Closed, Chosen(false, GameMenuItem.Exit));
         // Cancel closes it from any entry.
         var any = new GameMenu(true, GameMenuFrom.Orbit);
@@ -223,7 +223,7 @@ public class GameMenuTests
     }
 
     [Fact]
-    public void AGuestsSaveAndLoadAreRefusedInWordsItsSettingsComeLaterAndItsQuitAsksAsTheHosts()
+    public void AGuestsSaveAndLoadAreRefusedInWordsItsSettingsOpenAndItsQuitAsksAsTheHosts()
     {
         var me = At(Ship("g", false));
         Press(me, MenuKey.Cancel, MenuKey.Down, MenuKey.Down, MenuKey.Select);
@@ -238,7 +238,11 @@ public class GameMenuTests
         Assert.Null(me.TakeSaveScreen());
         Press(me, MenuKey.Down, MenuKey.Down, MenuKey.Select);
         Assert.Equal(GameMenuItem.Settings, me.GameMenu.Selected);
-        Assert.Equal("Settings comes in a later stage.", me.GameMenuMessage);
+        Assert.NotNull(me.Settings);   // the in-game Settings (stage 6a item 8), a guest's too
+        Assert.Equal("", me.GameMenuMessage);
+        me.PressMenu(MenuKey.Cancel);   // back to the game menu, on Settings
+        Assert.Null(me.Settings);
+        Assert.Equal(GameMenuItem.Settings, me.GameMenu.Selected);
         Press(me, MenuKey.Up, MenuKey.Select);
         Assert.NotNull(me.QuitBox);
         Assert.Equal("", me.GameMenuMessage);

@@ -1,8 +1,8 @@
 # How to try it: stage 6a, the menus
 
-Stage 6a brings UQM's menus: the save slots, the save/load screen, the game menu, loading into a running game, the main menu, joining from it and Setup. This page grows with each item as it's built; the plan, with every decision, is `docs/plans/stage-6.md`; what differs from UQM is in `docs/differences.md`.
+Stage 6a brings UQM's menus: the save slots, the save/load screen, the game menu, loading into a running game, the main menu, joining from it, Setup and the in-game Settings. This page grows with each item as it's built; the plan, with every decision, is `docs/plans/stage-6.md`; what differs from UQM is in `docs/differences.md`.
 
-So far: the save slots and their summaries (item 1), the save/load screen (item 2), the game menu that opens it (item 3), loading into a running game (item 4), the main menu with the program's flow (item 5), its join and host screens (item 6) and Setup with the settings file (item 7).
+So far: the save slots and their summaries (item 1), the save/load screen (item 2), the game menu that opens it (item 3), loading into a running game (item 4), the main menu with the program's flow (item 5), its join and host screens (item 6), Setup with the settings file (item 7) and the game menu's Settings, renaming the captain and the flagship (item 8).
 
 ## Set up
 
@@ -60,8 +60,8 @@ godot --path game -- --host --skip-intro --start-at 1752:1450 --saves /tmp/crate
 Press **Esc** for the hyperspace menu, **Down** twice to Game menu and **Enter**: UQM's game menu opens over it, Save, Load, Quit, Settings and Exit, the cursor on Save (Up and Down, or Left and Right, move round it; **Esc** or Exit closes it). It opens the same way from the system menu, from the orbit menu (its fourth entry), from the host's encounter screen (its third choice, below Hail and Attack) and from Save/Load in the starbase's outfitting or shipyard (`--start-docked`).
 
 - **Save** opens the Save screen (item 2); a save made closes the game menu, back to the menu or screen it came from. **Load** opens the Load screen, guests in the game or not; a load made closes the game menu with it (item 4, below).
-- **Settings** says it comes in a later stage (item 8).
-- **Quit** asks "Really Quit?" with No lit: **Left** and **Right** choose, **Enter** answers, **Esc** is No. Yes ends the game (back at the main menu since item 5, below): the host's saves its autosave and lets the guests go, a guest's leaves. **F10** asks it anywhere, menu or not, but over a naming line (the starbase's or the save screen's) or the about screen.
+- **Settings** opens the in-game Settings over it (item 8, below); leaving them puts the cursor back on Settings.
+- **Quit** asks "Really Quit?" with No lit: **Left** and **Right** choose, **Enter** answers, **Esc** is No. Yes ends the game (back at the main menu since item 5, below): the host's saves its autosave and lets the guests go, a guest's leaves. **F10** asks it anywhere, menu or not, but over a name being typed (the Settings' or the save screen's) or the about screen.
 
 While a host alone in the game has the menu, its Save or Load screen or "Really Quit?" up, the game waits (the status says so); with a guest in the game (one watching their intro too) it runs on, and a guest joining lifts the wait. Join as a guest (`--join 127.0.0.1`) and open the game menu there: its Save and Load say only the host saves and loads.
 
@@ -184,7 +184,7 @@ logs "The host screen: Hosting on port 24900. / Friends on your network join wit
 At the main menu choose **Setup**: it opens at once over the menu, with five lines, Display, Controls, Player, Network and Quit Setup. Up and Down move (wrapping), Enter opens a page, Esc goes to Quit Setup and takes it; leaving puts you back on the menu's Setup. Each page ends with Done (Esc takes it), back on the main page.
 
 - **Display**: windowed or fullscreen, the window's scale (100% to 200% of 1024 by 768: the window's size, the game laying itself out in it as in a maximised window), show FPS (the frame rate in the top right corner). Left and Right move the highlight, Enter chooses it, as UQM's. **F11** toggles fullscreen anywhere for the run, as UQM's, without saving it; Setup shows the window as it is, and leaving Setup with a change keeps that too (F11 alone isn't a change; a Display choice made in Setup stays one while it differs from what Setup opened with, F11 after it or not). Leaving Setup sets the window to what its Display line shows, changed or not.
-- **Controls**: thrust, turn left, turn right, weapon, special and escape, three keys each (`-` an empty one). Left and Right choose a key, Enter waits for the new key (the next you press: it leaves any control that had it), Delete clears it. F1, F2, F3, F10, F11, P, Pause and T are the game's own and are refused, and so is a key Godot can't name back (some layouts' letters, Ö or ß). **Default keys** puts back Up, Left, Right, Enter Space Ctrl, Shift and Escape. The keys apply in flight, on a planet and in battle; the menus keep theirs.
+- **Controls**: thrust, turn left, turn right, weapon, special and escape, three keys each (`-` an empty one). Left and Right choose a key, Enter waits for the new key (the next you press: it leaves any control that had it), Delete clears it. F1, F10, F11, P, Pause and T are the game's own and are refused, and so is a key Godot can't name back (some layouts' letters, Ö or ß). **Default keys** puts back Up, Left, Right, Enter Space Ctrl, Shift and Escape. The keys apply in flight, on a planet and in battle; the menus keep theirs.
 - **Player**: the name (empty: your system's user name) and the player id; Enter types in them as on the join screen.
 - **Network**: the port you host on (and the join screen's Port) and UPnP.
 
@@ -208,3 +208,22 @@ XDG_DATA_HOME=/tmp/crateris-xdg godot --headless --path game -- --host --skip-in
 ```
 
 says "Hosting on port 24713." as Tester; with `--port 24714 --name Cli` it hosts on 24714 as Cli, the file unchanged.
+
+## The in-game Settings (item 8)
+
+Open the game menu (Esc, Down twice, Enter in hyperspace; or from the system or orbit menu, the host's encounter screen, or the starbase's Save/Load) and choose **Settings**, its fourth entry: UQM's Settings open in its place with **captain**, **flagship** and **exit menu** (UQM's PC words; Sound and Music come with the audio, stage 6c; there's no Cyborg). The cursor starts on captain; Up and Down (or Left and Right) move round the three; while captain or flagship is lit the status says "Enter name", as UQM's. **Esc**, or Enter on exit menu, goes back to the game menu on Settings.
+
+- **Enter** on captain or flagship names it as UQM's does: the box starts empty and you type the new name (in the starbase's status area it's drawn in the captain's or the flagship's box, in UQM's colours with its cursor; elsewhere the port doesn't draw that status area, so the status lines show the name as you type, the cursor a `|`). A character that would make the name wider than its box (or past UQM's 15 bytes) isn't taken. **Enter** keeps the name, an empty one too (as UQM's); **Esc** leaves the old name; either goes back to the Settings. Arrows, Home, End, Delete and Backspace edit; Up, Down, PageUp and PageDown work UQM's joystick alphabet at the cursor, as on the save screen.
+- The name goes to the host, which renames your own ship's captain or flagship wherever you are (hyperspace, a system, orbit, an encounter, the starbase); every player sees it (the talks use it, the battle's status shows it). At the starbase's outfitting or shipyard the status area's box shows the new name, and outfitting's title over the ship too.
+- While the host has paused the game (P), a name kept is refused, said in the status lines; a solo host's own menu (the game waiting while it's up) doesn't stop it. A story talk shown to everyone, the ship leaving what the game menu was opened from, or the game's end closes the game menu, the Settings and the name with it, nothing sent.
+
+F2 and F3 no longer rename at the starbase: UQM renames only through the Settings, so the port does too (and F2 and F3 can be bound in Setup's Controls).
+
+Headless, a `--script` step `type:TEXT` types into the name the Settings have up (no commas or colons in it), `select` keeping it; for instance a guest naming its captain in hyperspace:
+
+```
+godot --headless --path game -- --join 127.0.0.1 --name G --id guest-g --skip-intro \
+  --script "none:96,cancel:2,down:2,down:2,select:2,down:2,down:2,down:2,select:2,select:2,type:Gee,select:2,cancel:2,cancel:2" --quit-after 400
+```
+
+logs `Naming the captain` and `The captain renamed "Gee"`, and the host `guest-g renamed: captain "Gee"`.

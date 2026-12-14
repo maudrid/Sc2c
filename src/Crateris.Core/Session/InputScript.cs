@@ -27,13 +27,16 @@ namespace Crateris.Core.Session;
 /// holds no input for N frames, then waits until the intro plays on this
 /// screen (<see cref="IntroPlaying"/>), so a guest's next key reaches an
 /// intro that starts at a time the test can't know (a guest new to a game
-/// the host loads in the session: stage 6a item 4).
+/// the host loads in the session: stage 6a item 4). type:TEXT types TEXT
+/// into the name the in-game Settings have up as its frame starts (stage
+/// 6a item 8: no commas or colons in it), the menu keys' select and cancel
+/// then keeping or leaving it.
 /// </summary>
 public sealed class InputScript
 {
     /// <summary>One step: input held for some frames; a menu key is pressed once as the step starts.</summary>
     public sealed record Step(int Frames, ShipInput Input, MenuKey? Key = null, bool Give = false, bool Pause = false, bool Quit = false,
-        int? WaitGuests = null, bool WaitIntro = false);
+        int? WaitGuests = null, bool WaitIntro = false, string? Typed = null);
 
     /// <summary>How many guests the game has, for guests:N steps (the host's game sets it); none if not set, so they wait for ever.</summary>
     public Func<int>? Guests { get; set; }
@@ -77,6 +80,13 @@ public sealed class InputScript
                 if (!int.TryParse(kv[1], out int wait) || wait < 1)
                     throw new ArgumentException($"An intro step is intro:N, N its frames (at least one), not '{part}'");
                 steps.Add(new Step(wait, ShipInput.None, WaitIntro: true));
+                continue;
+            }
+            if (kv.Length == 2 && kv[0].Trim() == "type")
+            {
+                if (kv[1].Length == 0)
+                    throw new ArgumentException($"A type step is type:TEXT, with some text, not '{part}'");
+                steps.Add(new Step(1, ShipInput.None, Typed: kv[1]));
                 continue;
             }
             if (kv.Length != 2 || !int.TryParse(kv[1], out int frames) || frames < 1)
@@ -151,18 +161,23 @@ public sealed class InputScript
     public ShipInput Next(out MenuKey? press, out bool give, out bool pause) => Next(out press, out give, out pause, out _);
 
     /// <summary>The next frame's input, as <see cref="Next(out MenuKey?, out bool, out bool)"/>, and whether its step presses F10.</summary>
-    public ShipInput Next(out MenuKey? press, out bool give, out bool pause, out bool quit)
+    public ShipInput Next(out MenuKey? press, out bool give, out bool pause, out bool quit) =>
+        Next(out press, out give, out pause, out quit, out _);
+
+    /// <summary>The next frame's input, as <see cref="Next(out MenuKey?, out bool, out bool, out bool)"/>, and the text its step types.</summary>
+    public ShipInput Next(out MenuKey? press, out bool give, out bool pause, out bool quit, out string? typed)
     {
         press = null;
         give = false;
         pause = false;
         quit = false;
+        typed = null;
         Skip();
         if (_step >= _steps.Count)
             return ShipInput.None;
         var step = _steps[_step];
         if (_frame++ == 0)
-            (press, give, pause, quit) = (step.Key, step.Give, step.Pause, step.Quit);
+            (press, give, pause, quit, typed) = (step.Key, step.Give, step.Pause, step.Quit, step.Typed);
         return step.Input;
     }
 

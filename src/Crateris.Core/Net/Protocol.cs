@@ -268,7 +268,13 @@ public static class Protocol
     /// and so does every welcome (<see cref="Welcome.Game"/>), which a client
     /// joining after a load takes up; a guest's device use and its answer
     /// carry it as well (UseDevice's second argument, DeviceUsed's second).
-    public const int Version = 51;
+    /// 52: the in-game Settings (stage 6a item 8): a guest's rename
+    /// (RenameShip) is one name at a time, the captain's or the flagship's,
+    /// an empty one a name (UQM's), with the load's number, taken wherever
+    /// the game menu opens, not only docked; a starbase drawing's
+    /// FlagshipName says which of its two places it draws
+    /// (<see cref="Starbase.ScreenOp.InStatusArea"/>).
+    public const int Version = 52;
     public const int DefaultPort = 24642;
 
     /// <summary>

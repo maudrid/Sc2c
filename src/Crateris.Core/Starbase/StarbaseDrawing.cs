@@ -215,7 +215,8 @@ public sealed record StarbaseDrawing(StarbaseShip? Ship, IReadOnlyList<ScreenOp>
         ScreenOpKind.RaceStrings => op.A is >= -1 and < ScreenOp.MostRaces,
         ScreenOpKind.YardOpened or ScreenOpKind.ClearRadar or ScreenOpKind.SisDisplay or ScreenOpKind.RedistributeFuel
             or ScreenOpKind.DisplayLanders or ScreenOpKind.FlagshipStats or ScreenOpKind.Gauges
-            or ScreenOpKind.FlagshipName or ScreenOpKind.CaptainsName or ScreenOpKind.Blueprint => true,
+            or ScreenOpKind.CaptainsName or ScreenOpKind.Blueprint => true,
+        ScreenOpKind.FlagshipName => op.A is 0 or ScreenOp.InStatusArea,
         _ => false,
     };
 }

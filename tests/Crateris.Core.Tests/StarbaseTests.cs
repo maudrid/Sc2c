@@ -411,8 +411,8 @@ public class StarbaseTests
         world.Story!.Set("STARBASE_AVAILABLE", 1);
         world.PutInOrbit("guest", Sol, Earth, Luna);
         world.Find("guest")!.Ship.Ip!.ReturnFromOrbit();
-        host.GuestRename(1, "Not yet", "");
-        Assert.NotEqual("Not yet", world.Find("guest")!.Ship.Name);   // only docked
+        Assert.True(host.GuestRename(1, captain: false, "In orbit"));
+        Assert.Equal("In orbit", world.Find("guest")!.Ship.Name);   // anywhere the game menu opens, since stage 6a item 8
         world.VisitStarbase(world.Find("guest")!);
         var sent = host.StarbaseUpdates().Single(u => u.Peer == 1);
         Assert.Equal(world.StarbaseFor("guest"), StarbaseView.Decode(sent.Data));
@@ -420,7 +420,7 @@ public class StarbaseTests
         Assert.Equal(StarbaseMenu.OutfitStarship, StarbaseView.Decode(host.StarbaseUpdates().Single(u => u.Peer == 1).Data)!.State);
         Assert.Empty(host.StarbaseUpdates());   // unchanged: nothing sent
         host.GuestStarbaseKey(1, 99);           // no such key: ignored
-        host.GuestRename(1, "Starlight", "");
+        host.GuestRename(1, captain: false, "Starlight");
         Assert.Equal("Starlight", world.Find("guest")!.Ship.Name);
         // Leaving the starbase: an empty screen.
         host.GuestStarbaseKey(1, (int)MenuKey.Down);
@@ -490,8 +490,6 @@ public class StarbaseTests
         Assert.Contains("talking with Guest", me.Notice);
         me.ShowStarbase(me.Starbase! with { Refusals = me.Starbase.Refusals + 1 });
         Assert.Contains("can't", me.Notice);
-        me.Rename("Rocinante", null);
-        Assert.Equal(("Rocinante", (string?)null), me.TakeRename());
     }
 
     [ContentFact]
@@ -615,9 +613,9 @@ public class StarbaseTests
         outfit.TakeOps();
         Assert.Equal(OutfitOutcome.SaveLoad, outfit.Key(MenuKey.Select));
         Assert.Equal(new[] { new ScreenOp(ScreenOpKind.MenuStrings, ScreenOp.PmFuel, OutfitMenu.SaveLoad) }, outfit.TakeOps());
-        // Renamed while outfitting: onNamingDone's flagship name, and the captain's.
-        outfit.Renamed(ship: true, captain: true);
-        Assert.Equal(new[] { new ScreenOp(ScreenOpKind.FlagshipName), new ScreenOp(ScreenOpKind.CaptainsName) }, outfit.TakeOps());
+        // Renamed while outfitting: onNamingDone's flagship name over the space window.
+        outfit.Renamed();
+        Assert.Equal(new[] { new ScreenOp(ScreenOpKind.FlagshipName) }, outfit.TakeOps());
     }
 
     [Fact]
@@ -698,11 +696,15 @@ public class StarbaseTests
         Assert.Equal(2, bought.Count);
         Assert.Equal(new[] { fuel + 100, fuel + 200 }, bought.Select(b => b.Ship!.Fuel));
         Assert.All(bought, b => Assert.Equal(new[] { ScreenOpKind.Gauges, ScreenOpKind.RedistributeFuel }, b.Ops.Select(o => o.Kind)));
-        // Renamed: the names drawn, the new one sent.
+        // Renamed: the names drawn (the status area's box, DrawNameString's normal state, then onNamingDone's over
+        // the space window; the captain's box for a captain), the new one sent.
         world.Rename("host", "Rocinante", null);
         d = Drawn(world).Single();
         Assert.Equal(("Rocinante", (string?)null), (d.Ship!.ShipName, d.Ship.Captain));
-        Assert.Equal(new[] { new ScreenOp(ScreenOpKind.FlagshipName) }, d.Ops);
+        Assert.Equal(new[] { new ScreenOp(ScreenOpKind.FlagshipName, ScreenOp.InStatusArea), new ScreenOp(ScreenOpKind.FlagshipName) },
+            d.Ops);
+        world.Rename("host", null, "Holden");
+        Assert.Equal(new[] { new ScreenOp(ScreenOpKind.CaptainsName), new ScreenOp(ScreenOpKind.FlagshipName) }, Drawn(world).Single().Ops);
         // Leaving outfitting: back on the menu, drawn afresh on its cursor.
         Keys(world, "host", MenuKey.Cancel, MenuKey.Cancel);
         Assert.Equal(new ScreenOp(ScreenOpKind.MenuOpened, StarbaseMenu.OutfitStarship), Drawn(world).Last().Ops.Last());

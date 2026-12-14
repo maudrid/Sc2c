@@ -93,7 +93,8 @@ system menu, the orbit menu, the encounter screen and the starbase's
 Save/Load, choose Save and name a slot (--save-screen-keys), the solo
 host's world held meanwhile; each slot's summary reads back with its
 place. Then a host and guests G and H, the host's script waiting on them
-(guests:N): G's Save and Load are refused in words, the host's game menu
+(guests:N): G's Save and Load are refused in words, G names its captain
+through the game menu's Settings (stage 6a item 8), the host's game menu
 holds nothing with guests in, G's "Really Quit?" answered Yes ends its
 game (a disconnect), and once G has gone the host's F10 "Really Quit?"
 answered Yes ends the game, saving the autosave, H told the host closed it.
@@ -984,9 +985,11 @@ def main():
     guesth = start(out, "menu-guest-h", "--join", "127.0.0.1", "--port", PORT, "--name", "H", "--id", "guest-h",
                    "--quit-after", "2400")
     time.sleep(1.5)
-    # G's script starts as it joins; its escort undocks for 48 frames first.
+    # G's script starts as it joins; its escort undocks for 48 frames first. After its refusals it names its
+    # captain through the game menu's Settings (stage 6a item 8), in hyperspace, then leaves them and the menu.
     guestg = start(out, "menu-guest", "--join", "127.0.0.1", "--port", PORT, "--name", "G", "--id", "guest-g",
-                   "--script", "none:96,cancel:2,down:2,down:2,select:2,select:2,down:2,select:2,cancel:2,"
+                   "--script", "none:96,cancel:2,down:2,down:2,select:2,select:2,down:2,select:2,"
+                               "down:2,down:2,select:2,select:2,type:Gee,select:2,cancel:2,cancel:2,"
                                "f10:2,menuleft:2,select:2",
                    "--quit-after", "2400")
     hostq.wait(timeout=180)
@@ -1000,6 +1003,14 @@ def main():
           "G's game menu refused its Save and Load in words")
     check(any(l.startswith("The game menu, from ") for l in hq) and not any(l.startswith("The game waits while the host has") for l in hq),
           "the host's game menu held nothing with guests in")
+    menu_autosaves = [f for f in os.listdir(menu_saves) if f.startswith("auto-")] if os.path.isdir(menu_saves) else []
+    g_saved = None
+    if menu_autosaves:
+        with open(os.path.join(menu_saves, menu_autosaves[0])) as f:
+            g_saved = next((p for p in json.load(f).get("players", []) if p.get("id") == "guest-g"), None)
+    check("Settings" in gq and "Naming the captain" in gq and 'The captain renamed "Gee"' in gq
+          and 'guest-g renamed: captain "Gee"' in hq and g_saved is not None and g_saved.get("captain_name") == "Gee",
+          "G renamed its captain in hyperspace through the game menu's Settings, the host taking it (in its save)")
     check(guestg.returncode == 0 and "Really Quit? Yes: the game ends" in gq and "Quitting: the game ends" in gq
           and any("guest-g" in l and "left" in l for l in hq),
           "G's Really Quit? answered Yes ended its game, the host seeing it leave")

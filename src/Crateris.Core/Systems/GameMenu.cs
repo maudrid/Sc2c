@@ -33,8 +33,8 @@ public enum GameMenuOutcome
     Load,
     /// <summary>Save or Load chosen by a guest: refused, only the host saves and loads (the stage 6 plan's rule 1).</summary>
     HostOnly,
-    /// <summary>Settings chosen: the in-game Settings come later (item 8).</summary>
-    SettingsLater,
+    /// <summary>Settings chosen: the in-game Settings (<see cref="SettingsMenu"/>, item 8) open over the menu.</summary>
+    Settings,
     /// <summary>Quit chosen: "Really Quit?" (<see cref="QuitConfirm"/>) opens over the menu.</summary>
     AskQuit,
 }
@@ -48,7 +48,9 @@ public enum GameMenuOutcome
 /// Load opens the save/load screen (the host's alone: a guest is refused
 /// in words, the stage 6 plan's rule 1; the host's Load replaces the
 /// running game, guests and all, item 4); Quit asks "Really Quit?"
-/// (<see cref="QuitConfirm"/>); Settings comes later (item 8). Each
+/// (<see cref="QuitConfirm"/>); Settings opens the in-game Settings
+/// (<see cref="SettingsMenu"/>, item 8), the menu's cursor left on
+/// Settings for when they're left. Each
 /// player's own; what it holds of the world is the session's (rule 6).
 /// </summary>
 public sealed class GameMenu
@@ -84,7 +86,7 @@ public sealed class GameMenu
                     GameMenuItem.Save => Host ? GameMenuOutcome.Save : GameMenuOutcome.HostOnly,
                     GameMenuItem.Load => Host ? GameMenuOutcome.Load : GameMenuOutcome.HostOnly,
                     GameMenuItem.Quit => GameMenuOutcome.AskQuit,
-                    _ => GameMenuOutcome.SettingsLater,
+                    _ => GameMenuOutcome.Settings,
                 };
             case MenuKey.Up:
             case MenuKey.Left:
