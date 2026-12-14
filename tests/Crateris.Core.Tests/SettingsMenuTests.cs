@@ -403,6 +403,27 @@ public class SettingsMenuTests
     }
 
     [ContentFact]
+    public void AStoryPauseRefusesEveryRenameTheSoloHostsMenuHoldToo()
+    {
+        // Review round 2: what the client's refusal in words (UnderAStoryPauseTheNameIsRefusedInWords) mirrors.
+        var host = NewHost();
+        var log = new List<string>();
+        host.Logged += log.Add;
+        host.Hello(1, "guest", "Guest", Protocol.Version);
+        Assert.NotNull(host.World.StartStoryPause(host.World.Host, "a test's skip", 1));
+        Assert.True(host.World.StoryPaused);
+        Assert.False(host.GuestRename(1, captain: true, "Ripley", host.Game));
+        Assert.False(host.Rename(host.HostId, null, "Kat"));
+        Assert.Contains("guest's renaming refused: captain \"Ripley\"", log);
+        // The story's check comes before the solo host's menu-hold exemption.
+        host.MenuHold(true);
+        Assert.False(host.Rename(host.HostId, null, "Held"));
+        Assert.NotEqual("Kat", host.World.Find("guest")!.CaptainName);
+        Assert.NotEqual("Held", host.World.Host.CaptainName);
+        Assert.NotEqual("Kat", host.World.Host.CaptainName);
+    }
+
+    [ContentFact]
     public void AGuestsRenameOnTheWireReachesEveryClientInTheSnapshot()
     {
         var host = NewHost();
