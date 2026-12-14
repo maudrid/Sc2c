@@ -6,7 +6,7 @@ Where the work stands, so the next session (on any computer) can pick it up. Kee
 
 ## Where things are
 
-- **Branch:** `claude/ac2c-coop-engine-setup-wuj7hq` on `github.com/maudrid/Sc2c`. Everything is pushed but 6a item 9's docs commit (to be pushed with its review).
+- **Branch:** `claude/ac2c-coop-engine-setup-wuj7hq` on `github.com/maudrid/Sc2c`. Everything is pushed but 6a item 9's commits (the docs and its review rounds' fixes, to be pushed once its review ends).
 - **Plan being built:** `docs/plans/stage-6.md` (below). The endgame's plan, `docs/plans/endgame.md`, 11 items, is finished: all built and reviewed (each one's Progress row; item 9's row stops at its review round 4, its round 5 is in *Decisions waiting*) and reported to the owner (items 1 to 8, 10 and 11 by their commits, rows 10 and 11 too; item 9 with its round 5 question, `9c9532d`, inferred from item 10's go-ahead following it); item 9's and item 11's fifth-round questions wait on the owner. Protocol 52 (since stage 6a item 8), save version 20 (since stage 6a item 1). **Stage 6 (`docs/plans/stage-6.md`)** is being built item by item: 6a items 1-8 done; item 9 (the docs) built and in review; then 6b item 1.
 - **The talks' recordings** are one file per script since item 1 (`tests/golden/talks-NAME.json`); `golden_uqm.py --only talks` writes them all (about 45 s) and they re-record byte for byte; `GOLDEN_TALKS=melnorm` (comma-separated) records only those scripts.
 - **Debugging aid:** a UQM run of one recorded battle with every frame whole can be had with a small script on `tools/extract/golden_uqm.py`'s `BattleProgram` (build `battle`, `strings` and `images` with its `build`, then `run_race_battles` on the recorded input).
