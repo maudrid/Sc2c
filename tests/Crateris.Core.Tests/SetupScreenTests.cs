@@ -179,7 +179,7 @@ public class SetupScreenTests
         f.Press(TextKey.Right);
         f.Press(TextKey.Select);
         Assert.True(f.Changed && f.Settings.Fullscreen && f.Settings.WindowScale != f.Opened.WindowScale);
-        // Review round 5: a choice of what's shown, or a choice back to the opening, then F11: no change.
+        // Review round 5: a choice of the opening's (what's shown, or a choice back to it), then F11: no change.
         var same = OnPage(SetupLine.Display);
         same.Press(TextKey.Select);   // Windowed, as it opened
         same.FullscreenChanged(true);
@@ -192,6 +192,15 @@ public class SetupScreenTests
         Assert.False(back.Changed);
         back.FullscreenChanged(true);
         Assert.False(back.Changed);
+        // Review round 6: F11 first, then a choice of what F11 shows, other than the opening: a change, both ways.
+        var after = OnPage(SetupLine.Display);
+        after.FullscreenChanged(true);
+        after.Press(TextKey.Select);   // Fullscreen, as F11 shows it
+        Assert.True(after.Changed && after.Settings.Fullscreen);
+        var afterFull = OnPage(SetupLine.Display, new ClientSettings { Fullscreen = true });
+        afterFull.FullscreenChanged(false);
+        afterFull.Press(TextKey.Select);   // Windowed, as F11 shows it
+        Assert.True(afterFull.Changed && !afterFull.Settings.Fullscreen);
         // And the mirror: opened fullscreen, Windowed chosen, F11 to windowed.
         var m = OnPage(SetupLine.Display, new ClientSettings { Fullscreen = true });
         Assert.Equal(1, m.Highlight);
