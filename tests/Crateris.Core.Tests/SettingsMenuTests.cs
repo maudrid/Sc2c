@@ -410,17 +410,22 @@ public class SettingsMenuTests
         var log = new List<string>();
         host.Logged += log.Add;
         host.Hello(1, "guest", "Guest", Protocol.Version);
+        string? guestsName = host.World.Find("guest")!.CaptainName, hostsName = host.World.Host.CaptainName;
         Assert.NotNull(host.World.StartStoryPause(host.World.Host, "a test's skip", 1));
         Assert.True(host.World.StoryPaused);
         Assert.False(host.GuestRename(1, captain: true, "Ripley", host.Game));
         Assert.False(host.Rename(host.HostId, null, "Kat"));
         Assert.Contains("guest's renaming refused: captain \"Ripley\"", log);
-        // The story's check comes before the solo host's menu-hold exemption.
-        host.MenuHold(true);
-        Assert.False(host.Rename(host.HostId, null, "Held"));
-        Assert.NotEqual("Kat", host.World.Find("guest")!.CaptainName);
-        Assert.NotEqual("Held", host.World.Host.CaptainName);
-        Assert.NotEqual("Kat", host.World.Host.CaptainName);
+        Assert.Equal((guestsName, hostsName), (host.World.Find("guest")!.CaptainName, host.World.Host.CaptainName));
+        // The story's check comes before the solo host's menu-hold exemption (review round 3: a host with no guest,
+        // else the menu doesn't hold the world).
+        var solo = NewHost();
+        string? soloName = solo.World.Host.CaptainName;
+        Assert.NotNull(solo.World.StartStoryPause(solo.World.Host, "a test's skip", 1));
+        solo.MenuHold(true);
+        Assert.True(solo.MenuHeld && solo.World.HostPaused);
+        Assert.False(solo.Rename(solo.HostId, null, "Held"));
+        Assert.Equal(soloName, solo.World.Host.CaptainName);
     }
 
     [ContentFact]
