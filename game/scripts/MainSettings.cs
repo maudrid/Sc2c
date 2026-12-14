@@ -256,8 +256,11 @@ public partial class Main
                 menu.Tell($"The settings couldn't be saved: {_settingsSaveError}");
         }
         // The window set to what Setup shows, compared with what it really is (F11's fullscreen isn't in the settings:
-        // review round 2); left unchanged, the window stays as it is.
+        // review round 2). Left unchanged too (review round 4: a Display choice, F11 and a choice back are no change),
+        // for the run only.
         ApplySettings(setup.Changed && !Headless ? before with { Fullscreen = WindowFullscreen } : before);
+        if (!setup.Changed && !Headless && setup.Settings.Fullscreen != WindowFullscreen)
+            ApplyWindow(setup.Settings.Fullscreen);
         var lines = menu.JoinLines;
         menu.JoinLines = (lines.Address, lines.Port == oldPort ? JoinLinePort : lines.Port, lines.Name == oldName ? _name : lines.Name);
         _joinLines = menu.JoinLines;

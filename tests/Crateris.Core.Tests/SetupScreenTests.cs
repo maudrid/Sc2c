@@ -151,7 +151,7 @@ public class SetupScreenTests
         s.FullscreenChanged(true);
         Assert.Equal((true, 1), (s.Settings.Fullscreen, s.Highlight));
         Assert.False(s.Changed);   // F11 alone is no change (review round 2): Esc after it saves nothing
-        Assert.True(s.Opened.Fullscreen);
+        Assert.False(s.Opened.Fullscreen);
         s.FullscreenChanged(false);
         Assert.False(s.Settings.Fullscreen);
         Assert.False(s.Changed);
@@ -167,6 +167,18 @@ public class SetupScreenTests
         Assert.True(s.Changed && s.Settings.Fullscreen && !s.Opened.Fullscreen);
         s.FullscreenChanged(true);
         Assert.True(s.Changed && s.Settings.Fullscreen && !s.Opened.Fullscreen);
+        // Review round 4: however many F11s come after, it's a change while the line stands apart from the opening.
+        s.FullscreenChanged(false);
+        Assert.False(s.Changed);
+        s.FullscreenChanged(true);
+        Assert.True(s.Changed && s.Settings.Fullscreen);
+        // A change elsewhere keeps what the Display line shows, F11's.
+        var f = OnPage(SetupLine.Display);
+        f.FullscreenChanged(true);
+        f.Press(TextKey.Down);
+        f.Press(TextKey.Right);
+        f.Press(TextKey.Select);
+        Assert.True(f.Changed && f.Settings.Fullscreen && f.Settings.WindowScale != f.Opened.WindowScale);
         // And the mirror: opened fullscreen, Windowed chosen, F11 to windowed.
         var m = OnPage(SetupLine.Display, new ClientSettings { Fullscreen = true });
         Assert.Equal(1, m.Highlight);

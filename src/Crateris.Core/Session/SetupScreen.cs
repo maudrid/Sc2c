@@ -111,13 +111,21 @@ public sealed class SetupScreen
     }
 
     /// <summary>The settings as Setup opened.</summary>
-    public ClientSettings Opened { get; private set; }
+    public ClientSettings Opened { get; }
 
     /// <summary>The settings as they stand (what leaving gives back).</summary>
     public ClientSettings Settings { get; private set; }
 
-    /// <summary>Whether anything was changed since Setup opened.</summary>
-    public bool Changed => Settings != Opened;
+    /// <summary>
+    /// Whether anything was changed since Setup opened: the Display line only
+    /// if it was chosen in Setup (F11 alone is no change, review round 2) and
+    /// stands apart from what Setup opened with, however many F11s came after
+    /// (review rounds 3 and 4).
+    /// </summary>
+    public bool Changed => Settings with { Fullscreen = Opened.Fullscreen } != Opened
+                           || (_displayChosen && Settings.Fullscreen != Opened.Fullscreen);
+
+    private bool _displayChosen;   // whether the Display line was chosen in Setup
 
     /// <summary>The system's user name, which an empty Name stands for.</summary>
     public string SystemName { get; }
@@ -349,6 +357,7 @@ public sealed class SetupScreen
         if (IsChoice(Focus))
         {
             Settings = WithChoice(Focus, Highlight);
+            _displayChosen |= Focus == SetupLine.Fullscreen;
             return SetupPress.Changed;
         }
         if (ControlOf(Focus) is FlightControl control)
@@ -405,11 +414,8 @@ public sealed class SetupScreen
     /// <summary>The window's fullscreen changed outside Setup (F11) while it's up: its Display line follows.</summary>
     public void FullscreenChanged(bool fullscreen)
     {
-        // F11 alone is no change of Setup's (review round 2): it holds for the run, not saved unless something else is.
-        // A Display line already chosen in Setup stays a change (review round 3): F11 making the window match it
-        // doesn't take the choice back.
-        if (Settings.Fullscreen == Opened.Fullscreen)
-            Opened = Opened with { Fullscreen = fullscreen };
+        // F11 alone is no change of Setup's (review round 2: Changed): it holds for the run, not saved unless something
+        // else is, when what Setup shows is kept.
         Settings = Settings with { Fullscreen = fullscreen };
         if (Focus == SetupLine.Fullscreen)
             Highlight = Chosen(SetupLine.Fullscreen);
