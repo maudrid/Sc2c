@@ -49,9 +49,10 @@ public enum ShipInput : byte
 /// moves the ship's hyperspace position and burns fuel.
 ///
 /// UQM keeps this state in globals and statics (one flagship). Here each
-/// player's ship has its own instance. Not ported: autopilot (the star
-/// map's). In QuasiSpace (<see cref="Quasi"/>, stage 3c item 9) the same
-/// flight burns no fuel and thrusts without it.
+/// player's ship has its own instance, with its own autopilot
+/// (<see cref="Autopilot"/>, stage 6b item 1). In QuasiSpace
+/// (<see cref="Quasi"/>, stage 3c item 9) the same flight burns no fuel and
+/// thrusts without it.
 /// </summary>
 public sealed class HyperFlight
 {
@@ -116,6 +117,42 @@ public sealed class HyperFlight
     /// no longer overlaps the star.
     /// </summary>
     public int? StarJustLeft { get; set; }
+
+    /// <summary>
+    /// The autopilot's point (GLOBAL (autopilot), stage 6b item 1), in the
+    /// universe units of the ship's space (hyperspace's or QuasiSpace's), or
+    /// null for none (UQM's ~0). It's the ship's, kept while the ship is in a
+    /// system, where it flies the ship straight ahead
+    /// (<see cref="Crateris.Core.Systems.IpFlight.Step(ShipInput, ref bool)"/>); in
+    /// hyperspace <see cref="Step"/> steers by it (sis_hyper_preprocess) and
+    /// <see cref="StarContact.Check"/> lets only its star be entered.
+    /// Cleared by the keys, by arriving, by the point falling more than a
+    /// quadrant off the heading once it's locked, and by the world where UQM
+    /// clears it (a fresh entry into a system, a QuasiSpace crossing).
+    /// </summary>
+    public (short X, short Y)? Autopilot { get; set; }
+
+    /// <summary>
+    /// A destination chosen (the star map's Enter, then its closing:
+    /// pstarmap.c), with <paramref name="shipPlace"/> where the ship is in
+    /// the map's terms (its universe place, or in a system its star's): a
+    /// point at the ship's own place is taken as a clear, as UQM's map
+    /// clears it as it closes; any other is the new autopilot. Either way
+    /// the heading is unlocked (<see cref="StatusAtMaxSpeed"/> cleared), as
+    /// the hyperspace menu's closing unlocks UQM's (sis_hyper_postprocess):
+    /// the port unlocks it only here (co-op rule 10), so a new destination
+    /// after the lock steers rather than cancels. Returns whether an
+    /// autopilot is set.
+    /// </summary>
+    public bool SetAutopilot(short x, short y, (short X, short Y) shipPlace)
+    {
+        Autopilot = (x, y) == shipPlace ? null : (x, y);
+        Status &= unchecked((ushort)~StatusAtMaxSpeed);
+        return Autopilot is not null;
+    }
+
+    /// <summary>No autopilot (UQM's ~0), the status left as it is.</summary>
+    public void ClearAutopilot() => Autopilot = null;
 
     // MoveSIS fuel accounting (statics in hyper.c).
     public ushort FuelDistX { get; set; }
@@ -241,20 +278,92 @@ public sealed class HyperFlight
         }
     }
 
-    // sis_hyper_preprocess, without autopilot: when not thrusting (or out of
-    // fuel in hyperspace), the ship slows down by one thrust step per thrust_wait.
+    // sis_hyper_preprocess, its variables reused as UQM's: with no autopilot,
+    // or Left, Right or Thrust held (or the autopilot's point reached, or
+    // fallen more than a quadrant off the locked heading), the autopilot is
+    // left, and when not thrusting (or out of fuel in hyperspace) the ship
+    // slows down one thrust step per thrust_wait. On the autopilot the ship
+    // turns toward its point one step at a time (setting Left or Right for
+    // ship_preprocess's turn), its speed zeroed as it comes to face it, then
+    // with fuel (or in QuasiSpace) it speeds up toward the point, the
+    // heading locked (SHIP_AT_MAX_SPEED); without, it slows down.
     private void HyperPreprocess()
     {
-        int accelerateDirection = 0;
         short udx = 0, udy = 0;
+        short dx = 0, dy = 0;
+        int accelerateDirection = 0;
 
-        if ((Status & StatusThrust) == 0 || Fuel == 0 && !Quasi)
+        bool leave = Autopilot is null || (Status & (StatusLeft | StatusRight | StatusThrust)) != 0;
+        if (!leave)
         {
-            accelerateDirection = -1;
-            var (cdx, cdy) = Velocity.Current();
-            udx = (short)(cdx << 4);
-            udy = (short)(cdy << 4);
-            Status &= unchecked((ushort)~StatusThrust);
+            var (autopilotX, autopilotY) = Autopilot!.Value;
+            udx = (short)(autopilotX - UniverseX);
+            udy = (short)-(autopilotY - UniverseY);
+            if ((dx = udx) < 0)
+                dx = (short)-dx;
+            if ((dy = udy) < 0)
+                dy = (short)-dy;
+            if (dx <= 1 && dy <= 1)
+                leave = true;   // arrived
+            else
+            {
+                int facing = UqmMath.NormalizeFacing(UqmMath.AngleToFacing(UqmMath.ArcTan(udx, udy)));
+
+                // "This prevents ship from flying backwards on auto-pilot."
+                if ((Status & StatusAtMaxSpeed) != 0)
+                {
+                    if (UqmMath.NormalizeFacing(Facing + UqmMath.AngleToFacing(UqmMath.Quadrant) - facing)
+                            > UqmMath.AngleToFacing(UqmMath.HalfCircle))
+                        leave = true;
+                    else
+                        facing = Facing;
+                }
+                else if (facing != Facing && TurnWait == 0)
+                {
+                    if (UqmMath.NormalizeFacing(Facing - facing) >= UqmMath.AngleToFacing(UqmMath.HalfCircle))
+                    {
+                        facing = UqmMath.NormalizeFacing(facing - 1);
+                        Status |= StatusRight;
+                    }
+                    else if (Facing != facing)
+                    {
+                        facing = UqmMath.NormalizeFacing(facing + 1);
+                        Status |= StatusLeft;
+                    }
+
+                    if (facing == Facing)
+                        Velocity.Zero();
+                }
+
+                if (!leave)
+                {
+                    (dx, dy) = Velocity.Current();
+                    if ((Fuel != 0 || Quasi) && facing == Facing)
+                    {
+                        Status |= StatusAtMaxSpeed;
+                        accelerateDirection = 1;
+                    }
+                    else
+                    {
+                        accelerateDirection = -1;
+                        udx = (short)(dx << 4);
+                        udy = (short)(dy << 4);
+                    }
+                }
+            }
+        }
+        if (leave)
+        {
+            // LeaveAutoPilot
+            Autopilot = null;
+            if ((Status & StatusThrust) == 0 || Fuel == 0 && !Quasi)
+            {
+                accelerateDirection = -1;
+                (dx, dy) = Velocity.Current();
+                udx = (short)(dx << 4);
+                udy = (short)(dy << 4);
+                Status &= unchecked((ushort)~StatusThrust);
+            }
         }
 
         if (ThrustWait == 0 && accelerateDirection != 0)
@@ -264,16 +373,30 @@ public sealed class HyperFlight
             if (dist == 0)
                 dist = 1;
 
-            var (dx, dy) = Velocity.Current();
             short speed = (short)UqmMath.SquareRoot((uint)((long)dx * dx + (long)dy * dy));
-
-            // AccelerateDirection < 0: slow down one step.
-            dy = (short)((speed / velocityIncrement - 1) * velocityIncrement);
-            if (dy < speed - velocityIncrement)
-                dy = (short)(speed - velocityIncrement);
-            if ((speed = dy) < 0)
-                speed = 0;
-            Status &= unchecked((ushort)~StatusAtMaxSpeed);
+            if (accelerateDirection < 0)
+            {
+                // Slow down one step.
+                dy = (short)((speed / velocityIncrement - 1) * velocityIncrement);
+                if (dy < speed - velocityIncrement)
+                    dy = (short)(speed - velocityIncrement);
+                if ((speed = dy) < 0)
+                    speed = 0;
+                Status &= unchecked((ushort)~StatusAtMaxSpeed);
+            }
+            else
+            {
+                // Speed up one step, toward the autopilot's point.
+                short maxVelocity = (short)Velocity.WorldToVelocity(Drive.MaxThrust);
+                dy = (short)((speed / velocityIncrement + 1) * velocityIncrement);
+                if (dy < speed + velocityIncrement)
+                    dy = (short)(speed + velocityIncrement);
+                if ((speed = dy) > maxVelocity)
+                {
+                    speed = maxVelocity;
+                    Status |= StatusAtMaxSpeed;
+                }
+            }
 
             dx = (short)((long)udx * speed / dist);
             dy = (short)((long)udy * speed / dist);

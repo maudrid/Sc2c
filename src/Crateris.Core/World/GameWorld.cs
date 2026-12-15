@@ -1022,7 +1022,12 @@ public sealed partial class GameWorld
     // groups (ReachedWorld, from StepSystems): returns whether it reached one.
     private bool StepSystem(PlayerShip ship, ShipInput input)
     {
-        switch (ship.Ip!.Step(input & ~ShipInput.Action))
+        // The ship's autopilot flies it straight ahead, through the worlds, until a key leaves it (stage 6b item 1).
+        bool autopilot = ship.Flight.Autopilot is not null;
+        var ev = ship.Ip!.Step(input & ~ShipInput.Action, ref autopilot);
+        if (!autopilot)
+            ship.Flight.ClearAutopilot();
+        switch (ev)
         {
             case IpEvent.EnteredOrbit:
                 return true;
@@ -1681,6 +1686,10 @@ public sealed partial class GameWorld
         // ship comes back out on it.
         ship.Flight.PlaceAtUniverse(star.X, star.Y);
         ship.Flight.Stop();
+        // InitSolarSys: a fresh entry (ShipFacing 0, InterplanetaryTransition's "not reentering") clears the
+        // autopilot (stage 6b item 1). Every way in here is one: flown into the star, or put there by a start option
+        // or the Chmmr's move (whose UQM ship, back from orbit, has none).
+        ship.Flight.ClearAutopilot();
         ship.SystemStar = star.Number;
         // InterplanetaryTransition: the broadcaster's use spent (the ship's own, stage 3b-2 item 4).
         ship.UsedBroadcaster = false;

@@ -104,8 +104,12 @@ public static class HostSave
     /// host's ship as the save has it, the game's id (kept through saves and
     /// loads: <see cref="GameWorld.GameId"/>), the save's name, the real time
     /// it was saved and the players in it. Version 20 since stage 6a item 1.
+    ///
+    /// Each ship's autopilot (<see cref="FlightState.Autopilot"/>, stage 6b
+    /// item 1) is saved with its flight, as UQM's save keeps
+    /// GLOBAL (autopilot). Version 21 since stage 6b item 1.
     /// </summary>
-    public const int Version = 20;
+    public const int Version = 21;
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -181,9 +185,13 @@ public static class HostSave
 
     public sealed record ClockState(int Year, int Month, int Day, int FramesIntoDay, int FramesIntoRoll);
 
+    /// <summary>
+    /// A ship's hyperspace flight. Autopilot: its autopilot's point [x, y] in
+    /// universe units (stage 6b item 1), null for none.
+    /// </summary>
     public sealed record FlightState(
         int LogX, int LogY, int Facing, uint Fuel, int Status, int TurnWait, int ThrustWait,
-        int ViewX, int ViewY, int[] Velocity, int? StarJustLeft = null);
+        int ViewX, int ViewY, int[] Velocity, int? StarJustLeft = null, int[]? Autopilot = null);
 
     public sealed record PlayerState(
         string Id, string Name, bool IsHost, ShipKind Kind, ShipLoadout Loadout, bool UndockPending,
@@ -337,7 +345,8 @@ public static class HostSave
                     f.ViewX, f.ViewY,
                     new int[] { v.TravelAngle, v.VectorWidth, v.VectorHeight, v.FractWidth, v.FractHeight,
                         v.ErrorWidth, v.ErrorHeight, v.IncrWidth, v.IncrHeight },
-                    inHyperspace ? wb!.PlaceStarJustLeft : f.StarJustLeft),
+                    inHyperspace ? wb!.PlaceStarJustLeft : f.StarJustLeft,
+                    f.Autopilot is { } autopilot ? new int[] { autopilot.X, autopilot.Y } : null),
                 leaving ? null : p.Ship.SystemStar, leaving ? null : inSystem ? wb!.PlaceIp : p.Ship.Ip?.Save(),
                 wreck ? hold with { Crew = 0 } : hold,
                 p.Ship.Name, p.CaptainName, p.Ship.Modules.Save(), wreck,
@@ -455,7 +464,7 @@ public static class HostSave
         var reader = new Utf8JsonReader(bytes, isFinalBlock: end, default);
         try
         {
-            // {"version": 20, "summary": {...}, ...: the save's first two fields, as SaveFile writes them.
+            // {"version": 21, "summary": {...}, ...: the save's first two fields, as SaveFile writes them.
             if (!reader.Read())
                 return (null, end);
             if (reader.TokenType != JsonTokenType.StartObject)
@@ -655,6 +664,13 @@ public static class HostSave
             if (s.StarJustLeft is int star && (star < 0 || star >= stars))
                 throw new InvalidDataException($"Player {ps.Id}: star_just_left {star} is not a star.");
             f.StarJustLeft = s.StarJustLeft;
+            if (s.Autopilot is { } autopilot)
+            {
+                if (autopilot.Length != 2 || autopilot[0] is < 0 or > Uqm.Units.MaxXUniverse
+                        || autopilot[1] is < 0 or > Uqm.Units.MaxYUniverse)
+                    throw new InvalidDataException($"Player {ps.Id}: a bad autopilot.");
+                f.Autopilot = ((short)autopilot[0], (short)autopilot[1]);
+            }
             var v = s.Velocity;
             if (v.Length != 9)
                 throw new InvalidDataException($"Player {ps.Id}: velocity needs 9 values.");

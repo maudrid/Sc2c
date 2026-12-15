@@ -18,7 +18,8 @@ namespace Crateris.Core.Tests;
 /// Interplanetary flight against tests/golden/ip-flight.json: frame-by-frame
 /// flights recorded by running UQM's own flight code, with contact by the
 /// sprites' shapes from the content package, replayed here with the same
-/// input and the same shapes.
+/// input and the same shapes; the autopilot's flights too (stage 6b item 1:
+/// straight ahead through the worlds, out of the system, or left by the keys).
 /// </summary>
 [Trait("Topic", "systems")]
 public class IpFlightTests
@@ -51,10 +52,14 @@ public class IpFlightTests
         var failures = new StringBuilder();
         int frame = 0;
         var events = new Dictionary<IpEvent, int>();
+        bool autopilot = false;
         foreach (var f in sc.GetProperty("frames").EnumerateArray())
         {
             int[] e = f.Ints();
-            IpEvent ev = flight.Step((ShipInput)e[0]);
+            // The autopilot set before the frame, as the star map would (stage 6b item 1).
+            if (e[12] == 1)
+                autopilot = true;
+            IpEvent ev = flight.Step((ShipInput)e[0], ref autopilot);
             if (ev == IpEvent.EnteredOrbit)
                 flight.ReturnFromOrbit();
             events[ev] = events.GetValueOrDefault(ev) + 1;
@@ -64,6 +69,7 @@ public class IpFlightTests
             {
                 e[0], flight.Facing, vdx, vdy, flight.Location.X, flight.Location.Y, flight.Screen.X,
                 flight.Screen.Y, flight.ZoomRadius, flight.InnerPlanet ?? -1, flight.WaitIntersect, (int)ev,
+                e[12], autopilot ? 1 : 0,
             };
             if (!e.SequenceEqual(got))
             {

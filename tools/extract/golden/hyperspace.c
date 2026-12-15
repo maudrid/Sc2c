@@ -55,7 +55,7 @@
  *
  * Input on stdin, one scenario per line:
  *   name seed x y facing fuel day_ticks tick_count starbase multiplier
- *   anger thrusters nfleets (race strength x y)...  nenc (race flags ships ox oy
+ *   anger thrusters [quasi's six] ax ay nfleets (race strength x y)...  nenc (race flags ships ox oy
  *   radius lx ly transition)...  nsteps (frames keys)...  nafter
  *   [status seed nships (crew)...  nsteps (frames keys)...]
  * x, y the flagship's place (universe), facing its ShipFacing, fuel
@@ -63,7 +63,8 @@
  * tick_count at the start; starbase STARBASE_AVAILABLE, multiplier
  * SLYLANDRO_MULTIPLIER (set after the new game's ramp-up), anger
  * MELNORME_ANGER; thrusters how many fusion thrusters the flagship has
- * (a new game's two, in drive slots 5 and 6, then the slots before). A fleet changes race's actual_strength and loc. An
+ * (a new game's two, in drive slots 5 and 6, then the slots before); ax, ay the autopilot (GLOBAL (autopilot),
+ * universe; -1 -1 none, UQM's ~0: stage 6b item 1). A fleet changes race's actual_strength and loc. An
  * encounter is one kept in encounter_q from before (ships each of the
  * race's crew, its ShipList as AddEncounterElement fills it; lx, ly its
  * loc_pt, log_x and log_y from it). Keys hold for the step's frames, as
@@ -96,7 +97,10 @@
  *    hit_points, death_func set, TravelAngle, vector w, h, fract w, h,
  *    error w, h, incr w, h, hTarget set, current x, y, next x, y,
  *    primitive's type]
- * and "end": the frame count run and CurrentActivity after; "start_seed"
+ * Every frame ends with two more fields (stage 6b item 1): the autopilot's x
+ * and y (-1 -1 none), after the quasi mode's.
+ * "end": the frame count run and CurrentActivity after (then the quasi
+ * mode's four, then the autopilot's x and y); "start_seed"
  * TFB_Random's seed as the first frame began (after Battle's start:
  * InitGalaxy's stars and spawn_ship's place for the flagship); with
  * nafter 1, "after": the frames back in hyperspace after the meeting,
@@ -621,7 +625,7 @@ record (int first)
 	printf ("]");
 	if (quasi_mode)
 		record_quasi ();
-	printf ("]");
+	printf (", %d, %d]", GLOBAL (autopilot.x), GLOBAL (autopilot.y));
 }
 
 /* starcon.c's checkArilouGate (static there), as UQM 0.8.0 has it. */
@@ -702,6 +706,7 @@ main (int argc, char *argv[])
 	unsigned long after_seed;
 
 	int side = 0, arilou = 0, arilou_counter = 0, portal = 0, left = -1;
+	int autopilot_x, autopilot_y;
 
 	if (argc < 3)
 	{
@@ -721,6 +726,8 @@ main (int argc, char *argv[])
 		if (quasi_mode && scanf ("%d %d %d %d %d %d", &side, &arilou,
 				&arilou_counter, &portal, &portal_frame, &left) != 6)
 			return bad_input (name, "QuasiSpace's numbers");
+		if (scanf ("%d %d", &autopilot_x, &autopilot_y) != 2)
+			return bad_input (name, "the autopilot");
 		memset (&GlobData, 0, sizeof GlobData);
 		GLOBAL (DisplayArray) = DisplayArray;
 		/* starcon.c's new game */
@@ -743,8 +750,8 @@ main (int argc, char *argv[])
 		GLOBAL_SIS (log_y) = UNIVERSE_TO_LOGY (y);
 		GLOBAL_SIS (FuelOnBoard) = fuel;
 		GLOBAL (ShipFacing) = facing + 1;
-		GLOBAL (autopilot.x) = ~0;
-		GLOBAL (autopilot.y) = ~0;
+		GLOBAL (autopilot.x) = autopilot_x;
+		GLOBAL (autopilot.y) = autopilot_y;
 		/* a new game's flagship (as NEW_GAME_* in golden_uqm.py): its
 		 * thrusters in slots 5 and 6, then 4 down and 7 up for more, a
 		 * pair of turning jets, a fuel tank and a crew pod */
@@ -896,6 +903,7 @@ main (int argc, char *argv[])
 		if (quasi_mode)
 			printf (", %ld, %ld, %d, %d", (long) GLOBAL_SIS (log_x), (long) GLOBAL_SIS (log_y),
 					(int) GET_GAME_STATE (ARILOU_SPACE_SIDE), (int) GET_GAME_STATE (PORTAL_COUNTER));
+		printf (", %d, %d", GLOBAL (autopilot.x), GLOBAL (autopilot.y));
 		printf ("], \"start_seed\": %lu", (unsigned long) start_seed);
 		if (after && (quasi_mode ? !(GLOBAL (CurrentActivity) & START_INTERPLANETARY)
 				: (GLOBAL (CurrentActivity) & START_ENCOUNTER) != 0))
@@ -943,6 +951,7 @@ main (int argc, char *argv[])
 			if (quasi_mode)
 				printf (", %ld, %ld, %d, %d", (long) GLOBAL_SIS (log_x), (long) GLOBAL_SIS (log_y),
 						(int) GET_GAME_STATE (ARILOU_SPACE_SIDE), (int) GET_GAME_STATE (PORTAL_COUNTER));
+			printf (", %d, %d", GLOBAL (autopilot.x), GLOBAL (autopilot.y));
 			printf ("], \"after_start_seed\": %lu", (unsigned long) start_seed);
 		}
 		printf ("}\n");

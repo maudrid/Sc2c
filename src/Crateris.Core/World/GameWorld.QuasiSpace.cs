@@ -250,6 +250,9 @@ public sealed partial class GameWorld
     private void EndCrossing(Player player, StarEntryState crossing)
     {
         var ship = player.Ship;
+        // Every crossing clears the autopilot (stage 6b item 1): InterplanetaryTransition's from QuasiSpace (a
+        // vortex, the Arilou's homeworld) and ArilouSpaceTransition's (a portal either way).
+        ship.Flight.ClearAutopilot();
         ship.Flight.TakePlaceOf(ship.Spin!);
         ship.Spin = null;
         ship.Entry = null;
@@ -381,6 +384,7 @@ public sealed partial class GameWorld
         ship.Portal = null;   // a spawner's portal is hyperspace's: one left open by a loaded game goes
         ship.Flight.PlaceAtUniverse(x, y);
         ship.Flight.Stop();
+        ship.Flight.ClearAutopilot();   // hyperspace's point, not QuasiSpace's: as a crossing clears it
         ship.Flight.StarJustLeft = null;
         ship.Flight.ResetFuelCounters();
         ship.ArilouSpaceSide = 3;

@@ -465,7 +465,7 @@ public class LastBattleTests
         Assert.Equal("", Fleet(world));
         var loaded = SavedAndLoaded(world, out var save);
         Assert.Equal("cavalry", (string?)save["finale"]);
-        Assert.Equal(20, (int)save["version"]!);   // 19 since item 5, 20 since stage 6a item 1 (the summary)
+        Assert.Equal(21, (int)save["version"]!);   // 19 since item 5, 20 since stage 6a item 1 (the summary), 21 since 6b item 1
         Assert.Equal(("h", true, LastBattleStep.CavalryDue), (loaded.LastBattle!.PlayerId, loaded.LastBattle.Cavalry, loaded.LastBattle.Step));
         // Nothing until the host is back; then the cavalry's talk, its ships given then.
         Frames(loaded, 5);

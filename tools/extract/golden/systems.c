@@ -1399,7 +1399,22 @@ ip_main (void)
 
 /* ---- Flight mode: frame-by-frame interplanetary flight ---- */
 
-enum { GOAL_PLANET, GOAL_CENTER, GOAL_MOON, GOAL_EXIT };
+/* Goals: fly into a planet's inner system, to the centre (the inner
+ * system's planet, into orbit), into a moon's orbit, out of the view; and
+ * the autopilot's (stage 6b item 1): GOAL_AUTO_PLANET and GOAL_AUTO_MOON
+ * fly at a planet or a moon as GOAL_PLANET and GOAL_MOON do until the
+ * ship is near it (NEAR_AUTOPILOT pixels), then set the autopilot (as the
+ * star map would, the ship flying on meanwhile) and go on to the next
+ * goal at once; GOAL_AUTO gives no keys for index frames (0: until the
+ * ship leaves the system), the autopilot flying the ship. Any other goal's
+ * keys leave the autopilot (ProcessShipControls). */
+enum { GOAL_PLANET, GOAL_CENTER, GOAL_MOON, GOAL_EXIT, GOAL_AUTO_PLANET,
+		GOAL_AUTO_MOON, GOAL_AUTO };
+#define NEAR_AUTOPILOT 24
+/* Where the autopilot is set (a point of hyperspace's: a system's flight
+ * only asks whether there is one). */
+#define AUTOPILOT_X 5000
+#define AUTOPILOT_Y 5000
 enum { EV_NONE, EV_ZOOM, EV_ENTER_INNER, EV_LEAVE_INNER, EV_ORBIT,
 		EV_LEAVE_SYSTEM };
 #define INPUT_LEFT 1
@@ -1439,9 +1454,11 @@ pilot (const GOAL *g)
 	switch (g->kind)
 	{
 		case GOAL_PLANET:
+		case GOAL_AUTO_PLANET:
 			target = pSolarSysState->PlanetDesc[g->index].image.origin;
 			break;
 		case GOAL_MOON:
+		case GOAL_AUTO_MOON:
 			target = pSolarSysState->MoonDesc[g->index].image.origin;
 			break;
 		case GOAL_CENTER:
@@ -1529,12 +1546,30 @@ run_scenario (const SCENARIO *sc, int first_scenario)  /* first: no comma */
 
 	for (frame = 0; frame < 9000 && g < sc->num_goals; ++frame)
 	{
-		int input, event = EV_NONE;
+		int input, event = EV_NONE, set = 0;
 		BOOLEAN locChange;
 		SIZE newRadius;
 		SIZE vdx, vdy;
 
-		input = pilot (&sc->goals[g]);
+		if (sc->goals[g].kind == GOAL_AUTO_PLANET
+				|| sc->goals[g].kind == GOAL_AUTO_MOON)
+		{
+			POINT near = sc->goals[g].kind == GOAL_AUTO_PLANET
+					? pSolarSysState->PlanetDesc[sc->goals[g].index].image.origin
+					: pSolarSysState->MoonDesc[sc->goals[g].index].image.origin;
+			long nx = near.x - GLOBAL (ShipStamp.origin.x);
+			long ny = near.y - GLOBAL (ShipStamp.origin.y);
+			if (nx * nx + ny * ny <= NEAR_AUTOPILOT * NEAR_AUTOPILOT)
+			{	/* the star map's Enter, between frames */
+				GLOBAL (autopilot.x) = AUTOPILOT_X;
+				GLOBAL (autopilot.y) = AUTOPILOT_Y;
+				set = 1;
+				++g, goal_frames = 0;
+				if (g >= sc->num_goals)
+					break;
+			}
+		}
+		input = sc->goals[g].kind == GOAL_AUTO ? 0 : pilot (&sc->goals[g]);
 		set_input (input);
 
 		/* IP_frame */
@@ -1584,14 +1619,15 @@ run_scenario (const SCENARIO *sc, int first_scenario)  /* first: no comma */
 		}
 
 		GetCurrentVelocityComponents (&GLOBAL (velocity), &vdx, &vdy);
-		printf ("%s[%d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d]",
+		printf ("%s[%d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d]",
 				sep (&first), input, GetFrameIndex (GLOBAL (ShipStamp.frame)),
 				vdx, vdy, GLOBAL (ip_location.x), GLOBAL (ip_location.y),
 				GLOBAL (ShipStamp.origin.x), GLOBAL (ShipStamp.origin.y),
 				pSolarSysState->SunDesc[0].radius,
 				playerInInnerSystem () ? (int) planetIndex (pSolarSysState,
 				pSolarSysState->pOrbitalDesc) : -1,
-				pSolarSysState->WaitIntersect, event);
+				pSolarSysState->WaitIntersect, event, set,
+				GLOBAL (autopilot.x) != ~0 && GLOBAL (autopilot.y) != ~0);
 
 		if (event == EV_LEAVE_SYSTEM)
 			break;
@@ -1602,6 +1638,9 @@ run_scenario (const SCENARIO *sc, int first_scenario)  /* first: no comma */
 				|| sc->goals[g].kind == GOAL_MOON))
 			++g, goal_frames = 0;
 		else if (event == EV_LEAVE_INNER && sc->goals[g].kind == GOAL_EXIT)
+			++g, goal_frames = 0;
+		else if (sc->goals[g].kind == GOAL_AUTO && sc->goals[g].index
+				&& goal_frames >= sc->goals[g].index)
 			++g, goal_frames = 0;
 		else if (goal_frames > 2500)
 			++g, goal_frames = 0;   /* give up on this goal */
@@ -1616,6 +1655,9 @@ flight_main (void)
 #define M(i) {GOAL_MOON, i}
 #define C {GOAL_CENTER, 0}
 #define X {GOAL_EXIT, 0}
+#define AP(i) {GOAL_AUTO_PLANET, i}
+#define AM(i) {GOAL_AUTO_MOON, i}
+#define A(n) {GOAL_AUTO, n}
 	static const SCENARIO scenarios[] = {
 		{"sol_earth_luna_jupiter", 82, 2, 2,
 				{P(2), M(1), X, P(4), C, X, X}, 7},
@@ -1628,6 +1670,17 @@ flight_main (void)
 		{"default_star_200", 200, 3, 1, {P(2), M(0), X, X}, 4},
 		{"default_star_333", 333, 6, 5, {P(0), C, X, P(3), X, X}, 6},
 		{"default_star_450", 450, 2, 2, {P(4), M(1), X, X}, 4},
+		/* The autopilot (stage 6b item 1): set by Earth, it flies the ship
+		 * straight through it and out of Sol (no inner system, no orbit:
+		 * CheckIntersect not run), the zoom changing on the way; set by a
+		 * moon in an inner system, through the moon and out of the inner
+		 * system, then out of the system; the keys leave it. */
+		{"sol_autopilot_through_earth_and_out", 82, 2, 2,
+				{AP(2), A(0)}, 2},
+		{"sol_autopilot_through_luna_and_out", 82, 2, 2,
+				{P(2), AM(0), A(0)}, 3},
+		{"autopilot_left_by_the_keys", 1, 4, 3,
+				{AP(1), A(30), P(0), C, X, X, X}, 7},
 	};
 	COUNT i;
 	int printed = 0;

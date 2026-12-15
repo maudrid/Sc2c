@@ -118,7 +118,10 @@ namespace Crateris.Game;
 /// --guests-in-orbit (host: guests joining for the first time start in
 /// orbit where the host is), --guests-in-battle (host: guests joining for the first time join the battle by the host,
 /// as if they'd flown into its marker), --start-at X:Y (in hyperspace, universe units), --start-quasispace X:Y (host: in
-/// QuasiSpace at those coordinates, at rest, on the portal home only if put on it while it's open; stage 3c item 9), --screenshot FILE.png
+/// QuasiSpace at those coordinates, at rest, on the portal home only if put on it while it's open; stage 3c item 9),
+/// --start-autopilot X:Y (host: the ship's autopilot set to that point of its space, universe units, as the star map's
+/// Enter sets it, the ship's own place clearing it; set after the place (--start-at, --start-quasispace, --start-orbit),
+/// and refused unless the ship is in flight in hyperspace, QuasiSpace or a system; stage 6b item 1), --screenshot FILE.png
 /// (save the last frame on quit; needs a display, not --headless), --show-about (start with the about screen open; a new game's intro, on top, closes it
 /// at once, so use it with --skip-intro or a testing start),
 /// --hello-version N (testing only: the handshake says this build is protocol N, to try a version mismatch),
@@ -136,7 +139,8 @@ namespace Crateris.Game;
 /// --start-at, --start-quasispace, --start-orbit, --start-visit, --start-docked, --start-battle, --start-encounter and --start-ending never load an autosave:
 /// a new game unless --load names one (then they apply to it), saved only to a --save file or a --saves folder (none in the user folder);
 /// --start-minerals, --start-units, --start-credits, --start-fuel, --start-devices, --start-state, --start-bomb-ship,
-/// --start-fleet, --start-allied, --start-extinct and --start-date alone change whatever game is loaded, and are saved with it.
+/// --start-fleet, --start-allied, --start-extinct, --start-date and --start-autopilot alone change whatever game is loaded,
+/// and are saved with it.
 /// --menu-script KEYS (the main menu's keys at a start that shows it, one a frame while it takes keys, going on each
 /// time a game ends back at it: up, down, left, right, select, cancel, key (any other key, which the title takes) and
 /// wait:N (N frames with no key); the join screen's text entries take pageup, pagedown, home, end, delete, backspace and
@@ -310,6 +314,9 @@ public sealed class Options
     /// <summary>--start-quasispace X:Y: the host starts in QuasiSpace at these coordinates, at rest, on the portal home only if put on it while it's open (testing, stage 3c item 9).</summary>
     public (short X, short Y)? StartQuasiSpace { get; private set; }
 
+    /// <summary>--start-autopilot X:Y: the host's ship's autopilot set to these universe coordinates after the place (testing, stage 6b item 1).</summary>
+    public (short X, short Y)? StartAutopilot { get; private set; }
+
     /// <summary>
     /// Whether an option puts the host somewhere (--start-at, --start-quasispace,
     /// --start-orbit, --start-visit, --start-docked, --start-battle,
@@ -335,6 +342,7 @@ public sealed class Options
     /// </summary>
     public bool ShowsMenu => !Host && !Join && LoadPath == null && SavePath == null && SaveScreen?.Saving == null && !StartsNewGame
                              && StartMinerals == null && StartUnits == null && StartCredits == null && StartFuel == null
+                             && StartAutopilot == null
                              && StartDevices == null && StartState == null && !StartBombShip && StartFleet == null
                              && StartAllied == null && StartExtinct == null && StartDate == null && StartSite == null
                              && ShowReport == null && EncounterChoice == null && MeetingReplies == null && !GuestsInOrbit
@@ -473,6 +481,12 @@ public sealed class Options
                 {
                     var parts = Parts("--start-quasispace", Next(), 2, 2, "X:Y");
                     o.StartQuasiSpace = (short.Parse(parts[0]), short.Parse(parts[1]));
+                    break;
+                }
+                case "--start-autopilot":
+                {
+                    var parts = Parts("--start-autopilot", Next(), 2, 2, "X:Y");
+                    o.StartAutopilot = (short.Parse(parts[0]), short.Parse(parts[1]));
                     break;
                 }
                 default: throw new ArgumentException($"Unknown option {args[i]}");

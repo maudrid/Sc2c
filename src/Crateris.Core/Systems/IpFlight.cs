@@ -332,21 +332,36 @@ public sealed class IpFlight
         return SystemLayout.OrbitRect(nextRadius, nextRadius, nextRadius, IpGeometry.DisplayFactor, IpGeometry.DisplayFactor >> 2, radius);
     }
 
-    /// <summary>Whether the last frame's input thrust (for drawing the flame).</summary>
+    /// <summary>Whether the last frame's input thrust (for drawing the flame; not the autopilot's, as hyperspace's StatusThrust).</summary>
     public bool Thrusting { get; private set; }
 
-    /// <summary>One frame with this frame's input.</summary>
+    /// <summary>One frame with this frame's input, with no autopilot.</summary>
     public IpEvent Step(ShipInput input)
+    {
+        bool autopilot = false;
+        return Step(input, ref autopilot);
+    }
+
+    /// <summary>
+    /// One frame with this frame's input and the ship's autopilot (stage 6b
+    /// item 1: whether it has one, <see cref="HyperFlight.Autopilot"/>,
+    /// whose point a system doesn't use): Left, Right or Thrust clear it
+    /// (<paramref name="autopilot"/> comes back false); while it's on, the
+    /// ship thrusts at its facing every frame and touches no world (no
+    /// inner system nor orbit entered), its zoom changing and leaving the
+    /// system as ever (ProcessShipControls, CheckShipLocation).
+    /// </summary>
+    public IpEvent Step(ShipInput input, ref bool autopilot)
     {
         if (Orbit is not null)
             throw new InvalidOperationException("in orbit: call ReturnFromOrbit first");
 
-        Thrusting = (input & ShipInput.Thrust) != 0;
         bool appearing = Appearing;
         Appearing = false;
         IpPoint appearedAt = Screen;
         int appearedFacing = Facing;
-        ProcessShipControls(input);
+        ProcessShipControls(input, ref autopilot);
+        Thrusting = (input & ShipInput.Thrust) != 0;
 
         // ESCAPE_COUNTER (flag_ship_preprocess, each frame of flight): after
         // a battle the ship flies through everything for a while (stage 4
@@ -363,7 +378,7 @@ public sealed class IpFlight
             WaitIntersect = AllCollisionsOff;
         }
 
-        IpEvent ev = CheckShipLocation(out bool locChange, out short newRadius);
+        IpEvent ev = CheckShipLocation(autopilot, out bool locChange, out short newRadius);
         if (ev == IpEvent.LeftSystem)
         {
             // IP_frame's RedrawQueue still runs on the frame the ship leaves.
@@ -511,7 +526,7 @@ public sealed class IpFlight
 
     // ---- controls ----
 
-    private void ProcessShipControls(ShipInput input)
+    private void ProcessShipControls(ShipInput input, ref bool autopilot)
     {
         int dy = (input & ShipInput.Thrust) != 0 ? -1 : 0;
         int dx = 0;
@@ -519,6 +534,13 @@ public sealed class IpFlight
             dx -= 1;
         if ((input & ShipInput.Right) != 0)
             dx += 1;
+        // The keys leave the autopilot; on it, the ship thrusts.
+        if (dx != 0 || dy < 0)
+            autopilot = false;
+        else if (autopilot)
+            dy = -1;
+        else
+            dy = 0;
 
         int index = Facing;
         if (TurnCounter > 0)
@@ -595,7 +617,7 @@ public sealed class IpFlight
 
     // ---- where the ship is ----
 
-    private IpEvent CheckShipLocation(out bool locChange, out short newRadius)
+    private IpEvent CheckShipLocation(bool autopilot, out bool locChange, out short newRadius)
     {
         short radius = ZoomRadius;
         newRadius = radius;
@@ -622,7 +644,8 @@ public sealed class IpFlight
             return IpEvent.None;
         }
 
-        int? hit = CheckIntersect();
+        // On the autopilot no world is touched (CheckIntersect isn't run).
+        int? hit = autopilot ? null : CheckIntersect();
         if (hit is int world)
         {
             if (InnerPlanet is int p)

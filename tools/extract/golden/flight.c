@@ -21,6 +21,17 @@
  *   name thrusters jets tanks fuel start_x start_y n  frames flags ...
  * tanks is the number of FUEL_TANK modules (slots 3 onwards).
  * flags: 1 left, 2 right, 4 thrust.
+ * A step "-1 x y" (stage 6b item 1) is the star map used between frames,
+ * the world paused: its Enter sets the autopilot to (x, y) (universe), its
+ * closing clears an autopilot at the ship's own place (pstarmap.c), and
+ * the hyperspace menu's closing clears SHIP_AT_MAX_SPEED
+ * (sis_hyper_postprocess). A step "-2 x y" sets the autopilot's point to
+ * (x, y) as it is, SHIP_AT_MAX_SPEED kept: no menu, no map (neither
+ * UQM's map, whose menu unlocks the heading, nor the port's, which unlocks
+ * it for a new destination, does this); it reaches sis_hyper_preprocess's
+ * test of a point more than a quadrant off the locked heading, which an
+ * autopilot set on the map never meets (its flight homes on the point and
+ * arrives). Each frame records the autopilot too.
  * Output: one JSON object per scenario.
  */
 
@@ -80,10 +91,29 @@ extern RACE_DESC *init_sis (void);
 #define ORG_JUMP_X ((SIZE)DISPLAY_ALIGN(LOG_SPACE_WIDTH / 75))
 #define ORG_JUMP_Y ((SIZE)DISPLAY_ALIGN(LOG_SPACE_HEIGHT / 75))
 
+/* The star map used between frames (a "-1 x y" step): Enter on (x, y),
+ * then the map's closing (pstarmap.c's StarMap: an autopilot at the
+ * ship's own place cleared) and the hyperspace menu's
+ * (sis_hyper_postprocess: SHIP_AT_MAX_SPEED cleared). */
+static void
+use_map (STARSHIP *ship, int x, int y)
+{
+	POINT universe;
+
+	GLOBAL (autopilot.x) = x;
+	GLOBAL (autopilot.y) = y;
+	universe.x = LOGX_TO_UNIVERSE (GLOBAL_SIS (log_x));
+	universe.y = LOGY_TO_UNIVERSE (GLOBAL_SIS (log_y));
+	if (GLOBAL (autopilot.x) == universe.x
+			&& GLOBAL (autopilot.y) == universe.y)
+		GLOBAL (autopilot.x) = GLOBAL (autopilot.y) = ~0;
+	ship->cur_status_flags &= ~SHIP_AT_MAX_SPEED;
+}
+
 static void
 run (const char *name, int thrusters, int jets, int tanks, long fuel,
 		int sx, int sy,
-		int nsteps, const int *frames, const int *flags)
+		int nsteps, const int *frames, const int *flags, const int *ys)
 {
 	static RACE_DESC rd;
 	STARSHIP ship;
@@ -135,11 +165,22 @@ run (const char *name, int thrusters, int jets, int tanks, long fuel,
 			rd.characteristics.thrust_increment,
 			rd.characteristics.thrust_wait, rd.characteristics.turn_wait);
 	for (step = 0; step < nsteps; ++step)
-		printf ("%s[%d, %d]", step ? ", " : "", frames[step], flags[step]);
+		if (frames[step] < 0)
+			printf ("%s[%d, %d, %d]", step ? ", " : "", frames[step], flags[step],
+					ys[step]);
+		else
+			printf ("%s[%d, %d]", step ? ", " : "", frames[step], flags[step]);
 	printf ("], \"frames\": [");
 
 	for (step = 0; step < nsteps; ++step)
 	{
+		if (frames[step] == -1)
+			use_map (&ship, flags[step], ys[step]);
+		else if (frames[step] == -2)
+		{
+			GLOBAL (autopilot.x) = flags[step];
+			GLOBAL (autopilot.y) = ys[step];
+		}
 		for (i = 0; i < frames[step]; ++i)
 		{
 			SIZE dx, dy, vdx, vdy;
@@ -169,13 +210,14 @@ run (const char *name, int thrusters, int jets, int tanks, long fuel,
 			el.next.location.y += vdy;
 
 			GetCurrentVelocityComponents (&el.velocity, &dx, &dy);
-			printf ("%s[%d, %d, %d, %ld, %ld, %lu, %d, %d, %d]",
+			printf ("%s[%d, %d, %d, %ld, %ld, %lu, %d, %d, %d, %d, %d]",
 					first ? "" : ", ", ship.ShipFacing, dx, dy,
 					(long) GLOBAL_SIS (log_x), (long) GLOBAL_SIS (log_y),
 					(unsigned long) GLOBAL_SIS (FuelOnBoard),
 					ship.cur_status_flags & (LEFT | RIGHT | THRUST
 					| SHIP_AT_MAX_SPEED | SHIP_BEYOND_MAX_SPEED),
-					el.turn_wait, el.thrust_wait);
+					el.turn_wait, el.thrust_wait,
+					GLOBAL (autopilot.x), GLOBAL (autopilot.y));
 			first = 0;
 		}
 	}
@@ -188,15 +230,22 @@ main (void)
 	char name[64];
 	int thrusters, jets, tanks, sx, sy, n, i;
 	long fuel;
-	int frames[64], flags[64];
+	int frames[64], flags[64], ys[64];
 
 	while (scanf ("%63s %d %d %d %ld %d %d %d", name, &thrusters, &jets,
 			&tanks, &fuel, &sx, &sy, &n) == 8)
 	{
-		for (i = 0; i < n && i < 64; ++i)
+		if (n > 64)
+			return 1;
+		for (i = 0; i < n; ++i)
+		{
 			if (scanf ("%d %d", &frames[i], &flags[i]) != 2)
 				return 1;
-		run (name, thrusters, jets, tanks, fuel, sx, sy, n, frames, flags);
+			ys[i] = 0;
+			if (frames[i] < 0 && scanf ("%d", &ys[i]) != 1)
+				return 1;
+		}
+		run (name, thrusters, jets, tanks, fuel, sx, sy, n, frames, flags, ys);
 	}
 	return 0;
 }

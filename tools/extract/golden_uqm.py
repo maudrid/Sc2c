@@ -37,10 +37,14 @@ sys.path.insert(0, HERE)
 import extract_uqm  # noqa: E402
 
 LEFT, RIGHT, THRUST = 1, 2, 4
+# Flight steps of the star map's (stage 6b item 1): (MAP, x, y) the map's
+# Enter on (x, y) and its closing between frames; (POINT, x, y) the
+# autopilot's point set as it is, the heading kept locked (golden/flight.c).
+MAP, POINT = -1, -2
 
 # name, thrusters, jets, fuel tanks, fuel (1/100 units), start universe
-# x, y, steps. Each step is (frames, input flags). Fuel capacity is 10 units
-# of reserve plus 50 per tank.
+# x, y, steps. Each step is (frames, input flags), or a map's step. Fuel
+# capacity is 10 units of reserve plus 50 per tank.
 FLIGHT_SCENARIOS = [
     ("new_game_thrust_turn_coast", 2, 2, 1, 1000, 1752, 1450,
      [(40, THRUST), (20, THRUST | LEFT), (60, 0)]),
@@ -60,6 +64,36 @@ FLIGHT_SCENARIOS = [
      [(10, LEFT | RIGHT | THRUST), (30, 0)]),
     ("fuel_above_capacity_is_capped", 2, 2, 0, 1500, 5000, 2000,
      [(40, THRUST)]),
+    # The autopilot (stage 6b item 1): moving, it turns toward the point,
+    # slowing, its speed zeroed as it comes to face it, then speeds up
+    # toward it, the heading locked, and arrives within a unit (cleared),
+    # slowing down after.
+    ("autopilot_turns_stops_and_arrives", 2, 2, 1, 1000, 3000, 3000,
+     [(30, THRUST), (MAP, 3100, 3000), (220, 0), (40, 0)]),
+    ("autopilot_fast_ship_arrives", 11, 8, 1, 5000, 5000, 5000,
+     [(MAP, 5150, 5040), (120, 0)]),
+    # Left, Right or Thrust leave it (Thrust thrusting on as the player's).
+    ("autopilot_cancelled_by_a_turn_key", 2, 2, 1, 1000, 3000, 3000,
+     [(MAP, 2900, 3200), (90, 0), (5, LEFT), (40, 0)]),
+    ("autopilot_cancelled_by_thrust", 3, 2, 1, 1000, 3000, 3000,
+     [(MAP, 3200, 2900), (80, 0), (30, THRUST), (30, 0)]),
+    # The heading locked: a point within a quadrant of it is flown to
+    # sideways; one further off leaves the autopilot (no map: POINT).
+    ("autopilot_off_the_locked_heading", 4, 4, 1, 3000, 5000, 5000,
+     [(MAP, 5400, 5000), (60, 0), (POINT, 5100, 5300), (10, 0), (POINT, 4900, 5000), (40, 0)]),
+    # A new destination on the map after the lock unlocks the heading: the
+    # ship turns to it as from the start.
+    ("autopilot_new_destination_after_the_lock", 4, 4, 1, 3000, 5000, 5000,
+     [(MAP, 5300, 5000), (60, 0), (MAP, 5000, 5300), (200, 0)]),
+    # The ship's own place is no autopilot: at rest, and while turning in place.
+    ("autopilot_at_the_ships_own_place", 2, 2, 1, 1000, 3000, 3000,
+     [(MAP, 3000, 3000), (10, 0), (MAP, 2800, 3100), (20, 0), (MAP, 3000, 3000), (20, 0)]),
+    # No fuel: it turns to the point but doesn't go; fuel running out on the
+    # way: it slows to a stop, the autopilot kept.
+    ("autopilot_out_of_fuel", 2, 2, 0, 0, 2000, 2000,
+     [(20, THRUST), (MAP, 2000, 1500), (120, 0)]),
+    ("autopilot_runs_out_of_fuel", 2, 2, 0, 3, 2000, 7000,
+     [(MAP, 3000, 7000), (120, 0)]),
 ]
 
 FLIGHT_LINK = ["uqm/ship.c", "uqm/ships/sis_ship/sis_ship.c",
@@ -197,7 +231,7 @@ def header(uqm, files, notes):
 def record_flight(uqm, exe):
     lines = []
     for name, thr, jets, tanks, fuel, sx, sy, steps in FLIGHT_SCENARIOS:
-        flat = " ".join(f"{f} {fl}" for f, fl in steps)
+        flat = " ".join(" ".join(str(v) for v in st) for st in steps)
         lines.append(f"{name} {thr} {jets} {tanks} {fuel} {sx} {sy} "
                      f"{len(steps)} {flat}")
     out = subprocess.run([exe], input="\n".join(lines) + "\n",
@@ -210,14 +244,22 @@ def record_flight(uqm, exe):
         "Hyperspace flight of the flagship, recorded by running UQM's own "
         "ship_preprocess, sis_hyper_preprocess, inertial_thrust, init_sis "
         "and MoveSIS (see tools/extract/golden/flight.c).",
-        "input: [frames, flags] steps; flags 1 left, 2 right, 4 thrust.",
+        "input: [frames, flags] steps; flags 1 left, 2 right, 4 thrust. "
+        "A step [-1, x, y] (stage 6b item 1) is the star map used between "
+        "frames: the autopilot set to (x, y) (universe), cleared if that's "
+        "the ship's own place (pstarmap.c), and SHIP_AT_MAX_SPEED cleared "
+        "as the hyperspace menu closes (sis_hyper_postprocess); [-2, x, y] "
+        "sets the autopilot's point alone, the heading kept locked (neither "
+        "UQM's map nor the port's does: it reaches the test of a point more "
+        "than a quadrant off the locked heading).",
         "ship: characteristics init_sis derives from the drive and jet "
         "slots, in hyperspace.",
         "frames: one entry per frame after it is processed: [facing, "
         "velocity dx, velocity dy (velocity units, 1/32 world unit), log_x, "
         "log_y, fuel (1/100 units), status flags (1 left, 2 right, 4 "
         "thrust, 128 at max speed, 256 beyond max speed), turn_wait, "
-        "thrust_wait].",
+        "thrust_wait, autopilot x, autopilot y (-1, -1 none: UQM's ~0)]; "
+        "the autopilot added in stage 6b item 1.",
         "Screen is UQM's default 320x240; the hyperspace view and its "
         "per-frame scroll limit depend on it.",
     ])
@@ -1054,12 +1096,40 @@ def ip_flight_data(uqm, out):
         "on arrival from hyperspace.",
         "frames: [input, facing, velocity dx, dy (GetCurrentVelocityComponents), "
         "ip_location x, y, ShipStamp x, y, zoom radius (SunDesc[0].radius), "
-        "inner system planet or -1, WaitIntersect, event] after each frame. "
+        "inner system planet or -1, WaitIntersect, event, autopilot set, "
+        "autopilot on] after each frame. "
         "Events: 0 none, 1 zoom, 2 entered an inner system, 3 left it, "
         "4 entered orbit (and came back), 5 left the system.",
+        "The autopilot (stage 6b item 1, the last two fields): set 1 where the "
+        "test pilot set it before the frame (as the star map would, near a "
+        "planet or a moon it was flying at), on 1 while it's set after the "
+        "frame (GLOBAL (autopilot) not ~0; its point is a system's flight's "
+        "concern only as there or not). ProcessShipControls thrusts on it "
+        "with no keys, and the keys clear it; CheckShipLocation doesn't touch "
+        "the worlds while it's on.",
     ])
     data.update(json.loads(out))
+    check_ip_autopilot(data["scenarios"])
     return data
+
+
+def check_ip_autopilot(scenarios):
+    """What the autopilot's flights must show (stage 6b item 1), or they
+    don't test it: set, it flies the ship through the worlds (no inner system
+    or orbit entered while it's on) out of the system, or the keys leave it."""
+    by_name = {sc["name"]: sc["frames"] for sc in scenarios}
+    for name in ("sol_autopilot_through_earth_and_out", "sol_autopilot_through_luna_and_out"):
+        frames = by_name[name]
+        on = [k for k, f in enumerate(frames) if f[13]]
+        if not on or frames[on[0]][12] != 1 or on != list(range(on[0], len(frames))) or frames[-1][11] != 5 \
+                or any(frames[k][11] in (2, 4) for k in on) or not any(frames[k][11] == 1 for k in on):
+            raise RuntimeError(f"ip-flight: {name}: the autopilot didn't fly the ship through and out of the system")
+    if not any(frames[k][11] == 3 for k in on):
+        raise RuntimeError("ip-flight: the autopilot didn't fly the ship out of the inner system")
+    frames = by_name["autopilot_left_by_the_keys"]
+    on = [k for k, f in enumerate(frames) if f[13]]
+    if not on or frames[on[-1] + 1][0] == 0 or frames[on[-1] + 1][13] or len(on) < 30:
+        raise RuntimeError("ip-flight: the keys didn't leave the autopilot")
 
 
 def record_layout(uqm, exe):
@@ -5454,6 +5524,20 @@ def blackur_starts():
     return starts
 
 
+def log_to_universe(lx, ly):
+    """LOGX_TO_UNIVERSE and LOGY_TO_UNIVERSE (units.h)."""
+    log_units_x, log_units_y = (8192 >> 4) * 195, (7680 >> 4) * 25
+    universe_units_x, universe_units_y = ((9999 + 1) >> 4) * 10, (9999 + 1) >> 4
+    return ((lx * universe_units_x + (log_units_x >> 1)) // log_units_x,
+            9999 - (ly * universe_units_y + (log_units_y >> 1)) // log_units_y)
+
+
+def passes_over(frames, star):
+    """Whether a flight's frames (log_x, log_y first) come within a
+    universe unit of a star (and so touch its one-pixel element)."""
+    return any(max(abs(a - b) for a, b in zip(log_to_universe(f[0], f[1]), star)) <= 1 for f in frames)
+
+
 def universe_to_log(ux, uy):
     """UNIVERSE_TO_LOGX and UNIVERSE_TO_LOGY (units.h)."""
     log_units_x, log_units_y = (8192 >> 4) * 195, (7680 >> 4) * 25
@@ -8615,7 +8699,8 @@ ONE_SHOT_ENCOUNTER, ENCOUNTER_REFORMING = 1 << 7, 1 << 6
 
 
 def hyperspace_scenario(name, seed, at, steps, facing=0, fuel=5000, day_ticks=24, tick_count=24,
-                        starbase=1, multiplier=0, anger=0, thrusters=2, fleets=(), encounters=(), after=None):
+                        starbase=1, multiplier=0, anger=0, thrusters=2, fleets=(), encounters=(), after=None,
+                        autopilot=None):
     """A hyperspace scenario for golden/hyperspace.c: the flagship at
     `at` (universe), the clock's day day_ticks frames long, tick_count
     frames from its next, STARBASE_AVAILABLE, SLYLANDRO_MULTIPLIER and
@@ -8624,11 +8709,15 @@ def hyperspace_scenario(name, seed, at, steps, facing=0, fuel=5000, day_ticks=24
     transition_state]; steps [frames, keys]. after: a meeting the run
     ends in followed back into hyperspace (stage 3b-1 item 5), a dict of
     status (0 a talk without a battle, 1 a battle), seed (the second
-    Battle's), crews (the ships left, each one's crew) and steps."""
+    Battle's), crews (the ships left, each one's crew) and steps.
+    autopilot: the autopilot's point (universe) as the run starts (stage
+    6b item 1), none if not given."""
     sc = dict(name=name, seed=seed, x=at[0], y=at[1], facing=facing, fuel=fuel, day_ticks=day_ticks,
               tick_count=tick_count, starbase=starbase, multiplier=multiplier, anger=anger,
               thrusters=thrusters, fleets=[list(f) for f in fleets], encounters=[list(e) for e in encounters],
               steps=[list(s) for s in steps])
+    if autopilot is not None:
+        sc["autopilot"] = list(autopilot)
     if after is not None:
         sc["after"] = dict(status=after["status"], seed=after["seed"], crews=list(after["crews"]),
                            steps=[list(s) for s in after["steps"]])
@@ -8638,7 +8727,7 @@ def hyperspace_scenario(name, seed, at, steps, facing=0, fuel=5000, day_ticks=24
 def hyperspace_line(sc, n):
     parts = [f"scenario{n}", sc["seed"], sc["x"], sc["y"], sc["facing"], sc["fuel"], sc["day_ticks"],
              sc["tick_count"], sc["starbase"], sc["multiplier"], sc["anger"], sc["thrusters"],
-             len(sc["fleets"])]
+             *sc.get("autopilot", (-1, -1)), len(sc["fleets"])]
     for f in sc["fleets"]:
         parts += f
     parts.append(len(sc["encounters"]))
@@ -8728,7 +8817,17 @@ def hyperspace_scenarios():
         # fly at it as it drifts, and a day ending in the spin rolls.
         hyperspace_scenario("into a star", 606, (6126, 6000), [[60, 0], [400, H_THRUST]], facing=4,
                             day_ticks=12, tick_count=1),
+        # On the autopilot (stage 6b item 1) to a star (star_array's 94),
+        # through another on the way (86, on the line to it), which it passes
+        # over (hyper_collision's autopilot test), into the one it's set to.
+        hyperspace_scenario("on the autopilot past a star into another", 31, PASSED_FROM, [[300, 0]],
+                            thrusters=11, day_ticks=2400, tick_count=2400, autopilot=PASSED_TO),
     ]
+
+
+# The autopilot's scenario (stage 6b item 1): from a place on the line
+# through star_array's 86 (9469, 1548) to 94, beyond 86.
+PASSED_FROM, PASSED_STAR, PASSED_TO = (9465, 1488), (9469, 1548), (9477, 1670)
 
 
 class HyperspaceProgram:
@@ -8837,6 +8936,17 @@ def check_hyperspace(scenarios, runs):
     if not any(sum(e[0] == R_SLYLANDRO for e in f[8]) == 1 for f in after) or \
             any(sum(e[0] == R_SLYLANDRO for e in f[8]) > 1 for f in after):
         raise RuntimeError("hyperspace: no next probe came after the one destroyed, or two at once")
+    # The autopilot (stage 6b item 1): over the star on the way, not into
+    # it, into the one set, the autopilot kept to the end (InitSolarSys
+    # clears it, after Battle).
+    run = runs[[s["name"] for s in scenarios].index("on the autopilot past a star into another")]
+    spin = [k for k, f in enumerate(run["frames"]) if f[4]]
+    if not spin or not passes_over(run["frames"][:spin[0]], PASSED_STAR) or not run["end"][1] & 0x800:
+        raise RuntimeError("hyperspace: the autopilot didn't pass over a star into the one set")
+    if any(f[-2:] != list(PASSED_TO) for f in run["frames"]) or run["end"][-2:] != list(PASSED_TO):
+        raise RuntimeError("hyperspace: the autopilot didn't hold to the end")
+    if max(abs(a - b) for a, b in zip(log_to_universe(*run["frames"][spin[0]][:2]), PASSED_TO)) > 10:
+        raise RuntimeError("hyperspace: the autopilot went into another star")
 
 
 def record_hyperspace(uqm, exe, strings_exe, images_exe, package):
@@ -8875,8 +8985,11 @@ def record_hyperspace(uqm, exe, strings_exe, images_exe, package):
         "[state_flags, life_span, frame index, turn_wait, thrust_wait, hit_points, death_func set, "
         "TravelAngle, vector w, h, fract w, h, error w, h, incr w, h, hTarget set, current x, y, next "
         "x, y, primitive type].",
+        "Each frame then has two more fields (stage 6b item 1): the autopilot (GLOBAL (autopilot)) x and y, "
+        "universe, -1 and -1 for none (UQM's ~0); input.autopilot, where given, is the autopilot as the run "
+        "starts (none otherwise).",
         "end: the frames run and CurrentActivity after (a meeting ends the run: START_ENCOUNTER; a star, "
-        "START_INTERPLANETARY). "
+        "START_INTERPLANETARY), then the autopilot's x and y (stage 6b item 1). "
         "start_seed: TFB_Random's seed as the first frame began (after InitGalaxy's and spawn_ship's "
         "draws, which a port's own seed stands for).",
         "after (stage 3b-1 item 5): a scenario whose run ends in a meeting (START_ENCOUNTER, the flagship "
@@ -8914,7 +9027,7 @@ START_ENCOUNTER, START_INTERPLANETARY = 0x400, 0x800
 
 
 def quasi_scenario(name, seed, at, steps, side, arilou=0, counter=0, portal=0, portal_frame=-1, facing=0,
-                   fuel=5000, day_ticks=2400, tick_count=2400, thrusters=2, after=None, left=None):
+                   fuel=5000, day_ticks=2400, tick_count=2400, thrusters=2, after=None, left=None, autopilot=None):
     """A QuasiSpace scenario for golden/hyperspace.c's quasi mode: the
     flagship at `at` (universe) with ARILOU_SPACE_SIDE side, ARILOU_SPACE
     arilou (1 opening), ARILOU_SPACE_COUNTER counter, PORTAL_COUNTER
@@ -8922,7 +9035,8 @@ def quasi_scenario(name, seed, at, steps, side, arilou=0, counter=0, portal=0, p
     run followed back into hyperspace or QuasiSpace, a dict of seed and
     steps; left: a hyperspace star (star_array's number) whose system the
     flagship has just left, `at` its place (the run starts as starcon.c's
-    loop does after ExploreSolarSys: not as a loaded game)."""
+    loop does after ExploreSolarSys: not as a loaded game); autopilot: its
+    point as the run starts (stage 6b item 1), none if not given."""
     sc = dict(name=name, seed=seed, x=at[0], y=at[1], facing=facing, fuel=fuel, day_ticks=day_ticks,
               tick_count=tick_count, starbase=1, multiplier=0, anger=0, thrusters=thrusters, side=side,
               arilou=arilou, counter=counter, portal=portal, portal_frame=portal_frame,
@@ -8931,14 +9045,16 @@ def quasi_scenario(name, seed, at, steps, side, arilou=0, counter=0, portal=0, p
         sc["left"] = left
     if after is not None:
         sc["after"] = dict(seed=after["seed"], steps=[list(st) for st in after["steps"]])
+    if autopilot is not None:
+        sc["autopilot"] = list(autopilot)
     return sc
 
 
 def quasi_line(sc, n):
     parts = [f"scenario{n}", sc["seed"], sc["x"], sc["y"], sc["facing"], sc["fuel"], sc["day_ticks"],
              sc["tick_count"], sc["starbase"], sc["multiplier"], sc["anger"], sc["thrusters"],
-             sc["side"], sc["arilou"], sc["counter"], sc["portal"], sc["portal_frame"], sc.get("left", -1), 0, 0,
-             len(sc["steps"])]
+             sc["side"], sc["arilou"], sc["counter"], sc["portal"], sc["portal_frame"], sc.get("left", -1),
+             *sc.get("autopilot", (-1, -1)), 0, 0, len(sc["steps"])]
     for st in sc["steps"]:
         parts += st
     after = sc.get("after")
@@ -8993,7 +9109,31 @@ def quasi_scenarios():
                        facing=5, left=S_LEFT),
         quasi_scenario("leaving a system, then flying off", 16, LEFT_STAR, [[40, 0], [60, H_THRUST]], side=0,
                        left=S_LEFT),
+        # The autopilot (stage 6b item 1): in QuasiSpace with no fuel (it
+        # thrusts there), over a vortex (the sixth) on the line to another
+        # (the seventh), into that one: cleared as the crossing ends
+        # (InterplanetaryTransition), out at its exit.
+        quasi_scenario("on the autopilot past a vortex into another", 17, QUASI_PASS_FROM, [[600, 0]], side=3,
+                       fuel=0, thrusters=11, autopilot=VORTEX_6, after=away),
+        # Through the Arilou's portal on the autopilot set beyond it: cleared
+        # as the crossing ends (ArilouSpaceTransition).
+        quasi_scenario("on the autopilot through the Arilou's portal", 18, (ARILOU_PORTAL[0], ARILOU_PORTAL[1] - 30),
+                       [[200, 0]], side=0, arilou=1, counter=9, autopilot=(ARILOU_PORTAL[0], ARILOU_PORTAL[1] + 80),
+                       after=away),
+        # Out of a system on the autopilot set there: the spin, then on the
+        # star it's on it turns and flies to the star set (star_array's 51)
+        # and into it.
+        quasi_scenario("leaving a system on the autopilot", 19, LEFT_STAR, [[700, 0]], side=0, left=S_LEFT,
+                       thrusters=11, autopilot=AUTOPILOT_STAR),
     ]
+
+
+# The autopilot's QuasiSpace scenarios (stage 6b item 1): a place on the
+# line through QuasiSpace's sixth star (a vortex) to its seventh, beyond
+# the sixth, and the seventh's exit (plandata.c); star_array's 51, the
+# nearest star to the system left.
+QUASI_PASS_FROM, VORTEX_5, VORTEX_6, VORTEX_6_EXIT = (4500, 4920), (4580, 4920), (4920, 4920), (50, 1647)
+AUTOPILOT_STAR = (9292, 750)
 
 
 def check_quasi(scenarios, runs):
@@ -9057,6 +9197,25 @@ def check_quasi(scenarios, runs):
         if r["end"][1] & (START_ENCOUNTER | START_INTERPLANETARY) or r["end"][4] != 0 or frames[-1][13] != -1 \
                 or frames[-1][:2] == frames[0][:2]:
             raise RuntimeError(f"quasi: {name}: the flagship didn't fly off the star into hyperspace")
+    # The autopilot (stage 6b item 1): in QuasiSpace with no fuel, over a
+    # vortex, into the one set, cleared as the crossing ends; through the
+    # portal, cleared the same; out of a system, into the star set.
+    r = run("on the autopilot past a vortex into another")
+    spin = [k for k, f in enumerate(r["frames"]) if f[4]]
+    if not spin or not passes_over(r["frames"][:spin[0]], VORTEX_5) or not at(r, VORTEX_6_EXIT) \
+            or r["frames"][-1][15:] != list(VORTEX_6) or r["end"][-2:] != [-1, -1] \
+            or any(f[12] for f in r["frames"]):
+        raise RuntimeError("quasi: the autopilot didn't pass over a vortex into the one set, cleared")
+    r = run("on the autopilot through the Arilou's portal")
+    if r["end"][4] != 3 or not at(r, QUASI_PORTAL) or r["frames"][-1][15:] == [-1, -1] \
+            or r["end"][-2:] != [-1, -1] or r["after"][0][15:] != [-1, -1]:
+        raise RuntimeError("quasi: the autopilot through the portal wasn't cleared as it crossed")
+    r = run("leaving a system on the autopilot")
+    spin = [k for k, f in enumerate(r["frames"]) if f[4] == 1]
+    if not r["end"][1] & START_INTERPLANETARY or not spin \
+            or max(abs(a - b) for a, b in zip(log_to_universe(*r["frames"][spin[0]][:2]), AUTOPILOT_STAR)) > 10 \
+            or r["end"][-2:] != list(AUTOPILOT_STAR):
+        raise RuntimeError("quasi: out of a system, the autopilot didn't take the ship into the star set")
 
 
 def run_quasi(uqm, exe, strings_exe, images_exe, package, scenarios):
@@ -9108,9 +9267,11 @@ def record_quasi(uqm, exe, strings_exe, images_exe, package):
         "frames: hyperspace-encounters.json's nine fields, then [9] ARILOU_SPACE_SIDE, [10] "
         "ARILOU_SPACE_COUNTER, [11] PORTAL_COUNTER, [12] FuelOnBoard, [13] the star just left "
         "(CurStarDescPtr: -1 none, a hyperspace star's number, 1000 + a QuasiSpace star's), [14] the "
-        "portals' elements, each [universe x, y, frame index, death_func set].",
+        "portals' elements, each [universe x, y, frame index, death_func set], then (stage 6b item 1) "
+        "[15], [16] the autopilot's x and y (-1 and -1 none), as hyperspace-encounters.json's; "
+        "input.autopilot, where given, the autopilot as the run starts.",
         "end and after_end: the frames run, CurrentActivity, then log_x, log_y, ARILOU_SPACE_SIDE and "
-        "PORTAL_COUNTER as Battle returns (after a crossing, where it leads).",
+        "PORTAL_COUNTER as Battle returns (after a crossing, where it leads), then the autopilot's x and y.",
     ])
     data["sheets"] = HYPERSPACE_SHEETS
     data["scenarios"] = [{"name": sc["name"],

@@ -21,7 +21,8 @@ namespace Crateris.Core.Tests;
 /// the daily rolls, the groups coming in through their vortices, flying
 /// at the flagship, leaving their spheres or the flagship's span, and the
 /// one it touches, frame by frame, with every random number in UQM's
-/// order.
+/// order; and the autopilot's flight over a star into the one it's set to
+/// (stage 6b item 1).
 /// </summary>
 [Trait("Topic", "hyperspace")]
 public class HyperEncounterTests
@@ -68,6 +69,8 @@ public class HyperEncounterTests
         flight.Fuel = input.GetProperty("fuel").GetUInt32();
         flight.StarJustLeft = null;
         flight.Drive = ShipDrive.ForHyperspace(input.GetProperty("thrusters").GetInt32(), 2);
+        if (input.TryGetProperty("autopilot", out var autopilot))
+            flight.Autopilot = ((short)autopilot[0].GetInt32(), (short)autopilot[1].GetInt32());
         var encounters = world.Encounters!;
         foreach (var e in input.GetProperty("encounters").EnumerateArray())
         {
@@ -98,13 +101,22 @@ public class HyperEncounterTests
         return 0;
     }
 
-    // The port's state against a record of UQM's.
-    private static void Match(GameWorld world, JsonElement rec, string where, ref int drawn)
+    // The port's state against a record of UQM's. Spinning into a star
+    // (intoStar), the port's autopilot is cleared already: its system is
+    // entered as the ship touches the star (EnterSystem), UQM's as the spin
+    // ends (InitSolarSys), the spin flying the ship meanwhile.
+    private static void Match(GameWorld world, JsonElement rec, string where, ref int drawn, bool intoStar = false)
     {
         // Spinning into a star, the flagship is where its spin has taken it.
         var f = world.Host.Ship.Spin ?? world.Host.Ship.Flight;
         Assert.True((f.LogX, f.LogY, (int)f.Facing) == (rec[FLogX].GetInt32(), rec[FLogY].GetInt32(), rec[FFacing].GetInt32()),
             $"{where}: the flagship at {(f.LogX, f.LogY, f.Facing)}");
+        // The autopilot, the record's last two fields (stage 6b item 1).
+        int n = rec.GetArrayLength();
+        var autopilot = world.Host.Ship.Flight.Autopilot;
+        (int, int) uqmAutopilot = intoStar ? (-1, -1) : (rec[n - 2].GetInt32(), rec[n - 1].GetInt32());
+        Assert.True((autopilot?.X ?? -1, autopilot?.Y ?? -1) == uqmAutopilot,
+            $"{where}: the autopilot {autopilot}, UQM's {rec[n - 2]}, {rec[n - 1]}");
         var date = rec[FDate].Ints();
         Assert.True((world.Clock.Year, world.Clock.Month, world.Clock.Day) == (date[0], date[1], date[2]), $"{where}: the date");
         var random = world.HyperspaceRandomOf("h");
@@ -176,6 +188,14 @@ public class HyperEncounterTests
             var end = Run(world, input.GetProperty("steps"), frames, name, 1, ref drawn);
             if ((scenario.GetProperty("end")[1].GetInt32() & StartInterplanetary) != 0)
                 Assert.True(end == RunEnd.IntoAStar, $"{name}: UQM's flagship went into a star, the port's didn't");
+            if (end == RunEnd.IntoAStar && input.TryGetProperty("autopilot", out var autopilot))
+            {
+                // The autopilot's star, not the one passed over on the way; UQM's autopilot kept until InitSolarSys.
+                var star = Systems.Value.Map.Stars[world.Host.Ship.SystemStar!.Value];
+                Assert.Equal((autopilot[0].GetInt32(), autopilot[1].GetInt32()), (star.X, star.Y));
+                Assert.Equal(autopilot.Ints(), scenario.GetProperty("end").Ints()[^2..]);
+                Assert.Null(world.Host.Ship.Flight.Autopilot);
+            }
             if (end != RunEnd.Met)
                 continue;
             // The spin's last frame (unhyper_transition's cleanup_hyperspace):
@@ -277,7 +297,7 @@ public class HyperEncounterTests
                 // Spinning into a star: still in hyperspace for the
                 // encounters until the spin's last frame (IN_BATTLE).
                 Assert.True(world.Host.Ship.Spin is not null && world.Host.Ship.Entry is not null, $"{where}: not spinning");
-                Match(world, frames[k], where, ref drawn);
+                Match(world, frames[k], where, ref drawn, intoStar: true);
                 if (k == frames.Count - 1)
                 {
                     // The spin's last frame (cleanup_hyperspace): out of

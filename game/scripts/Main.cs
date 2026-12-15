@@ -832,6 +832,9 @@ public partial class Main : Node2D
                 Log(host.StartInQuasiSpace(quasi.X, quasi.Y));
             if (_options.StartOrbit is { } o)
                 Log(host.StartInOrbit(o.Star, o.Planet, o.Moon));
+            // The autopilot after the place, from where the ship is put (stage 6b item 1).
+            if (_options.StartAutopilot is { } autopilot)
+                Log(host.StartAutopilot(autopilot.X, autopilot.Y));
             // What the host's ship carries, set before the visit, which keeps the hold as it began for its saves and Undo
             // (the story, devices, alliances and fleet are set above, before the place).
             if (_options.StartMinerals is { } minerals)

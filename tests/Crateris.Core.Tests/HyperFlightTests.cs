@@ -12,12 +12,16 @@ namespace Crateris.Core.Tests;
 
 /// <summary>
 /// Hyperspace flight must match UQM frame by frame
-/// (tests/golden/hyperspace-flight.json, recorded from UQM's own code).
+/// (tests/golden/hyperspace-flight.json, recorded from UQM's own code),
+/// the autopilot's too (stage 6b item 1).
 /// </summary>
 [Trait("Topic", "hyperspace")]
 public class HyperFlightTests
 {
     private static readonly System.Text.Json.JsonElement G = Golden.Load("hyperspace-flight");
+
+    // golden/flight.c's steps of the star map's (stage 6b item 1).
+    private const int MapStep = -1, PointStep = -2;
 
     public static IEnumerable<object[]> Scenarios() =>
         G.GetProperty("scenarios").EnumerateArray().Select(s => new object[] { s.GetProperty("name").GetString()! });
@@ -50,6 +54,18 @@ public class HyperFlightTests
         foreach (var step in s.GetProperty("input").EnumerateArray())
         {
             var st = step.Ints();
+            if (st[0] == MapStep)
+            {
+                // The star map between frames (stage 6b item 1): its Enter and its closing.
+                flight.SetAutopilot((short)st[1], (short)st[2], (flight.UniverseX, flight.UniverseY));
+                continue;
+            }
+            if (st[0] == PointStep)
+            {
+                // The autopilot's point alone, the heading kept locked.
+                flight.Autopilot = ((short)st[1], (short)st[2]);
+                continue;
+            }
             for (int i = 0; i < st[0]; i++, f++)
             {
                 flight.Step((ShipInput)st[1]);
@@ -59,6 +75,7 @@ public class HyperFlightTests
                 {
                     flight.Facing, vdx, vdy, flight.LogX, flight.LogY, flight.Fuel,
                     flight.Status & 0x187, flight.TurnWait, flight.ThrustWait,
+                    flight.Autopilot?.X ?? -1, flight.Autopilot?.Y ?? -1,
                 };
                 Assert.True(e.SequenceEqual(actual),
                     $"{name}: frame {f} differs.\n UQM:  [{string.Join(", ", e)}]\n ours: [{string.Join(", ", actual)}]");

@@ -51,9 +51,12 @@ public static class StarContact
     /// to move. The star just left can't be entered until the ship has
     /// cleared its image once. A ship <paramref name="appearing"/> (its
     /// first frame as a loaded game's, UQM's APPEARING) is on a star it
-    /// touches whatever it does, as one at rest (hyper_collision).
-    /// <paramref name="map"/> is the ship's space's stars (hyperspace's or
-    /// QuasiSpace's, <see cref="StarMap.Of"/>).
+    /// touches whatever it does, as one at rest (hyper_collision). A ship
+    /// on its autopilot (<see cref="HyperFlight.Autopilot"/>, stage 6b
+    /// item 1) enters only the star at the autopilot's point, passing over
+    /// the others (hyper_collision's autopilot test), and at rest is on any
+    /// it touches as before. <paramref name="map"/> is the ship's space's
+    /// stars (hyperspace's or QuasiSpace's, <see cref="StarMap.Of"/>).
     /// </summary>
     public static Star? Check(HyperFlight ship, StarMap map, ContactShapes shapes, (long X, long Y)? before = null,
         bool appearing = false)
@@ -103,13 +106,18 @@ public static class StarContact
         // (none are close enough in 0.8.0's map), the nearest. A ship at
         // rest touching one doesn't go in: it's on it, as if just left
         // (hyper_collision's CurStarDescPtr), until it leaves it (stage 3c
-        // item 9: as a ship spun back in on the Arilou's homeworld is).
+        // item 9: as a ship spun back in on the Arilou's homeworld is). A
+        // ship moving on its autopilot passes over every star but the
+        // autopilot's (hyper_collision: nothing happens, CurStarDescPtr
+        // unchanged).
         Star? best = null;
         long bestDist = long.MaxValue;
         int ux = ship.UniverseX, uy = ship.UniverseY;
         foreach (Star s in map.InYRange(uy - ReachY, uy + ReachY))
         {
-            if (s.Number == ship.StarJustLeft || !InReach(s, ux, uy) || !Touches(s, shapes.HyperPoint))
+            if (s.Number == ship.StarJustLeft || !InReach(s, ux, uy)
+                    || active && ship.Autopilot is { } autopilot && (s.X, s.Y) != autopilot
+                    || !Touches(s, shapes.HyperPoint))
                 continue;
             long ex = Units.UniverseToLogX(s.X) - now.X, ey = Units.UniverseToLogY(s.Y) - now.Y;
             long d = ex * ex + ey * ey;

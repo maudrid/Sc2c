@@ -227,6 +227,9 @@ public sealed partial class GameWorld
         ship.Ip.ReturnFromOrbit();
         ship.Ip.Stop();
         ship.Flight.Stop();
+        // UQM's move is a reentry (ShipFacing 1), keeping the autopilot, but its ship comes from orbit, where it has
+        // none; the port's comes from anywhere, and doesn't fly off from Earth on one (stage 6b item 1).
+        ship.Flight.ClearAutopilot();
         ship.Discovery = null;
         SyncSystemPlayers();   // the system's draw made, the ship just come in
     }

@@ -31,7 +31,7 @@ public class QuasiSpaceTests
 
     // A record's fields (golden/hyperspace.c's quasi mode).
     private const int FLogX = 0, FLogY = 1, FFacing = 2, FMet = 4, FEncounters = 8, FSide = 9, FCounter = 10, FPortal = 11,
-        FFuel = 12, FLeft = 13, FPortals = 14;
+        FFuel = 12, FLeft = 13, FPortals = 14, FAutopilotX = 15, FAutopilotY = 16;
 
     // UQM's START_ENCOUNTER, START_INTERPLANETARY.
     private const int StartEncounter = 1 << 10, StartInterplanetary = 1 << 11;
@@ -71,11 +71,20 @@ public class QuasiSpaceTests
             world.PutInHyperspace("h");
             Assert.Equal(star, flight.StarJustLeft);
             Assert.True(ship.AppearFrames > 0 && !ship.DefyPhysics);
+            Autopilot(flight, input);   // set in the system, kept out of it (stage 6b item 1)
             return world;
         }
+        Autopilot(flight, input);
         // The game is as if loaded (CHECK_LOAD): DEFY_PHYSICS on its first frame.
         ship.DefyPhysics = true;
         return world;
+    }
+
+    // The autopilot as the run starts (stage 6b item 1), none if not given.
+    private static void Autopilot(HyperFlight flight, JsonElement input)
+    {
+        if (input.TryGetProperty("autopilot", out var autopilot))
+            flight.Autopilot = ((short)autopilot[0].GetInt32(), (short)autopilot[1].GetInt32());
     }
 
     private static int KeysAt(JsonElement steps, int frame)
@@ -95,10 +104,17 @@ public class QuasiSpaceTests
     // while one plays), the side, the Arilou's counter, the ship's own
     // portal, the fuel, the star just left and the portals' elements (UQM
     // lists this frame's, then the last frame's still in its queue).
-    private static void Match(GameWorld world, JsonElement rec, string where, List<PortalElement> before, JsonElement? next = null)
+    private static void Match(GameWorld world, JsonElement rec, string where, List<PortalElement> before, JsonElement? next = null,
+        bool intoStar = false)
     {
         var ship = world.Host.Ship;
         var f = ship.Spin ?? ship.Flight;
+        // The autopilot (stage 6b item 1); spinning into a star, the port's is cleared already, its system entered
+        // at the touch (EnterSystem), UQM's as the spin ends (InitSolarSys).
+        var autopilot = ship.Flight.Autopilot;
+        (int, int) uqmAutopilot = intoStar ? (-1, -1) : (rec[FAutopilotX].GetInt32(), rec[FAutopilotY].GetInt32());
+        Assert.True((autopilot?.X ?? -1, autopilot?.Y ?? -1) == uqmAutopilot,
+            $"{where}: the autopilot {autopilot}, UQM's {rec[FAutopilotX]}, {rec[FAutopilotY]}");
         Assert.True((f.LogX, f.LogY, (int)f.Facing) == (rec[FLogX].GetInt32(), rec[FLogY].GetInt32(), rec[FFacing].GetInt32()),
             $"{where}: at {(f.LogX, f.LogY, f.Facing)}, UQM's {(rec[FLogX], rec[FLogY], rec[FFacing])}");
         Assert.True(ship.ArilouSpaceSide == rec[FSide].GetInt32(), $"{where}: side {ship.ArilouSpaceSide}, UQM's {rec[FSide]}");
@@ -116,7 +132,8 @@ public class QuasiSpaceTests
         // after, as the element it last touched dies: no difference in play
         // (the ship can't be back on the star's middle a frame after).
         bool forgotten = ship.Flight.StarJustLeft is null && port is not null && next is { } n && n[FLeft].GetInt32() == -1;
-        Assert.True(ship.Flight.StarJustLeft == port || forgotten,
+        // Spinning into a hyperspace star, UQM's is the star touched (hyper_collision); the port's system is entered.
+        Assert.True(ship.Flight.StarJustLeft == port || forgotten || intoStar,
             $"{where}: the star just left {ship.Flight.StarJustLeft}, UQM's {left}");
         var uqm = rec[FPortals].EnumerateArray().Select(e => e.Ints()).ToList();
         var now = ship.PortalElements.Select(e => new[] { e.X, e.Y, e.Frame, e.Death ? 1 : 0 }).ToList();
@@ -129,9 +146,10 @@ public class QuasiSpaceTests
     }
 
     // The port's frames against UQM's from frames[first]: the spawner's use
-    // on its frame's input; a spin (into a star or a crossing) in the frames
-    // marked so. Returns whether the run ended in a crossing or the Arilou's talk.
-    private static void Run(GameWorld world, JsonElement steps, List<JsonElement> frames, string name, int first, int portalFrame)
+    // on its frame's input; a spin (into a crossing, or with intoStar a
+    // hyperspace star) in the frames marked so.
+    private static void Run(GameWorld world, JsonElement steps, List<JsonElement> frames, string name, int first, int portalFrame,
+        bool intoStar = false)
     {
         var ship = world.Host.Ship;
         bool spinsIn = ship.AppearFrames > 0;
@@ -149,10 +167,11 @@ public class QuasiSpaceTests
             string where = $"{name}, frame {k + 1}";
             int met = frames[k][FMet].GetInt32();
             if (met == 1)
-                Assert.True(ship.Spin is not null && ship.Entry is { Crossing: true }, $"{where}: not spinning into a crossing");
+                Assert.True(ship.Spin is not null && ship.Entry is { Crossing: var crossing } && crossing != intoStar,
+                    $"{where}: not spinning into a " + (intoStar ? "star" : "crossing"));
             else if (k > 0)
                 Assert.True((met == 2) == (ship.AppearFrames > 0), $"{where}: spinning in {ship.AppearFrames}");
-            Match(world, frames[k], where, last, k + 1 < frames.Count ? frames[k + 1] : null);
+            Match(world, frames[k], where, last, k + 1 < frames.Count ? frames[k + 1] : null, intoStar && met == 1);
         }
         world.BeforeEndOfFrameForTests = null;
     }
@@ -161,7 +180,7 @@ public class QuasiSpaceTests
     public void QuasiSpaceIsUqmsForOneShip()
     {
         var golden = Golden.Load("quasispace");
-        int crossings = 0, homes = 0, leaving = 0;
+        int crossings = 0, homes = 0, leaving = 0, starsEntered = 0;
         foreach (var scenario in golden.GetProperty("scenarios").EnumerateArray())
         {
             string name = scenario.GetProperty("name").GetString()!;
@@ -176,9 +195,24 @@ public class QuasiSpaceTests
                 ++leaving;
             world.EndOfFrame();
             Match(world, frames[0], $"{name}, frame 1", new());
-            Run(world, input.GetProperty("steps"), frames, name, 1, portalFrame);
             var end = scenario.GetProperty("end").Ints();
-            Assert.True((end[1] & StartInterplanetary) == 0, $"{name}: into a hyperspace star");
+            bool intoStar = (end[1] & StartInterplanetary) != 0;
+            Run(world, input.GetProperty("steps"), frames, name, 1, portalFrame, intoStar);
+            if (intoStar)
+            {
+                // Out of a system on the autopilot (stage 6b item 1), into the star it's set to: the spin's last
+                // frame, in its system, UQM's autopilot kept until InitSolarSys, the port's cleared at the touch.
+                ++starsEntered;
+                world.SubmitInput("h", world.Frame + 1, ShipInput.None);
+                world.Step();
+                Assert.Null(ship.Spin);
+                Assert.Equal(Activity.OuterSystem, ship.Activity);
+                var star = Systems.Value.Map.Stars[ship.SystemStar!.Value];
+                Assert.Equal((end[^2], end[^1]), (star.X, star.Y));
+                Assert.Null(ship.Flight.Autopilot);
+                Assert.False(scenario.TryGetProperty("after", out _));
+                continue;
+            }
             if (!scenario.TryGetProperty("after", out var after))
             {
                 Assert.True(ship.Entry is null || ship.Entry.PlayingAt(world.Frame + 1), $"{name}: a crossing ended early");
@@ -211,13 +245,14 @@ public class QuasiSpaceTests
             {
                 ++crossings;
                 Assert.Equal((end[2], end[3], end[4]), (ship.Flight.LogX, ship.Flight.LogY, ship.ArilouSpaceSide));
+                Assert.Equal((end[^2], end[^1]), (ship.Flight.Autopilot?.X ?? -1, ship.Flight.Autopilot?.Y ?? -1));
                 // Battle's display list made afresh: only the first frame's elements.
                 Match(world, afterFrames[0], $"{name}, after, frame 1", new());
                 first = 1;
             }
             Run(world, afterInput.GetProperty("steps"), afterFrames, $"{name}, after", first, -1);
         }
-        Assert.Equal((5, 1, 2), (crossings, homes, leaving));
+        Assert.Equal((7, 1, 3, 1), (crossings, homes, leaving, starsEntered));
     }
 }
 

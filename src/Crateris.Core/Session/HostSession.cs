@@ -301,6 +301,25 @@ public sealed class HostSession
         return $"Starting in QuasiSpace at {x}:{y}";
     }
 
+    /// <summary>
+    /// --start-autopilot (testing, stage 6b item 1): the host's ship's
+    /// autopilot set to a universe point of its space, as the star map sets
+    /// one (<see cref="GameWorld.SetAutopilot"/>: at the ship's own place
+    /// it's a clear). Only in flight, in hyperspace, QuasiSpace or a system
+    /// (InvalidOperationException: from orbit the map's leaving orbit is
+    /// 6b item 2's); ArgumentOutOfRangeException for a point outside the
+    /// universe.
+    /// </summary>
+    public string StartAutopilot(short x, short y)
+    {
+        var host = World.Host.Ship;
+        if (host.Activity is not (Activity.Hyperspace or Activity.OuterSystem or Activity.InnerSystem))
+            throw new InvalidOperationException($"the host is in {host.Activity}, not in flight");
+        return World.SetAutopilot(HostId, x, y)
+            ? $"Starting on the autopilot to {x}:{y}"
+            : $"Not starting on the autopilot: {x}:{y} is where the ship is";
+    }
+
     // Whether --start-at put the host in hyperspace (--start-encounter's group comes there).
     private bool _startedAt;
 
