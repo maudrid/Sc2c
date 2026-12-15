@@ -255,22 +255,25 @@ public class MeetingTests
     [ContentFact]
     public void AMeetingKeepsTheAutopilotAndTheShipFliesOnAfterIt()
     {
-        // Stage 6b item 1: UQM's meetings don't touch GLOBAL (autopilot); the ship spun back in flies on to it.
+        // Stage 6b item 1: UQM's meetings don't touch GLOBAL (autopilot): the ship flying on it into a group keeps
+        // it through the touch, the spin and the talk, and spun back in flies on to it.
         var game = NewGame();
         var world = game.World;
-        GroupBy(world, "h", "URQUAN_SHIP");
-        var m = Meet(world, "h");
         var ship = world.Host.Ship;
-        var sol = world.Systems!.Map.Stars.Single(s => s.Special == "SOL_DEFINED");
-        Assert.True(world.SetAutopilot("h", sol.X, sol.Y));
+        GroupBy(world, "h", "URQUAN_SHIP", dx: 200);
+        var to = ((short)(ship.Flight.UniverseX + 2000), ship.Flight.UniverseY);
+        Assert.True(world.SetAutopilot("h", to.Item1, to.Item2));
+        var m = Meet(world, "h");
+        Assert.Equal(MeetingStep.Encounter, m.Step);
+        Assert.Equal(to, ship.Flight.Autopilot);
         Assert.True(world.EncounterChoice("h", EncounterAction.Hail));
         Assert.True(world.ChooseReply("h", 0, m.Round));
         Assert.Equal(MeetingStep.Done, m.Step);
         Assert.Equal(Activity.Hyperspace, ship.Activity);
-        Assert.Equal((sol.X, sol.Y), ship.Flight.Autopilot);
+        Assert.Equal(to, ship.Flight.Autopilot);
         var at = (ship.Flight.LogX, ship.Flight.LogY, ship.Flight.Facing);
         Frames(world, ship.AppearFrames + 60);
-        Assert.Equal((sol.X, sol.Y), ship.Flight.Autopilot);
+        Assert.Equal(to, ship.Flight.Autopilot);
         Assert.NotEqual(at, (ship.Flight.LogX, ship.Flight.LogY, ship.Flight.Facing));
     }
 

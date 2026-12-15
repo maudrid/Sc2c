@@ -38,8 +38,9 @@ public sealed partial class GameWorld
     /// Returns whether an autopilot is set. The checks of where the ship
     /// may set one (in flight or orbit, nothing in the way) are the message's
     /// (6b item 2): here only the point's range, 0 to MAX_X_UNIVERSE and
-    /// MAX_Y_UNIVERSE (ArgumentOutOfRangeException), and the player
-    /// (ArgumentException).
+    /// MAX_Y_UNIVERSE (ArgumentOutOfRangeException), the player
+    /// (ArgumentException), and a destroyed ship, which takes none (reading
+    /// (fu): false, nothing set).
     /// </summary>
     public bool SetAutopilot(string id, short x, short y)
     {
@@ -47,6 +48,8 @@ public sealed partial class GameWorld
         if (x is < 0 or > Units.MaxXUniverse || y is < 0 or > Units.MaxYUniverse)
             throw new ArgumentOutOfRangeException(nameof(x), $"{x}:{y} is outside the universe");
         var ship = player.Ship;
+        if (ship.Destroyed)
+            return false;
         var flight = ship.Flight;
         (short X, short Y) place = ship.SystemStar is int star && Systems is not null
             ? (Systems.Map.Stars[star].X, Systems.Map.Stars[star].Y)

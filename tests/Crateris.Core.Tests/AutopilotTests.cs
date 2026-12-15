@@ -327,6 +327,9 @@ public class AutopilotTests
         Assert.True(world.SetAutopilot("g", to.X, to.Y));
         ship.Destroyed = true;
         Assert.Null(ship.Flight.Autopilot);
+        // Nor does a wreck take a new one (review round 2).
+        Assert.False(world.SetAutopilot("g", to.X, to.Y));
+        Assert.Null(ship.Flight.Autopilot);
     }
 
     [ContentFact]
