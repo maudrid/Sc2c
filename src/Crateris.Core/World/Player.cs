@@ -274,8 +274,21 @@ public sealed class PlayerShip
     /// destroyed in a battle still running. Its activity is its flight's
     /// (the snapshot says it's a wreck, <see cref="ShipSnapshot.Wrecked"/>).
     /// The flagship destroyed is the game over (<see cref="GameWorld.GameOver"/>).
+    /// Its autopilot goes with its crew (stage 6b item 1, reading (fu)): a
+    /// revived wreck waits where it is, not flying off on its old course.
     /// </summary>
-    public bool Destroyed { get; internal set; }
+    public bool Destroyed
+    {
+        get => _destroyed;
+        internal set
+        {
+            _destroyed = value;
+            if (value)
+                Flight.ClearAutopilot();
+        }
+    }
+
+    private bool _destroyed;
 
     /// <summary>
     /// A wreck (stage 4a item 7): destroyed in a battle that's over. Never

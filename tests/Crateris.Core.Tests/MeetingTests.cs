@@ -253,6 +253,28 @@ public class MeetingTests
     }
 
     [ContentFact]
+    public void AMeetingKeepsTheAutopilotAndTheShipFliesOnAfterIt()
+    {
+        // Stage 6b item 1: UQM's meetings don't touch GLOBAL (autopilot); the ship spun back in flies on to it.
+        var game = NewGame();
+        var world = game.World;
+        GroupBy(world, "h", "URQUAN_SHIP");
+        var m = Meet(world, "h");
+        var ship = world.Host.Ship;
+        var sol = world.Systems!.Map.Stars.Single(s => s.Special == "SOL_DEFINED");
+        Assert.True(world.SetAutopilot("h", sol.X, sol.Y));
+        Assert.True(world.EncounterChoice("h", EncounterAction.Hail));
+        Assert.True(world.ChooseReply("h", 0, m.Round));
+        Assert.Equal(MeetingStep.Done, m.Step);
+        Assert.Equal(Activity.Hyperspace, ship.Activity);
+        Assert.Equal((sol.X, sol.Y), ship.Flight.Autopilot);
+        var at = (ship.Flight.LogX, ship.Flight.LogY, ship.Flight.Facing);
+        Frames(world, ship.AppearFrames + 60);
+        Assert.Equal((sol.X, sol.Y), ship.Flight.Autopilot);
+        Assert.NotEqual(at, (ship.Flight.LogX, ship.Flight.LogY, ship.Flight.Facing));
+    }
+
+    [ContentFact]
     public void ATalkThatIsntHostileStartsAtOnceAndOneEndingHostileFightsTheGroupsShips()
     {
         var game = NewGame();

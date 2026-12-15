@@ -21,7 +21,11 @@ namespace Crateris.Core.World;
 /// (<c>StepHyperspace</c>, <c>StepSystem</c>) and is cleared where UQM
 /// clears it: the keys, arriving, the point off the locked heading, a fresh
 /// entry into a system (<c>EnterSystem</c>) and every QuasiSpace crossing
-/// (<c>EndCrossing</c>). Meetings, battles, orbits and loads keep it.
+/// (<c>EndCrossing</c>, <c>PutInQuasiSpace</c>); the port clears it too on
+/// the Chmmr's move of the bomb ship (<c>MoveBombShip</c>, reading (fo)) and
+/// when the ship is destroyed (<see cref="PlayerShip.Destroyed"/>, reading
+/// (fu)). Meetings, battles, orbits, loads and a player leaving and
+/// rejoining keep it.
 /// </summary>
 public sealed partial class GameWorld
 {
@@ -50,7 +54,16 @@ public sealed partial class GameWorld
         return flight.SetAutopilot(x, y, place);
     }
 
-    /// <summary>Clears a player's autopilot (ArgumentException if there's no such player).</summary>
-    public void ClearAutopilot(string id) =>
-        (Find(id) ?? throw new ArgumentException($"no player {id}")).Ship.Flight.ClearAutopilot();
+    /// <summary>
+    /// Clears a player's autopilot as the player's own choice (item 2's
+    /// clear), unlocking the heading as a new point does (reading (fk);
+    /// ArgumentException if there's no such player). The world's own clears
+    /// (a system entered, a crossing) leave the status alone, as UQM's do.
+    /// </summary>
+    public void ClearAutopilot(string id)
+    {
+        var flight = (Find(id) ?? throw new ArgumentException($"no player {id}")).Ship.Flight;
+        flight.ClearAutopilot();
+        flight.Status &= unchecked((ushort)~Hyperspace.HyperFlight.StatusAtMaxSpeed);
+    }
 }

@@ -261,6 +261,75 @@ public class AutopilotTests
     }
 
     [ContentFact]
+    public void TheirOwnClearUnlocksTheHeadingAsANewPointDoes()
+    {
+        var world = InHyperspace();
+        var flight = world.Host.Ship.Flight;
+        var to = StarAt(world, Destination);
+        Assert.True(world.SetAutopilot("h", to.X, to.Y));
+        flight.Status |= HyperFlight.StatusAtMaxSpeed;
+        world.ClearAutopilot("h");
+        Assert.Null(flight.Autopilot);
+        Assert.Equal(0, flight.Status & HyperFlight.StatusAtMaxSpeed);
+    }
+
+    [ContentFact]
+    public void APlayerLeavingAndRejoiningKeepsItAndFliesOn()
+    {
+        // UQM's save keeps GLOBAL (autopilot), and a rejoin is a loaded game's ship (reading (fn)).
+        var world = InHyperspace();
+        world.Join("g", "Guest");
+        world.PutInSystem("g", Sol);
+        world.PutInHyperspace("g");
+        Frames(world, 40);
+        var ship = world.Find("g")!.Ship;
+        Assert.Equal(Activity.Hyperspace, ship.Activity);
+        var to = StarAt(world, Destination);
+        Assert.True(world.SetAutopilot("g", to.X, to.Y));
+        world.Leave("g");
+        Assert.Equal(to, ship.Flight.Autopilot);
+        Assert.Equal(JoinResult.Rejoined, world.Join("g", "Guest"));
+        Assert.Equal(to, ship.Flight.Autopilot);
+        var at = (ship.Flight.LogX, ship.Flight.LogY, ship.Flight.Facing);
+        Frames(world, 60);
+        Assert.Equal(to, ship.Flight.Autopilot);
+        Assert.NotEqual(at, (ship.Flight.LogX, ship.Flight.LogY, ship.Flight.Facing));
+    }
+
+    [ContentFact]
+    public void TheChmmrsMoveOfTheBombShipClearsItEvenInSol()
+    {
+        // Reading (fo): the host flying in Sol's outer system on the autopilot is taken to Earth, its autopilot gone,
+        // not flying off from Earth (UQM's move is a reentry, but its ship comes from orbit, where it has none).
+        var world = NewWorld();
+        world.Clock.FramesIntoDay = -1000000;
+        world.Clock.FramesIntoRoll = -1000000;
+        var ship = world.Host.Ship;
+        world.PutInSystem("h", Sol);
+        var to = StarAt(world, Destination);
+        Assert.True(world.SetAutopilot("h", to.X, to.Y));
+        world.Story!.Set("STARBASE_AVAILABLE", 0);
+        world.Story.Set("CHMMR_BOMB_STATE", 2);
+        Frames(world, 1);
+        Assert.Equal(Sol, ship.SystemStar);
+        Assert.Equal(GameWorld.EarthPlanet, ship.Ip!.InnerPlanet);
+        Assert.Null(ship.Flight.Autopilot);
+    }
+
+    [ContentFact]
+    public void ADestroyedShipLosesIt()
+    {
+        // Reading (fu): a wreck revived waits where it is rather than flying off on its old course.
+        var world = InHyperspace();
+        world.Join("g", "Guest");
+        var ship = world.Find("g")!.Ship;
+        var to = StarAt(world, Destination);
+        Assert.True(world.SetAutopilot("g", to.X, to.Y));
+        ship.Destroyed = true;
+        Assert.Null(ship.Flight.Autopilot);
+    }
+
+    [ContentFact]
     public void TheStartOptionSetsItInFlightOnly()
     {
         var systems = SystemGroupTests.Systems.Value;
