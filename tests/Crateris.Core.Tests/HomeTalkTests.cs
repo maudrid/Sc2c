@@ -111,7 +111,7 @@ public class HomeTalkTests
         Assert.True(m.Infinite);
         Assert.Equal(Race(world, "SPATHI_SHIP"), m.Race);
         Assert.Equal("h", world.DialogueLocks!.Holder("SPATHI_CONVERSATION"));
-        Assert.Equal(1, story.Fleet("SPATHI_SHIP").KnownStrength);   // StartSphereTracking
+        Assert.True(story.Fleet("SPATHI_SHIP").Tracked);   // StartSphereTracking
         // The Spathi at home (init_race by bit 7), told where they are.
         var talk = m.Talk!;
         Assert.IsType<SpathiHomeScript>(talk.Script);

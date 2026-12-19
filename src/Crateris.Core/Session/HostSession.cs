@@ -598,6 +598,26 @@ public sealed class HostSession
     }
 
     /// <summary>
+    /// --start-tracked SHIP,... (testing, stage 6b item 4): these ships'
+    /// races' spheres tracked, as a talk with them tracks them
+    /// (StartSphereTracking: every player's copy of the known spheres
+    /// starting them at strength 1 at their centre, the story marking them
+    /// for players joining later), by data/ships.json's id, as
+    /// --start-allied's. Changes whatever game is loaded, and is saved with
+    /// it. Needs the story (InvalidOperationException); a ship of no race
+    /// that can have a fleet is an ArgumentException, changing nothing.
+    /// </summary>
+    public string StartTracked(IEnumerable<string> ships)
+    {
+        if (World.Story is not { } story)
+            throw new InvalidOperationException("the spheres need the content");
+        var races = ships.Select(s => story.Rules.RaceOfShip(s) ?? throw new ArgumentException($"{s}: no ship of a race that has a fleet")).ToList();
+        foreach (var r in races)
+            story.StartSphereTracking(r.Race);
+        return $"Starting with the spheres of {string.Join(", ", races.Select(r => r.Ship))} tracked";
+    }
+
+    /// <summary>
     /// --start-date YYYY-MM-DD (testing, the stage 3c plan's item 1): the
     /// clock moved on to that day, as the starbase's two weeks move it
     /// (MoveGameClockDays): each day's events run, the location gates

@@ -75,7 +75,7 @@ public class FleetMissionsTests
         Assert.Equal(new[] { Step("PKUNK_SHIP", "have reached the Yehat and been absorbed by them: they're no more") },
             Days(story, clock, 200));
         Assert.Equal((Allied.Dead, 0, 1, 1), (story.Alliance("PKUNK_SHIP"), story.Fleet("PKUNK_SHIP").ActualStrength,
-            story.Get("YEHAT_ABSORBED_PKUNK"), story.Fleet("YEHAT_SHIP").KnownStrength));
+            story.Get("YEHAT_ABSORBED_PKUNK"), story.Fleet("YEHAT_SHIP").Tracked ? 1 : 0));
         // Gone: their event does nothing more, and tells nothing.
         Assert.Empty(AtOnce(story, clock, "ADVANCE_PKUNK_MISSION"));
     }
@@ -214,27 +214,39 @@ public class FleetMissionsTests
     // ---- the spheres the players know (question 8)
 
     [Fact]
-    public void TheSpheresKnownAreTheTrackedOnesAtTheirStrengthAndPlaceNow()
+    public void TheStorySendsTheTrackedRacesActualSpheres()
     {
+        // The story part carries each tracked race's actual sphere (stage 6b item 4: what a player's map walks their
+        // own known spheres to as it opens), not where tracking found it; each player's copy holds what their map
+        // last showed.
         var (story, clock) = NewStory();
-        Assert.Empty(StorySnapshot.Of(story).Fleets);
+        story.AddPlayerSpheres("a");
+        Assert.Empty(StorySnapshot.Of(story).Spheres);
         story.StartSphereTracking("THRADDASH_SHIP");
         story.StartSphereTracking("ILWRATH_SHIP");
+        var home = story.Fleet("THRADDASH_SHIP");
         AtOnce(story, clock, "ADVANCE_THRADD_MISSION");
         Days(story, clock, 20);
-        // As the star map would show them once opened: where the Thraddash are now, at their strength
-        // now (not where tracking found them, at 1).
         var thradd = story.Fleet("THRADDASH_SHIP");
-        Assert.Equal(1, thradd.KnownStrength);
-        var known = StorySnapshot.Of(story).Fleets;
+        Assert.True(thradd.Tracked);
+        Assert.NotEqual((home.LocX, home.LocY), (thradd.LocX, thradd.LocY));
         Assert.Equal(new[]
         {
-            new KnownFleet(Rules.RaceIndex("THRADDASH_SHIP"), thradd.ActualStrength, thradd.LocX, thradd.LocY),
-            new KnownFleet(Rules.RaceIndex("ILWRATH_SHIP"), 256, 48, 1700),
-        }, known);
-        // A sphere shrunk to nothing isn't shown (the star map shrinks it away).
+            new RaceSphere(Rules.RaceIndex("THRADDASH_SHIP"), thradd.ActualStrength, thradd.LocX, thradd.LocY),
+            new RaceSphere(Rules.RaceIndex("ILWRATH_SHIP"), 256, 48, 1700),
+        }, StorySnapshot.Of(story).Spheres);
+        // The copy: where tracking found them, at 1, until the player's map opens.
+        Assert.Equal(new KnownSphere(1, home.LocX, home.LocY), story.KnownSphere("a", "THRADDASH_SHIP"));
+        Assert.Equal(new KnownSphere(1, 48, 1700), story.KnownSphere("a", "ILWRATH_SHIP"));
+        Assert.True(story.UpdateMap("a"));
+        Assert.Equal(new KnownSphere(thradd.ActualStrength, thradd.LocX, thradd.LocY), story.KnownSphere("a", "THRADDASH_SHIP"));
+        Assert.False(story.UpdateMap("a"));
+        // A sphere shrunk to nothing is still sent, at 0, so a map's walk shrinks it away; once a player's map has
+        // shrunk it, it's no longer tracked in their copy.
         story.SetFleet("ILWRATH_SHIP", story.Fleet("ILWRATH_SHIP") with { ActualStrength = 0 });
-        Assert.Single(StorySnapshot.Of(story).Fleets);
+        Assert.Equal(new RaceSphere(Rules.RaceIndex("ILWRATH_SHIP"), 0, 48, 1700), StorySnapshot.Of(story).Spheres[1]);
+        Assert.True(story.UpdateMap("a"));
+        Assert.Equal(default, story.KnownSphere("a", "ILWRATH_SHIP"));
     }
 
     [Fact]
@@ -250,27 +262,34 @@ public class FleetMissionsTests
             return SnapshotCodec.Decode(data, b);
         }
         var none = RoundTrip(At(1), null, out _);
-        Assert.Empty(none.Story!.Fleets);
+        Assert.Empty(none.Story!.Spheres);
         story.StartSphereTracking("MYCON_SHIP");
         story.StartSphereTracking("UTWIG_SHIP");
         var full = RoundTrip(At(2), null, out _);
-        Assert.Equal(StorySnapshot.Of(story).Fleets, full.Story!.Fleets);
+        Assert.Equal(StorySnapshot.Of(story).Spheres, full.Story!.Spheres);
         // On the move: a delta carries them; with nothing changed, the base's are kept.
         AtOnce(story, clock, "ADVANCE_MYCON_MISSION");
         Days(story, clock, 3);
         var moved = RoundTrip(At(3), full, out _);
-        Assert.Equal(StorySnapshot.Of(story).Fleets, moved.Story!.Fleets);
-        Assert.NotEqual(full.Story.Fleets, moved.Story.Fleets);
+        Assert.Equal(StorySnapshot.Of(story).Spheres, moved.Story!.Spheres);
+        Assert.NotEqual(full.Story.Spheres, moved.Story.Spheres);
         story.Set("MOONBASE_ON_SHIP", 1);
         var kept = RoundTrip(At(4), moved, out _);
-        Assert.Equal(moved.Story.Fleets, kept.Story!.Fleets);
+        Assert.Equal(moved.Story.Spheres, kept.Story!.Spheres);
         Assert.True(kept.Story.SameAs(StorySnapshot.Of(story)));
-        // A sphere of no strength, or out of race order, is refused.
+        // Shrunk to nothing: sent at 0.
+        story.SetFleet("UTWIG_SHIP", story.Fleet("UTWIG_SHIP") with { ActualStrength = 0 });
+        var gone = RoundTrip(At(5), kept, out _);
+        Assert.Equal(StorySnapshot.Of(story).Spheres, gone.Story!.Spheres);
+        Assert.Contains(gone.Story.Spheres, f => f.Strength == 0);
+        // A sphere out of race order, past a COUNT's strength or a COORD's place, is refused.
         foreach (var bad in new[]
         {
-            new[] { new KnownFleet(3, 0, 1, 1) },
-            new[] { new KnownFleet(5, 10, 1, 1), new KnownFleet(4, 10, 1, 1) },
-            new[] { new KnownFleet(5, 10, 40000, 1) },
+            new[] { new RaceSphere(5, 10, 1, 1), new RaceSphere(4, 10, 1, 1) },
+            new[] { new RaceSphere(5, 10, 1, 1), new RaceSphere(5, 10, 1, 1) },
+            new[] { new RaceSphere(5, 65536, 1, 1) },
+            new[] { new RaceSphere(5, 10, 40000, 1) },
+            new[] { new RaceSphere(5, 10, 1, -40000) },
         })
         {
             var s = StorySnapshot.Of(story);
@@ -283,7 +302,7 @@ public class FleetMissionsTests
         foreach (int count in new[] { 0, ShipModules.Modules - 1, ShipModules.Modules + 1 })
         {
             var s = StorySnapshot.Of(story);
-            var spoilt = new StorySnapshot(s.Bits, s.CrewCost, s.FuelCost, new int[count], s.Alliances.ToArray(), s.Fleets.ToArray());
+            var spoilt = new StorySnapshot(s.Bits, s.CrewCost, s.FuelCost, new int[count], s.Alliances.ToArray(), s.Spheres.ToArray());
             var w = new WireWriter();
             SnapshotCodec.Encode(w, At(5) with { Story = spoilt });
             Assert.Throws<InvalidDataException>(() => SnapshotCodec.Decode(w.Written.ToArray()));
@@ -294,19 +313,27 @@ public class FleetMissionsTests
     public void TheStatusPanelListsTheSpheresKnown()
     {
         var (story, clock) = NewStory();
+        story.AddPlayerSpheres("g1");
         var me = new PlayerSession(SystemGroupTests.Systems.Value, null, "g1", 32);
         var ship = new ShipSnapshot("g1", "g1", false, ShipKind.Escort, 0, 0, 5000, 5000, 0, 0, 0, 100, 100, false, false, Activity.Hyperspace);
-        me.Observe(new WorldSnapshot(1, 2155, 2, 17, new[] { ship }, Story: StorySnapshot.Of(story)));
+        WorldSnapshot Now(long frame) => new(frame, clock.Year, clock.Month, clock.Day, new[] { ship }, Story: StorySnapshot.Of(story),
+            Spheres: new[] { new PlayerSpheres("g1", story.KnownSpheres("g1").Select((k, i) => new RaceSphere(i, k.Strength, k.X, k.Y))
+                .Where(k => k.Strength != 0)) });
+        me.Observe(Now(1));
         Assert.Null(me.FleetLine());
         Assert.DoesNotContain(me.StatusLines(), l => l.StartsWith("Spheres", StringComparison.Ordinal));
         story.StartSphereTracking("THRADDASH_SHIP");
         story.StartSphereTracking("ARILOU_SHIP");
         AtOnce(story, clock, "ADVANCE_THRADD_MISSION");
         Days(story, clock, 7);
-        me.Observe(new WorldSnapshot(2, 2155, 2, 24, new[] { ship }, Story: StorySnapshot.Of(story)));
+        me.Observe(Now(2));
+        // The races tracked in this player's copy, at their actual spheres (the story's).
         var t = story.Fleet("THRADDASH_SHIP");
         string line = $"Spheres: Arilou 44 at 43.8 : 637.2; Thraddash 150 at {t.LocX / 10.0:0.0} : {t.LocY / 10.0:0.0}";
         Assert.Equal(line, me.FleetLine());
         Assert.Contains(line, me.StatusLines());
+        // Another player's copy isn't this one's: none of theirs listed.
+        me.Observe(Now(3) with { Spheres = new[] { new PlayerSpheres("g2", new[] { new RaceSphere(Rules.RaceIndex("ARILOU_SHIP"), 1, 1, 1) }) } });
+        Assert.Null(me.FleetLine());
     }
 }

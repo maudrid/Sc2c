@@ -33,8 +33,9 @@ public sealed class SnapshotSender
     // The latest snapshot's messages, by base frame (-1 for the full one),
     // the surfaces the guest sees in it and was sent with the base, and, for
     // a guest in a battle in either, the guest (its battle is its own: the
-    // elements near its ship).
-    private readonly Dictionary<(long, SurfaceSnapshot?, SurfaceSnapshot?, string?), byte[]> _messages = new();
+    // elements near its ship); and its known spheres in both (stage 6b item
+    // 4: its own, so a guest with any isn't sent another's message).
+    private readonly Dictionary<(long, SurfaceSnapshot?, SurfaceSnapshot?, string?, Story.PlayerSpheres?, Story.PlayerSpheres?), byte[]> _messages = new();
     private WorldSnapshot? _latest;
 
     private sealed class Guest
@@ -74,7 +75,8 @@ public sealed class SnapshotSender
         var key = (baseSnapshot?.Frame ?? -1, SnapshotCodec.SurfaceSeen(latest, viewer),
             SnapshotCodec.SurfaceSeen(baseSnapshot, viewer),
             SnapshotCodec.InBattle(latest, viewer) || SnapshotCodec.InBattle(baseSnapshot, viewer)
-            || SnapshotCodec.SeesGroups(latest, viewer) || SnapshotCodec.SeesGroups(baseSnapshot, viewer) ? viewer : null);
+            || SnapshotCodec.SeesGroups(latest, viewer) || SnapshotCodec.SeesGroups(baseSnapshot, viewer) ? viewer : null,
+            SnapshotCodec.SpheresSeen(latest, viewer), SnapshotCodec.SpheresSeen(baseSnapshot, viewer));
         if (!_messages.TryGetValue(key, out var message))
         {
             SnapshotCodec.Encode(_writer, latest, baseSnapshot, viewer);

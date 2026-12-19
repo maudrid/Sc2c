@@ -321,7 +321,7 @@ public class SaveSummaryTests
     public void ASummaryThatNeverEndsIsNoneOnceItPassesTheCap()
     {
         // An edited file whose summary never closes: the reading gives up at 1 MiB, not reading on without end.
-        var endless = new EndlessAfter(Encoding.UTF8.GetBytes("{\"version\":21,\"summary\":{\"players\":[\""), chunk: 64 * 1024);
+        var endless = new EndlessAfter(Encoding.UTF8.GetBytes("{\"version\":22,\"summary\":{\"players\":[\""), chunk: 64 * 1024);
         Assert.Null(HostSave.ReadSummary(endless));
         Assert.Equal(1024 * 1024, endless.Position);   // 16 KiB doubled to 1 MiB, then given up: never past it
     }
@@ -332,11 +332,11 @@ public class SaveSummaryTests
     [InlineData("not json")]
     [InlineData("[]")]
     [InlineData("{}")]
-    [InlineData("{\"version\":21}")]
-    [InlineData("{\"version\":\"21\",\"summary\":{}}")]
-    [InlineData("{\"summary\":{},\"version\":21}")]
-    [InlineData("{\"version\":21,\"summary\":{}}")]
-    [InlineData("{\"version\":21,\"summary\":[]}")]
+    [InlineData("{\"version\":22}")]
+    [InlineData("{\"version\":\"22\",\"summary\":{}}")]
+    [InlineData("{\"summary\":{},\"version\":22}")]
+    [InlineData("{\"version\":22,\"summary\":{}}")]
+    [InlineData("{\"version\":22,\"summary\":[]}")]
     [InlineData("\u0000\u0001\u0002")]
     public void AnEmptyOrDamagedFileHasNoSummary(string text) => Assert.Null(Read(text));
 
@@ -348,7 +348,7 @@ public class SaveSummaryTests
         foreach (int cut in new[] { 1, 10, summaryEnd / 2, summaryEnd - 10 })
             Assert.Null(Read(json[..cut]));
         Assert.NotNull(Read(json[..summaryEnd]));   // cut after the summary: still whole
-        foreach (int version in new[] { 20, 22 })
+        foreach (int version in new[] { 21, 23 })
         {
             var node = JsonNode.Parse(json)!;
             node["version"] = version;

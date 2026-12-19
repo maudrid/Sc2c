@@ -25,8 +25,21 @@ public sealed partial class PlayerSession
     private readonly Queue<StarMapMessage> _starMap = new();
     private readonly Dictionary<string, (short X, short Y)?> _seenAutopilot = new();
 
-    /// <summary>The player's star map opens (the host is told: the spheres' update, 6b item 4's, rule 12).</summary>
-    public void OpenStarMap() => SendStarMap(StarMapMessage.Opened);
+    /// <summary>
+    /// The player's star map opens: the host is told (outside QuasiSpace it
+    /// sets their known spheres to the actual ones, rule 12), and the
+    /// spheres' walk from the known values to the actual ones starts
+    /// (<see cref="SphereWalk"/>, <see cref="NewSphereWalk"/>: none in
+    /// QuasiSpace), for the map's view to step a redraw a frame (6b item 7).
+    /// </summary>
+    public void OpenStarMap()
+    {
+        SphereWalk = NewSphereWalk();
+        SendStarMap(StarMapMessage.Opened);
+    }
+
+    /// <summary>The spheres' walk of the player's last map opening (<see cref="OpenStarMap"/>), or null.</summary>
+    public Hyperspace.SphereWalk? SphereWalk { get; private set; }
 
     /// <summary>The player's star map closes (the host is told: from orbit, an autopilot set leaves orbit, rule 10).</summary>
     public void CloseStarMap() => SendStarMap(StarMapMessage.Closed);
@@ -68,6 +81,20 @@ public sealed partial class PlayerSession
         if (me.Fuel == 0)
             return _names?.GameString(GameStrings.NavigationBase + 2) ?? "OUT OF FUEL";
         return me.Autopilot is not null ? _names?.GameString(GameStrings.NavigationBase + 3) ?? "AUTO-PILOT" : null;
+    }
+
+    private Story.PlayerSpheres? _seenSpheres;
+
+    // This player's known spheres as the snapshots show them, logged as they change (the network test reads it: stage
+    // 6b item 4): each race tracked in their copy, by its number, at its known strength and centre.
+    private void NoteSpheres(WorldSnapshot snapshot)
+    {
+        var now = snapshot.SpheresOf(PlayerId);
+        if (Equals(now, _seenSpheres))
+            return;
+        _seenSpheres = now;
+        Log("Known spheres: " + (now is null ? "none"
+            : string.Join("; ", now.Known.Select(k => $"race {k.Race} {k.Strength} at {k.X}:{k.Y}"))) + $" at frame {snapshot.Frame}");
     }
 
     // Each ship's autopilot as the snapshots show it, logged as it changes (the network test reads it: stage 6b item 2).

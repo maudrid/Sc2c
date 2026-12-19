@@ -11,22 +11,10 @@ using System.Text.Json.Serialization;
 namespace Crateris.Core.Story;
 
 /// <summary>
-/// A race's sphere of influence as the players know it (stage 3c item 3,
-/// the plan's question 8: the status panel's fleet lines): the race
-/// (races.h's number), its strength (the sphere's size, in steps of
-/// SPHERE_RADIUS_INCREMENT) and centre (universe units), as UQM's star
-/// map would show it once opened: each tracked sphere (KnownStrength not
-/// 0, StartSphereTracking) brought up to where the fleet is and how strong
-/// (pstarmap.c's UpdateMap, which StarMap calls while ARILOU_SPACE_SIDE is 1 or less, sets known_loc and known_strength so), and
-/// one shrunk to nothing not shown.
-/// </summary>
-public readonly record struct KnownFleet(int Race, int Strength, int X, int Y);
-
-/// <summary>
 /// The story state as clients are sent it: the packed game-state bits,
-/// the prices, each race's standing and the spheres the players know
-/// (<see cref="KnownFleet"/>; the events and the rest of the fleets stay
-/// on the host). Immutable; the host makes one only when the story
+/// the prices, each race's standing and the actual spheres of the races
+/// the story tracks (<see cref="Spheres"/>, stage 6b item 4; the events
+/// and the rest of the fleets stay on the host). Immutable; the host makes one only when the story
 /// changes, so a snapshot with nothing new shares its base's.
 /// </summary>
 public sealed class StorySnapshot
@@ -34,35 +22,35 @@ public sealed class StorySnapshot
     private readonly byte[] _bits;
     private readonly int[] _moduleCost;
     private readonly Allied[] _alliances;
-    private readonly KnownFleet[] _fleets;
+    private readonly RaceSphere[] _spheres;
 
     public StorySnapshot(ReadOnlySpan<byte> bits, int crewCost, int fuelCost, ReadOnlySpan<int> moduleCost, ReadOnlySpan<Allied> alliances,
-        ReadOnlySpan<KnownFleet> fleets = default)
+        ReadOnlySpan<RaceSphere> spheres = default)
     {
         _bits = bits.ToArray();
         CrewCost = crewCost;
         FuelCost = fuelCost;
         _moduleCost = moduleCost.ToArray();
         _alliances = alliances.ToArray();
-        _fleets = fleets.ToArray();
+        _spheres = spheres.ToArray();
     }
 
     /// <summary>The story state now, module prices in <see cref="StoryRules.Modules"/>'s order.</summary>
     public static StorySnapshot Of(StoryState story) =>
         new(story.Bits, story.CrewCost, story.FuelCost,
-            story.Rules.Modules.Select(story.ModuleCost).ToArray(), story.Alliances.ToArray(), KnownFleets(story).ToArray());
+            story.Rules.Modules.Select(story.ModuleCost).ToArray(), story.Alliances.ToArray(), ActualSpheres(story).ToArray());
 
     /// <summary>
-    /// The spheres the players know, in races.h's order: each race whose
-    /// sphere is tracked (KnownStrength not 0) and not shrunk to nothing,
-    /// at its strength and place now, as the star map shows it once opened
-    /// (UQM's map then sets the known strength and place to these: the port
-    /// has no map, question 8, so they're read, not written).
+    /// The actual spheres of the races the story tracks
+    /// (<see cref="RaceFleet.Tracked"/>), in races.h's order: each at its
+    /// strength (0 for one gone) and centre now, which a player's star map
+    /// walks their known ones to as it opens (pstarmap.c's UpdateMap, co-op
+    /// rule 12). Every race tracked in a player's copy is among them.
     /// </summary>
-    public static IEnumerable<KnownFleet> KnownFleets(StoryState story) =>
+    public static IEnumerable<RaceSphere> ActualSpheres(StoryState story) =>
         story.Fleets.Select((f, i) => (f, i))
-            .Where(x => x.f.KnownStrength != 0 && x.f.ActualStrength != 0)
-            .Select(x => new KnownFleet(x.i, x.f.ActualStrength, x.f.LocX, x.f.LocY));
+            .Where(x => x.f.Tracked)
+            .Select(x => new RaceSphere(x.i, x.f.ActualStrength, x.f.LocX, x.f.LocY));
 
     [JsonIgnore]
     public ReadOnlySpan<byte> Bits => _bits;
@@ -72,10 +60,19 @@ public sealed class StorySnapshot
 
     internal ReadOnlySpan<Allied> AlliancesSpan => _alliances;
 
-    internal ReadOnlySpan<KnownFleet> FleetsSpan => _fleets;
+    internal ReadOnlySpan<RaceSphere> SpheresSpan => _spheres;
 
-    /// <summary>The spheres the players know (<see cref="KnownFleet"/>), in races.h's order.</summary>
-    public IReadOnlyList<KnownFleet> Fleets => _fleets;
+    /// <summary>The actual spheres of the races the story tracks (<see cref="ActualSpheres"/>), in races.h's order.</summary>
+    public IReadOnlyList<RaceSphere> Spheres => _spheres;
+
+    /// <summary>A race's actual sphere as this snapshot has it (strength 0 for a race the story doesn't track).</summary>
+    public KnownSphere ActualOf(int race)
+    {
+        foreach (var s in _spheres)
+            if (s.Race == race)
+                return new KnownSphere(s.Strength, s.X, s.Y);
+        return default;
+    }
 
     public int CrewCost { get; }
 
@@ -100,5 +97,5 @@ public sealed class StorySnapshot
                 && _bits.AsSpan().SequenceEqual(other._bits)
                 && _moduleCost.AsSpan().SequenceEqual(other._moduleCost)
                 && _alliances.AsSpan().SequenceEqual(other._alliances)
-                && _fleets.AsSpan().SequenceEqual(other._fleets)));
+                && _spheres.AsSpan().SequenceEqual(other._spheres)));
 }

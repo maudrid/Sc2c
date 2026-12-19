@@ -251,13 +251,13 @@ public class UtwigSupoxTests
             Assert.Null(world.MeetingOf("h"));
             Assert.Equal(Activity.Orbit, world.Host.Ship.Activity);
         }
-        Assert.Equal(0, story.Fleet("UTWIG_SHIP").KnownStrength);
+        Assert.False(story.Fleet("UTWIG_SHIP").Tracked);
 
         var m = Orbit(world, "h", star, 0);
         Assert.IsType<UtwigScript>(m.Talk!.Script);
         Assert.Equal((1 << 7, true, MeetingStep.Encounter), (m.Talk.Get("GLOBAL_FLAGS_AND_DATA"), m.Infinite, m.Step));
-        Assert.NotEqual(0, story.Fleet("UTWIG_SHIP").KnownStrength);
-        Assert.Equal(0, story.Fleet("SUPOX_SHIP").KnownStrength);
+        Assert.True(story.Fleet("UTWIG_SHIP").Tracked);
+        Assert.False(story.Fleet("SUPOX_SHIP").Tracked);
         Assert.Equal("h", world.DialogueLocks!.Holder("UTWIG_CONVERSATION"));
         Assert.Contains(world.TakeNotices(), n => (n.PlayerId, n.Text) == ("g", "The Utwig hold off: Host is meeting them."));
         Assert.True(world.EncounterChoice("h", EncounterAction.Hail));
@@ -464,13 +464,13 @@ public class UtwigSupoxTests
             Assert.Null(world.MeetingOf("h"));
             Assert.Equal(Activity.Orbit, world.Host.Ship.Activity);
         }
-        Assert.Equal(0, story.Fleet("UTWIG_SHIP").KnownStrength);
+        Assert.False(story.Fleet("UTWIG_SHIP").Tracked);
 
         var m = Orbit(world, "h", star, BombPlanet, BombMoon);
         Assert.IsType<UtwigScript>(m.Talk!.Script);
         Assert.Equal((1 << 6, true, MeetingStep.Encounter), (m.Talk.Get("GLOBAL_FLAGS_AND_DATA"), m.Infinite, m.Step));
-        Assert.NotEqual(0, story.Fleet("UTWIG_SHIP").KnownStrength);   // StartSphereTracking (UTWIG_SHIP), :112
-        Assert.Equal(0, story.Fleet("DRUUGE_SHIP").KnownStrength);
+        Assert.True(story.Fleet("UTWIG_SHIP").Tracked);   // StartSphereTracking (UTWIG_SHIP), :112
+        Assert.False(story.Fleet("DRUUGE_SHIP").Tracked);
         Assert.Contains(world.TakeNotices(), n => (n.PlayerId, n.Text) == ("g", "The Utwig hold off: Host is meeting them."));
         Assert.True(world.EncounterChoice("h", EncounterAction.Hail));
         Assert.Equal(new[] { "BOMB_WORLD_HELLO_1" }, Lines(m.Talk));
@@ -581,7 +581,7 @@ public class UtwigSupoxTests
         m = Orbit(world, "h", star, BombPlanet, BombMoon);
         Assert.IsType<DruugeScript>(m.Talk!.Script);
         Assert.Equal((1 << 6, false, 5), (m.Talk.Get("GLOBAL_FLAGS_AND_DATA"), m.Infinite, m.Ships.Count));
-        Assert.NotEqual(0, story.Fleet("DRUUGE_SHIP").KnownStrength);
+        Assert.True(story.Fleet("DRUUGE_SHIP").Tracked);
         Assert.Equal("h", world.DialogueLocks!.Holder("DRUUGE_CONVERSATION"));
         Assert.Null(world.DialogueLocks.Holder("UTWIG_CONVERSATION"));
         // No NotifyOthers for the Druuge (genutw.c:148): a meeting, not a hold-off.
@@ -623,13 +623,13 @@ public class UtwigSupoxTests
             Assert.Null(world.MeetingOf("h"));
             Assert.Equal(Activity.Orbit, world.Host.Ship.Activity);
         }
-        Assert.Equal(0, story.Fleet("SUPOX_SHIP").KnownStrength);
+        Assert.False(story.Fleet("SUPOX_SHIP").Tracked);
 
         var m = Orbit(world, "h", star, 0);
         Assert.IsType<SupoxScript>(m.Talk!.Script);
         Assert.Equal((1 << 7, true, MeetingStep.Talk), (m.Talk.Get("GLOBAL_FLAGS_AND_DATA"), m.Infinite, m.Step));
-        Assert.NotEqual(0, story.Fleet("SUPOX_SHIP").KnownStrength);
-        Assert.Equal(0, story.Fleet("UTWIG_SHIP").KnownStrength);
+        Assert.True(story.Fleet("SUPOX_SHIP").Tracked);
+        Assert.False(story.Fleet("UTWIG_SHIP").Tracked);
         Assert.Equal("h", world.DialogueLocks!.Holder("SUPOX_CONVERSATION"));
         Assert.Contains(world.TakeNotices(), n => (n.PlayerId, n.Text) == ("g", "The Supox hold off: Host is meeting them."));
         Assert.False(world.EncounterChoice("h", EncounterAction.Attack));
@@ -698,11 +698,11 @@ public class UtwigSupoxTests
         Assert.Equal((0, false, MeetingStep.Talk), (m.Talk.Get("GLOBAL_FLAGS_AND_DATA"), m.Infinite, m.Step));
         Assert.Equal(new[] { "NEUTRAL_SPACE_HELLO_1" }, Lines(m.Talk));
         Assert.Equal((1, 0), (story.Get("SUPOX_VISITS"), story.Get("SUPOX_HOME_VISITS")));
-        Assert.Equal(0, story.Fleet("UTWIG_SHIP").KnownStrength);
+        Assert.False(story.Fleet("UTWIG_SHIP").Tracked);
         Choose(world, "g", "anyone_around_here");
         Assert.True(Said(m.Talk, "UTWIG_NEARBY"));
         Assert.Equal(new SphereTracked(Race(world, "UTWIG_SHIP"), Race(world, "UTWIG_SHIP")), m.Talk.Events.OfType<SphereTracked>().Single());
-        Assert.NotEqual(0, story.Fleet("UTWIG_SHIP").KnownStrength);
+        Assert.True(story.Fleet("UTWIG_SHIP").Tracked);
         // The reply just asked from comes first.
         Assert.Equal(new[] { "whats_wrong_with_utwig", "i_am0", "bye_neutral" }, Offers(m.Talk));
         Choose(world, "g", "whats_wrong_with_utwig");
@@ -776,14 +776,14 @@ public class UtwigSupoxTests
         MeetingTests.HearClosing(world, "h");
         Assert.Equal((1, 0, 0), (story.Get("BOMB_VISITS"), story.Get("UTWIG_VISITS"), story.Get("UTWIG_HOME_VISITS")));
         // (Their sphere, shown by that orbit, hidden again to see that this question shows none.)
-        story.SetFleet("UTWIG_SHIP", story.Fleet("UTWIG_SHIP") with { KnownStrength = 0 });
+        story.RestoreTracking("UTWIG_SHIP", new StoryState.Tracking(false, new Dictionary<string, KnownSphere>()));
         int star = Star(world, "SUPOX_DEFINED");
         m = Orbit(world, "h", star, 0);
         Assert.Equal(new[] { "i_am0", "what_relation_to_utwig", "bye_neutral" }, Offers(m.Talk!));
         Choose(world, "h", "what_relation_to_utwig");
         Assert.True(Said(m.Talk!, "UTWIG_ALLIES"));
         Assert.Empty(m.Talk!.Events.OfType<SphereTracked>());
-        Assert.Equal(0, story.Fleet("UTWIG_SHIP").KnownStrength);
+        Assert.False(story.Fleet("UTWIG_SHIP").Tracked);
         Choose(world, "h", "whats_wrong_with_utwig", "whats_ultron", "what_do_i_do_now");
         Assert.True(Said(m.Talk, "FIX_IT"));
         Assert.Equal((0, Segue.Peace), (story.Get("SUPOX_HOSTILE"), m.Talk.Segue));
@@ -1228,7 +1228,7 @@ public class UtwigSupoxTests
         world.PutInOrbit("g", Star(world, "SUPOX_DEFINED"), 0);
         Assert.Null(world.MeetingOf("g"));
         Assert.Equal(Activity.Orbit, world.Find("g")!.Ship.Activity);
-        Assert.Equal(0, story.Fleet("SUPOX_SHIP").KnownStrength);
+        Assert.False(story.Fleet("SUPOX_SHIP").Tracked);
     }
 
     // ------------------------------------------------------------ the spheres and the locks
@@ -1241,9 +1241,9 @@ public class UtwigSupoxTests
         // (InitCommunication's StartSphereTracking, comm.c:1363).
         var world = NewGame();
         var story = world.Story!;
-        Assert.Equal((0, 0), (story.Fleet("UTWIG_SHIP").KnownStrength, story.Fleet("SUPOX_SHIP").KnownStrength));
+        Assert.Equal((false, false), (story.Fleet("UTWIG_SHIP").Tracked, story.Fleet("SUPOX_SHIP").Tracked));
         var m = MeetInSystem(world, "h", "UTWIG_SHIP");
-        Assert.NotEqual(0, story.Fleet("UTWIG_SHIP").KnownStrength);
+        Assert.True(story.Fleet("UTWIG_SHIP").Tracked);
         Assert.True(world.EncounterChoice("h", EncounterAction.Hail));
         // The Ur-Quan's two questions first: only then are the Utwig's own offered.
         Choose(world, "h", "what_about_urquan_1", "what_about_urquan_2");
@@ -1251,14 +1251,14 @@ public class UtwigSupoxTests
         Choose(world, "h", "what_about_you_1");
         Assert.True(Said(m.Talk!, "ABOUT_US_1"));
         Assert.Empty(m.Talk!.Events.OfType<SphereTracked>());
-        Assert.Equal(0, story.Fleet("SUPOX_SHIP").KnownStrength);
+        Assert.False(story.Fleet("SUPOX_SHIP").Tracked);
         // The reply just asked from comes first.
         Assert.Equal(new[] { "what_about_you_2", "we_are_vindicator0", "bye_neutral" }, Offers(m.Talk));
         Choose(world, "h", "what_about_you_2");
         Assert.True(Said(m.Talk, "ABOUT_US_2"));
         int supox = Race(world, "SUPOX_SHIP");
         Assert.Equal(new SphereTracked(supox, supox), m.Talk.Events.OfType<SphereTracked>().Single());
-        Assert.NotEqual(0, story.Fleet("SUPOX_SHIP").KnownStrength);
+        Assert.True(story.Fleet("SUPOX_SHIP").Tracked);
         Choose(world, "h", "what_about_you_3");
         Assert.True(Said(m.Talk, "ABOUT_US_3"));
         Assert.Single(m.Talk.Events.OfType<SphereTracked>());

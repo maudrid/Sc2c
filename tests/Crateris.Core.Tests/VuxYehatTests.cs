@@ -350,7 +350,7 @@ public class VuxYehatTests
         // (5150, 0), their sphere tracked; the host told, as of the guest's talk.
         Assert.Equal(royalists * 2 / 3, story.Fleet("YEHAT_SHIP").ActualStrength);
         Assert.Equal((royalists * 2 / 3, 5150, 0, 1), (story.Fleet("YEHAT_REBEL_SHIP").ActualStrength,
-            story.Fleet("YEHAT_REBEL_SHIP").LocX, story.Fleet("YEHAT_REBEL_SHIP").LocY, story.Fleet("YEHAT_REBEL_SHIP").KnownStrength));
+            story.Fleet("YEHAT_REBEL_SHIP").LocX, story.Fleet("YEHAT_REBEL_SHIP").LocY, story.Fleet("YEHAT_REBEL_SHIP").Tracked ? 1 : 0));
         // Kept with what it changed, for a talk taken back (only an opening's is).
         Assert.Equal(new[] { "YEHAT_REBEL_SHIP", "YEHAT_SHIP" }, Assert.Single(m.Talk.RanAtOnce).Fleets.Keys.OrderBy(k => k));
         var told = Assert.Single(world.TakeNotices(), n => n.Event == NoticeEvent.CivilWar);

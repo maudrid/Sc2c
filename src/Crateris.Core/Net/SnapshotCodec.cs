@@ -20,7 +20,8 @@ namespace Crateris.Core.Net;
 /// frames back its base is; a number whose bits say which world parts
 /// changed (since protocol 26 a number, no longer a byte: the date,
 /// the orbited worlds, the surface, the story state, the pauses, the
-/// battle, the markers and the groups seen), then those parts;
+/// battle, the markers, the groups seen, the containers and the viewer's
+/// known spheres), then those parts;
 /// then the ships. Each ship is the
 /// place of its base ship in the base's list plus one (0 for a ship new
 /// since the base), a bitmask of the fields that changed, and those fields.
@@ -59,7 +60,8 @@ public static partial class SnapshotCodec
     /// surfaces, only <paramref name="viewer"/>'s goes: the one its own
     /// lander is on (none for no viewer), as a delta from the one it was
     /// sent with the base, if it's the same world's; and only the battle
-    /// and the groups of alien ships it sees (<see cref="GroupSnapshot.SeenBy"/>).
+    /// and the groups of alien ships it sees (<see cref="GroupSnapshot.SeenBy"/>),
+    /// and only its own known spheres (<see cref="WorldSnapshot.Spheres"/>).
     /// Doesn't allocate once the writer's buffer is big enough, but for the
     /// lists of what a viewer sees of a battle and of groups.
     /// </summary>
@@ -89,10 +91,12 @@ public static partial class SnapshotCodec
         var baseGroups = GroupSnapshot.SeenBy(baseSnapshot, viewer);
         bool groupsChanged = !SameGroups(groups, baseGroups);
         bool containersChanged = !SameContainers(snapshot.Containers, baseSnapshot?.Containers);
+        var spheres = SpheresSeen(snapshot, viewer);
+        bool spheresChanged = !Equals(spheres, SpheresSeen(baseSnapshot, viewer));
         writer.UInt((ulong)((dateChanged ? PartDate : 0) | (orbitedChanged ? PartOrbited : 0) | (surfaceChanged ? PartSurface : 0)
             | (storyChanged ? PartStory : 0) | (pauseChanged ? PartPause : 0) | (hostPauseChanged ? PartHostPause : 0)
             | (battleChanged ? PartBattle : 0) | (markersChanged ? PartMarkers : 0) | (groupsChanged ? PartGroups : 0)
-            | (containersChanged ? PartContainers : 0)));
+            | (containersChanged ? PartContainers : 0) | (spheresChanged ? PartSpheres : 0)));
         if (dateChanged)
         {
             writer.Int((long)snapshot.Year - (baseSnapshot?.Year ?? 0));
@@ -117,6 +121,8 @@ public static partial class SnapshotCodec
             WriteGroups(writer, groups, baseGroups);
         if (containersChanged)
             WriteContainers(writer, snapshot.Containers);
+        if (spheresChanged)
+            WriteSpheres(writer, spheres);
 
         writer.UInt((ulong)snapshot.Ships.Count);
         Span<long> now = stackalloc long[Numbers];
@@ -323,7 +329,7 @@ public static partial class SnapshotCodec
         }
         ulong parts = r.UInt();
         if ((parts & ~(ulong)(PartDate | PartOrbited | PartSurface | PartStory | PartPause | PartHostPause | PartBattle | PartMarkers
-                | PartGroups | PartContainers)) != 0
+                | PartGroups | PartContainers | PartSpheres)) != 0
                 || (baseSnapshot is null && (parts & (PartDate | PartOrbited)) != (PartDate | PartOrbited)))
             throw new InvalidDataException("Bad snapshot parts.");
         int year = baseSnapshot?.Year ?? 0, month = baseSnapshot?.Month ?? 0, day = baseSnapshot?.Day ?? 0;
@@ -351,6 +357,7 @@ public static partial class SnapshotCodec
         var markers = (parts & PartMarkers) != 0 ? ReadMarkers(ref r) : baseSnapshot?.Markers;
         var seenGroups = (parts & PartGroups) != 0 ? ReadGroups(ref r, baseSnapshot?.Groups) : baseSnapshot?.Groups;
         var containers = (parts & PartContainers) != 0 ? ReadContainers(ref r) : baseSnapshot?.Containers;
+        var spheres = (parts & PartSpheres) != 0 ? ReadSpheres(ref r) : baseSnapshot?.Spheres;
 
         int count = Count(r.UInt(), MostShips);
         var ships = new ShipSnapshot[count];
@@ -409,7 +416,7 @@ public static partial class SnapshotCodec
         if (!r.AtEnd)
             throw new InvalidDataException("The snapshot has bytes left over.");
         return new WorldSnapshot(frame, year, month, day, ships, worlds, surfaces, story, pause, hostPaused, battles, markers, seenGroups,
-            containers);
+            containers, spheres);
     }
 
     private static void ToNumbers(ShipSnapshot s, Span<long> v)

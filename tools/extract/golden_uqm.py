@@ -10879,7 +10879,7 @@ def record_gameopt(uqm, exe, fonts_exe, strings_exe, package):
 
 STARMAP_PROGRAM = os.path.join(HERE, "golden", "starmap.c")
 STARMAP_LINK = ["uqm/gameinp.c", "uqm/getchar.c", "uqm/starmap.c", "uqm/plandata.c", "uqm/globdata.c",
-                "libs/math/sqrt.c", "libs/strings/unicode.c"]
+                "libs/math/sqrt.c", "libs/strings/unicode.c", "libs/graphics/boxint.c"]
 # The menu keys in controls.h's order from KEY_MENU_UP (input.c's
 # menu_res_names from "up"): bit i of a key's mask.
 STARMAP_MENU_KEYS = ["up", "down", "left", "right", "select", "cancel", "special", "pageup", "pagedown", "home",
@@ -11042,6 +11042,55 @@ def starmap_scenarios():
     return out
 
 
+def starmap_sphere_scenarios():
+    """The spheres' walk as the map opens (6b item 4: UpdateMap): each
+    scenario's fleets ([known_strength, known x, known y, actual_strength,
+    x, y], avail_race_q's order) and the AnyButtonPress calls that answer
+    TRUE ([from, to], counted from 1). The map opens in hyperspace and
+    closes at once."""
+    out = []
+
+    def add(name, fleets, keys=()):
+        out.append({"name": name, "fleets": [list(f) for f in fleets], "keys": [list(k) for k in keys]})
+    far = [100, 2535, 8358, 100, 7000, 2000]
+    several = [[0, 1000, 1000, 200, 1000, 1000],   # not tracked: left alone
+               [150, 2000, 3000, 150, 2000, 3000],   # tracked, unchanged
+               [1, 4412, 1558, 250, 4412, 1558],   # grows from tracking
+               [100, 6200, 4100, 100, 5100, 5600],   # moves up and left
+               [120, 8000, 6000, 0, 8000, 6000],   # shrinks to nothing: stops being tracked
+               [60, 3000, 7000, 90, 3300, 6800]]   # moves and grows
+    add("nothing-tracked", [[0, 1000, 1000, 200, 1000, 1000], [0, 5000, 5000, 0, 5000, 5000]])
+    add("unchanged", [[150, 2000, 3000, 150, 2000, 3000]])
+    add("grows-from-tracking", [[1, 4412, 1558, 250, 4412, 1558]])
+    add("shrinks-to-nothing", [[120, 6000, 6000, 0, 6000, 6000]])
+    add("moves-far", [far])
+    add("moves-steep", [[80, 5000, 5000, 80, 5200, 1000]])
+    add("moves-left-and-down", [[70, 7000, 7000, 70, 6100, 6500]])
+    add("moves-and-grows", [[1, 3000, 3000, 180, 3500, 3600]])
+    add("moves-and-shrinks", [[200, 4000, 4000, 30, 3600, 4500]])
+    add("moves-a-little", [[50, 5000, 5000, 50, 5003, 5002]])
+    add("grows-a-little", [[50, 5000, 5000, 51, 5000, 5000]])
+    # A step that widens or narrows the sphere on the map but not its
+    # height: only the last repair, for the width (no white redraw).
+    add("widens-only", [[18, 5000, 5000, 19, 5000, 5000]])
+    add("narrows-only", [[23, 6000, 3000, 22, 6000, 3000]])
+    add("at-the-edges", [[300, 0, 9999, 340, 40, 9950], [250, 9999, 0, 200, 9999, 0]])
+    add("the-strongest-shrinks", [[2794, 5000, 5000, 1, 5000, 5000]])
+    add("several", several)
+    # A key: held as the walk starts (each AnyButtonPress TRUE until it
+    # comes up), then any key cuts the walk short; held throughout, never.
+    add("key-at-the-third-check", [far], [[3, 3]])
+    add("key-at-the-first-redraws-check", [far], [[2, 2]])
+    add("key-in-the-growth", [[1, 4412, 1558, 250, 4412, 1558]], [[5, 5]])
+    add("key-held-as-it-opens-then-again", [far], [[1, 4], [9, 9]])
+    add("key-held-throughout", [far], [[1, 100000]])
+    add("key-at-the-first-check-only", [far], [[1, 1]])
+    add("key-held-from-the-middle", [[1, 3000, 3000, 180, 3500, 3600]], [[20, 100000]])
+    for n in (2, 4, 9, 30):
+        add(f"several-key-at-{n}", several, [[n, n]])
+    return out
+
+
 def tiny_font_glyphs(fonts_exe, strings_exe, package):
     """The tiny font's characters' metrics as golden/gameopt.c reads them:
     "CHAR:DISPWIDTH:DISPHEIGHT:HOTY ..."."""
@@ -11111,10 +11160,28 @@ def record_starmap(uqm, exe, fonts_exe, strings_exe, package):
             r["entry"] = None if r["entry"] is None else [sha(r["entry"][0]), *r["entry"][1:]]
         del sc["spec"]
         scenarios.append(sc | {"ship": head["ship"], "after": rows})
+    # The spheres' walk (6b item 4): the map opened in hyperspace with the
+    # scenario's fleets, and closed.
+    spheres = []
+    for sc in starmap_sphere_scenarios():
+        lines = [str(len(strings)), *(s.hex() or "-" for s in strings), *(j.hex() or "-" for j in joy), glyphs,
+                 "0 5000 5000 -1 -1 0 0", f"fleets {len(sc['fleets'])}", *(" ".join(map(str, f)) for f in sc["fleets"])]
+        if sc["keys"]:
+            lines.append("anykey " + ",".join(f"{a}-{b}" for a, b in sc["keys"]))
+        steps = starmap_steps("open . Escape")
+        lines += [f"{s['kind']} {s['t']} {c_events(s['events'])}".rstrip() for s in steps]
+        lines.append("end")
+        out = subprocess.run([exe], input="\n".join(lines) + "\n", capture_output=True, text=True)
+        if out.returncode:
+            raise RuntimeError(f"starmap {sc['name']} ({out.returncode}): {out.stdout[-300:]}{out.stderr}")
+        rows = [json.loads(x) for x in out.stdout.splitlines()]
+        if len(rows) != len(steps) + 2 or "walk" not in rows[-1]:
+            raise RuntimeError(f"starmap {sc['name']}: {len(rows)} records for {len(steps)} steps and the walk")
+        spheres.append(sc | {"walk": rows[-1]["walk"], "checks": rows[-1]["checks"]})
     data = header(uqm, ["tools/extract/golden/starmap.c", "src/uqm/planets/pstarmap.c", "src/uqm/gameinp.c",
                         "src/uqm/getchar.c", "src/uqm/starmap.c", "src/uqm/plandata.c", "src/uqm/sis.c",
                         "src/libs/graphics/font.c", "src/libs/input/sdl/input.c", "src/libs/input/sdl/vcontrol.c",
-                        "content/menu.key"], [
+                        "src/libs/graphics/boxint.c", "content/menu.key"], [
         "UQM 0.8.0's star map (pstarmap.c's StarMap, with gameinp.c's "
         "repeat and getchar.c's DoTextEntry for the search) driven by keys, "
         "recorded by tools/extract/golden/starmap.c, with nothing drawn: the "
@@ -11152,10 +11219,22 @@ def record_starmap(uqm, exe, fonts_exe, strings_exe, package):
         "The words are content, so they're hashed (UTF-8).",
         "bindings: content/menu.key's keyboard lines, each key's menu keys "
         "(by menu.key's names).",
+        "spheres (6b item 4): the spheres' walk as the map opens in "
+        "hyperspace (StarMap's UpdateMap), the map closed at once. Each "
+        "scenario: fleets (avail_race_q's, in order: [known_strength, "
+        "known_loc.x, known_loc.y, actual_strength, loc.x, loc.y]), keys "
+        "(the AnyButtonPress calls that answer TRUE, [from, to] counted from "
+        "1, the rest FALSE), walk (each DrawStarMap from StarMap's call: "
+        "UpdateMap's, then StarMap's own whole draw, the last: checks, the "
+        "AnyButtonPress calls before it; clip, whether it's RepairMap's; "
+        "white, the fleet drawn white, null none; known, each fleet's "
+        "[known_strength, known_loc.x, known_loc.y] then) and checks (the "
+        "AnyButtonPress calls in all).",
     ])
     data["bindings"] = {key: [STARMAP_MENU_KEYS[i] for i in range(len(STARMAP_MENU_KEYS)) if mask >> i & 1]
                         for key, mask in sorted(masks.items())}
     data["scenarios"] = scenarios
+    data["spheres"] = spheres
     return data
 
 
@@ -12668,7 +12747,7 @@ def main():
                   includes=[os.path.join(HERE, "golden")])
         starmap = os.path.join(build_dir, "starmap")
         if args.content:
-            build(uqm, STARMAP_PROGRAM, STARMAP_LINK, starmap, libs=["-Wl,--wrap=DoInput"])
+            build(uqm, STARMAP_PROGRAM, STARMAP_LINK, starmap, libs=["-Wl,--wrap=DoInput", "-Wl,--wrap=AnyButtonPress"])
         presentation = os.path.join(build_dir, "presentation")
         if args.content:
             build(uqm, PRESENTATION_PROGRAM, PRESENTATION_LINK, presentation, extra=[UIO_FILES, SDL_STANDIN],

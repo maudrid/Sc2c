@@ -269,8 +269,8 @@ public class OpeningTests
         Say(world, "comandr", "base_was_abandoned");
         Assert.Equal(VisitStep.Ilwrath, visit.Step);       // HERE_COMES_ILWRATH
         // InitCommunication: their sphere known from their talk on (StartSphereTracking).
-        Assert.Equal((1, 48, 1700), (story.Fleet("ILWRATH_SHIP").KnownStrength, story.Fleet("ILWRATH_SHIP").KnownLocX,
-            story.Fleet("ILWRATH_SHIP").KnownLocY));
+        Assert.True(story.Fleet("ILWRATH_SHIP").Tracked);
+        Assert.Equal(new KnownSphere(1, 48, 1700), story.KnownSphere("host", "ILWRATH_SHIP"));
         Say(world, "ilwrath", "surrender");
         Assert.Equal(Segue.Hostile, visit.Talks[1].Segue);  // without the battle's content its battle counts as won
         Assert.Equal(VisitStep.Alliance, visit.Step);
@@ -887,19 +887,22 @@ public class OpeningTests
         story.Set("MOONBASE_ON_SHIP", 1);
         world.CommanderMet = true;
         var before = story.Fleet("ILWRATH_SHIP");
-        Assert.Equal(0, before.KnownStrength);
+        Assert.False(before.Tracked);
         world.VisitStarbase(world.Host);
         // The commander's talk is the humans', who have no sphere.
-        Assert.Equal(0, story.Fleet("HUMAN_SHIP").KnownStrength);
+        Assert.False(story.Fleet("HUMAN_SHIP").Tracked);
         Say(world, "comandr", "base_was_abandoned");
         Assert.Equal(VisitStep.Ilwrath, world.Visit!.Step);
-        Assert.Equal(before with { KnownStrength = 1, KnownLocX = 48, KnownLocY = 1700 }, story.Fleet("ILWRATH_SHIP"));
-        // A save during it is without it; leaving undoes it.
+        Assert.Equal(before with { Tracked = true }, story.Fleet("ILWRATH_SHIP"));
+        Assert.Equal(new KnownSphere(1, 48, 1700), story.KnownSphere("host", "ILWRATH_SHIP"));
+        // A save during it is without it (the mark and the host's copy); leaving undoes it.
         var saved = HostSave.FromJson(HostSave.ToJson(world), Systems, TestContent.Shapes);
         Assert.Equal(before, saved.Story!.Fleet("ILWRATH_SHIP"));
+        Assert.Equal(default, saved.Story.KnownSphere("host", "ILWRATH_SHIP"));
         world.Leave("host");
         Assert.Null(world.Visit);
         Assert.Equal(before, story.Fleet("ILWRATH_SHIP"));
+        Assert.Equal(default, story.KnownSphere("host", "ILWRATH_SHIP"));
     }
 
     [ContentFact]
@@ -913,7 +916,7 @@ public class OpeningTests
         var story = world.Story!;
         story.SetFleet("ILWRATH_SHIP", story.Fleet("ILWRATH_SHIP") with { Growth = 10 });
         var before = story.Fleet("ILWRATH_SHIP");
-        Assert.Equal(0, before.KnownStrength);
+        Assert.False(before.Tracked);
         var wb = ToTheFight(world, "host");
         KillTheIlwrath(world, wb);
         Say(world, "comandr", "cook_their_butts");
@@ -922,18 +925,22 @@ public class OpeningTests
         // back): the fleet as the two weeks begin, but for the talk's tracking.
         Assert.Equal(VisitStep.TimePassing, world.Visit!.Step);
         var tracked = story.Fleet("ILWRATH_SHIP");
-        Assert.Equal((1, 48, 1700), (tracked.KnownStrength, tracked.KnownLocX, tracked.KnownLocY));
-        var expected = tracked with { KnownStrength = before.KnownStrength, KnownLocX = before.KnownLocX, KnownLocY = before.KnownLocY };
+        Assert.True(tracked.Tracked);
+        Assert.Equal(new KnownSphere(1, 48, 1700), story.KnownSphere("host", "ILWRATH_SHIP"));
+        var expected = tracked with { Tracked = false };
         Run(world, StarbaseVisit.TimePassingFrames);
         Assert.Equal(VisitStep.StarbaseReady, world.Visit!.Step);
         var after = story.Fleet("ILWRATH_SHIP");
-        Assert.Equal(1, after.KnownStrength);
+        Assert.True(after.Tracked);
+        Assert.Equal(new KnownSphere(1, 48, 1700), story.KnownSphere("host", "ILWRATH_SHIP"));
         Assert.Equal(tracked.ActualStrength + 10 * StarbaseVisit.LostDays, after.ActualStrength);
         var saved = HostSave.FromJson(HostSave.ToJson(world), Systems, TestContent.Shapes);
         Assert.Equal(expected, saved.Story!.Fleet("ILWRATH_SHIP"));
+        Assert.Equal(default, saved.Story.KnownSphere("host", "ILWRATH_SHIP"));
         world.Leave("host");
         Assert.Null(world.Visit);
         Assert.Equal(expected, story.Fleet("ILWRATH_SHIP"));
+        Assert.Equal(default, story.KnownSphere("host", "ILWRATH_SHIP"));
     }
 
     [ContentFact]

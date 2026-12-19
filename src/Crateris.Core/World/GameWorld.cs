@@ -101,13 +101,27 @@ public sealed record OrbitedWorldSnapshot(int Star, int Planet, int? Moon, uint 
 /// lander's surface, only its own battle, the elements near its ship, and
 /// only the groups it sees (<see cref="GroupSnapshot.SeenBy"/>). Every
 /// leaver's container in space goes to everyone (<see cref="Containers"/>,
-/// stage 3c item 5).
+/// stage 3c item 5). Each player's known spheres (<see cref="Spheres"/>,
+/// stage 6b item 4, co-op rule 12) go only to that player.
 /// </summary>
 public sealed record WorldSnapshot(long Frame, int Year, int Month, int Day, IReadOnlyList<ShipSnapshot> Ships,
     IReadOnlyList<OrbitedWorldSnapshot>? OrbitedWorlds = null, IReadOnlyList<SurfaceSnapshot>? Surfaces = null,
     Story.StorySnapshot? Story = null, string? StoryPause = null, bool HostPaused = false,
     IReadOnlyList<BattleSnapshot>? Battles = null, IReadOnlyList<BattleMarkerSnapshot>? Markers = null,
-    IReadOnlyList<GroupSnapshot>? Groups = null, IReadOnlyList<ContainerSnapshot>? Containers = null);
+    IReadOnlyList<GroupSnapshot>? Groups = null, IReadOnlyList<ContainerSnapshot>? Containers = null,
+    IReadOnlyList<PlayerSpheres>? Spheres = null)
+{
+    /// <summary>A player's known spheres in this snapshot (<see cref="Spheres"/>), or null if it has none for them.</summary>
+    public PlayerSpheres? SpheresOf(string? player)
+    {
+        if (player is null || Spheres is null)
+            return null;
+        foreach (var s in Spheres)
+            if (s.Id == player)
+                return s;
+        return null;
+    }
+}
 
 /// <summary>
 /// The host's authoritative game: world state (clock, planets) and every
@@ -132,6 +146,9 @@ public sealed partial class GameWorld
     private StorySnapshot? _storySnapshot;
     private long _storyVersion;
     private StoryState? _storyOf;
+    private List<PlayerSpheres>? _spheresSnapshot;
+    private long _spheresVersion;
+    private StoryState? _spheresOf;
 
     public GameSettings Settings { get; }
     public GameClock Clock { get; }
@@ -153,7 +170,12 @@ public sealed partial class GameWorld
             _story = value;
             // The story's reads of a device held by ships outside talks (stage 3c item 5): any player's ship's.
             if (value is not null)
+            {
                 value.AnyShipHolds = AnyShipHolds;
+                // Every player has a copy of the known spheres (co-op rule 12): one the story has none for, a new player's.
+                foreach (var p in _players)
+                    value.AddPlayerSpheres(p.Id);
+            }
         }
     }
 
@@ -412,6 +434,8 @@ public sealed partial class GameWorld
             throw new ArgumentException("The game already has a host.");
         _players.Add(player);
         _inputs[player.Id] = new InputBuffer();
+        // A new player's copy of the known spheres (co-op rule 12); a loaded game's players get theirs with its story.
+        Story?.AddPlayerSpheres(player.Id);
     }
 
     public Player? Find(string id) => _players.FirstOrDefault(p => p.Id == id);
@@ -2311,11 +2335,28 @@ public sealed partial class GameWorld
             _storyVersion = story.Version;
             _storyOf = story;
         }
+        // Each player's known spheres (co-op rule 12; none for a player with none tracked), made again when one changed
+        // (a new player's copy too).
+        if (Story is { } st
+            && (_spheresSnapshot is null || _spheresVersion != st.SpheresVersion || !ReferenceEquals(_spheresOf, st)))
+        {
+            _spheresSnapshot = _players.Select(p => SpheresOf(st, p.Id)).Where(s => s.Known.Count > 0).ToList();
+            _spheresVersion = st.SpheresVersion;
+            _spheresOf = st;
+        }
         return new WorldSnapshot(Frame, Clock.Year, Clock.Month, Clock.Day, ships, orbited, surfaces,
             Story is null ? null : _storySnapshot, StoryShown?.Replier.Id, HostPaused,
             _battles.Select(BattleSnapshotOf).ToList(),
             _battles.Select(b => new BattleMarkerSnapshot(b.Id, b.Place.Star, b.Place.InnerPlanet, b.Place.X, b.Place.Y, b.EnemyShip.Id))
                 .ToList(),
-            GroupsSnapshot(present), ContainersSnapshot());
+            GroupsSnapshot(present), ContainersSnapshot(), Story is null ? null : _spheresSnapshot);
+    }
+
+    // A player's known spheres as the snapshot carries them: the races tracked in their copy.
+    private static PlayerSpheres SpheresOf(StoryState story, string id)
+    {
+        var known = story.KnownSpheres(id);
+        return new PlayerSpheres(id, Enumerable.Range(0, known.Count).Where(i => known[i].Tracked)
+            .Select(i => new RaceSphere(i, known[i].Strength, known[i].X, known[i].Y)));
     }
 }

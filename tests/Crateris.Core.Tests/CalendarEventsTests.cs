@@ -405,7 +405,7 @@ public class CalendarEventsTests
         Assert.Equal(1 << 7, m.Talk.Get("GLOBAL_FLAGS_AND_DATA"));
         Assert.Single(m.Ships);
         Assert.False(m.Infinite);
-        Assert.NotEqual(0, story.Fleet("ZOQFOTPIK_SHIP").KnownStrength);
+        Assert.True(story.Fleet("ZOQFOTPIK_SHIP").Tracked);
         Assert.Equal(MeetingStep.Encounter, m.Step);
         Assert.Equal("g", world.DialogueLocks!.Holder("BLACKURQ_CONVERSATION"));
         Assert.True(world.EncounterChoice("g", EncounterAction.Attack));

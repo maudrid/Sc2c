@@ -118,7 +118,7 @@ public class IlwrathSpathiMeetingTests
         Assert.True(world.EncounterChoice("h", EncounterAction.Hail));
         Assert.True(Said(m.Talk, "INIT_HELLO_SPACE"));
         Assert.Equal(1, world.Story!.Get("ILWRATH_VISITS"));
-        Assert.Equal(1, world.Story.Fleet("ILWRATH_SHIP").KnownStrength);   // the sphere tracked
+        Assert.True(world.Story.Fleet("ILWRATH_SHIP").Tracked);   // the sphere tracked
         // News, then goodbye: the battle against their two Avengers.
         Assert.True(world.ChooseReply("h", Reply(m.Talk, "whats_up_space_1"), m.Round));
         Assert.Equal(1, world.Story.Get("ILWRATH_INFO"));
@@ -177,7 +177,7 @@ public class IlwrathSpathiMeetingTests
         Assert.Equal((int?)star, m.Star);
         Assert.Null(m.Group);
         Assert.Equal("h", world.DialogueLocks!.Holder("ILWRATH_CONVERSATION"));
-        Assert.Equal(1, world.Story!.Fleet("ILWRATH_SHIP").KnownStrength);
+        Assert.True(world.Story!.Fleet("ILWRATH_SHIP").Tracked);
         // The talk knows it's at the homeworld (its own GLOBAL_FLAGS_AND_DATA), in a system of random groups.
         var talk = m.Talk!;
         Assert.IsType<IlwrathScript>(talk.Script);

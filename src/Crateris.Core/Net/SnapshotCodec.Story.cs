@@ -16,9 +16,10 @@ namespace Crateris.Core.Net;
 /// when the story state changed from the base's. The game-state bits go
 /// as the bytes that differ from the base's (from zeros without one), each
 /// as its distance from the last and its value; the prices and the races'
-/// standing go whole, and in a delta only if they changed; the spheres
-/// the players know (stage 3c item 3) go whole if they changed (from none
-/// without a base), each as its race, strength and centre.
+/// standing go whole, and in a delta only if they changed; the actual
+/// spheres of the races the story tracks (stage 6b item 4; stage 3c item
+/// 3's known ones before) go whole if they changed (from none without a
+/// base), each as its race, strength (0 for one gone) and centre.
 /// </summary>
 public static partial class SnapshotCodec
 {
@@ -44,7 +45,7 @@ public static partial class SnapshotCodec
         bool prices = !fromBase || story.CrewCost != baseStory!.CrewCost || story.FuelCost != baseStory.FuelCost
             || !story.ModuleCostSpan.SequenceEqual(baseStory.ModuleCostSpan);
         bool alliances = !fromBase || !story.AlliancesSpan.SequenceEqual(baseStory!.AlliancesSpan);
-        bool fleets = fromBase ? !story.FleetsSpan.SequenceEqual(baseStory!.FleetsSpan) : story.FleetsSpan.Length > 0;
+        bool fleets = fromBase ? !story.SpheresSpan.SequenceEqual(baseStory!.SpheresSpan) : story.SpheresSpan.Length > 0;
         w.Byte((byte)(StoryPresent | (fromBase ? StoryFromBase : 0) | (prices ? StoryPrices : 0) | (alliances ? StoryAlliances : 0)
             | (fleets ? StoryFleets : 0)));
         w.UInt((ulong)bits.Length);
@@ -75,9 +76,9 @@ public static partial class SnapshotCodec
         }
         if (fleets)
         {
-            var known = story.FleetsSpan;
-            w.UInt((ulong)known.Length);
-            foreach (var f in known)
+            var spheres = story.SpheresSpan;
+            w.UInt((ulong)spheres.Length);
+            foreach (var f in spheres)
             {
                 w.Byte((byte)f.Race);
                 w.UInt((ulong)f.Strength);
@@ -138,23 +139,23 @@ public static partial class SnapshotCodec
         }
         else
             (crew, fuel, modules) = (baseStory!.CrewCost, baseStory.FuelCost, baseStory.ModuleCost.ToArray());
-        KnownFleet[] fleets;
+        RaceSphere[] fleets;
         if ((mode & StoryFleets) != 0)
         {
-            fleets = new KnownFleet[Count(r.UInt(), MostRaces)];
+            fleets = new RaceSphere[Count(r.UInt(), MostRaces)];
             for (int i = 0; i < fleets.Length; ++i)
             {
                 int race = r.Byte();
                 ulong strength = r.UInt();
                 long x = r.Int(), y = r.Int();
-                if (race >= MostRaces || (i > 0 && race <= fleets[i - 1].Race) || strength == 0 || strength > ushort.MaxValue
+                if (race >= MostRaces || (i > 0 && race <= fleets[i - 1].Race) || strength > ushort.MaxValue
                         || x < short.MinValue || x > short.MaxValue || y < short.MinValue || y > short.MaxValue)
-                    throw new InvalidDataException("Bad known fleet.");
-                fleets[i] = new KnownFleet(race, (int)strength, (int)x, (int)y);
+                    throw new InvalidDataException("Bad sphere.");
+                fleets[i] = new RaceSphere(race, (int)strength, (int)x, (int)y);
             }
         }
         else
-            fleets = fromBase ? baseStory!.Fleets.ToArray() : Array.Empty<KnownFleet>();
+            fleets = fromBase ? baseStory!.Spheres.ToArray() : Array.Empty<RaceSphere>();
         Allied[] alliances;
         if ((mode & StoryAlliances) != 0)
         {

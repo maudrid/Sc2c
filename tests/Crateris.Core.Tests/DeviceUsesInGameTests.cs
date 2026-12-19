@@ -222,7 +222,7 @@ public class DeviceUsesInGameTests
         Assert.Null(m.World);
         Assert.Equal((int?)star, m.Star);
         Assert.Equal("guest", world.DialogueLocks!.Holder("ILWRATH_CONVERSATION"));
-        Assert.Equal(1, world.Story!.Fleet("ILWRATH_SHIP").KnownStrength);   // StartSphereTracking
+        Assert.True(world.Story!.Fleet("ILWRATH_SHIP").Tracked);   // StartSphereTracking
         // The others in the system are told of the meeting, not that the Ilwrath hold off (no group stands down).
         Assert.Contains(world.TakeNotices(), n => n.PlayerId == "host" && n.Event == NoticeEvent.Meeting && n.By == "guest");
         // At peace from the start: the gods speak at once (GodsSpeak).

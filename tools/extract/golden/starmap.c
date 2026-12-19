@@ -3,7 +3,7 @@
  * StarMap: the cursor, the zoom and origin, the snap to a star, the
  * readout, the fuel needed, the autopilot, and the star search with
  * getchar.c's DoTextEntry), for the C# port (docs/plans/stage-6.md, 6b
- * item 3).
+ * item 3); and the spheres' walk as the map opens (UpdateMap), 6b item 4.
  *
  * Copyright (C) 2026 Attack on Crateris contributors.
  *
@@ -20,7 +20,8 @@
  * plandata.c (the stars), globdata.c (the game state), libs/math/sqrt.c
  * and libs/strings/unicode.c. This program's own, standing in for what
  * the map's model doesn't need: the drawing (nothing is drawn; the
- * spheres' queue is empty, so UpdateMap only flushes the keys), the
+ * spheres' queue is empty unless the input gives fleets, so UpdateMap
+ * mostly only flushes the keys), the
  * sounds (recorded), the SIS boxes (DrawHyperCoords, DrawSISMessageEx and
  * DrawStatusMessage record their words; DrawSISMessageEx's width check is
  * sis.c's, over font.c's TextRect, copied, with the tiny font's
@@ -49,6 +50,11 @@
  *     (the ship at universe X, Y), 1 a system (the star at X, Y:
  *     CurStarDescPtr); the autopilot AX, AY (-1 -1 none); SIDE
  *     ARILOU_SPACE_SIDE (0 hyperspace, 3 QuasiSpace); PORTAL ARILOU_SPACE;
+ *   optionally (6b item 4) "fleets N" and N lines "KS KX KY AS AX AY":
+ *     avail_race_q's fleets in order, each's known_strength, known_loc,
+ *     actual_strength and loc (its race_strings a label of its own); and
+ *     "anykey A-B,C-D,...": AnyButtonPress (wrapped) answers TRUE at its
+ *     calls A to B, C to D (counted from 1), FALSE at the others;
  *   the steps, a line each: "open T EVENTS" the map opens (StarMap
  *     called) at time T (ticks); "turn T EVENTS" a frame at T; "abort T"
  *     CHECK_ABORT set at T, and a turn then; EVENTS space-separated:
@@ -66,6 +72,12 @@
  * (["move"|"success"|"failure"|"invoked", ...], played from the step
  * until the next), "clock" (the time when the next step was asked for)},
  * as things stand when the next step is asked for (or the map has closed).
+ * With fleets, a last JSON line {"walk": [...], "checks": N}: each
+ * DrawStarMap from StarMap's call (UpdateMap's, then StarMap's own whole
+ * draw, the last) as {"checks": AnyButtonPress's calls before it, "clip":
+ * whether it's RepairMap's (a clip rectangle), "white": the fleet drawn
+ * white (its index; null none), "known": each fleet's [known_strength,
+ * known_loc.x, known_loc.y]}; N AnyButtonPress's calls in all.
  */
 
 #include "planets/pstarmap.c"
@@ -198,6 +210,63 @@ GetNextCharacter (void)
 
 UniChar GetLastCharacter (void) { return lastchar; }
 
+/* ------------------------------------------------------------ the fleets */
+
+#define MAX_FLEETS 32
+#define RACE_BASE 0x40000   /* a fleet's race_strings: RACE_BASE + 16 * its index */
+static FLEET_INFO fleets[MAX_FLEETS];
+static int n_fleets = -1;   /* -1: no fleets given */
+static char race_label[MAX_FLEETS][16];
+static int key_from[64], key_to[64], n_key_ranges;
+
+/* What the walk drew (6b item 4): from StarMap's call until its first
+ * LoadIntoExtraScreen (after its own whole draw, which ends UpdateMap's). */
+static int walking, checks, clip_depth, cur_white, oval_white;
+static int draw_open, draw_checks, draw_clip, draw_white;
+static int draw_known[MAX_FLEETS][3];
+static char walk_buf[1 << 22];
+static size_t walk_len;
+
+static void
+flush_draw (void)
+{
+	int i;
+	if (!draw_open)
+		return;
+	draw_open = 0;
+	walk_len += snprintf (walk_buf + walk_len, sizeof walk_buf - walk_len,
+			"%s{\"checks\": %d, \"clip\": %s, \"white\": ", walk_len ? ", " : "",
+			draw_checks, draw_clip ? "true" : "false");
+	if (draw_white >= 0)
+		walk_len += snprintf (walk_buf + walk_len, sizeof walk_buf - walk_len, "%d", draw_white);
+	else
+		walk_len += snprintf (walk_buf + walk_len, sizeof walk_buf - walk_len, "null");
+	walk_len += snprintf (walk_buf + walk_len, sizeof walk_buf - walk_len, ", \"known\": [");
+	for (i = 0; i < n_fleets; ++i)
+		walk_len += snprintf (walk_buf + walk_len, sizeof walk_buf - walk_len, "%s[%d, %d, %d]", i ? ", " : "",
+				draw_known[i][0], draw_known[i][1], draw_known[i][2]);
+	walk_len += snprintf (walk_buf + walk_len, sizeof walk_buf - walk_len, "]}");
+	if (walk_len >= sizeof walk_buf - 1)
+	{
+		fprintf (stderr, "the walk's record is too long\n");
+		exit (2);
+	}
+}
+
+/* gameinp.c's, wrapped: the input's answer at this call. */
+BOOLEAN
+__wrap_AnyButtonPress (BOOLEAN CheckSpecial)
+{
+	int i;
+	(void) CheckSpecial;
+	flush_draw ();
+	++checks;
+	for (i = 0; i < n_key_ranges; ++i)
+		if (checks >= key_from[i] && checks <= key_to[i])
+			return TRUE;
+	return FALSE;
+}
+
 /* ------------------------------------------------------------ strings */
 
 #define GAME_TABLE ((STRING_TABLE) 1)
@@ -223,6 +292,8 @@ SetAbsStringTableIndex (STRING t, COUNT i)
 {
 	if ((STRING_TABLE) t == JOY_TABLE)
 		return (STRING) (intptr_t) (JOY_BASE + i);
+	if ((intptr_t) t >= RACE_BASE)
+		return (STRING) (intptr_t) ((intptr_t) t + i);
 	return (STRING) (intptr_t) (GAME_BASE + i);
 }
 
@@ -230,6 +301,8 @@ STRINGPTR
 GetStringAddress (STRING s)
 {
 	intptr_t i = (intptr_t) s;
+	if (i >= RACE_BASE && i < RACE_BASE + 16 * MAX_FLEETS)
+		return race_label[(i - RACE_BASE) / 16];
 	if (i >= JOY_BASE && i < JOY_BASE + 3)
 		return joy[i - JOY_BASE];
 	if (i >= GAME_BASE && i < GAME_BASE + game_n)
@@ -436,9 +509,15 @@ PlayMenuSound (MENU_SOUND_EFFECT S)
 /* ------------------------------------------------------------ drawing: nothing */
 
 CONTEXT SetContext (CONTEXT c) { (void) c; return 0; }
-Color SetContextForeGroundColor (Color c) { return c; }
+Color
+SetContextForeGroundColor (Color c)
+{
+	Color w = WHITE_COLOR;
+	cur_white = c.r == w.r && c.g == w.g && c.b == w.b && c.a == w.a;
+	return c;
+}
 Color SetContextBackGroundColor (Color c) { return c; }
-BOOLEAN SetContextClipRect (RECT *r) { (void) r; return TRUE; }
+BOOLEAN SetContextClipRect (RECT *r) { (void) r; ++clip_depth; return TRUE; }
 BOOLEAN
 GetContextClipRect (RECT *r)
 {
@@ -453,14 +532,41 @@ void SetTransitionSource (const RECT *r) { (void) r; }
 void ScreenTransition (int t, const RECT *r) { (void) t; (void) r; }
 void BatchGraphics (void) {}
 void UnbatchGraphics (void) {}
-void ClearDrawable (void) {}
+/* DrawStarMap's start (it clears the drawable once a call): a draw. */
+void
+ClearDrawable (void)
+{
+	int i;
+	if (!walking)
+		return;
+	flush_draw ();
+	draw_open = 1;
+	draw_checks = checks;
+	draw_clip = clip_depth & 1;
+	draw_white = -1;
+	for (i = 0; i < n_fleets; ++i)
+	{
+		draw_known[i][0] = fleets[i].known_strength;
+		draw_known[i][1] = fleets[i].known_loc.x;
+		draw_known[i][2] = fleets[i].known_loc.y;
+	}
+}
 void DrawFilledOval (RECT *r) { (void) r; }
-void DrawOval (RECT *r, BYTE n) { (void) r; (void) n; }
+void DrawOval (RECT *r, BYTE n) { (void) r; (void) n; oval_white = cur_white; }
 void DrawFilledRectangle (RECT *r) { (void) r; }
 void DrawStamp (STAMP *s) { (void) s; }
 void DrawFilledStamp (STAMP *s) { (void) s; }
 void DrawPoint (POINT *p) { (void) p; }
-void LoadIntoExtraScreen (RECT *r) { (void) r; }
+void
+LoadIntoExtraScreen (RECT *r)
+{
+	(void) r;
+	if (walking)
+	{
+		flush_draw ();
+		walking = 0;
+	}
+}
 void RepairBackRect (RECT *r) { (void) r; }
 BOOLEAN
 GetFrameRect (FRAME f, RECT *r)
@@ -474,7 +580,17 @@ FRAME SetAbsFrameIndex (FRAME f, COUNT i) { (void) i; return f; }
 FRAME SetRelFrameIndex (FRAME f, SIZE i) { (void) i; return f; }
 FRAME IncFrameIndex (FRAME f) { return f; }
 FONT SetContextFont (FONT f) { return f; }
-void font_DrawText (TEXT *t) { (void) t; }
+/* A sphere's label, drawn after its oval: the fleet drawn white, if that oval was. */
+void
+font_DrawText (TEXT *t)
+{
+	int i;
+	if (!draw_open || !oval_white)
+		return;
+	for (i = 0; i < n_fleets; ++i)
+		if (t->pStr == race_label[i])
+			draw_white = i;
+}
 void *HMalloc (size_t size) { return calloc (1, size ? size : 1); }
 void HFree (void *p) { free (p); }
 void log_add (log_Level level, const char *fmt, ...) { (void) level; (void) fmt; }
@@ -735,6 +851,49 @@ main (void)
 		int n = 0;
 		if (!strcmp (l, "end"))
 			break;
+		if (!strncmp (l, "fleets ", 7))
+		{
+			n_fleets = atoi (l + 7);
+			if (n_fleets < 0 || n_fleets > MAX_FLEETS)
+			{
+				fprintf (stderr, "bad fleets %s\n", l);
+				exit (2);
+			}
+			for (i = 0; i < n_fleets; ++i)
+			{
+				int ks, kx, ky, as, ax, ay;
+				if (sscanf (read_line (), "%d %d %d %d %d %d", &ks, &kx, &ky, &as, &ax, &ay) != 6)
+				{
+					fprintf (stderr, "bad fleet\n");
+					exit (2);
+				}
+				fleets[i].known_strength = (COUNT) ks;
+				fleets[i].known_loc.x = (COORD) kx;
+				fleets[i].known_loc.y = (COORD) ky;
+				fleets[i].actual_strength = (COUNT) as;
+				fleets[i].loc.x = (COORD) ax;
+				fleets[i].loc.y = (COORD) ay;
+				fleets[i].race_strings = (STRING) (intptr_t) (RACE_BASE + 16 * i);
+				snprintf (race_label[i], sizeof race_label[i], "R%d", i);
+				fleets[i].pred = i ? &fleets[i - 1] : 0;
+				fleets[i].succ = i + 1 < n_fleets ? &fleets[i + 1] : 0;
+			}
+			continue;
+		}
+		if (!strncmp (l, "anykey", 6))
+		{
+			char *tk;
+			for (tk = strtok (l + 6, " ,"); tk; tk = strtok (NULL, " ,"))
+			{
+				if (n_key_ranges == 64 || sscanf (tk, "%d-%d", &key_from[n_key_ranges], &key_to[n_key_ranges]) != 2)
+				{
+					fprintf (stderr, "bad key range %s\n", tk);
+					exit (2);
+				}
+				++n_key_ranges;
+			}
+			continue;
+		}
 		if (n_steps == MAX_STEPS || sscanf (l, "%15s %lu %n", kind, &t, &n) < 2
 				|| strlen (l + n) >= sizeof steps[n_steps].events)
 		{
@@ -750,6 +909,16 @@ main (void)
 	GameStrings = (STRING) GAME_TABLE;
 	star_array = starmap_array;
 	memset (&GlobData, 0, sizeof GlobData);
+	if (n_fleets > 0)
+	{
+		GLOBAL (avail_race_q).head = &fleets[0];
+		GLOBAL (avail_race_q).tail = &fleets[n_fleets - 1];
+	}
+	SetLinkSize (&GLOBAL (avail_race_q), sizeof (FLEET_INFO));
+#ifdef QUEUE_TABLE
+	GLOBAL (avail_race_q).pq_tab = (BYTE *) fleets;
+	GLOBAL (avail_race_q).num_objects = MAX_FLEETS;
+#endif
 	SET_GAME_STATE (ARILOU_SPACE_SIDE, side);
 	SET_GAME_STATE (ARILOU_SPACE, portal);
 	if (activity == 0)
@@ -791,10 +960,14 @@ main (void)
 		title_set = msg_set = status_set = 0;
 		pending = next_step - 1;
 		in_map = 1;
+		walking = n_fleets >= 0;
+		clip_depth = 0;
 		StarMap ();
 		in_map = 0;
 		emit (0);
 		pending = -1;
 	}
+	if (n_fleets >= 0)
+		printf ("{\"walk\": [%s], \"checks\": %d}\n", walk_buf, checks);
 	return 0;
 }

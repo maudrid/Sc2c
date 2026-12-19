@@ -40,9 +40,11 @@ public sealed partial class GameWorld
     /// <see cref="ClearAutopilot"/>); Closed, in orbit with an autopilot set,
     /// leaves orbit, as UQM's map falls through to Navigate then
     /// (planets.c:413-438: StarMap returns whether one is set, whenever it
-    /// was set; reading (fx)), refused with the lander down; Opened only
-    /// checks for now (the spheres' update as it opens outside QuasiSpace is
-    /// 6b item 4's, rule 12). Returns the refusal, or
+    /// was set; reading (fx)), refused with the lander down; Opened, outside
+    /// QuasiSpace, updates the player's known spheres (stage 6b item 4,
+    /// rule 12: StarMap's UpdateMap while ARILOU_SPACE_SIDE is 1 or less,
+    /// <see cref="Story.StoryState.UpdateMap"/>; the walk is the client's).
+    /// Returns the refusal, or
     /// <see cref="StarMapRefusal.None"/> for a message taken (a Closed out of
     /// orbit, or with no autopilot, is taken and does nothing, as UQM's map
     /// closing in flight does nothing more).
@@ -66,6 +68,11 @@ public sealed partial class GameWorld
                 break;
             case StarMapMessageKind.Closed:
                 LeaveOrbit(ship);   // planets.c's STARMAP falling through to NAVIGATION
+                break;
+            case StarMapMessageKind.Opened:
+                // pstarmap.c:1598-1599: the spheres are updated only outside QuasiSpace.
+                if (ship.ArilouSpaceSide <= 1)
+                    Story?.UpdateMap(id);
                 break;
         }
         return StarMapRefusal.None;

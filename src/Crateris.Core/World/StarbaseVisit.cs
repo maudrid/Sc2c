@@ -156,8 +156,9 @@ public sealed class StarbaseVisit : TalkSequence
 
     // The races whose spheres the opening's talks started tracking
     // (InitCommunication's StartSphereTracking: the Ilwrath's), with their
-    // fleets as before it, to be taken back with the opening.
-    private readonly Dictionary<string, RaceFleet> _trackedBefore = new();
+    // tracking as before it (the story's mark and each player's known
+    // sphere, stage 6b item 4), to be taken back with the opening.
+    private readonly Dictionary<string, StoryState.Tracking> _trackedBefore = new();
 
     // Whether this is the bomb ship's visit (CHMMR_BOMB_STATE 2 as the two weeks began: stage 3c item 11).
     private bool _bomb;
@@ -290,10 +291,10 @@ public sealed class StarbaseVisit : TalkSequence
             "comandr" or "starbas" => "HUMAN_SHIP",
             _ => throw new ArgumentException($"no race for {script}'s talk", nameof(script)),
         };
-        var fleetBefore = _world.Story!.Fleet(race);
+        var before = _world.Story!.TrackingOf(race);
         _world.Story.StartSphereTracking(race);
-        if (Opening && _world.Story.Fleet(race) != fleetBefore)
-            _trackedBefore.TryAdd(race, fleetBefore);
+        if (Opening && !SameTracking(_world.Story.TrackingOf(race), before))
+            _trackedBefore.TryAdd(race, before);
     }
 
     private protected override void TalkEnded()
@@ -516,17 +517,18 @@ public sealed class StarbaseVisit : TalkSequence
 
     /// <summary>
     /// The spheres the opening's talks started tracking, as unknown again:
-    /// the known strength and place as before them (whatever else the
-    /// fleet did meanwhile kept).
+    /// the story's mark and every player's known sphere of the race as
+    /// before them (whatever else the fleet did meanwhile kept).
     /// </summary>
     private void TakeBackTracking(StoryState story)
     {
         foreach (var (race, before) in _trackedBefore)
-            story.SetFleet(race, story.Fleet(race) with
-            {
-                KnownStrength = before.KnownStrength, KnownLocX = before.KnownLocX, KnownLocY = before.KnownLocY,
-            });
+            story.RestoreTracking(race, before);
     }
+
+    private static bool SameTracking(StoryState.Tracking a, StoryState.Tracking b) =>
+        a.Tracked == b.Tracked && a.Known.Count == b.Known.Count
+        && a.Known.All(k => b.Known.TryGetValue(k.Key, out var v) && v == k.Value);
 
     /// <summary>The date without the visit: the two weeks, if they've passed, taken back.</summary>
     public (int Year, int Month, int Day) DateWithout() =>

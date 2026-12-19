@@ -565,6 +565,7 @@ public sealed partial class PlayerSession
             Log($"Saw {s.Id} {s.Activity} at frame {snapshot.Frame}");
         }
         NoteAutopilots(snapshot);
+        NoteSpheres(snapshot);
         Entries.Observe(snapshot);
         if (RescueOffer is { } wreck && snapshot.Ships.FirstOrDefault(s => s.Id == wreck) is not { Wrecked: true })
             RescueOffer = null;   // revived (by anyone), or gone
@@ -2070,18 +2071,55 @@ public sealed partial class PlayerSession
 
     /// <summary>
     /// The status panel's fleet line (stage 3c item 3; the plan's question
-    /// 8: no star map in 3c): the spheres the players know, as the star map
-    /// would show them (<see cref="Story.KnownFleet"/>), each race with its
-    /// strength and centre in hyperspace's coordinates, as the ships' places
-    /// are given ("Spheres: Thraddash 150 at 253.5 : 835.8; ..."); null with
-    /// none known, or no story yet.
+    /// 8: no star map in 3c; until 6b item 7 puts the map in the game): the
+    /// spheres tracked in this player's copy (<see cref="KnownSpheres"/>,
+    /// co-op rule 12) as their star map would show them once opened, at
+    /// their actual strength and centre (<see cref="Story.StorySnapshot.Spheres"/>),
+    /// in hyperspace's coordinates, as the ships' places are given
+    /// ("Spheres: Thraddash 150 at 253.5 : 835.8; ..."); one shrunk to
+    /// nothing left out; null with none, or no story yet.
     /// </summary>
     public string? FleetLine()
     {
-        if (_systems.StoryRules is not { } rules || Snapshot?.Story is not { Fleets.Count: > 0 } story)
+        if (_systems.StoryRules is not { } rules || Snapshot?.Story is not { } story || KnownSpheres is not { } known)
             return null;
-        return "Spheres: " + string.Join("; ", story.Fleets.Where(f => f.Race < rules.Races.Count).Select(f =>
-            $"{World.Meeting.RaceName(rules.Races[f.Race])} {f.Strength} at {f.X / 10.0:0.0} : {f.Y / 10.0:0.0}"));
+        var shown = known.Known.Where(k => k.Race < rules.Races.Count).Select(k => (k.Race, Actual: story.ActualOf(k.Race)))
+            .Where(x => x.Actual.Strength != 0).ToList();
+        if (shown.Count == 0)
+            return null;
+        return "Spheres: " + string.Join("; ", shown.Select(x =>
+            $"{World.Meeting.RaceName(rules.Races[x.Race])} {x.Actual.Strength} at {x.Actual.X / 10.0:0.0} : {x.Actual.Y / 10.0:0.0}"));
+    }
+
+    /// <summary>
+    /// This player's known spheres as the host last sent them (co-op rule
+    /// 12, stage 6b item 4: their own, sent only to them): the races tracked
+    /// in their copy, each at the strength and centre their map last
+    /// showed; null with none tracked, or no snapshot yet.
+    /// </summary>
+    public Story.PlayerSpheres? KnownSpheres => Snapshot?.SpheresOf(PlayerId);
+
+    /// <summary>
+    /// The spheres' walk for this player's map opening now (stage 6b item
+    /// 4, question 15): from their known spheres (<see cref="KnownSpheres"/>)
+    /// to the actual ones the story part last carried, as the host sets
+    /// their known values to the actual ones on taking the map's opening;
+    /// null in QuasiSpace (UQM walks them only outside it, pstarmap.c:1598),
+    /// or before the story and the ship are known.
+    /// </summary>
+    public Hyperspace.SphereWalk? NewSphereWalk()
+    {
+        if (_systems.StoryRules is not { } rules || Snapshot?.Story is not { } story || Me is not { InQuasiSpace: false })
+            return null;
+        var known = new Story.KnownSphere[rules.Races.Count];
+        var actual = new Story.KnownSphere[rules.Races.Count];
+        foreach (var k in KnownSpheres?.Known ?? Array.Empty<Story.RaceSphere>())
+            if (k.Race < known.Length)
+                known[k.Race] = new Story.KnownSphere(k.Strength, k.X, k.Y);
+        foreach (var a in story.Spheres)
+            if (a.Race < actual.Length)
+                actual[a.Race] = new Story.KnownSphere(a.Strength, a.X, a.Y);
+        return new Hyperspace.SphereWalk(known, actual);
     }
 
     /// <summary>The status panel's lines.</summary>

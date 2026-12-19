@@ -137,11 +137,18 @@ map closed: until 6b item 7's map); J flies to the point and its
 autopilot ends there, J and the host both seeing it come and go; J sets
 one far off and leaves on its way, AUTO-PILOT in its status, the host
 saving it with J's ship.
+
+The spheres (stage 6b item 4): a host in hyperspace with the Ilwrath's
+sphere tracked (--start-tracked) and guest K, whose copy of the known
+spheres starts it at strength 1 as K joins; K's script opens the star map,
+the host takes the opening and updates K's copy alone to the sphere's
+actual strength, which K is sent; the save keeps each player's copy.
 """
 
 import json
 import os
 import random
+import re
 import select
 import shutil
 import subprocess
@@ -1460,6 +1467,55 @@ def main():
           and place_in(hl20, "Saw guest-j's autopilot set to 4300:3900") is not None
           and j_saved is not None and (j_saved.get("flight") or {}).get("autopilot") == [4300, 3900],
           "J's second autopilot was on as it left (AUTO-PILOT in its status), the host saw it and saved it")
+
+    # The spheres (stage 6b item 4): the host starts with the Ilwrath's
+    # sphere tracked (as their talk tracks it), so guest K's copy starts at
+    # strength 1 where tracking found it as K joins; K's map opening in
+    # hyperspace updates K's copy to the sphere's actual strength (the host
+    # taking its Opened), which K is sent back; the host's own copy, its map
+    # never opened, stays at 1. The save keeps each player's copy. (J's map,
+    # above, opened in QuasiSpace, where nothing is updated: J was tracking
+    # nothing.) Names of their own (host21, save21).
+    save21 = os.path.join(out, "save21.json")
+    host21 = start(out, "host21", "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
+                   "--save", save21, "--start-at", "1752:1450", "--start-tracked", "ilwrath", "--quit-after", "480")
+    hosting21 = wait_for_log(out, "host21", "Hosting on port")
+    guestk = start(out, "guest-k", "--join", f"127.0.0.1:{PORT}", "--name", "K", "--id", "guest-k",
+                   "--script", "none:96,starmap:open,none:24,starmap:close,none:48", "--quit-after", "300")
+    for proc in (host21, guestk):
+        try:
+            proc.wait(timeout=120)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+    h21, rk = report_or_none("host21"), report_or_none("guest-k")
+    hl21 = [line.split("] ", 1)[-1] for line in h21.get("log") or []]
+    kl = [line.split("] ", 1)[-1] for line in rk.get("log") or []]
+    known_k = [l for l in kl if l.startswith("Known spheres: ")]
+    started = next((i for i, l in enumerate(known_k) if re.match(r"Known spheres: race \d+ 1 at 48:1700 at frame", l)), None)
+    updated = next((i for i, l in enumerate(known_k) if re.match(r"Known spheres: race \d+ 256 at 48:1700 at frame", l)), None)
+    check(hosting21 and rk.get("welcome") == "Joined"
+          and any(l.startswith("Starting with the spheres of ilwrath tracked") for l in hl21)
+          and "guest-k opened the star map" in hl21
+          and started is not None and updated is not None and started < updated
+          and not any("star map refused" in l for l in hl21),
+          f"K's copy started the Ilwrath's sphere at 1 and K's map opening updated it to their actual 256 ({known_k})")
+    try:
+        with open(save21) as f:
+            saved21 = json.load(f)
+    except (OSError, ValueError):
+        saved21 = {}
+    if not isinstance(saved21, dict):
+        saved21 = {}
+
+    def spheres_of(player_id):
+        player = next((p for p in saved21.get("players") or [] if isinstance(p, dict) and p.get("id") == player_id), None)
+        return ((player or {}).get("spheres") or {}).get("ILWRATH_SHIP") or {}
+
+    check(guestk.returncode == 0 and spheres_of("guest-k").get("strength") == 256 and spheres_of("host").get("strength") == 1
+          and (((saved21.get("story") or {}).get("fleets") or {}).get("ILWRATH_SHIP") or {}).get("tracked") is True,
+          f"the save kept each player's own copy (K's at 256, the host's at 1) and the story's mark "
+          f"(K {spheres_of('guest-k')}, host {spheres_of('host')})")
 
     print(f"\nlogs and reports in {out}")
     if failures:

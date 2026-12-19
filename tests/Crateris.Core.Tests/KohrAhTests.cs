@@ -249,7 +249,7 @@ public class KohrAhTests
         var world = NewGame();
         var story = world.Story!;
         OnTheEve(story);
-        Assert.Equal(0, story.Fleet("BLACK_URQUAN_SHIP").KnownStrength);
+        Assert.False(story.Fleet("BLACK_URQUAN_SHIP").Tracked);
         DayNextFrame(world);
         Run(world, 1);
         // The day's events killed the last race: the game is lost, and its end began in the same frame.
@@ -257,7 +257,7 @@ public class KohrAhTests
         Assert.True(world.KohrAhVictorious && world.GameLost && world.StoryPaused);
         Assert.False(world.GameOver);
         var end = TheEnd(world);
-        Assert.Equal(1, story.Fleet("BLACK_URQUAN_SHIP").KnownStrength);   // InitCommunication tracked their sphere
+        Assert.True(story.Fleet("BLACK_URQUAN_SHIP").Tracked);   // InitCommunication tracked their sphere
         // No save, no visit, no other story pause meanwhile.
         Assert.Throws<InvalidOperationException>(() => HostSave.ToJson(world));
         Assert.Null(world.StartStoryPause(world.Find("g")!, "another", 1));

@@ -387,13 +387,19 @@ public sealed class StarMapScreen
     }
 
     /// <summary>UNIVERSE_TO_DISPX: a universe x's display column at the zoom and origin.</summary>
-    public short UniverseToDisplayX(long ux) =>
-        (short)(SignedDivWithError(((ux - Origin.X) << Zoom) * SisScreenWidth, Units.MaxXUniverse + MapFitX)
-            + ((SisScreenWidth - 1) >> 1));
+    public short UniverseToDisplayX(long ux) => UniverseToDisplayX(ux, Zoom, Origin.X);
 
     /// <summary>UNIVERSE_TO_DISPY: a universe y's display row (y grows upwards in the universe, down on the display).</summary>
-    public short UniverseToDisplayY(long uy) =>
-        (short)(SignedDivWithError(((Origin.Y - uy) << Zoom) * SisScreenHeight, Units.MaxYUniverse + 2)
+    public short UniverseToDisplayY(long uy) => UniverseToDisplayY(uy, Zoom, Origin.Y);
+
+    /// <summary>UNIVERSE_TO_DISPX at a given zoom and origin's x.</summary>
+    public static short UniverseToDisplayX(long ux, int zoom, short originX) =>
+        (short)(SignedDivWithError(((ux - originX) << zoom) * SisScreenWidth, Units.MaxXUniverse + MapFitX)
+            + ((SisScreenWidth - 1) >> 1));
+
+    /// <summary>UNIVERSE_TO_DISPY at a given zoom and origin's y.</summary>
+    public static short UniverseToDisplayY(long uy, int zoom, short originY) =>
+        (short)(SignedDivWithError(((originY - uy) << zoom) * SisScreenHeight, Units.MaxYUniverse + 2)
             + ((SisScreenHeight - 1) >> 1));
 
     /// <summary>DISP_TO_UNIVERSEX: a display column's universe x (truncated, not clamped).</summary>

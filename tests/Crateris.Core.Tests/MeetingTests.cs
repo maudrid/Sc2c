@@ -219,13 +219,13 @@ public class MeetingTests
         var game = NewGame();
         var world = game.World;
         var group = GroupBy(world, "h", "URQUAN_SHIP");
-        Assert.Equal(0, world.Story!.Fleet("URQUAN_SHIP").KnownStrength);
+        Assert.False(world.Story!.Fleet("URQUAN_SHIP").Tracked);
         var m = Meet(world, "h");
         Assert.Equal((MeetingStep.Encounter, Race(world, "URQUAN_SHIP")), (m.Step, m.Race));
         Assert.Equal(Activity.Talk, world.Host.Ship.Activity);
         // The lock is the meeting's from the touch; the race's sphere is tracked (InitCommunication).
         Assert.Equal("h", world.DialogueLocks!.Holder("URQUAN_CONVERSATION"));
-        Assert.NotEqual(0, world.Story.Fleet("URQUAN_SHIP").KnownStrength);
+        Assert.True(world.Story.Fleet("URQUAN_SHIP").Tracked);
         Assert.True(m.Talk!.OffersAttack);
         // The group's ships, with their crew, are the battle's to be.
         Assert.Equal(new[] { ("urquan", (int?)42), ("urquan", (int?)42) }, m.Ships.Select(s => (s.Ship, s.Crew)));

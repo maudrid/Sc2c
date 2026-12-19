@@ -6,7 +6,8 @@
 // processClockDayEvents; gameev.c EventHandler, arilou_entrance_event,
 // arilou_exit_event, SetRaceDest, check_race_growth and black_urquan_genocide;
 // libs/math/sqrt.c square_root (UqmMath); starcon.c
-// checkArilouGate; build.c StartSphereTracking),
+// checkArilouGate; build.c StartSphereTracking; pstarmap.c UpdateMap's
+// end values),
 // Copyright Paul Reiche, Fred Ford and Toys for Bob, Inc. 1992-2002.
 //
 // This program is free software; you can redistribute it and/or modify
@@ -42,8 +43,13 @@ public enum Allied
 /// (the rest of its FLEET_INFO: <see cref="RaceFleet"/>), and the clock's
 /// events. One instance per game, on the host; clients are sent it
 /// (<see cref="StorySnapshot"/>: the events and the fleets stay on the
-/// host but for the spheres the players know, <see cref="StorySnapshot.Fleets"/>,
-/// stage 3c item 3).
+/// host but for the tracked races' spheres, <see cref="StorySnapshot.Spheres"/>,
+/// stage 6b item 4).
+///
+/// Beside the story, each player's copy of the spheres their star map
+/// last showed (co-op rule 12: <see cref="KnownSpheres(string)"/>, kept
+/// here by the player's id so that a tracking call, wherever it's made,
+/// starts the race in every copy, an absent player's too).
 ///
 /// A few fields hold one activity's working state, not the story's, and
 /// are kept per player or per talk instead (decision 11; Melnorme credits
@@ -105,6 +111,8 @@ public sealed class StoryState
     private readonly Dictionary<string, int> _moduleCost;
     private readonly Allied[] _alliances;
     private readonly RaceFleet[] _fleets;
+    // Each player's known spheres, a race's at its races.h index (strength 0: not tracked in that copy).
+    private readonly Dictionary<string, KnownSphere[]> _known = new(StringComparer.Ordinal);
 
     public StoryRules Rules { get; }
 
@@ -112,6 +120,9 @@ public sealed class StoryState
 
     /// <summary>Goes up by one at every change, so a snapshot is made again only when something changed.</summary>
     public long Version { get; private set; }
+
+    /// <summary>Goes up by one at every change of a player's known spheres (<see cref="KnownSpheres(string)"/>), which <see cref="Version"/> doesn't count.</summary>
+    public long SpheresVersion { get; private set; }
 
     /// <summary>The clock's events, in date order (the event queue of clock.c).</summary>
     public EventQueue Events { get; }
@@ -364,7 +375,7 @@ public sealed class StoryState
     private static RaceFleet[] NewFleets(StoryRules rules) =>
         rules.Fleets.Count == rules.Races.Count
             ? rules.Fleets.Select(RaceFleet.NewGame).ToArray()
-            : rules.Races.Select(r => new RaceFleet(0, 0, 0, 0, 0, 0, 0, 0, 255 >> 1, 0, null, 0, 0)).ToArray();
+            : rules.Races.Select(r => new RaceFleet(0, false, 0, 0, 0, 0, 255 >> 1, 0, null, 0, 0)).ToArray();
 
     /// <summary>A race's fleet (its FLEET_INFO but the standing), by its ship name (ARILOU_SHIP and so on).</summary>
     public RaceFleet Fleet(string race) => _fleets[Rules.RaceIndex(race)];
@@ -412,6 +423,13 @@ public sealed class StoryState
     /// though their sphere is tracked: so is it here (no caller asks it of
     /// them). InitCommunication calls it for every talk's race; the worlds
     /// that start a talk ask it whether the race lives.
+    ///
+    /// With several players (stage 6b item 4, co-op rule 12) the known
+    /// values are each player's: a sphere with an actual strength neither
+    /// 0 nor infinite is started in every player's copy where it isn't
+    /// tracked (an absent player's too), and the story marks the race
+    /// tracked (<see cref="RaceFleet.Tracked"/>), which a new player's copy
+    /// starts from (<see cref="AddPlayerSpheres"/>).
     /// </summary>
     public bool StartSphereTracking(string race)
     {
@@ -422,9 +440,136 @@ public sealed class StoryState
             if (_alliances[i] == Allied.Dead)
                 return false;
         }
-        else if (f.KnownStrength == 0 && f.ActualStrength != Rules.InfiniteRadius)
-            SetFleet(i, f with { KnownStrength = 1, KnownLocX = f.LocX, KnownLocY = f.LocY });
+        else if (f.ActualStrength != Rules.InfiniteRadius)
+        {
+            if (!f.Tracked)
+                SetFleet(i, f with { Tracked = true });
+            foreach (var copy in _known.Values)
+            {
+                if (copy[i].Strength == 0)
+                {
+                    copy[i] = new KnownSphere(1, f.LocX, f.LocY);
+                    ++SpheresVersion;
+                }
+            }
+        }
         return i != 0;
+    }
+
+    // ---------------------------------------------------------------- the players' known spheres
+
+    /// <summary>The players with a copy of the known spheres, by id.</summary>
+    public IReadOnlyCollection<string> SphereHolders => _known.Keys;
+
+    /// <summary>
+    /// A player's known spheres (co-op rule 12), a race's at its index in
+    /// <see cref="StoryRules.Races"/>: strength 0 for one not tracked in
+    /// their copy; all 0 for a player the story has no copy for.
+    /// </summary>
+    public IReadOnlyList<KnownSphere> KnownSpheres(string player) =>
+        _known.TryGetValue(player, out var copy) ? copy : new KnownSphere[_fleets.Length];
+
+    /// <summary>A player's known sphere of a race (<see cref="KnownSpheres(string)"/>).</summary>
+    public KnownSphere KnownSphere(string player, string race) => KnownSpheres(player)[Rules.RaceIndex(race)];
+
+    /// <summary>
+    /// A new player's copy of the known spheres (co-op rule 12): every race
+    /// the story tracks (<see cref="RaceFleet.Tracked"/>) that passes
+    /// StartSphereTracking's test (its actual strength neither 0 nor
+    /// infinite) started as a tracking call starts it, at strength 1 at
+    /// its centre now. Nothing for a player who has one.
+    /// </summary>
+    public void AddPlayerSpheres(string player)
+    {
+        if (_known.ContainsKey(player))
+            return;
+        _known[player] = _fleets.Select(f => f.Tracked && f.ActualStrength != 0 && f.ActualStrength != Rules.InfiniteRadius
+            ? new KnownSphere(1, f.LocX, f.LocY) : default).ToArray();
+        ++SpheresVersion;
+    }
+
+    /// <summary>
+    /// The player's star map opened outside QuasiSpace (co-op rule 12;
+    /// StarMap's UpdateMap, pstarmap.c:1375-1564, as its walk leaves the
+    /// known values): each race tracked in their copy known at its actual
+    /// strength and centre now, so one shrunk to 0 stops being tracked
+    /// there (its copy then all 0, as an untracked race's: UQM's keeps the
+    /// centre, which nothing reads at strength 0). Whether anything
+    /// changed; nothing for a player the story has no copy for.
+    /// </summary>
+    public bool UpdateMap(string player)
+    {
+        if (!_known.TryGetValue(player, out var copy))
+            return false;
+        bool changed = false;
+        for (int i = 0; i < copy.Length; ++i)
+        {
+            if (copy[i].Strength == 0)
+                continue;
+            var f = _fleets[i];
+            var now = f.ActualStrength == 0 ? default : new KnownSphere(f.ActualStrength, (short)f.LocX, (short)f.LocY);
+            if (copy[i] != now)
+            {
+                copy[i] = now;
+                changed = true;
+            }
+        }
+        if (changed)
+            ++SpheresVersion;
+        return changed;
+    }
+
+    /// <summary>
+    /// Whether the story tracks a race and each player's known sphere of
+    /// it (<see cref="TrackingOf"/>), to be put back by
+    /// <see cref="RestoreTracking"/>.
+    /// </summary>
+    public sealed record Tracking(bool Tracked, IReadOnlyDictionary<string, KnownSphere> Known);
+
+    /// <summary>Whether the story tracks <paramref name="race"/> and each player's known sphere of it.</summary>
+    public Tracking TrackingOf(string race)
+    {
+        int i = Rules.RaceIndex(race);
+        return new Tracking(_fleets[i].Tracked, _known.ToDictionary(k => k.Key, k => k.Value[i], StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// A race's tracking put back as <paramref name="before"/> had it: the
+    /// story's mark, and each player's known sphere of it (a player with no
+    /// copy then not tracking it unless the story did). The rest of the
+    /// fleet stays as it is.
+    /// </summary>
+    public void RestoreTracking(string race, Tracking before)
+    {
+        int i = Rules.RaceIndex(race);
+        if (_fleets[i].Tracked != before.Tracked)
+            SetFleet(i, _fleets[i] with { Tracked = before.Tracked });
+        foreach (var (player, copy) in _known)
+        {
+            var was = before.Known.TryGetValue(player, out var k) ? k : before.Tracked ? copy[i] : default;
+            if (copy[i] != was)
+            {
+                copy[i] = was;
+                ++SpheresVersion;
+            }
+        }
+    }
+
+    // A player's copy as a save has it: the tracked races by name.
+    private Dictionary<string, KnownSphere> SavedCopy(KnownSphere[] copy) =>
+        Enumerable.Range(0, copy.Length).Where(i => copy[i].Strength != 0).ToDictionary(i => Rules.Races[i], i => copy[i]);
+
+    // A saved copy put back (Changes.TakeBackFrom), for a player the story has a copy for.
+    private void SetCopy(string player, Dictionary<string, KnownSphere> saved)
+    {
+        if (!_known.TryGetValue(player, out var copy))
+            return;
+        var was = copy.ToArray();
+        Array.Clear(copy);
+        foreach (var (race, k) in saved)
+            copy[Rules.RaceIndex(race)] = k;
+        if (!was.AsSpan().SequenceEqual(copy))
+            ++SpheresVersion;
     }
 
     /// <summary>
@@ -1297,9 +1442,14 @@ public sealed class StoryState
     /// </summary>
     public sealed record Changes(
         Dictionary<string, int> Fields, int? CrewCost, List<StoryEvent> Events,
-        Dictionary<string, RaceFleet> Fleets, Dictionary<string, Allied> Alliances)
+        Dictionary<string, RaceFleet> Fleets, Dictionary<string, Allied> Alliances,
+        Dictionary<string, Dictionary<string, KnownSphere>>? Known = null)
     {
-        /// <summary>The changes from <paramref name="before"/> to <paramref name="after"/>.</summary>
+        /// <summary>
+        /// The changes from <paramref name="before"/> to <paramref name="after"/>:
+        /// with the players' known spheres that changed (stage 6b item 4: a
+        /// tracking call's), each player's copy as it was.
+        /// </summary>
         public static Changes Between(Saved before, Saved after) => new(
             before.Fields.Keys.Union(after.Fields.Keys)
                 .Where(f => before.Fields.GetValueOrDefault(f) != after.Fields.GetValueOrDefault(f))
@@ -1307,7 +1457,12 @@ public sealed class StoryState
             before.CrewCost != after.CrewCost ? before.CrewCost : null,
             before.Events,
             before.Fleets.Where(f => f.Value != after.Fleets[f.Key]).ToDictionary(f => f.Key, f => f.Value),
-            before.Alliances.Where(a => a.Value != after.Alliances[a.Key]).ToDictionary(a => a.Key, a => a.Value));
+            before.Alliances.Where(a => a.Value != after.Alliances[a.Key]).ToDictionary(a => a.Key, a => a.Value),
+            (before.Known ?? new()).Where(k => after.Known?.GetValueOrDefault(k.Key) is not { } now || !SameCopy(k.Value, now))
+                .ToDictionary(k => k.Key, k => k.Value));
+
+        private static bool SameCopy(Dictionary<string, KnownSphere> a, Dictionary<string, KnownSphere> b) =>
+            a.Count == b.Count && a.All(x => b.TryGetValue(x.Key, out var y) && x.Value == y);
 
         /// <summary>Puts what changed back in <paramref name="story"/> as it was.</summary>
         public void TakeBackFrom(StoryState story)
@@ -1321,6 +1476,8 @@ public sealed class StoryState
                 story.SetFleet(race, fleet);
             foreach (var (race, standing) in Alliances)
                 story.SetAlliance(race, standing);
+            foreach (var (player, copy) in Known ?? new())
+                story.SetCopy(player, copy);
         }
     }
 
@@ -1330,12 +1487,15 @@ public sealed class StoryState
     /// The story state in a save: the fields that aren't 0, by name, and
     /// everything beside them: the prices, each race's standing, the
     /// clock's events queued, each race's fleet, and the guards recorded
-    /// gone (<see cref="GuardsGone"/>: none when left out).
+    /// gone (<see cref="GuardsGone"/>: none when left out); and each
+    /// player's known spheres (<see cref="Known"/>: by the player's id, the
+    /// races tracked in their copy by name), which a host save keeps with
+    /// each player instead (HostSave's PlayerState.Spheres, co-op rule 12).
     /// </summary>
     public sealed record Saved(
         Dictionary<string, int> Fields, int CrewCost, int FuelCost, Dictionary<string, int> ModuleCost,
         Dictionary<string, Allied> Alliances, List<StoryEvent> Events, Dictionary<string, RaceFleet> Fleets,
-        List<string>? GuardsGone = null);
+        List<string>? GuardsGone = null, Dictionary<string, Dictionary<string, KnownSphere>>? Known = null);
 
     public Saved Save() => new(
         Table.Fields.Where(f => !NotShared.ContainsKey(f.Name) && Get(f.Name) != 0).ToDictionary(f => f.Name, f => Get(f.Name)),
@@ -1344,7 +1504,8 @@ public sealed class StoryState
         Rules.Races.Select((r, i) => (r, i)).ToDictionary(x => x.r, x => _alliances[x.i]),
         Events.ToList(),
         Rules.Races.Select((r, i) => (r, i)).ToDictionary(x => x.r, x => _fleets[x.i]),
-        _guardsGone.Count == 0 ? null : _guardsGone.OrderBy(g => g, StringComparer.Ordinal).ToList());
+        _guardsGone.Count == 0 ? null : _guardsGone.OrderBy(g => g, StringComparer.Ordinal).ToList(),
+        _known.Count == 0 ? null : _known.ToDictionary(k => k.Key, k => SavedCopy(k.Value), StringComparer.Ordinal));
 
     /// <summary>A saved story state. A bad one is an <see cref="InvalidDataException"/>.</summary>
     public static StoryState Restore(StoryRules rules, Saved saved)
@@ -1394,6 +1555,25 @@ public sealed class StoryState
             story._fleets[i] = f;
         }
         story.Events.Restore(saved.Events ?? new());
+        // Each player's known spheres (co-op rule 12): a race tracked in a copy is one the story tracks.
+        foreach (var (player, copy) in saved.Known ?? new())
+        {
+            if (player is null || copy is null)
+                throw new InvalidDataException("Story state: a player's known spheres are null.");
+            var known = new KnownSphere[rules.Races.Count];
+            foreach (var (race, k) in copy)
+            {
+                if (!rules.Races.Contains(race))
+                    throw new InvalidDataException($"Story state: {player} knows the sphere of {race}, which isn't a race.");
+                int i = rules.RaceIndex(race);
+                if ((k.Strength == 0 ? "its strength is 0" : k.Invalid()) is { } bad)
+                    throw new InvalidDataException($"Story state: {player}'s known sphere of {race}: {bad}.");
+                if (!story._fleets[i].Tracked)
+                    throw new InvalidDataException($"Story state: {player} knows the sphere of {race}, which the story doesn't track.");
+                known[i] = k;
+            }
+            story._known[player] = known;
+        }
         foreach (string gone in saved.GuardsGone ?? new())
         {
             if (!GuardRecords.ContainsKey(gone))
@@ -1401,6 +1581,7 @@ public sealed class StoryState
             story.MarkGuardGone(gone);   // only while its field holds its value
         }
         story.Version = 0;
+        story.SpheresVersion = 0;
         return story;
 
         static int Byte(int value, string what) => value is >= 0 and <= byte.MaxValue

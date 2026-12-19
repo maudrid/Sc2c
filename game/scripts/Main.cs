@@ -820,6 +820,9 @@ public partial class Main : Node2D
             // Races extinct before the place too, so --start-orbit at their homeworld finds the ruins, not their talk.
             if (_options.StartExtinct is { } extinct)
                 Log(host.StartExtinct(extinct));
+            // Spheres tracked after the races' fates (an extinct race's isn't) and before the days move the fleets.
+            if (_options.StartTracked is { } tracked)
+                Log(host.StartTracked(tracked));
             if (_options.StartFleet is { } fleet)
                 Log(host.StartWithFleet(fleet));
             // The clock moved on after the story and before the place, so its events see the story as set and the

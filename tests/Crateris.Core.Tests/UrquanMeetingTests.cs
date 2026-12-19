@@ -158,7 +158,7 @@ public class UrquanMeetingTests
         Assert.Null(world.MeetingOf("h"));
         Assert.Null(world.DialogueLocks!.Holder("URQUAN_CONVERSATION"));
         // The drone's race has no sphere to track (InitCommunication skips it), nor the Ur-Quan's from it.
-        Assert.Equal(0, world.Story.Fleet("URQUAN_SHIP").KnownStrength);
+        Assert.False(world.Story.Fleet("URQUAN_SHIP").Tracked);
         // check_probe: the drone flies off, the flagship ignored.
         var drone = world.SystemGroups!.Systems[SolStar].Groups.Single(g => g.Race == met.Race);
         Assert.Equal((IpGroup.Flee | IpGroup.IgnoreFlagship, (byte)0), (drone.Task, drone.DestLoc));

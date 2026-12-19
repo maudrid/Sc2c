@@ -80,9 +80,9 @@ public class RaceFleetsTests
         {
             var r = Rules.Fleets[i];
             int strength = r.Race == "YEHAT_REBEL_SHIP" ? 0 : r.Strength;
-            Assert.Equal(new RaceFleet(strength, 0, r.HomeX, r.HomeY, r.HomeX, r.HomeY, 0, 0, 127, 0, null, 0, 0), story.Fleets[i]);
+            Assert.Equal(new RaceFleet(strength, false, r.HomeX, r.HomeY, 0, 0, 127, 0, null, 0, 0), story.Fleets[i]);
         }
-        Assert.Equal(new RaceFleet(484, 0, 5750, 6000, 5750, 6000, 0, 0, 127, 0, null, 0, 0), story.Fleet("URQUAN_SHIP"));
+        Assert.Equal(new RaceFleet(484, false, 5750, 6000, 0, 0, 127, 0, null, 0, 0), story.Fleet("URQUAN_SHIP"));
         // InitGameStructures' "Rebel special case": the Yehat's place, no sphere.
         Assert.Equal((0, 4970, 40), (story.Fleet("YEHAT_REBEL_SHIP").ActualStrength, story.Fleet("YEHAT_REBEL_SHIP").LocX,
             story.Fleet("YEHAT_REBEL_SHIP").LocY));
@@ -144,25 +144,36 @@ public class RaceFleetsTests
     {
         var world = NewWorld();
         var story = world.Story!;
+        story.AddPlayerSpheres("p");
         long version = story.Version;
         story.SetFleet("VUX_SHIP", story.Fleet("VUX_SHIP") with { Growth = unchecked((byte)-100) });
         Assert.True(story.Version > version);
         Assert.True(story.StartSphereTracking("VUX_SHIP"));
-        Assert.Equal((1, 4412, 1558), (story.Fleet("VUX_SHIP").KnownStrength, story.Fleet("VUX_SHIP").KnownLocX, story.Fleet("VUX_SHIP").KnownLocY));
+        Assert.True(story.Fleet("VUX_SHIP").Tracked);
+        Assert.Equal(new KnownSphere(1, 4412, 1558), story.KnownSphere("p", "VUX_SHIP"));
         world.MoveClockDays(1);
         Assert.Equal((62, Allied.Bad), (story.Fleet("VUX_SHIP").ActualStrength, story.Alliance("VUX_SHIP")));
         world.MoveClockDays(1);
         Assert.Equal((0, Allied.Dead), (story.Fleet("VUX_SHIP").ActualStrength, story.Alliance("VUX_SHIP")));
         Assert.False(story.StartSphereTracking("VUX_SHIP"));
+        // Still tracked, and known as the player's map last showed it, until their map shrinks it away (UpdateMap,
+        // stage 6b item 4): then no longer tracked in their copy; the story's mark stays (for a player joining
+        // later, whose copy starts without it: the actual strength is 0).
+        Assert.True(story.Fleet("VUX_SHIP").Tracked);
+        Assert.Equal(new KnownSphere(1, 4412, 1558), story.KnownSphere("p", "VUX_SHIP"));
+        Assert.True(story.UpdateMap("p"));
+        Assert.Equal(default, story.KnownSphere("p", "VUX_SHIP"));
+        story.AddPlayerSpheres("q");
+        Assert.Equal(default, story.KnownSphere("q", "VUX_SHIP"));
         // A race with no sphere but alive: nothing to track, yet it lives.
         Assert.True(story.StartSphereTracking("CHMMR_SHIP"));
-        Assert.Equal(0, story.Fleet("CHMMR_SHIP").KnownStrength);
+        Assert.False(story.Fleet("CHMMR_SHIP").Tracked);
         // One met anywhere: never shown.
         Assert.True(story.StartSphereTracking("SLYLANDRO_SHIP"));
-        Assert.Equal(0, story.Fleet("SLYLANDRO_SHIP").KnownStrength);
+        Assert.False(story.Fleet("SLYLANDRO_SHIP").Tracked);
         // UQM's race number for the Arilou is 0: false, though tracked.
         Assert.False(story.StartSphereTracking("ARILOU_SHIP"));
-        Assert.Equal(1, story.Fleet("ARILOU_SHIP").KnownStrength);
+        Assert.True(story.Fleet("ARILOU_SHIP").Tracked);
         Assert.Throws<KeyNotFoundException>(() => story.StartSphereTracking("NO_SHIP"));
     }
 
@@ -182,8 +193,8 @@ public class RaceFleetsTests
 
     private static IEnumerable<RaceFleet> BadFleets(RaceFleet f) => new[]
     {
-        f with { ActualStrength = -1 }, f with { ActualStrength = 65536 }, f with { KnownStrength = -1 },
-        f with { LocX = 32768 }, f with { LocY = -32769 }, f with { KnownLocX = 40000 }, f with { KnownLocY = -40000 },
+        f with { ActualStrength = -1 }, f with { ActualStrength = 65536 },
+        f with { LocX = 32768 }, f with { LocY = -32769 },
         f with { Growth = 256 }, f with { Growth = -1 }, f with { GrowthFract = 300 }, f with { GrowthErrTerm = -2 },
         f with { DaysLeft = 256 }, f with { DestLocX = 32768 }, f with { DestLocY = -32769 }, f with { Arrival = "NO_SUCH_EVENT" },
     };
@@ -204,7 +215,7 @@ public class RaceFleetsTests
         var restored = StoryState.Restore(Rules, JsonSerializer.Deserialize<StoryState.Saved>(json)!);
         Assert.Equal(story.Fleets, restored.Fleets);
         Assert.Equal(story.Alliances, restored.Alliances);
-        Assert.Equal(new RaceFleet(134, 0, 3036, 8112, 2535, 8358, 251, 91, 110, 11, "ADVANCE_THRADD_MISSION", 4879, 7201),
+        Assert.Equal(new RaceFleet(134, false, 3036, 8112, 251, 91, 110, 11, "ADVANCE_THRADD_MISSION", 4879, 7201),
             restored.Fleet("THRADDASH_SHIP"));
         // They go on as they were: the same day after.
         var again = new GameWorld(new GameSettings(), new GameClock(world.Clock.Year, world.Clock.Month, world.Clock.Day)) { Story = restored };
@@ -250,9 +261,10 @@ public class RaceFleetsTests
         string json = HostSave.ToJson(world);
         var node = JsonNode.Parse(json)!;
         Assert.Equal(HostSave.Version, node["version"]!.GetValue<int>());
-        Assert.Equal(1, node["story"]!["fleets"]!["ILWRATH_SHIP"]!["known_strength"]!.GetValue<int>());
+        Assert.True(node["story"]!["fleets"]!["ILWRATH_SHIP"]!["tracked"]!.GetValue<bool>());
         var loaded = HostSave.FromJson(json, systems, TestContent.Shapes);
         Assert.Equal(story.Fleets, loaded.Story!.Fleets);
+        Assert.Equal(story.KnownSpheres("h"), loaded.Story.KnownSpheres("h"));
         Assert.Equal(Allied.Dead, loaded.Story.Alliance("SPATHI_SHIP"));
         // A save without them is refused.
         node["story"]!.AsObject().Remove("fleets");

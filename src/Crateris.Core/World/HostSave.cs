@@ -108,8 +108,15 @@ public static class HostSave
     /// Each ship's autopilot (<see cref="FlightState.Autopilot"/>, stage 6b
     /// item 1) is saved with its flight, as UQM's save keeps
     /// GLOBAL (autopilot). Version 21 since stage 6b item 1.
+    ///
+    /// Each player's known spheres (co-op rule 12, stage 6b item 4) are
+    /// saved with the player (<see cref="PlayerState.Spheres"/>: the races
+    /// tracked in their copy, by name, each at the strength and centre
+    /// their map last showed; none left out), and the story marks the
+    /// races it tracks (<see cref="Story.RaceFleet.Tracked"/>) in place of
+    /// UQM's one known strength and place. Version 22 since stage 6b item 4.
     /// </summary>
-    public const int Version = 21;
+    public const int Version = 22;
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -198,7 +205,7 @@ public static class HostSave
         FlightState Flight, int? SystemStar = null, IpFlightState? System = null, HoldState? Hold = null,
         string? ShipName = null, string? CaptainName = null, ModulesState? Modules = null, bool Wrecked = false,
         MelnormeState? Melnorme = null, QuasiState? Quasi = null, bool Hypnotized = false, JourneyState? Journey = null,
-        bool Aboard = false);
+        bool Aboard = false, Dictionary<string, Story.KnownSphere>? Spheres = null);
 
     /// <summary>
     /// A hypnotised ship's journey to the Ur-Quan: the star it
@@ -365,6 +372,12 @@ public static class HostSave
         var (year, month, day) = visit?.DateWithout() ?? (c.Year, c.Month, c.Day);
         var clock = new ClockState(year, month, day, visit?.FramesWithout() ?? c.FramesIntoDay, c.FramesIntoRoll);
         var story = visit is null ? (world.Story is null ? null : world.StoryForSave()) : visit.StoryWithout();
+        // Each player's known spheres are saved with the player (co-op rule 12), not in the story.
+        if (story?.Known is { } known)
+        {
+            players = players.Select(p => known.GetValueOrDefault(p.Id) is { Count: > 0 } copy ? p with { Spheres = copy } : p).ToList();
+            story = story with { Known = null };
+        }
         // A fleet ship of no crew (the shipyard's, its crew all sent away and its cost given back) is saved
         // scrapped, as leaving the crew editing would scrap it (stage 4b item 7): the save loads out of the shipyard.
         // In a battle, the fleet ships are as they joined it, those destroyed gone (item 8: FleetForSave); during
@@ -748,9 +761,18 @@ public static class HostSave
         }
         if (world.Players.Any(p => p.Ship.Aboard) && world.Players.FirstOrDefault(p => p.IsHost)?.Ship.Journey is null)
             throw new InvalidDataException("An escort is aboard the flagship, but the flagship is on no journey.");
+        if (systems?.StoryRules is null && players.Any(p => p.Spheres is { Count: > 0 }))
+            throw new InvalidDataException("The save has players' known spheres, but no data was given to load its story with.");
         if (systems?.StoryRules is { } rules)
         {
-            world.Story = StoryState.Restore(rules, save.Story ?? throw new InvalidDataException("The save has no story state."));
+            var savedStory = save.Story ?? throw new InvalidDataException("The save has no story state.");
+            // Each player's known spheres are the player's (co-op rule 12): none in the story's part.
+            if (savedStory.Known is not null)
+                throw new InvalidDataException("The save's story holds players' known spheres, which are each player's own.");
+            world.Story = StoryState.Restore(rules, savedStory with
+            {
+                Known = players.ToDictionary(p => p.Id, p => p.Spheres ?? new Dictionary<string, Story.KnownSphere>()),
+            });
             CheckDevices(world, rules, save.Containers);
             // The systems are made from the story state (Procyon's world, Spathiwa's shield): the world's
             // follow it (stage 3c item 11), so the loaded ships were put in the save's story's (above).

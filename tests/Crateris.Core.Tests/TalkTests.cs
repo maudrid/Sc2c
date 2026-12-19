@@ -231,7 +231,7 @@ public class TalkTests
             story.SetCrewCost(crewCost.GetInt32());
         if (start.TryGetProperty("fleets", out var fleets))
             foreach (var f in fleets.EnumerateObject())
-                story.SetFleet(f.Name, story.Fleet(f.Name) with { ActualStrength = f.Value[0].GetInt32(), KnownStrength = f.Value[1].GetInt32() });
+                story.SetFleet(f.Name, story.Fleet(f.Name) with { ActualStrength = f.Value[0].GetInt32(), Tracked = f.Value[1].GetInt32() != 0 });
         uint seed = start.TryGetProperty("seed", out var sd) ? sd.GetUInt32() : 12345;
         var talk = new Talk(Ported[script].Make(s), s.Description, Conversation.Load(package, s.Description.Phrases),
             BinaryTable.Load(package, s.Description.ColorMap).Count, story, own, TestShip.From(start.GetProperty("ship"), start), clock, seed,
@@ -837,6 +837,7 @@ public class TalkTests
     public void StartSphereTrackingFromAScriptTracksTheSphereAndSaysWhetherTheRaceLives()
     {
         var story = StoryState.NewGame(Rules, new GameClock(2155, 2, 17));
+        story.AddPlayerSpheres("t");   // a player's copy (stage 6b item 4), which the tracking starts
         story.SetFleet("SHOFIXTI_SHIP", story.Fleet("SHOFIXTI_SHIP") with { ActualStrength = 0 });
         story.SetAlliance("SHOFIXTI_SHIP", Allied.Dead);
         int utwig = RaceOf("UTWIG_SHIP"), umgah = RaceOf("UMGAH_SHIP"), shofixti = RaceOf("SHOFIXTI_SHIP");
@@ -851,10 +852,9 @@ public class TalkTests
         }, story: story);
         talk.Start();
         Assert.Equal(new[] { utwig, umgah, 0, 0, 0 }, results);
-        Assert.Equal(1, story.Fleet("UTWIG_SHIP").KnownStrength);
-        Assert.Equal((story.Fleet("UTWIG_SHIP").LocX, story.Fleet("UTWIG_SHIP").LocY),
-            (story.Fleet("UTWIG_SHIP").KnownLocX, story.Fleet("UTWIG_SHIP").KnownLocY));
-        Assert.Equal(1, story.Fleet("ARILOU_SHIP").KnownStrength);
+        Assert.True(story.Fleet("UTWIG_SHIP").Tracked);
+        Assert.Equal(new KnownSphere(1, story.Fleet("UTWIG_SHIP").LocX, story.Fleet("UTWIG_SHIP").LocY), story.KnownSphere("t", "UTWIG_SHIP"));
+        Assert.True(story.Fleet("ARILOU_SHIP").Tracked);
         Assert.Equal(new[] { new SphereTracked(utwig, utwig), new SphereTracked(umgah, umgah), new SphereTracked(shofixti, 0),
             new SphereTracked(0, 0), new SphereTracked(Rules.Races.Count, 0) }, talk.Events.OfType<SphereTracked>());
         Assert.Equal($"{{\"sphere\":[{utwig},{utwig}]}}", Json(talk.Events.OfType<SphereTracked>().First()).ToJsonString());

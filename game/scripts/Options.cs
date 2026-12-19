@@ -102,7 +102,7 @@ namespace Crateris.Game;
 /// refused and nothing is saved after it; the host's flagship as it is, whose slots go with the victory for the
 /// ending's flagship (with --start-bomb-ship, the bomb ship's, as UQM's ending always has); set last, after the place),
 /// (a --start option refused, with a notice, stops the ones after it: --start-state, then --start-devices, then
-/// --start-bomb-ship, then --start-allied, then --start-extinct, then --start-fleet, then --start-date, then the others in the order Main.ApplyStartOptions applies them; --encounter-choice, --meeting-replies, --guests-in-orbit
+/// --start-bomb-ship, then --start-allied, then --start-extinct, then --start-tracked, then --start-fleet, then --start-date, then the others in the order Main.ApplyStartOptions applies them; --encounter-choice, --meeting-replies, --guests-in-orbit
 /// and --guests-in-battle are set before them all, so a refused one doesn't drop those),
 /// --start-fleet SHIP[:CREW][,SHIP[:CREW]] (host: the host's fleet is these ships, up to 12, by data/ships.json's id,
 /// each with that crew or its race's starting crew; not androsyn, chenjesu or mmrnmhrm, races with no fleet; set
@@ -113,6 +113,10 @@ namespace Crateris.Game;
 /// --start-extinct SHIP[,SHIP] (host: these ships' races are extinct, their fleets gone, by data/ships.json's id, as
 /// --start-allied's, so their homeworlds' ruins can be reached; set after --start-allied and before --start-fleet,
 /// --start-at and --start-orbit, so --start-orbit's world sees them),
+/// --start-tracked SHIP[,SHIP] (host: these ships' races' spheres tracked, as a talk with them tracks them
+/// (StartSphereTracking): every player's copy of the known spheres starts them at strength 1 at their centre, a guest
+/// joining later getting them too, by data/ships.json's id, as --start-allied's; set after --start-extinct, and before
+/// --start-date, so the days move the fleets from where the tracking found them; stage 6b item 4),
 /// --start-date YYYY-MM-DD (host: the clock moved on to that day, no earlier than the game's, each day passing as
 /// the starbase's two weeks pass, its events run and the fleets moved, but no hyperspace encounters rolled; set after
 /// --start-state, --start-devices, --start-allied, --start-extinct and --start-fleet, so the events see them, and before
@@ -142,7 +146,7 @@ namespace Crateris.Game;
 /// --start-at, --start-quasispace, --start-orbit, --start-visit, --start-docked, --start-battle, --start-encounter and --start-ending never load an autosave:
 /// a new game unless --load names one (then they apply to it), saved only to a --save file or a --saves folder (none in the user folder);
 /// --start-minerals, --start-units, --start-credits, --start-fuel, --start-devices, --start-state, --start-bomb-ship,
-/// --start-fleet, --start-allied, --start-extinct, --start-date and --start-autopilot alone change whatever game is loaded,
+/// --start-fleet, --start-allied, --start-extinct, --start-tracked, --start-date and --start-autopilot alone change whatever game is loaded,
 /// and are saved with it.
 /// --menu-script KEYS (the main menu's keys at a start that shows it, one a frame while it takes keys, going on each
 /// time a game ends back at it: up, down, left, right, select, cancel, key (any other key, which the title takes) and
@@ -299,6 +303,9 @@ public sealed class Options
     /// <summary>--start-extinct SHIP[,...]: these ships' races are extinct (testing: their homeworlds' ruins).</summary>
     public string[]? StartExtinct { get; private set; }
 
+    /// <summary>--start-tracked SHIP[,...]: these ships' races' spheres tracked (testing: the star map's spheres, stage 6b item 4).</summary>
+    public string[]? StartTracked { get; private set; }
+
     /// <summary>--start-date YYYY-MM-DD: the clock moved on to that day, each day's events run (testing: the calendar's events).</summary>
     public string? StartDate { get; private set; }
 
@@ -347,7 +354,7 @@ public sealed class Options
                              && StartMinerals == null && StartUnits == null && StartCredits == null && StartFuel == null
                              && StartAutopilot == null
                              && StartDevices == null && StartState == null && !StartBombShip && StartFleet == null
-                             && StartAllied == null && StartExtinct == null && StartDate == null && StartSite == null
+                             && StartAllied == null && StartExtinct == null && StartTracked == null && StartDate == null && StartSite == null
                              && ShowReport == null && EncounterChoice == null && MeetingReplies == null && !GuestsInOrbit
                              && !GuestsInBattle && QuitAfterJoinFrames == 0 && !BadSaveNewGame && HelloVersion == null;
 
@@ -456,6 +463,7 @@ public sealed class Options
                 case "--start-fleet": o.StartFleet = Next().Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries); break;
                 case "--start-allied": o.StartAllied = Next().Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries); break;
                 case "--start-extinct": o.StartExtinct = Next().Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries); break;
+                case "--start-tracked": o.StartTracked = Next().Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries); break;
                 case "--start-date": o.StartDate = Next(); break;
                 case "--show-report": o.ShowReport = ReportArg(Next()); break;
                 case "--start-orbit":

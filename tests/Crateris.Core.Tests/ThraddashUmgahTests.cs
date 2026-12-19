@@ -266,12 +266,12 @@ public class ThraddashUmgahTests
         world.TakeNotices();
         // Another planet of theirs: an ordinary orbit, nothing tracked.
         Orbited(world, "h", star, OtherPlanet(world, star));
-        Assert.Equal(0, story.Fleet("THRADDASH_SHIP").KnownStrength);
+        Assert.False(story.Fleet("THRADDASH_SHIP").Tracked);
 
         var m = Orbit(world, "h", star, 0);
         Assert.IsType<ThraddashScript>(m.Talk!.Script);
         Assert.Equal((1 << 7, true, MeetingStep.Encounter), (m.Talk.Get("GLOBAL_FLAGS_AND_DATA"), m.Infinite, m.Step));
-        Assert.NotEqual(0, story.Fleet("THRADDASH_SHIP").KnownStrength);
+        Assert.True(story.Fleet("THRADDASH_SHIP").Tracked);
         Assert.Equal("h", world.DialogueLocks!.Holder("THRADD_CONVERSATION"));
         Assert.Contains("The Thraddash hold off: Host is meeting them.", Told(world, "g"));
         Assert.True(world.EncounterChoice("h", EncounterAction.Hail));
@@ -595,12 +595,12 @@ public class ThraddashUmgahTests
         world.TakeNotices();
         // Another planet there: an ordinary orbit, nothing tracked.
         Orbited(world, "h", star, OtherPlanet(world, star));
-        Assert.Equal(0, story.Fleet("THRADDASH_SHIP").KnownStrength);
+        Assert.False(story.Fleet("THRADDASH_SHIP").Tracked);
 
         var m = Orbit(world, "h", star, 0);
         Assert.IsType<ThraddashScript>(m.Talk!.Script);
         Assert.Equal((1 << 6, true, MeetingStep.Encounter), (m.Talk.Get("GLOBAL_FLAGS_AND_DATA"), m.Infinite, m.Step));
-        Assert.NotEqual(0, story.Fleet("THRADDASH_SHIP").KnownStrength);
+        Assert.True(story.Fleet("THRADDASH_SHIP").Tracked);
         Assert.True(world.EncounterChoice("h", EncounterAction.Hail));
         Assert.Equal(new[] { "HOSTILE_HELIX_HELLO_1" }, Lines(m.Talk));
         Assert.Equal((1, 0, 0), (story.Get("HELIX_VISITS"), story.Get("THRADD_VISITS"), story.Get("THRADD_HOME_VISITS")));
@@ -657,7 +657,7 @@ public class ThraddashUmgahTests
         // Unprotected: orbited, their sphere shown all the same (StartSphereTracking comes first in the test).
         var world = With(("HELIX_UNPROTECTED", 1));
         Orbited(world, "h", Helix(world), 0);
-        Assert.NotEqual(0, world.Story!.Fleet("THRADDASH_SHIP").KnownStrength);
+        Assert.True(world.Story!.Fleet("THRADDASH_SHIP").Tracked);
         // Their homeworld doesn't read the flag: guarded as ever.
         world = With(("HELIX_UNPROTECTED", 1));
         Assert.Equal(1 << 7, Orbit(world, "h", Home(world), 0).Talk!.Get("GLOBAL_FLAGS_AND_DATA"));
@@ -682,7 +682,7 @@ public class ThraddashUmgahTests
         world.Story.SetFleet("THRADDASH_SHIP", world.Story.Fleet("THRADDASH_SHIP") with { ActualStrength = 0 });
         Orbited(world, "h", Helix(world), 0);
         Orbited(world, "h", Home(world), 0);
-        Assert.Equal(0, world.Story.Fleet("THRADDASH_SHIP").KnownStrength);
+        Assert.False(world.Story.Fleet("THRADDASH_SHIP").Tracked);
     }
 
     [ContentFact]
@@ -835,12 +835,12 @@ public class ThraddashUmgahTests
         world.PutInSystem("g", star);
         world.TakeNotices();
         Orbited(world, "h", star, OtherPlanet(world, star));
-        Assert.Equal(0, story.Fleet("UMGAH_SHIP").KnownStrength);
+        Assert.False(story.Fleet("UMGAH_SHIP").Tracked);
 
         var m = Orbit(world, "h", star, 0);
         Assert.IsType<UmgahScript>(m.Talk!.Script);
         Assert.Equal((1 << 7, true, MeetingStep.Encounter), (m.Talk.Get("GLOBAL_FLAGS_AND_DATA"), m.Infinite, m.Step));
-        Assert.NotEqual(0, story.Fleet("UMGAH_SHIP").KnownStrength);
+        Assert.True(story.Fleet("UMGAH_SHIP").Tracked);
         Assert.Equal("h", world.DialogueLocks!.Holder("UMGAH_CONVERSATION"));
         Assert.Contains("The Umgah hold off: Host is meeting them.", Told(world, "g"));
         Assert.True(world.EncounterChoice("h", EncounterAction.Hail));
@@ -1270,7 +1270,7 @@ public class ThraddashUmgahTests
         Assert.Equal((MeetingStep.Talk, 0, false), (m.Step, m.Ships.Count, m.Talk.EnemyShips));
         Assert.Equal(new[] { "LETS_MAKE_A_DEAL" }, Lines(m.Talk));
         Assert.Equal(new SphereTracked(umgah, umgah), m.Talk.Events.OfType<SphereTracked>().Single());
-        Assert.NotEqual(0, story.Fleet("UMGAH_SHIP").KnownStrength);
+        Assert.True(story.Fleet("UMGAH_SHIP").Tracked);
         Assert.Equal(new[] { "what_kind_of_deal", "what_are_you_really", "kill_you" }, Offers(m.Talk));
         int strobe = TalkingPetScript.StrobeAnimation;
         var view = TalkView.Of(m)!;
@@ -1371,7 +1371,7 @@ public class ThraddashUmgahTests
             var m = Orbit(world, "h", Star(world, "TALKING_PET_DEFINED"), 0);
             Assert.Equal(new[] { "UMGAH_ALL_GONE" }, Lines(m.Talk!));
             Assert.Equal(new SphereTracked(umgah, 0), m.Talk!.Events.OfType<SphereTracked>().Single());
-            Assert.Equal(0, story.Fleet("UMGAH_SHIP").KnownStrength);
+            Assert.False(story.Fleet("UMGAH_SHIP").Tracked);
             Choose(world, "h", "what_kind_of_deal");
             Assert.Equal(trust ? new[] { "how_trust", "ok_lets_do_it", "what_are_you_really", "kill_you" }
                 : new[] { "boneless_dweeb", "ok_lets_do_it", "what_are_you_really", "kill_you" }, Offers(m.Talk));

@@ -71,8 +71,10 @@ public class ClockEventsTests
             bool hyper = false;
             int rollsBefore = 0;
             string? inSystem = null;   // the special system UQM's flagship is in (the location gates)
-            // UQM's fleets as the steps so far left them: each step has those that changed.
+            // UQM's fleets as the steps so far left them: each step has those that changed; and their known
+            // spheres, the port's in a player's copy (stage 6b item 4: "uqm", a copy no player in the world holds).
             var uqmFleets = new (Allied, RaceFleet)[Rules.Races.Count];
+            var uqmKnown = new KnownSphere[Rules.Races.Count];
 
             void Check(List<StoryState.DueEvent> done, bool? tracked = null)
             {
@@ -107,11 +109,20 @@ public class ClockEventsTests
                 Assert.True(queue.SequenceEqual(story.Events), $"{where}: queued {string.Join(", ", story.Events)}");
                 // The fleets: every race's standing and FLEET_INFO as UQM's.
                 foreach (var f in step[5].EnumerateArray().Select(f => f.Ints()))
-                    uqmFleets[f[0]] = ((Allied)f[1], new RaceFleet(f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11],
+                {
+                    uqmFleets[f[0]] = ((Allied)f[1], new RaceFleet(f[2], f[3] != 0, f[4], f[5], f[8], f[9], f[10], f[11],
                         f[12] == byte.MaxValue ? null : names[f[12]], f[13], f[14]));
+                    uqmKnown[f[0]] = new KnownSphere(f[3], f[6], f[7]);
+                }
+                var known = story.KnownSpheres("uqm");
                 for (int r = 0; r < Rules.Races.Count; ++r)
+                {
                     Assert.True(uqmFleets[r] == (story.Alliances[r], story.Fleets[r]),
                         $"{where}: {Rules.Races[r]} is {story.Alliances[r]} {story.Fleets[r]}, UQM's {uqmFleets[r]}");
+                    // Known strength 0: the copy's centre is the port's 0, 0 (UQM's is the race's home, unused).
+                    Assert.True(uqmKnown[r].Strength == 0 ? known[r].Strength == 0 : uqmKnown[r] == known[r],
+                        $"{where}: {Rules.Races[r]}'s known sphere is {known[r]}, UQM's {uqmKnown[r]}");
+                }
                 // The story the events set: the Arilou's portal and look at the Umgah, the Zoq-Fot-Pik's
                 // distress, the Spathi's shield, the crew bought and its price, the missions' fields and
                 // the Kohr-Ah's; and the game over (CrewEnlisted ~0), the world's KohrAhVictorious.
@@ -136,6 +147,7 @@ public class ClockEventsTests
                 {
                     case "new":
                         world = NewWorld();
+                        world.Story!.AddPlayerSpheres("uqm");
                         world.InSystemForTests = special => special == inSystem;
                         // AddInitialGameEvents: every event is UQM's, the ramp-up run at once (by AddEvent).
                         Assert.Equal(steps[at][4].EnumerateArray().Select(Event), world.Story!.Events);

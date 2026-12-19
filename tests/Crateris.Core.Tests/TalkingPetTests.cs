@@ -1477,14 +1477,14 @@ public class TalkingPetTests
             world.PutInOrbit("h", star, 1);
             Assert.Null(world.MeetingOf("h"));
             Assert.Equal(Activity.Orbit, world.Host.Ship.Activity);
-            Assert.Equal(0, story.Fleet("UMGAH_SHIP").KnownStrength);   // their sphere not shown by the other worlds
+            Assert.False(story.Fleet("UMGAH_SHIP").Tracked);   // their sphere not shown by the other worlds
         }
         // The zombies: genpet.c:93's StartSphereTracking makes the Umgah's sphere known as their world is orbited.
         var w = NewGame();
         w.Story!.Set("UMGAH_ZOMBIE_BLOBBIES", 1);
-        Assert.Equal(0, w.Story.Fleet("UMGAH_SHIP").KnownStrength);
+        Assert.False(w.Story.Fleet("UMGAH_SHIP").Tracked);
         Orbit(w, "h");
-        Assert.NotEqual(0, w.Story.Fleet("UMGAH_SHIP").KnownStrength);
+        Assert.True(w.Story.Fleet("UMGAH_SHIP").Tracked);
     }
 
     // ------------------------------------------------------------ review round 2

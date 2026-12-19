@@ -190,19 +190,19 @@ public class WorldTalkTests
         int star = Star(world, "BOMB_DEFINED");
         var utwig = GameWorld.TalkWorlds.Single(w => w is { Special: "BOMB_DEFINED", Race: "UTWIG_SHIP" });
         var druuge = GameWorld.TalkWorlds.Single(w => w is { Special: "BOMB_DEFINED", Race: "DRUUGE_SHIP" });
-        Assert.Equal((0, 0), (story.Fleet("UTWIG_SHIP").KnownStrength, story.Fleet("DRUUGE_SHIP").KnownStrength));
+        Assert.Equal((false, false), (story.Fleet("UTWIG_SHIP").Tracked, story.Fleet("DRUUGE_SHIP").Tracked));
         // The other moons and the planet itself: orbits, nothing tracked.
         var before = story.Bits.ToArray();
         Assert.Null(world.WorldTalkAt(star, 5, 0));
         Assert.Null(world.WorldTalkAt(star, 5, null));
         Assert.Equal(before, story.Bits.ToArray());
-        Assert.Equal(0, story.Fleet("UTWIG_SHIP").KnownStrength);
+        Assert.False(story.Fleet("UTWIG_SHIP").Tracked);
 
         Assert.Same(utwig, world.WorldTalkAt(star, 5, 1));
         Assert.Equal((TalkWorld.InfiniteFleet, 1 << 6, "utwig"), (utwig.Fleet(story), utwig.GlobalFlags, world.WorldScript(utwig)));
         // StartSphereTracking (UTWIG_SHIP), :112; the Druuge's test isn't reached (:139 returns).
-        Assert.NotEqual(0, story.Fleet("UTWIG_SHIP").KnownStrength);
-        Assert.Equal(0, story.Fleet("DRUUGE_SHIP").KnownStrength);
+        Assert.True(story.Fleet("UTWIG_SHIP").Tracked);
+        Assert.False(story.Fleet("DRUUGE_SHIP").Tracked);
         // BOMB_UNPROTECTED is the Druuge's test's alone: the Utwig guard whatever it says.
         story.Set("BOMB_UNPROTECTED", 1);
         Assert.Same(utwig, world.WorldTalkAt(star, 5, 1));
@@ -210,7 +210,7 @@ public class WorldTalkTests
 
         story.Set("UTWIG_HAVE_ULTRON", 1);
         Assert.Same(druuge, world.WorldTalkAt(star, 5, 1));
-        Assert.NotEqual(0, story.Fleet("DRUUGE_SHIP").KnownStrength);   // StartSphereTracking (DRUUGE_SHIP), :144
+        Assert.True(story.Fleet("DRUUGE_SHIP").Tracked);   // StartSphereTracking (DRUUGE_SHIP), :144
         Assert.Equal((5, 1 << 6, "druuge"), (druuge.Fleet(story), druuge.GlobalFlags, world.WorldScript(druuge)));
         Assert.Null(world.WorldTalkAt(star, 5, 0));
         Assert.Null(world.WorldTalkAt(star, 5, null));

@@ -282,7 +282,13 @@ public static class Protocol
     /// snapshot shows what came of it); each ship's snapshot carries its
     /// autopilot (<see cref="World.ShipSnapshot.Autopilot"/>, two numbers
     /// after the portal's).
-    public const int Version = 53;
+    /// 54: the spheres (stage 6b item 4): the story part carries the actual
+    /// spheres of the races the story tracks (StorySnapshot.Spheres, the
+    /// strength 0 for one gone; stage 3c's known ones before), and a
+    /// snapshot carries the viewer's own known spheres (a part of its own,
+    /// WorldSnapshot.Spheres, sent only to that player when they change);
+    /// the map-opened message updates them on the host outside QuasiSpace.
+    public const int Version = 54;
     public const int DefaultPort = 24642;
 
     /// <summary>
