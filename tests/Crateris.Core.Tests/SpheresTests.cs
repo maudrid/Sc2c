@@ -25,7 +25,10 @@ namespace Crateris.Core.Tests;
 /// taking its Opened) updates their copy alone, a sphere shrunk to 0 no
 /// longer tracked there; each player is sent their own copy only, on the
 /// wire as it changes, and their client walks it to the story's actual
-/// spheres; the copies are saved with the players. The walk itself is
+/// spheres (a guest with a copy sent a message of their own); the copies
+/// are saved with the players; a take-back (an opening's) puts back the
+/// copies it changed and the races' marks, a copy made since keeping only
+/// marked races. The walk itself is
 /// <see cref="SphereWalkTests"/>'.
 /// </summary>
 [Trait("Topic", "world")]
@@ -199,6 +202,115 @@ public class SpheresTests
         world.PutInQuasiSpace("guest", 6134, 5860);
         me.Observe(Sent(host, "guest", opened));
         Assert.Null(me.NewSphereWalk());
+    }
+
+    private static StoryState NewStory() =>
+        StoryState.NewGame(StoryRules.Load(DataDir), new GameClock(2155, 2, 17));
+
+    [Fact]
+    public void ATakeBackPutsTheCopiesItChangedBack()
+    {
+        var story = NewStory();
+        story.AddPlayerSpheres("host");
+        story.StartSphereTracking("YEHAT_SHIP");
+        var known = story.KnownSphere("host", "YEHAT_SHIP");
+        Assert.Equal(1, known.Strength);
+        var before = story.Save();
+        // The host's copy changes (their map opening), the race still marked.
+        Assert.True(story.UpdateMap("host"));
+        Assert.NotEqual(known, story.KnownSphere("host", "YEHAT_SHIP"));
+        var changes = StoryState.Changes.Between(before, story.Save());
+        Assert.Equal(new[] { "host" }, changes.Known!.Keys);
+        changes.TakeBackFrom(story);
+        Assert.Equal(known, story.KnownSphere("host", "YEHAT_SHIP"));
+        Assert.True(story.Fleet("YEHAT_SHIP").Tracked);
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(before), System.Text.Json.JsonSerializer.Serialize(story.Save()));
+    }
+
+    [Fact]
+    public void ATakeBackOfAMarkClearsTheRaceInACopyMadeSince()
+    {
+        // The opening's two weeks marking a race (ADVANCE_PKUNK_MISSION, the Yehat), a guest joining, then the
+        // two weeks taken back (an Undo, or a save during the opening): the guest's copy can't keep a race the
+        // story no longer marks, or the save won't load.
+        var story = NewStory();
+        story.AddPlayerSpheres("host");
+        var before = story.Save();
+        Assert.False(story.Fleet("YEHAT_SHIP").Tracked);
+        story.StartSphereTracking("YEHAT_SHIP");
+        var changes = StoryState.Changes.Between(before, story.Save());
+        story.AddPlayerSpheres("late");
+        Assert.Equal(1, story.KnownSphere("late", "YEHAT_SHIP").Strength);
+        long version = story.SpheresVersion;
+        changes.TakeBackFrom(story);
+        Assert.False(story.Fleet("YEHAT_SHIP").Tracked);
+        Assert.Equal(default, story.KnownSphere("host", "YEHAT_SHIP"));
+        Assert.Equal(default, story.KnownSphere("late", "YEHAT_SHIP"));
+        Assert.True(story.SpheresVersion > version);
+        var loaded = StoryState.Restore(story.Rules, story.Save());
+        Assert.Equal(story.KnownSpheres("late"), loaded.KnownSpheres("late"));
+    }
+
+    [Fact]
+    public void RestoringATrackingLeavesACopyMadeSinceAsTheMarkWas()
+    {
+        // A player joining after the opening's talk started a race: the talk taken back, their copy follows the
+        // story's mark as it was, cleared if the race wasn't marked, kept if it was.
+        var story = NewStory();
+        story.AddPlayerSpheres("host");
+        var unmarked = story.TrackingOf("YEHAT_SHIP");
+        Assert.False(unmarked.Tracked);
+        story.StartSphereTracking("YEHAT_SHIP");
+        story.AddPlayerSpheres("late");
+        Assert.Equal(1, story.KnownSphere("late", "YEHAT_SHIP").Strength);
+        story.RestoreTracking("YEHAT_SHIP", unmarked);
+        Assert.False(story.Fleet("YEHAT_SHIP").Tracked);
+        Assert.Equal(default, story.KnownSphere("host", "YEHAT_SHIP"));
+        Assert.Equal(default, story.KnownSphere("late", "YEHAT_SHIP"));
+        StoryState.Restore(story.Rules, story.Save());   // loads
+
+        // Marked before (by an earlier talk), the host's copy then at 0 (shrunk away and back): a player joining
+        // since keeps theirs.
+        story.StartSphereTracking("SPATHI_SHIP");
+        story.SetFleet("SPATHI_SHIP", story.Fleet("SPATHI_SHIP") with { ActualStrength = 0 });
+        story.UpdateMap("host");
+        story.SetFleet("SPATHI_SHIP", story.Fleet("SPATHI_SHIP") with { ActualStrength = 100 });
+        var marked = story.TrackingOf("SPATHI_SHIP");
+        Assert.True(marked.Tracked);
+        Assert.Equal(default, marked.Known["host"]);
+        story.AddPlayerSpheres("later");
+        var later = story.KnownSphere("later", "SPATHI_SHIP");
+        Assert.Equal(1, later.Strength);
+        story.RestoreTracking("SPATHI_SHIP", marked);
+        Assert.Equal(later, story.KnownSphere("later", "SPATHI_SHIP"));
+        Assert.Equal(default, story.KnownSphere("host", "SPATHI_SHIP"));
+    }
+
+    [Fact]
+    public void GuestsWithDifferentCopiesAreEachSentTheirOwn()
+    {
+        var sender = new SnapshotSender();
+        var a = new PlayerSpheres("a", new[] { new RaceSphere(3, 1, 10, 20) });
+        var b = new PlayerSpheres("b", new[] { new RaceSphere(3, 200, 30, 40), new RaceSphere(5, 1, 50, 60) });
+        var s = new WorldSnapshot(1, 2155, 2, 17, Array.Empty<ShipSnapshot>(), Spheres: new[] { a, b });
+        sender.Record(s);
+        var toA = sender.For(1, "a");
+        var toB = sender.For(2, "b");
+        Assert.NotEqual(toA, toB);
+        Assert.Equal(a, SnapshotCodec.Decode(toA).SpheresOf("a"));
+        Assert.Equal(b, SnapshotCodec.Decode(toB).SpheresOf("b"));
+        // A delta from the same base, the copies unchanged and changed: still each their own.
+        sender.Acknowledge(1, 1);
+        sender.Acknowledge(2, 1);
+        var a2 = new PlayerSpheres("a", new[] { new RaceSphere(3, 150, 11, 21) });
+        sender.Record(s with { Frame = 2, Spheres = new[] { a2, b } });
+        var deltaA = sender.For(1, "a");
+        var deltaB = sender.For(2, "b");
+        Assert.NotEqual(deltaA, deltaB);
+        Assert.Equal(a2, SnapshotCodec.Decode(deltaA, SnapshotCodec.Decode(toA)).SpheresOf("a"));
+        Assert.Equal(b, SnapshotCodec.Decode(deltaB, SnapshotCodec.Decode(toB)).SpheresOf("b"));
+        // A guest knowing none shares the message of a guest with no viewer.
+        Assert.Same(sender.For(3, "c"), sender.For(4));
     }
 
     [Fact]

@@ -156,7 +156,7 @@ With several players:
 
 - **Everyone is told each step** (row 76): a step the clock runs (a fleet setting off, arriving, losing ships, heading home, a race destroyed) to every player present, a player alone too ("The Thraddash have reached the Kohr-Ah and are losing ships fighting them."); one a talk runs at once to every player but its talker, saying whose talk it was ("The Utwig and the Supox have set off to attack the Kohr-Ah (Host's talk)."). A step that changes nothing (the Utwig's and Supox's halfway point) isn't told.
 - **No gates** for the missions, as in UQM: a fleet moves, loses ships and dies whoever is in its race's system or meeting it (row 88); a mission a talk runs at once changes the fleets every player meets.
-- **The spheres are everyone's**: tracked spheres are the shared story, so every player's panel lists the same ones.
+- **The spheres are everyone's**: tracked spheres are the shared story, so every player's panel lists the same ones. *[since 6b item 4 each player knows their own spheres (rule 12, `differences.md` row 115): a tracking call starts the race in every player's copy, but a player's map opening (outside QuasiSpace) updates their copy alone, a sphere shrunk to nothing then leaving it, and a player who joins later starts with the races the story tracks; each player's line lists the races in their own copy (row 113), so two players' lines can differ]*
 - **An opening taken back** takes back a mission its talks ran at once (UQM's opening talks run none).
 
 Tried headless, each with `--host --no-upnp --id host --name Host --save FILE` (a scratch file; the later runs `--load` the same file):
@@ -178,7 +178,7 @@ Rows 66 (the missions run, the Kohr-Ah's still set aside until item 4), 76 (each
 
 - **`--start-state` sets a mission's field, not its fleet.** A state that says a race is on the move with its fleet still at home plays on as UQM's would with that state: `--start-state PKUNK_MISSION=1` and a good reason have the Pkunk absorbed by the Yehat at once, as having arrived. Reach a mission by its talk, and move the clock with `--start-date`.
 - **The Ilwrath's war** is reached in play only by the broadcaster's talk with their "gods" (item 8, built: below).
-- **No star map**: the spheres are a line of words in the status panel, the known strength and place read, not moved as UQM's map moves them (row 89); the map is a stage of its own.
+- **No star map**: the spheres are a line of words in the status panel, the known strength and place read, not moved as UQM's map moves them (row 89); the map is a stage of its own. *[since 6b item 4 row 89 is closed: each player's known strengths and centres are walked to the actual ones as UQM's map walks them, as that player's map opens (row 115); the map isn't drawn yet (6b's later items), and the panel's line, listing the races in the player's own copy at their actual strength and centre, is row 113's]*
 - **The Kohr-Ah** (their victory, which a year's delay holds while the Utwig and Supox fight them, `UTWIG_SUPOX_MISSION` set as UQM's; and the genocide) are item 4's (below).
 
 ## Item 4: the Kohr-Ah

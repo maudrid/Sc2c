@@ -63,8 +63,10 @@ public sealed class SnapshotSender
     /// <paramref name="viewer"/>: a delta from the newest snapshot it has,
     /// if that's still kept, otherwise in full, with the surface its lander
     /// is on (<see cref="SnapshotCodec.Encode"/>). Guests on the same base
-    /// and surface, in no battle and seeing no groups of alien ships, share
-    /// the message; don't change it.
+    /// and surface, in no battle, seeing no groups of alien ships and
+    /// knowing no spheres in either snapshot (a guest's known spheres carry
+    /// their id, so a guest with any gets a message of their own) share the
+    /// message; don't change it.
     /// </summary>
     public byte[] For(long peer, string? viewer = null)
     {

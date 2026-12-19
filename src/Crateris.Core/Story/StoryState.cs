@@ -572,6 +572,23 @@ public sealed class StoryState
             ++SpheresVersion;
     }
 
+    // Every copy's races the story doesn't mark tracked (RaceFleet.Tracked) made untracked: a copy tracks only
+    // marked races (a save holding one is refused), which a take-back of the marks (Changes.TakeBackFrom) must keep.
+    private void ForgetUnmarked()
+    {
+        foreach (var copy in _known.Values)
+        {
+            for (int i = 0; i < copy.Length; ++i)
+            {
+                if (copy[i].Strength != 0 && !_fleets[i].Tracked)
+                {
+                    copy[i] = default;
+                    ++SpheresVersion;
+                }
+            }
+        }
+    }
+
     /// <summary>
     /// What <see cref="StartSphereTracking"/> would answer, without
     /// tracking the sphere: false if the race is extinct (or the Arilou).
@@ -1464,7 +1481,11 @@ public sealed class StoryState
         private static bool SameCopy(Dictionary<string, KnownSphere> a, Dictionary<string, KnownSphere> b) =>
             a.Count == b.Count && a.All(x => b.TryGetValue(x.Key, out var y) && x.Value == y);
 
-        /// <summary>Puts what changed back in <paramref name="story"/> as it was.</summary>
+        /// <summary>
+        /// Puts what changed back in <paramref name="story"/> as it was: a
+        /// player's copy made since the first save (who joined since) keeps
+        /// only the races the story tracks once the marks are back.
+        /// </summary>
         public void TakeBackFrom(StoryState story)
         {
             foreach (var (field, value) in Fields)
@@ -1478,6 +1499,9 @@ public sealed class StoryState
                 story.SetAlliance(race, standing);
             foreach (var (player, copy) in Known ?? new())
                 story.SetCopy(player, copy);
+            // A player with no copy at the first save (joined since) loses what the races' marks put back no
+            // longer track, as RestoreTracking's does (stage 6b item 4, review round 1): a copy tracks only marked races.
+            story.ForgetUnmarked();
         }
     }
 
