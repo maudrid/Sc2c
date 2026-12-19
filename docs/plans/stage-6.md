@@ -208,7 +208,7 @@ Each item carries its code, wire, save, view, tests and docs, is built by a buil
 ## Risks
 
 - **The MOD decoder** is the stage's largest single piece, and only a sample-exact match shows it right; MikMod's mixer has rounding and interpolation quirks to carry over exactly. If matching stalls, a decoder that plays every track can ship first and the exact match follow.
-- **Loading in a session** touches every client view's reset and the join path; the network test's flaky "host's flagship is where the save left it" check involves save and load too.
+- **Loading in a session** touches every client view's reset and the join path; the network test's "host's flagship is where the save left it" check involves save and load too (flaky until 2026-12-19: a probe kept in the save met a player after the reload; the reload now loads the save without its encounters).
 - **Fifty full saves** read to draw the slot list could be slow: the summary goes first in each file, read alone.
 - **Changing how the program starts** (the main menu at a no-option start) changes `README.md`, the how-to-try pages and every test that pins "the program ends after the credits"; the command-line options keep the tests' and the network test's starts as they are.
 - **The voice pack's reworded text** (six races) and `usingSpeech`'s missing names make voiced lines differ a little from what's shown (questions 27, 28).

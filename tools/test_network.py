@@ -27,7 +27,10 @@ Timeline (24 frames a second):
 
 Checks: A is Joined then Rejoined and comes back where it left; B is
 Joined; both saw the undocking scene; everyone sees everyone; the save
-holds all three players.
+holds all three players. The restart loads a copy of the save without
+its hyperspace encounters (a probe rolled meanwhile would meet a player
+and move it). Before all that, a --join to an address that doesn't
+resolve ends a second after saying so.
 
 Then a host quits while a guest is still undocking: the guest says the
 host closed the game and does nothing more.
@@ -301,16 +304,21 @@ def main():
               f"{what} given to --load: the host quits saying why, saving nothing")
 
     # A --join whose client can't be made (an address that doesn't resolve)
-    # ends the game a second after saying so, not five: only a host's
-    # refusal waits to be let go (endgame item 9's review round 5).
-    began = time.monotonic()
+    # ends the game a second (24 frames) after saying so, not five (120):
+    # only a host's refusal waits to be let go (endgame item 9's review
+    # round 5). Counted in the log's frames, not the wall clock, which
+    # holds Godot's start and the name lookup.
     nojoin = start(out, "nojoin", "--join", "nosuch.invalid:7777", "--name", "N", "--id", "guest-n",
-                   "--quit-after", "2000")
+                   "--quit-after", "400")
     nojoin.wait(timeout=60)
-    took = time.monotonic() - began
     rn = report(out, "nojoin")
-    check(rn["status"].startswith("Could not connect to nosuch.invalid:7777") and took < 4,
-          f"a --join to an address that doesn't resolve says so and quits a second later ({took:.1f} s)")
+    def frame_of(text):
+        line = next((l for l in rn["log"] if text in l), None)
+        return int(line[1:line.index("]")]) if line else None
+    failed, over = frame_of("] Could not connect to nosuch.invalid:7777"), frame_of("] The game is over")
+    check(failed is not None and over is not None and over - failed <= 48,
+          f"a --join to an address that doesn't resolve says so and ends a second later "
+          f"(frames {failed} to {over})")
 
     save = os.path.join(out, "save.json")
     host = start(out, "host", "--host", "--no-upnp", "--port", PORT,
@@ -375,8 +383,7 @@ def main():
     # HostSave's tests'.
     with open(save) as f:
         unmet = json.load(f)
-    check(len(unmet["encounters"]) > 0, "the save keeps the encounters rolled during the game")
-    unmet["encounters"] = []
+    unmet.pop("encounters", None)   # left out, as a save with none has it
     save_unmet = os.path.join(out, "save-unmet.json")
     with open(save_unmet, "w") as f:
         json.dump(unmet, f)
