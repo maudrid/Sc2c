@@ -1453,19 +1453,21 @@ public sealed class StoryState
     /// back (<see cref="TakeBackFrom"/>): the fields that changed, each as
     /// it was; the crew's price, if it changed; the clock's events as they
     /// were; and the races' fleets and standings
-    /// that changed, as they were. An opening taken back takes back so the
-    /// starbase's two weeks' events and its talks' events run at once
-    /// (StarbaseVisit).
+    /// that changed, as they were (a race's mark, <see cref="RaceFleet.Tracked"/>,
+    /// only if it changed: <see cref="Retracked"/>). An opening taken back
+    /// takes back so the starbase's two weeks' events and its talks' events
+    /// run at once (StarbaseVisit).
     /// </summary>
     public sealed record Changes(
         Dictionary<string, int> Fields, int? CrewCost, List<StoryEvent> Events,
         Dictionary<string, RaceFleet> Fleets, Dictionary<string, Allied> Alliances,
-        Dictionary<string, Dictionary<string, KnownSphere>>? Known = null)
+        Dictionary<string, Dictionary<string, KnownSphere>>? Known = null, HashSet<string>? Retracked = null)
     {
         /// <summary>
         /// The changes from <paramref name="before"/> to <paramref name="after"/>:
         /// with the players' known spheres that changed (stage 6b item 4: a
-        /// tracking call's), each player's copy as it was.
+        /// tracking call's), each player's copy as it was, and the races
+        /// whose mark changed (<see cref="Retracked"/>).
         /// </summary>
         public static Changes Between(Saved before, Saved after) => new(
             before.Fields.Keys.Union(after.Fields.Keys)
@@ -1476,15 +1478,18 @@ public sealed class StoryState
             before.Fleets.Where(f => f.Value != after.Fleets[f.Key]).ToDictionary(f => f.Key, f => f.Value),
             before.Alliances.Where(a => a.Value != after.Alliances[a.Key]).ToDictionary(a => a.Key, a => a.Value),
             (before.Known ?? new()).Where(k => after.Known?.GetValueOrDefault(k.Key) is not { } now || !SameCopy(k.Value, now))
-                .ToDictionary(k => k.Key, k => k.Value));
+                .ToDictionary(k => k.Key, k => k.Value),
+            before.Fleets.Where(f => f.Value.Tracked != after.Fleets[f.Key].Tracked).Select(f => f.Key).ToHashSet());
 
         private static bool SameCopy(Dictionary<string, KnownSphere> a, Dictionary<string, KnownSphere> b) =>
             a.Count == b.Count && a.All(x => b.TryGetValue(x.Key, out var y) && x.Value == y);
 
         /// <summary>
         /// Puts what changed back in <paramref name="story"/> as it was: a
-        /// player's copy made since the first save (who joined since) keeps
-        /// only the races the story tracks once the marks are back.
+        /// race's mark only if it changed between the saves (one set since
+        /// stays); a player's copy made since the first save (who joined
+        /// since) keeps only the races the story tracks once the marks are
+        /// back.
         /// </summary>
         public void TakeBackFrom(StoryState story)
         {
@@ -1493,8 +1498,10 @@ public sealed class StoryState
             if (CrewCost is int cost)
                 story.SetCrewCost(cost);
             story.Events.Restore(Events);
+            // A fleet as it was but its mark (stage 6b item 4, review round 2): put back only if it changed
+            // between the saves, so a mark set since (a meeting after the opening's two weeks) stays.
             foreach (var (race, fleet) in Fleets)
-                story.SetFleet(race, fleet);
+                story.SetFleet(race, Retracked?.Contains(race) == true ? fleet : fleet with { Tracked = story.Fleet(race).Tracked });
             foreach (var (race, standing) in Alliances)
                 story.SetAlliance(race, standing);
             foreach (var (player, copy) in Known ?? new())
