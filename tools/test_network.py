@@ -1407,9 +1407,10 @@ def main():
 
     def report_or_none(name):
         try:
-            return report(out, name)
+            r = report(out, name)
         except (OSError, ValueError):
             return {}
+        return r if isinstance(r, dict) else {}
 
     h20, rj = report_or_none("host20"), report_or_none("guest-j")
     hl20 = [line.split("] ", 1)[-1] for line in h20.get("log") or []]
@@ -1428,9 +1429,10 @@ def main():
         """The ship's place in the first line starting with WHAT ("..., the ship at X:Y"), or None."""
         line = next((l for l in lines if l.startswith(what)), None)
         try:
-            return tuple(int(n) for n in line.rsplit(" ", 1)[1].split(":")) if line else None
+            place = tuple(int(n) for n in line.rsplit(" ", 1)[1].split(":")) if line else None
         except (IndexError, ValueError):
             return None
+        return place if place is not None and len(place) == 2 else None
 
     check(hosting20 and rj.get("welcome") == "Joined"
           and in_order(jl, "Star map: the star map opened", "Star map: the autopilot set to 4320:4280",
@@ -1449,6 +1451,8 @@ def main():
         with open(save20) as f:
             saved = json.load(f)
     except (OSError, ValueError):
+        saved = {}
+    if not isinstance(saved, dict):
         saved = {}
     j_saved = next((p for p in saved.get("players") or [] if p.get("id") == "guest-j"), None)
     check(guestj.returncode == 0 and rj.get("autopilot_words") == "AUTO-PILOT"
