@@ -1383,7 +1383,7 @@ public partial class Main : Node2D
                 Log($"Welcome again: {welcome.Message}");
                 return;
             case Protocol.WelcomeAction.Leave:
-                Fail(welcome.Message);
+                Fail(welcome.Message, refused: true);
                 return;
         }
         // The host's game, as its loads in the session number it (stage 6a item 4): a client joining after a load
@@ -1443,7 +1443,7 @@ public partial class Main : Node2D
         }
     }
 
-    private void Fail(string message)
+    private void Fail(string message, bool refused = false)
     {
         _connected = false;   // nothing more is sent, and the undocking scene stops
         // The first failure stays on the screen: a refusal's reason (a version mismatch, a full game) isn't replaced by
@@ -1464,12 +1464,14 @@ public partial class Main : Node2D
         }
         // A second's grace, the failure on the screen, before the game ends back at the main menu (stage 6a item 5),
         // which says it again; a report shows what the game did after the failure (the network test checks it). A
-        // refused client, still connected, has its second from when the host lets it go (half a second on,
-        // HostHello), so its report shows that too (the network test's guest Z); at most 5 s if the host never does.
+        // client the host refused (its Leave welcome), still connected, has its second from when the host lets it go
+        // (half a second on, HostHello), so its report shows that too (the network test's guest Z); at most 5 s if the
+        // host never does. Only a refusal waits so: a client that couldn't be made (CreateClient's error) has Godot's
+        // offline peer, which says it's connected, and never hears from a host (endgame item 9's review round 5).
         if (!_failing)
         {
             _failing = true;
-            _quitWhenLetGo = _host == null
+            _quitWhenLetGo = refused && _host == null
                 && Multiplayer.MultiplayerPeer?.GetConnectionStatus() == MultiplayerPeer.ConnectionStatus.Connected;
             EndGameLater(_quitWhenLetGo ? 5.0 : 1.0, _failure, 1);
         }

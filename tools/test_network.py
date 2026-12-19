@@ -645,8 +645,8 @@ def main():
     # the VUX limpets the host's flagship (4 to 6 marks in every run seen),
     # from 45 it closes and lasers it to death without one (2026-12-08,
     # endgame item 9's review round 4). So S starts half a second after the
-    # host, joining at about frame 30 to 37, not a second after (about 39 to
-    # 48, the limpets check failing whenever it was 45 or more).
+    # host, joining at about frame 24 to 37, not a second after (about 36 to
+    # 52, the limpets check failing whenever it was 45 or more).
     relay = LossyRelay(RELAY_PORT, PORT, 0.2)
     host11 = start(out, "host11", "--host", "--no-upnp", "--port", PORT,
                    "--name", "Host", "--id", "host", "--save", os.path.join(out, "save11.json"),
