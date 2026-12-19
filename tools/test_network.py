@@ -307,11 +307,16 @@ def main():
     # ends the game a second (24 frames) after saying so, not five (120):
     # only a host's refusal waits to be let go (endgame item 9's review
     # round 5). Counted in the log's frames, not the wall clock, which
-    # holds Godot's start and the name lookup.
-    nojoin = start(out, "nojoin", "--join", "nosuch.invalid:7777", "--name", "N", "--id", "guest-n",
-                   "--quit-after", "400")
-    nojoin.wait(timeout=60)
-    rn = report(out, "nojoin")
+    # holds Godot's start and the name lookup. A failure stops --quit-after
+    # (Main's _failing), so a client that never ends is killed and fails
+    # the check rather than stopping the test.
+    nojoin = start(out, "nojoin", "--join", "nosuch.invalid:7777", "--name", "N", "--id", "guest-n")
+    try:
+        nojoin.wait(timeout=60)
+    except subprocess.TimeoutExpired:
+        nojoin.kill()
+        nojoin.wait()
+    rn = report(out, "nojoin") if os.path.exists(os.path.join(out, "nojoin.json")) else {"log": []}
     def frame_of(text):
         line = next((l for l in rn["log"] if text in l), None)
         return int(line[1:line.index("]")]) if line else None
