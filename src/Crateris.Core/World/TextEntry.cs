@@ -37,6 +37,25 @@ public enum TextKey
     Cancel,
 }
 
+/// <summary>The keys a frame of a text entry takes, as flags: several can pulse in one frame (<see cref="TextEntry.Step(string?, TextKeys)"/>).</summary>
+[Flags]
+public enum TextKeys
+{
+    None = 0,
+    Up = 1 << (int)TextKey.Up,
+    Down = 1 << (int)TextKey.Down,
+    Left = 1 << (int)TextKey.Left,
+    Right = 1 << (int)TextKey.Right,
+    PageUp = 1 << (int)TextKey.PageUp,
+    PageDown = 1 << (int)TextKey.PageDown,
+    Home = 1 << (int)TextKey.Home,
+    End = 1 << (int)TextKey.End,
+    Delete = 1 << (int)TextKey.Delete,
+    Backspace = 1 << (int)TextKey.Backspace,
+    Select = 1 << (int)TextKey.Select,
+    Cancel = 1 << (int)TextKey.Cancel,
+}
+
 /// <summary>What a frame of a text entry did (flags).</summary>
 [Flags]
 public enum TextEntryStep
@@ -168,7 +187,18 @@ public sealed class TextEntry
     /// One frame of input: the characters typed (in order), then the key
     /// (null for none), as DoTextEntry takes a frame's.
     /// </summary>
-    public TextEntryStep Step(string? typed, TextKey? key)
+    public TextEntryStep Step(string? typed, TextKey? key) =>
+        Step(typed, key is TextKey k ? (TextKeys)(1 << (int)k) : TextKeys.None);
+
+    /// <summary>
+    /// One frame of input as DoTextEntry takes it: the characters typed (in
+    /// order), then the keys pulsing this frame: the first of Delete,
+    /// Backspace, Left, Right, Home and End; the joystick alphabet's Up (or
+    /// else Down) with PageUp or PageDown changing the case; then Select
+    /// ends the entry, or else Cancel gives it up, or the frame's changes go
+    /// to <see cref="Changed"/>.
+    /// </summary>
+    public TextEntryStep Step(string? typed, TextKeys keys)
     {
         var step = TextEntryStep.None;
         var cache = _text.ToList();
@@ -188,34 +218,56 @@ public sealed class TextEntry
             else
                 step |= TextEntryStep.Refused;
         }
-        switch (key)
+        if ((keys & TextKeys.Delete) != 0)
         {
-            case TextKey.Delete when Cursor < _text.Count:
+            if (Cursor < _text.Count)
+            {
                 _text.RemoveAt(Cursor);
                 changed = true;
-                break;
-            case TextKey.Backspace when Cursor > 0:
+            }
+        }
+        else if ((keys & TextKeys.Backspace) != 0)
+        {
+            if (Cursor > 0)
+            {
                 _text.RemoveAt(--Cursor);
                 changed = true;
-                break;
-            case TextKey.Left when Cursor > 0:
+            }
+        }
+        else if ((keys & TextKeys.Left) != 0)
+        {
+            if (Cursor > 0)
+            {
                 --Cursor;
                 changed = true;
-                break;
-            case TextKey.Right when Cursor < _text.Count:
+            }
+        }
+        else if ((keys & TextKeys.Right) != 0)
+        {
+            if (Cursor < _text.Count)
+            {
                 ++Cursor;
                 changed = true;
-                break;
-            case TextKey.Home when Cursor > 0:
+            }
+        }
+        else if ((keys & TextKeys.Home) != 0)
+        {
+            if (Cursor > 0)
+            {
                 Cursor = 0;
                 changed = true;
-                break;
-            case TextKey.End when Cursor < _text.Count:
+            }
+        }
+        else if ((keys & TextKeys.End) != 0)
+        {
+            if (Cursor < _text.Count)
+            {
                 Cursor = _text.Count;
                 changed = true;
-                break;
+            }
         }
-        if (Joystick is { } joy && key is TextKey.Up or TextKey.Down or TextKey.PageUp or TextKey.PageDown)
+        const TextKeys joystickKeys = TextKeys.Up | TextKeys.Down | TextKeys.PageUp | TextKeys.PageDown;
+        if (Joystick is { } joy && (keys & joystickKeys) != 0)
         {
             JoystickMode = true;
             bool atChar = Cursor < _text.Count;
@@ -233,19 +285,19 @@ public sealed class TextEntry
             }
             var newCh = ch;
             int i = joy.Find(joy.ToUpper(ch), joy.Alpha, joy.Alpha.Count);
-            if (key == TextKey.Up)
+            if ((keys & TextKeys.Up) != 0)
             {
                 if (--i < 0)
                     i = joy.Alpha.Count - 1;
                 newCh = joy.Alpha[i];
             }
-            else if (key == TextKey.Down)
+            else if ((keys & TextKeys.Down) != 0)
             {
                 if (++i >= joy.Alpha.Count)
                     i = 0;
                 newCh = joy.Alpha[i];
             }
-            if (key is TextKey.PageUp or TextKey.PageDown)
+            if ((keys & (TextKeys.PageUp | TextKeys.PageDown)) != 0)
             {
                 if (atChar)
                     newCh = upper ? joy.ToLower(newCh) : joy.ToUpper(newCh);
@@ -273,9 +325,9 @@ public sealed class TextEntry
                     step |= TextEntryStep.Refused;
             }
         }
-        if (key == TextKey.Select)
+        if ((keys & TextKeys.Select) != 0)
             return step | (changed ? TextEntryStep.Changed : 0) | TextEntryStep.Done;
-        if (key == TextKey.Cancel)
+        if ((keys & TextKeys.Cancel) != 0)
             return step | (changed ? TextEntryStep.Changed : 0) | TextEntryStep.Cancelled;
         if (changed)
         {

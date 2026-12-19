@@ -222,7 +222,7 @@ Cover at least: ships and combat, hyperspace and QuasiSpace, solar systems and p
 
 6. The menus, the star map and radar, audio, and Super Melee, in four parts (plan: `docs/plans/stage-6.md`, drafted 2026-12-12 at the owner's request, its questions answered the same day):
    - 6a. The menus. **Built** (see `docs/how-to-try/menus.md`): UQM's 50 save slots with their summaries and each game's autosave; the save/load screen drawn as UQM's; the game menu (Save, Load, Quit, Settings) from the flight and orbit menus, the encounter screen and the starbase, with "Really Quit?" and F10; the host loading a game with its guests carried over; UQM's title and main menu, where every run without options starts and every game ends; joining a friend's game and the host screen; Setup with the client's settings file (the window, the keys, the name, the port; F11's fullscreen alone isn't saved); the in-game Settings renaming the captain and flagship.
-   - 6b. The star map, the autopilot and the hyperspace radar. **Being built:** the autopilot on the host (item 1) and on the wire (item 2: the star map's messages, checked by the host; AUTO-PILOT in the status panel); the map, the boxes and the radar to come.
+   - 6b. The star map, the autopilot and the hyperspace radar. **Being built:** the autopilot on the host (item 1) and on the wire (item 2: the star map's messages, checked by the host; AUTO-PILOT in the status panel) and the star map's model (item 3: its keys, zoom, readout, fuel and search, as UQM's); the spheres, the map's drawing and view, the boxes and the radar to come.
    - 6c. Music, sound effects and speech. **Planned.**
    - 6d. Super Melee. **Planned.**
 

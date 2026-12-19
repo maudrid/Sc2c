@@ -1,0 +1,201 @@
+// Attack on Crateris
+// Copyright (C) 2026 Attack on Crateris contributors.
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+
+using System.Text;
+using System.Text.Json;
+using Crateris.Core.Content;
+using Crateris.Core.Data;
+using Crateris.Core.Hyperspace;
+using Crateris.Core.Session;
+using Crateris.Core.World;
+using Crateris.Presentation;
+using Xunit;
+
+namespace Crateris.Core.Tests;
+
+/// <summary>
+/// The star map's model (docs/plans/stage-6.md, 6b item 3) against UQM's
+/// own map driven by the same keys (tests/golden/starmap.json, recorded by
+/// golden/starmap.c running pstarmap.c's StarMap with gameinp.c's repeat
+/// and getchar.c's text entry): each scenario's steps go to the port's
+/// model as keys, characters and frames at the same times, and after each
+/// one the model's cursor, origin, zoom, autopilot, the title box's,
+/// message box's and status line's words, the search's text, the sounds
+/// and the time it waits until are UQM's, as is whether the frame did
+/// anything at all. The words are the content's, so they're compared by
+/// their hashes.
+/// </summary>
+[Trait("Topic", "hyperspace")]
+public class StarMapScreenTests
+{
+    private static readonly JsonElement Recorded = Golden.Load("starmap").GetProperty("scenarios");
+    private static readonly string DataDir = Path.Combine(AppContext.BaseDirectory, "data");
+
+    private sealed record Content(Names Names, UqmFont Tiny, JoystickAlphabet? Joy);
+
+    private static readonly Lazy<Content> Loaded = new(() => TestContent.With(p =>
+    {
+        var joy = StringTable.Load(p, "text.joyalpha");
+        return new Content(Names.Load(p), UqmFont.Load(p, "font.tiny"),
+            JoystickAlphabet.Of(Enumerable.Range(0, joy.Count).Select(i => joy[i]).ToList()));
+    }));
+
+    private static readonly Lazy<StarMap> Stars = new(() => StarMap.Load(DataDir));
+
+    public static IEnumerable<object[]> Scenarios() =>
+        Recorded.EnumerateArray().Select(s => new object[] { s.GetProperty("name").GetString()! });
+
+    private static StarMapScreen NewScreen()
+    {
+        var c = Loaded.Value;
+        return new StarMapScreen(Stars.Value, c.Names, c.Joy, StarMapText.MessageFits(c.Tiny));
+    }
+
+    private static (short X, short Y) Point(JsonElement e)
+    {
+        var p = e.Ints();
+        return ((short)p[0], (short)p[1]);
+    }
+
+    private static string? Hash(string? text) => text is null ? null : Golden.Sha256(Encoding.UTF8.GetBytes(text));
+
+    private static void Apply(StarMapScreen map, JsonElement events)
+    {
+        foreach (var ev in events.EnumerateArray().Select(e => e.GetString()!))
+        {
+            if (ev.StartsWith("t:", StringComparison.Ordinal))
+                map.Input.Type(ev[2..]);
+            else
+            {
+                var keys = MenuKeyBindings.Of(ev[1..]);
+                if (ev[0] is '+' or '=')
+                    map.Input.KeyDown(keys);
+                if (ev[0] is '-' or '=')
+                    map.Input.KeyUp(keys);
+            }
+        }
+    }
+
+    [ContentTheory]
+    [MemberData(nameof(Scenarios))]
+    public void TheMapDoesWhatUqmsDoes(string name)
+    {
+        var sc = Recorded.EnumerateArray().Single(s => s.GetProperty("name").GetString() == name);
+        var map = NewScreen();
+        var ship = Point(sc.GetProperty("ship"));
+        (short X, short Y)? autopilot = sc.GetProperty("autopilot").ValueKind == JsonValueKind.Null
+            ? null : Point(sc.GetProperty("autopilot"));
+        bool quasi = sc.GetProperty("quasi").GetBoolean(), portal = sc.GetProperty("portal").GetBoolean();
+        var steps = sc.GetProperty("steps").EnumerateArray().ToList();
+        var after = sc.GetProperty("after").EnumerateArray().ToList();
+        Assert.Equal(steps.Count, after.Count);
+        for (int i = 0; i < steps.Count; ++i)
+        {
+            var step = steps[i];
+            var r = after[i];
+            long t = step.GetProperty("t").GetInt64();
+            Apply(map, step.GetProperty("events"));
+            var done = StarMapStep.None;
+            var sounds = new List<MenuSound>();
+            switch (step.GetProperty("kind").GetString())
+            {
+                case "open":
+                    map.Open(t, ship, autopilot, quasi, portal);
+                    sounds.AddRange(map.Sounds);
+                    break;
+                case "turn":
+                    done = map.Step(t);
+                    sounds.AddRange(map.Sounds);
+                    break;
+                case "abort":
+                    done = map.Close(t);
+                    sounds.AddRange(map.Sounds);
+                    break;
+            }
+            if (!map.IsOpen)
+                autopilot = map.Autopilot;   // GLOBAL (autopilot), kept to the next opening
+            string at = $"{name} step {i} ({step.GetProperty("kind").GetString()} {t} {step.GetProperty("events")})";
+            Assert.True(r.GetProperty("skipped").GetBoolean() == ((done & StarMapStep.Asleep) != 0), $"{at}: skipped");
+            Assert.True(r.GetProperty("open").GetBoolean() == map.IsOpen, $"{at}: open");
+            Assert.True(r.GetProperty("search").GetBoolean() == map.Searching, $"{at}: search");
+            Assert.True(Point(r.GetProperty("cursor")) == map.Cursor, $"{at}: cursor {map.Cursor}, UQM's {r.GetProperty("cursor")}");
+            Assert.True(Point(r.GetProperty("origin")) == map.Origin, $"{at}: origin {map.Origin}, UQM's {r.GetProperty("origin")}");
+            Assert.True(r.GetProperty("zoom").GetInt32() == map.Zoom, $"{at}: zoom {map.Zoom}");
+            var ap = r.GetProperty("autopilot");
+            Assert.True((ap.ValueKind == JsonValueKind.Null ? ((short, short)?)null : Point(ap)) == map.Autopilot,
+                $"{at}: autopilot {map.Autopilot}, UQM's {ap}");
+            Assert.True(r.GetProperty("title").GetString() == map.Title, $"{at}: title '{map.Title}', UQM's {r.GetProperty("title")}");
+            var msg = r.GetProperty("msg");
+            string? want = msg.ValueKind == JsonValueKind.Null ? null
+                : $"{msg[0].GetString()} {msg[1].GetInt32()} {msg[2].GetInt32()} {msg[3].GetInt32()}";
+            string? got = map.Message is { } m ? $"{Hash(m.Text)} {m.CursorPos} {m.ExPos} {(int)m.Flags}" : null;
+            Assert.True(want == got, $"{at}: message {got} ('{map.Message?.Text}'), UQM's {want}");
+            Assert.True(r.GetProperty("status").GetString() == Hash(map.Status), $"{at}: status '{map.Status}'");
+            var entry = r.GetProperty("entry");
+            want = entry.ValueKind == JsonValueKind.Null ? null
+                : $"{entry[0].GetString()} {entry[1].GetInt32()} {entry[2].GetBoolean()}";
+            got = map.SearchEntry is { } e ? $"{Hash(e.Text)} {e.Cursor} {e.JoystickMode}" : null;
+            Assert.True(want == got, $"{at}: search text {got} ('{map.SearchEntry?.Text}'), UQM's {want}");
+            var wantSounds = r.GetProperty("sounds").EnumerateArray().Select(s => s.GetString()).ToList();
+            var gotSounds = sounds.Select(s => s.ToString().ToLowerInvariant()).ToList();
+            Assert.True(wantSounds.SequenceEqual(gotSounds),
+                $"{at}: sounds [{string.Join(", ", gotSounds)}], UQM's [{string.Join(", ", wantSounds)}]");
+            Assert.True(r.GetProperty("clock").GetInt64() == map.WakeAt, $"{at}: clock {map.WakeAt}, UQM's {r.GetProperty("clock")}");
+        }
+        Assert.False(map.IsOpen);
+    }
+
+    [Fact]
+    public void TheKeysAreBoundAsMenuKeysBindsThem()
+    {
+        // menu.key's names in controls.h's order from KEY_MENU_UP, as MenuKeys' bits.
+        string[] names =
+        {
+            "up", "down", "left", "right", "select", "cancel", "special", "pageup", "pagedown", "home", "end",
+            "zoomin", "zoomout", "delete", "backspace", "editcancel", "search", "next",
+        };
+        var bindings = Golden.Load("starmap").GetProperty("bindings");
+        foreach (var key in bindings.EnumerateObject())
+        {
+            var want = key.Value.EnumerateArray().Aggregate(MenuKeys.None,
+                (k, n) => k | (MenuKeys)(1 << Array.IndexOf(names, n.GetString())));
+            Assert.True(want == MenuKeyBindings.Of(key.Name), $"{key.Name}: {MenuKeyBindings.Of(key.Name)}, menu.key's {want}");
+        }
+        Assert.Equal(bindings.EnumerateObject().Count(), MenuKeyBindings.Count);
+        Assert.Equal(MenuKeys.None, MenuKeyBindings.Of("a"));
+    }
+
+    [ContentFact]
+    public void TheClustersNamesAreAllDifferentSoTheSearchsOrderIsSettled()
+    {
+        // qsort isn't stable: UQM's order is settled only if no two stars compare equal.
+        var names = Loaded.Value.Names;
+        var pairs = Stars.Value.Stars.Select(s => (names.GameString(s.NamePostfix), s.NamePrefix)).ToList();
+        Assert.Equal(pairs.Count, pairs.Distinct().Count());
+        var clusters = Stars.Value.Stars.Select(s => s.NamePostfix).Distinct().Select(names.GameString).ToList();
+        Assert.Equal(clusters.Count, clusters.Distinct().Count());
+    }
+
+    [Fact]
+    public void TheDisplayMapsAsUqmsAtTheEdges()
+    {
+        var map = new StarMapScreen(StarMap.Load(DataDir), null!, null);
+        map.Open(0, (5000, 5000), null, false, false);
+        // The farthest zoom: the universe across the 242 by 227 pixels, its middle at (120, 113).
+        Assert.Equal(120, map.UniverseToDisplayX(4999));
+        Assert.Equal(113, map.UniverseToDisplayY(4999));
+        Assert.Equal(0, map.UniverseToDisplayX(0));
+        Assert.Equal(241, map.UniverseToDisplayX(9999));
+        Assert.Equal(226, map.UniverseToDisplayY(0));
+        Assert.Equal(0, map.UniverseToDisplayY(9999));
+        Assert.Equal(4999, map.DisplayToUniverseX(120));
+        Assert.Equal(20, map.DisplayToUniverseX(0));   // -120 * 10041 / 242, truncated toward zero, from 4999
+        Assert.Equal("175.2 : 145.0", StarMapScreen.Coordinates((1752, 1450)));
+        Assert.Equal("000.0 : 999.9", StarMapScreen.Coordinates((0, 9999)));
+    }
+}

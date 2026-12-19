@@ -10875,6 +10875,267 @@ def record_gameopt(uqm, exe, fonts_exe, strings_exe, package):
     return {"gameopt-screens": data}
 
 
+# ------------------------------------------------------------ the star map
+
+STARMAP_PROGRAM = os.path.join(HERE, "golden", "starmap.c")
+STARMAP_LINK = ["uqm/gameinp.c", "uqm/getchar.c", "uqm/starmap.c", "uqm/plandata.c", "uqm/globdata.c",
+                "libs/math/sqrt.c", "libs/strings/unicode.c"]
+# The menu keys in controls.h's order from KEY_MENU_UP (input.c's
+# menu_res_names from "up"): bit i of a key's mask.
+STARMAP_MENU_KEYS = ["up", "down", "left", "right", "select", "cancel", "special", "pageup", "pagedown", "home",
+                     "end", "zoomin", "zoomout", "delete", "backspace", "editcancel", "search", "next"]
+# A frame of the port's view at 60 Hz, in UQM's ticks (ONE_SECOND 840).
+STARMAP_FRAME = 14
+# The keys a character typed in the search comes with (SDL2: a key's own
+# event, then the text): those menu.key binds; a letter's key binds none.
+STARMAP_CHAR_KEYS = {" ": "Space", "/": "/"}
+
+
+def starmap_bindings(uqm):
+    """content/menu.key's keyboard bindings: {UQM key name: mask}."""
+    masks = {}
+    for line in uqm.read("content/menu.key").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "STRING:key " not in line:
+            continue
+        name = line.split("=")[0].strip().split(".")[0]
+        if name not in STARMAP_MENU_KEYS:
+            continue   # pause, exit, abort, debug, fullscreen: not the map's
+        key = line.split("STRING:key ", 1)[1].strip()
+        masks[key] = masks.get(key, 0) | (1 << STARMAP_MENU_KEYS.index(name))
+    return masks
+
+
+def starmap_steps(spec):
+    """A scenario's steps from its spec, a token a step (STARMAP_FRAME
+    ticks after the last, or N with a leading ~N:): "open" the map opens;
+    "abort" CHECK_ABORT; "." a frame with no keys; "wN" N of them; else a
+    frame's events, comma-separated: +Key a key goes down, -Key it comes
+    up, Key pressed and let go, T:text typed (a frame a character, each
+    with its key if menu.key binds it: '_' types a space). Keys by UQM's
+    names (menu.key's)."""
+    steps, t = [], 0
+
+    def add(kind, events, dt=STARMAP_FRAME):
+        nonlocal t
+        t += dt
+        steps.append({"kind": kind, "t": t, "events": events})
+    for tok in spec.split():
+        dt = STARMAP_FRAME
+        if tok.startswith("~"):
+            n, tok = tok[1:].split(":", 1)
+            dt = int(n)
+        if tok == "open":
+            add("open", [], dt)
+        elif tok == "abort":
+            add("abort", [], dt)
+        elif tok == ".":
+            add("turn", [], dt)
+        elif tok[0] == "w" and tok[1:].isdigit():
+            for _ in range(int(tok[1:])):
+                add("turn", [], dt)
+        elif tok.startswith("T:"):
+            for c in tok[2:].replace("_", " "):
+                key = STARMAP_CHAR_KEYS.get(c, c)
+                add("turn", [f"={key}", f"t:{c}"], dt)
+        elif tok.startswith("open,"):
+            add("open", tok.split(",")[1:], dt)
+        else:
+            events = []
+            for ev in tok.split(","):
+                events.append(ev if ev[0] in "+-" or ev.startswith("t:") else "=" + ev)
+            add("turn", events, dt)
+    return steps
+
+
+def starmap_scenarios():
+    """The star map driven by keys: taps and held keys (the gestalt
+    repeat speeding up), the edges, every zoom level and the re-centring,
+    the snap to a star and to the portal, the autopilot set, kept to the
+    next opening and cleared at the ship's own place, the search (whole
+    and partial names, a prefix, Tab and its wrap, no match, a text too
+    wide, the editing keys and the joystick alphabet, Escape), QuasiSpace,
+    a system, the keys held as the map opens, and the map closed at once
+    (CHECK_ABORT)."""
+    out = []
+
+    def add(name, spec, at=(5000, 5000), system=False, autopilot=None, quasi=False, portal=False):
+        out.append({"name": name, "system": system, "at": list(at), "autopilot": list(autopilot) if autopilot else None,
+                    "quasi": quasi, "portal": portal, "spec": spec, "steps": starmap_steps(spec)})
+    sol = SOL
+    add("open-close-at-sol", "open . Escape", at=sol)
+    add("taps-each-way", "open . Right . Right Right Right Up Up . Left Down Down Down . Escape")
+    add("hold-right-speeds-up", "open . +Right w60 -Right w3 +Up w40 -Up . Escape")
+    add("hold-two-keys-share-the-repeat", "open . +Down w12 +Left w20 -Down w10 -Left Right Right . Escape")
+    add("taps-while-held", "open . +Right w3 Up w3 Up w20 -Right Escape")
+    add("edges-bottom-left", "open . +Left w40 -Left . +Down w40 -Down . Escape", at=(100, 100))
+    add("edges-top-right", "open . +Right w40 -Right . +Up w40 -Up . Escape", at=(9900, 9900))
+    add("edges-zoomed-in", "open . PageUp w9 PageUp w9 PageUp w9 PageUp w9 +Left w160 -Left +Down w160 -Down . Escape",
+        at=(150, 120))
+    add("zoom-every-level", "open . PageUp w9 Right . PageUp w9 Up . PageUp w9 Left . PageUp w9 Down . PageUp w9 "
+        "PageDown w9 Right . PageDown w9 PageDown w9 PageDown w9 PageDown w9 Up . Escape")
+    add("zoom-keypad-and-held", "open . Keypad-+ w3 Keypad-+ w9 +PageUp w30 -PageUp . +Keypad-- w40 -Keypad-- . Escape")
+    add("zoom-and-move-together", "open . PageUp,Right w9 PageUp,+Up w30 -Up PageDown,Left w9 . Escape")
+    add("zoom-recentres", "open . PageUp w9 PageUp w9 PageUp w9 PageUp w9 +Right w140 -Right . +Up w140 -Up . Escape",
+        at=(3000, 3000))
+    add("snap-shared-pixel", "open . Right . Right . Right . PageUp w9 Left . Right . Escape", at=(8200, 2970))
+    add("snap-onto-and-off-stars", "open . Left Left Left . Down Down . Right . Escape", at=SOL)
+    add("autopilot-set-kept-and-reopened", "open . Right Right . Return . Escape ~42:open . Escape")
+    add("autopilot-moved", "open . Return . Up Up Up Return . Escape", autopilot=(6000, 4000))
+    add("autopilot-own-place-cleared", "open . Return . Escape", at=SOL)
+    add("autopilot-own-place-hyperspace-pixel", "open . Return . Escape", at=(5000, 5000))
+    add("autopilot-held-return", "open . +Return w12 -Return . Escape")
+    add("in-a-system", "open . Return . Escape ~28:open . Right Right Up . Return . Escape ~28:open . Left . Escape",
+        at=SOL, system=True)
+    add("search-sol", "open . / . T:sol w2 Return . Return . Escape")
+    add("search-f6-sol-whole", "open . F6 . T:SOL . Tab . Tab . Return . Escape", at=(8000, 8000))
+    add("search-partial-and-tab-wraps", "open . / . T:al w2 " + "Tab . " * 12 + "Return . Escape")
+    add("search-cluster-then-within", "open . / . T:cent . Tab . Tab . Tab . Tab . Return . Escape")
+    add("search-prefix", "open . / . T:be_cen . Tab . Return w2 / . T:a_cra . Tab . Tab . Escape . Escape")
+    add("search-singular-with-a-prefix", "open . / . T:alpha_sol . Tab . Escape . Escape")
+    add("search-spaces", "open . / . T:__sol . Backspace Backspace Backspace T:sol_ . Tab . Escape . Escape")
+    add("search-no-match-and-tab", "open . / . Tab . T:xyz . Tab . Escape . Escape")
+    add("search-too-wide", "open . / . T:qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq . Backspace . Tab . Escape . Escape")
+    add("search-editing-keys", "open . / . T:sxol . Left Left Backspace . Home . Delete T:s . End . Left Delete . "
+        "Right T:l . Return . Escape")
+    add("search-joystick", "open . / . Up . Up . Down . Right Down . Down . PageUp . Down . Home PageDown . Up . "
+        "Return . Escape")
+    add("search-held-backspace", "open . / . T:sololololololol . +Backspace w50 -Backspace . Escape . Escape")
+    add("search-select-with-a-character", "open . / . T:so ~0:t:l,Return w3 Escape")
+    add("search-escape-returns-cursor", "open . Right Right . / . T:sol . Tab . Escape . . Escape")
+    add("search-space-and-slash-typed", "open . / . T:/_ . Escape . Space")
+    add("search-then-keys", "open . / . T:sol . Return +Right w10 -Right . Escape")
+    add("quasispace", "open . Left Left Left . Down Down . PageUp w9 Up Up Up . / . Return . Escape",
+        at=(5000, 5000), quasi=True, portal=True)
+    add("quasispace-portal-closed", "open . Right . +Up w20 -Up . Escape", at=(5000, 5000), quasi=True)
+    add("portal-in-hyperspace", "open . Right . Left . Return . Escape", at=(450, 6380), portal=True)
+    add("keys-held-as-it-opens", "open,+Right,+Up w12 -Right,-Up Right . Escape")
+    add("keys-held-as-it-opens-quasispace", "open,+Right w12 -Right . Escape", quasi=True)
+    add("abort-in-the-map", "open . +Right w5 -Right . abort")
+    add("abort-in-the-search", "open . Right . / . T:sol w2 abort")
+    add("letters-in-the-map", "open . T:sol . / . T:x . Escape . Escape")
+    add("long-session", "open . " + "+Left w25 -Left . PageUp w9 +Down w25 -Down . Return . " * 3
+        + "PageDown w9 PageDown w9 PageDown w9 Escape ~28:open . / . T:cr . Tab . Tab . Return . Return . Escape")
+    return out
+
+
+def tiny_font_glyphs(fonts_exe, strings_exe, package):
+    """The tiny font's characters' metrics as golden/gameopt.c reads them:
+    "CHAR:DISPWIDTH:DISPHEIGHT:HOTY ..."."""
+    import zipfile
+    with zipfile.ZipFile(package) as z, tempfile.TemporaryDirectory() as tmp:
+        index_file = os.path.join(tmp, "uqm.rmp")
+        with open(index_file, "wb") as f:
+            f.write(z.read("uqm.rmp"))
+        path = read_resource_index(strings_exe, index_file)["font.tiny"][1]
+        for n in z.namelist():
+            if n.startswith(path + "/") and not n.endswith("/") and "/" not in n[len(path) + 1:]:
+                local = os.path.join(tmp, n)
+                os.makedirs(os.path.dirname(local), exist_ok=True)
+                with open(local, "wb") as f:
+                    f.write(z.read(n))
+        case_file = os.path.join(tmp, "fonts.txt")
+        with open(case_file, "w") as f:
+            f.write(f"font {path} {os.path.join(tmp, path)}\n")
+        lines = subprocess.run([fonts_exe, case_file], capture_output=True, text=True, check=True).stdout.splitlines()
+    if len(lines) != 1:
+        raise RuntimeError("starmap: the tiny font didn't load")
+    return " ".join(f"{g[0]}:{g[5]}:{g[6]}:{g[4]}" for g in json.loads(lines[0])["glyphs"])
+
+
+def record_starmap(uqm, exe, fonts_exe, strings_exe, package):
+    """UQM's star map driven by keys (golden/starmap.c): each scenario's
+    steps, and the map's state after each. The game strings, the joystick
+    alphabet and the tiny font's metrics are read from the content; the
+    words the map shows are kept as hashes (they're the content's)."""
+    import hashlib
+    tables = read_string_tables(strings_exe, package, lambda key: key in ("text.starcon", GAMEOPT_JOYALPHA))
+    strings = [bytes.fromhex(data)[:-1] if length else b"" for length, data in tables["text.starcon"][1]]
+    joy = [bytes.fromhex(data)[:-1] if length else b"" for length, data in tables[GAMEOPT_JOYALPHA][1]]
+    glyphs = tiny_font_glyphs(fonts_exe, strings_exe, package)
+    masks = starmap_bindings(uqm)
+
+    def sha(h):
+        return None if h is None else hashlib.sha256(bytes.fromhex(h)).hexdigest()
+
+    def c_events(events):
+        out = []
+        for ev in events:
+            if ev.startswith("t:"):
+                out += [f"c:{ord(c):x}" for c in ev[2:]]
+            else:
+                out.append(ev[0] + str(masks.get(ev[1:], 0)))
+        return " ".join(out)
+    scenarios = []
+    for sc in starmap_scenarios():
+        lines = [str(len(strings)), *(s.hex() or "-" for s in strings), *(j.hex() or "-" for j in joy), glyphs]
+        ap = sc["autopilot"] or [-1, -1]
+        lines.append(f"{1 if sc['system'] else 0} {sc['at'][0]} {sc['at'][1]} {ap[0]} {ap[1]} "
+                     f"{3 if sc['quasi'] else 0} {1 if sc['portal'] else 0}")
+        lines += [f"{s['kind']} {s['t']} {c_events(s['events'])}".rstrip() for s in sc["steps"]]
+        lines.append("end")
+        out = subprocess.run([exe], input="\n".join(lines) + "\n", capture_output=True, text=True)
+        if out.returncode:
+            raise RuntimeError(f"starmap {sc['name']} ({out.returncode}): {out.stdout[-300:]}{out.stderr}")
+        rows = [json.loads(x) for x in out.stdout.splitlines()]
+        head, rows = rows[0], rows[1:]
+        if len(rows) != len(sc["steps"]):
+            raise RuntimeError(f"starmap {sc['name']}: {len(rows)} records for {len(sc['steps'])} steps")
+        for r in rows:
+            r["title"] = None if r["title"] is None else bytes.fromhex(r["title"]).decode()
+            r["msg"] = None if r["msg"] is None else [sha(r["msg"][0]), *r["msg"][1:]]
+            r["status"] = sha(r["status"])
+            r["entry"] = None if r["entry"] is None else [sha(r["entry"][0]), *r["entry"][1:]]
+        del sc["spec"]
+        scenarios.append(sc | {"ship": head["ship"], "after": rows})
+    data = header(uqm, ["tools/extract/golden/starmap.c", "src/uqm/planets/pstarmap.c", "src/uqm/gameinp.c",
+                        "src/uqm/getchar.c", "src/uqm/starmap.c", "src/uqm/plandata.c", "src/uqm/sis.c",
+                        "src/libs/graphics/font.c", "src/libs/input/sdl/input.c", "src/libs/input/sdl/vcontrol.c",
+                        "content/menu.key"], [
+        "UQM 0.8.0's star map (pstarmap.c's StarMap, with gameinp.c's "
+        "repeat and getchar.c's DoTextEntry for the search) driven by keys, "
+        "recorded by tools/extract/golden/starmap.c, with nothing drawn: the "
+        "game strings (text.starcon), the joystick alphabet (text.joyalpha) "
+        "and the tiny font's characters (the message box's width check) read "
+        f"from the official content package (SHA-256 {CONTENT_SHA256}) but "
+        "not kept.",
+        "Each scenario: system (the ship in a system: at is its star, "
+        "CurStarDescPtr), at (the ship's universe place, or the star's), "
+        "autopilot (GLOBAL (autopilot) as it starts, null none), quasi "
+        "(ARILOU_SPACE_SIDE 3: QuasiSpace, else 0), portal (ARILOU_SPACE), "
+        "ship (the ship's place as the map has it: LOGX_TO_UNIVERSE of the "
+        "log place set from at). steps: each {kind, t, events}: kind open "
+        "(StarMap called), turn (a frame) or abort (CHECK_ABORT set, then a "
+        "frame); t its time in ticks (840 a second); events in order before "
+        "the frame: +Key a key goes down, -Key one comes up, =Key one "
+        "pressed and let go, by UQM's key names (content/menu.key binds them "
+        "to menu keys); t:TEXT characters typed (SDL2's text input).",
+        "The input: each menu key a count of the keys holding it with a "
+        "frame-start bit (vcontrol.c), zeroed by TFB_ResetControls and the "
+        "character mode's changes; each frame one turn of DoInput's loop at "
+        "the step's time, unless the map is still sleeping (its last turn's "
+        "SleepThread or SleepThreadUntil past the step's time): then the "
+        "keys are taken and the step is skipped.",
+        "after: for each step, the state when the next step was asked for "
+        "(or when the map had closed): skipped (no turn), open, search, "
+        "cursor, origin (universe units), zoom, autopilot (null none), "
+        "title (DrawHyperCoords' words, null none drawn since the map "
+        "opened), msg ([SHA-256 of the message box's words, CurPos, ExPos, "
+        "the DSME flags]; null none drawn since the map opened, or "
+        "DrawSISMessage (NULL) as it closed), status (SHA-256 of the status "
+        "line's words, null as msg), entry ([SHA-256 of the search's text, "
+        "its CursorPos, JoystickMode] while it's on), sounds (the menu "
+        "sounds played: move, success, failure) and clock (the time then). "
+        "The words are content, so they're hashed (UTF-8).",
+        "bindings: content/menu.key's keyboard lines, each key's menu keys "
+        "(by menu.key's names).",
+    ])
+    data["bindings"] = {key: [STARMAP_MENU_KEYS[i] for i in range(len(STARMAP_MENU_KEYS)) if mask >> i & 1]
+                        for key, mask in sorted(masks.items())}
+    data["scenarios"] = scenarios
+    return data
+
+
 # ------------------------------------------------------------ the presentation player
 
 PRESENTATION_PROGRAM = os.path.join(HERE, "golden", "presentation.c")
@@ -12382,6 +12643,9 @@ def main():
         if args.content:
             build(uqm, GAMEOPT_PROGRAM, GAMEOPT_LINK, gameopt, libs=["-lm", "-Wl,--wrap=WaitForAnyButton"],
                   includes=[os.path.join(HERE, "golden")])
+        starmap = os.path.join(build_dir, "starmap")
+        if args.content:
+            build(uqm, STARMAP_PROGRAM, STARMAP_LINK, starmap, libs=["-Wl,--wrap=DoInput"])
         presentation = os.path.join(build_dir, "presentation")
         if args.content:
             build(uqm, PRESENTATION_PROGRAM, PRESENTATION_LINK, presentation, extra=[UIO_FILES, SDL_STANDIN],
@@ -12463,6 +12727,7 @@ def main():
                      ("screens", lambda: record_screens(uqm, screens, outfit, strings, args.content)),
                      ("encounter-screens", lambda: record_encounter(uqm, encounter, strings, args.content)),
                      ("gameopt", lambda: record_gameopt(uqm, gameopt, fonts, strings, args.content)),
+                     ("starmap", lambda: record_starmap(uqm, starmap, fonts, strings, args.content)),
                      ("presentation", lambda: record_presentation(uqm, presentation, strings, args.content)),
                      ("credits", lambda: record_credits(uqm, credits, strings, fonts, args.content)),
                      ("report", lambda: record_report(uqm, report, strings, args.content)),

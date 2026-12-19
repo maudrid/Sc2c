@@ -41,7 +41,8 @@ public sealed class Names
     public static Names Load(ContentPackage package) => new(GameStrings.Load(package));
 
     /// <summary>GetClusterName: the star's name, its prefix (Alpha, Beta…) if it has one, then its constellation.</summary>
-    public string Cluster(Star star) => Made(("cluster", star.Number, 0, 0, 0), () => MakeCluster(star));
+    // Kept by the star's place too: QuasiSpace's stars are numbered from 0 as hyperspace's are.
+    public string Cluster(Star star) => Made(("cluster", star.Number, star.X, star.Y, 0), () => MakeCluster(star));
 
     private string MakeCluster(Star star)
     {
