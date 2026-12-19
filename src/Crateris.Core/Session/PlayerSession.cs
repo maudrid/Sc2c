@@ -564,6 +564,7 @@ public sealed partial class PlayerSession
             _seenActivity[s.Id] = s.Activity;
             Log($"Saw {s.Id} {s.Activity} at frame {snapshot.Frame}");
         }
+        NoteAutopilots(snapshot);
         Entries.Observe(snapshot);
         if (RescueOffer is { } wreck && snapshot.Ships.FirstOrDefault(s => s.Id == wreck) is not { Wrecked: true })
             RescueOffer = null;   // revived (by anyone), or gone
@@ -677,8 +678,10 @@ public sealed partial class PlayerSession
         ShipInput input;
         if (_script != null)
         {
-            input = _script.Next(out var press, out bool give, out bool pause, out bool quit, out string? typed);
+            input = _script.Next(out var press, out bool give, out bool pause, out bool quit, out string? typed, out var map);
             _pausePressed |= pause;
+            if (map is not null)
+                SendStarMap(map);   // the star map's messages (stage 6b item 2), until the map (items 3 and 7)
             if (typed is not null)
                 PressName(null, typed);   // into the Settings' name (stage 6a item 8)
             if (give)
@@ -2096,6 +2099,8 @@ public sealed partial class PlayerSession
             {
                 lines.Add($"You: {Where(me)}");
                 lines.Add($"Fuel {me.Fuel / 100.0:0.00} / {me.FuelCapacity / 100}");
+                if (AutopilotWords() is { } autopilot)
+                    lines.Add(autopilot);   // the message box's words (stage 6b item 2), drawn blinking there in item 6
                 if (me.Hold is { } h)
                     lines.Add($"Crew {h.Crew}, landers {h.Landers}, minerals {h.MineralMass} / {h.StorageCapacity}, bio {h.BioData}, {h.ResourceUnits} RU, {h.Credits} Cr");
                 if (MyLander is { } l)

@@ -333,21 +333,30 @@ public class AutopilotTests
     }
 
     [ContentFact]
-    public void TheStartOptionSetsItInFlightOnly()
+    public void TheStartOptionSetsItInFlightAndFromOrbitLeavesOrbitAsTheMapsClosingDoes()
     {
         var systems = SystemGroupTests.Systems.Value;
         var host = HostSession.New(new GameSettings(), NewGameData.Load(Path.Combine(AppContext.BaseDirectory, "data"), systems.Map),
             "h", "Host", systems, TestContent.Shapes);
         var world = host.World;
         var to = StarAt(world, Destination);
+        // From orbit (stage 6b item 2, reading (fy)): set, and out of orbit as the star map's closing takes it.
         world.PutInOrbit("h", Sol, Mars);
-        Assert.Throws<InvalidOperationException>(() => host.StartAutopilot(to.X, to.Y));
-        Assert.Null(world.Host.Ship.Flight.Autopilot);
+        Assert.Equal($"Starting on the autopilot to {to.X}:{to.Y}, leaving orbit", host.StartAutopilot(to.X, to.Y));
+        Assert.Equal(to, world.Host.Ship.Flight.Autopilot);
+        Assert.Equal(Activity.InnerSystem, world.Host.Ship.Activity);
         world.PutInSystem("h", Sol);
         Assert.Equal($"Starting on the autopilot to {to.X}:{to.Y}", host.StartAutopilot(to.X, to.Y));
         Assert.Equal(to, world.Host.Ship.Flight.Autopilot);
         var sol = StarAt(world, Sol);
         Assert.Equal($"Not starting on the autopilot: {sol.X}:{sol.Y} is where the ship is", host.StartAutopilot(sol.X, sol.Y));
+        Assert.Null(world.Host.Ship.Flight.Autopilot);
+        Assert.Throws<ArgumentOutOfRangeException>(() => host.StartAutopilot(10000, 5));
+        // Refused as the host's checks refuse a star map's: here the lander down.
+        world.PutInOrbit("h", Sol, Earth, 1);
+        Assert.Equal(DispatchRefusal.None, world.Dispatch("h", 500, 150));
+        var e = Assert.Throws<InvalidOperationException>(() => host.StartAutopilot(to.X, to.Y));
+        Assert.Equal("the host is in Planetside: the autopilot is refused (LanderDown)", e.Message);
         Assert.Null(world.Host.Ship.Flight.Autopilot);
     }
 }

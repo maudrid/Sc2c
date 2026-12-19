@@ -129,6 +129,14 @@ rebinds a key and sets the name, the port and UPnP off, written to its
 file; its game hosted from the menu listens on that port, UPnP off, under
 that name; a --host run with that file and --port, --no-upnp and --name
 uses the command line's, the file unchanged.
+
+The autopilot on the wire (stage 6b item 2): a host in QuasiSpace (no
+groups there to meet anyone) and guest J, whose script sends the star
+map's messages (the map opened, the autopilot set to a point nearby, the
+map closed: until 6b item 7's map); J flies to the point and its
+autopilot ends there, J and the host both seeing it come and go; J sets
+one far off and leaves on its way, AUTO-PILOT in its status, the host
+saving it with J's ship.
 """
 
 import json
@@ -1373,6 +1381,50 @@ def main():
           < v3l.index("The game is over: the main menu")
           and "The host closed the game." not in v3l and rv3["menu"]["visits"] == 1,
           "V3's credits ran on once the host had gone back to its menu, then its Select ended them: back at its main menu")
+
+    # The autopilot on the wire (stage 6b item 2): in QuasiSpace, where no
+    # group comes to meet anyone, guest J's script sends its star map's
+    # messages (the map opened, the autopilot set to a point nearby, the map
+    # closed), and J flies there and the autopilot ends; then J sets one far
+    # off and leaves on its way. The host takes each message, and both see
+    # the autopilot come and go; the host's save keeps J's last.
+    save16 = os.path.join(out, "save16.json")
+    host16 = start(out, "host16", "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
+                   "--save", save16, "--start-quasispace", "4300:4300", "--quit-after", "720")
+    hosting16 = wait_for_log(out, "host16", "Hosting on port")
+    guestj = start(out, "guest-j", "--join", f"127.0.0.1:{PORT}", "--name", "J", "--id", "guest-j",
+                   "--script", "none:96,starmap:open,autopilot:4320:4280,starmap:close,none:200,autopilot:4300:3900,none:48",
+                   "--quit-after", "540")
+    for proc in (host16, guestj):
+        proc.wait(timeout=120)
+    h16, rj = report(out, "host16"), report(out, "guest-j")
+    hl16 = [line.split("] ", 1)[1] for line in h16["log"]]
+    jl = [line.split("] ", 1)[1] for line in rj["log"]]
+
+    def seen(lines, what):
+        """The ship's place in the first line starting with WHAT ("..., the ship at X:Y"), or None."""
+        line = next((l for l in lines if l.startswith(what)), None)
+        return tuple(int(n) for n in line.rsplit(" ", 1)[1].split(":")) if line else None
+
+    check(hosting16 and rj.get("welcome") == "Joined"
+          and jl.index("Star map: the star map opened") < jl.index("Star map: the autopilot set to 4320:4280")
+          < jl.index("Star map: the star map closed")
+          and hl16.index("guest-j opened the star map") < hl16.index("guest-j set the autopilot to 4320:4280")
+          < hl16.index("guest-j closed the star map") and "guest-j set the autopilot to 4300:3900" in hl16
+          and not any("star map refused" in l or "message is bad" in l for l in hl16),
+          "J's star map messages reached the host in order and were taken")
+    j_off, h_off = seen(jl, "Saw guest-j's autopilot off"), seen(hl16, "Saw guest-j's autopilot off")
+    check(seen(jl, "Saw guest-j's autopilot set to 4320:4280") is not None
+          and seen(hl16, "Saw guest-j's autopilot set to 4320:4280") is not None
+          and j_off is not None and h_off is not None and abs(j_off[0] - 4320) <= 2 and abs(j_off[1] - 4280) <= 2,
+          f"J flew to its autopilot's point and the autopilot ended there, both J and the host seeing it (J at {j_off})")
+    with open(save16) as f:
+        j_saved = next((p for p in json.load(f).get("players", []) if p.get("id") == "guest-j"), None)
+    check(guestj.returncode == 0 and rj.get("autopilot_words") == "AUTO-PILOT"
+          and rj.get("autopilots", {}).get("guest-j") == [4300, 3900]
+          and seen(hl16, "Saw guest-j's autopilot set to 4300:3900") is not None
+          and j_saved is not None and j_saved["flight"].get("autopilot") == [4300, 3900],
+          "J's second autopilot was on as it left (AUTO-PILOT in its status), the host saw it and saved it")
 
     print(f"\nlogs and reports in {out}")
     if failures:

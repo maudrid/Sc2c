@@ -30,13 +30,16 @@ namespace Crateris.Core.Session;
 /// the host loads in the session: stage 6a item 4). type:TEXT types TEXT
 /// into the name the in-game Settings have up as its frame starts (stage
 /// 6a item 8: no commas or colons in it), the menu keys' select and cancel
-/// then keeping or leaving it.
+/// then keeping or leaving it. starmap:open, starmap:close, autopilot:X:Y
+/// (universe units) and autopilot:clear send the star map's messages to
+/// the host as their frame starts (stage 6b item 2, until 6b items 3 and 7
+/// make the map), one frame each, nothing held.
 /// </summary>
 public sealed class InputScript
 {
     /// <summary>One step: input held for some frames; a menu key is pressed once as the step starts.</summary>
     public sealed record Step(int Frames, ShipInput Input, MenuKey? Key = null, bool Give = false, bool Pause = false, bool Quit = false,
-        int? WaitGuests = null, bool WaitIntro = false, string? Typed = null);
+        int? WaitGuests = null, bool WaitIntro = false, string? Typed = null, World.StarMapMessage? Map = null);
 
     /// <summary>How many guests the game has, for guests:N steps (the host's game sets it); none if not set, so they wait for ever.</summary>
     public Func<int>? Guests { get; set; }
@@ -80,6 +83,31 @@ public sealed class InputScript
                 if (!int.TryParse(kv[1], out int wait) || wait < 1)
                     throw new ArgumentException($"An intro step is intro:N, N its frames (at least one), not '{part}'");
                 steps.Add(new Step(wait, ShipInput.None, WaitIntro: true));
+                continue;
+            }
+            // The star map's messages (stage 6b item 2), until the map (6b items 3 and 7): starmap:open and starmap:close,
+            // autopilot:X:Y (universe units) and autopilot:clear, each a frame.
+            if (kv.Length == 2 && kv[0].Trim() == "starmap")
+            {
+                var map = kv[1].Trim() switch
+                {
+                    "open" => World.StarMapMessage.Opened,
+                    "close" => World.StarMapMessage.Closed,
+                    _ => throw new ArgumentException($"A starmap step is starmap:open or starmap:close, not '{part}'"),
+                };
+                steps.Add(new Step(1, ShipInput.None, Map: map));
+                continue;
+            }
+            if (kv[0].Trim() == "autopilot")
+            {
+                if (kv.Length == 2 && kv[1].Trim() == "clear")
+                    steps.Add(new Step(1, ShipInput.None, Map: World.StarMapMessage.Clear));
+                else if (kv.Length == 3 && int.TryParse(kv[1], out int x) && int.TryParse(kv[2], out int y)
+                         && World.StarMapMessage.InUniverse(x, y))
+                    steps.Add(new Step(1, ShipInput.None, Map: World.StarMapMessage.Set(x, y)));
+                else
+                    throw new ArgumentException(
+                        $"An autopilot step is autopilot:X:Y (0 to {Uqm.Units.MaxXUniverse}:{Uqm.Units.MaxYUniverse}) or autopilot:clear, not '{part}'");
                 continue;
             }
             if (kv.Length == 2 && kv[0].Trim() == "type")
@@ -165,19 +193,24 @@ public sealed class InputScript
         Next(out press, out give, out pause, out quit, out _);
 
     /// <summary>The next frame's input, as <see cref="Next(out MenuKey?, out bool, out bool, out bool)"/>, and the text its step types.</summary>
-    public ShipInput Next(out MenuKey? press, out bool give, out bool pause, out bool quit, out string? typed)
+    public ShipInput Next(out MenuKey? press, out bool give, out bool pause, out bool quit, out string? typed) =>
+        Next(out press, out give, out pause, out quit, out typed, out _);
+
+    /// <summary>The next frame's input, as <see cref="Next(out MenuKey?, out bool, out bool, out bool, out string?)"/>, and the star map message its step sends.</summary>
+    public ShipInput Next(out MenuKey? press, out bool give, out bool pause, out bool quit, out string? typed, out World.StarMapMessage? map)
     {
         press = null;
         give = false;
         pause = false;
         quit = false;
         typed = null;
+        map = null;
         Skip();
         if (_step >= _steps.Count)
             return ShipInput.None;
         var step = _steps[_step];
         if (_frame++ == 0)
-            (press, give, pause, quit, typed) = (step.Key, step.Give, step.Pause, step.Quit, step.Typed);
+            (press, give, pause, quit, typed, map) = (step.Key, step.Give, step.Pause, step.Quit, step.Typed, step.Map);
         return step.Input;
     }
 

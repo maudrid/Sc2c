@@ -303,21 +303,27 @@ public sealed class HostSession
 
     /// <summary>
     /// --start-autopilot (testing, stage 6b item 1): the host's ship's
-    /// autopilot set to a universe point of its space, as the star map sets
-    /// one (<see cref="GameWorld.SetAutopilot"/>: at the ship's own place
-    /// it's a clear). Only in flight, in hyperspace, QuasiSpace or a system
-    /// (InvalidOperationException: from orbit the map's leaving orbit is
-    /// 6b item 2's); ArgumentOutOfRangeException for a point outside the
-    /// universe.
+    /// autopilot set to a universe point of its space as the star map's
+    /// Enter and closing set one (stage 6b item 2: <see cref="OnStarMap"/>'s
+    /// Set then Closed, the host's checks: at the ship's own place it's a
+    /// clear; from orbit the closing leaves orbit, reading (fy)).
+    /// InvalidOperationException for a refusal (not in flight or orbit, the
+    /// lander down, ...); ArgumentOutOfRangeException for a point outside
+    /// the universe.
     /// </summary>
     public string StartAutopilot(short x, short y)
     {
-        var host = World.Host.Ship;
-        if (host.Activity is not (Activity.Hyperspace or Activity.OuterSystem or Activity.InnerSystem))
-            throw new InvalidOperationException($"the host is in {host.Activity}, not in flight");
-        return World.SetAutopilot(HostId, x, y)
-            ? $"Starting on the autopilot to {x}:{y}"
-            : $"Not starting on the autopilot: {x}:{y} is where the ship is";
+        if (!StarMapMessage.InUniverse(x, y))
+            throw new ArgumentOutOfRangeException(nameof(x), $"{x}:{y} is outside the universe");
+        var activity = World.Host.Ship.Activity;
+        var refusal = World.OnStarMap(HostId, StarMapMessage.Set(x, y));
+        if (refusal != StarMapRefusal.None)
+            throw new InvalidOperationException($"the host is in {activity}: the autopilot is refused ({refusal})");
+        bool set = World.Host.Ship.Flight.Autopilot is not null;
+        World.OnStarMap(HostId, StarMapMessage.Closed);
+        return !set ? $"Not starting on the autopilot: {x}:{y} is where the ship is"
+            : activity == Activity.Orbit ? $"Starting on the autopilot to {x}:{y}, leaving orbit"
+            : $"Starting on the autopilot to {x}:{y}";
     }
 
     // Whether --start-at put the host in hyperspace (--start-encounter's group comes there).
@@ -1060,6 +1066,57 @@ public sealed class HostSession
         string name = World.Story?.Rules.Devices.All.ElementAtOrDefault(device)?.Name ?? $"device {device}";
         Logged?.Invoke($"{id} used the {name}: {outcome}");
         return outcome;
+    }
+
+    /// <summary>
+    /// A guest's star map message (stage 6b item 2, protocol 53): refused
+    /// for another game than the host's (sent before a load), a peer not in
+    /// the game and a message that doesn't decode, else taken as the host's
+    /// own are (<see cref="OnStarMap"/>). Nothing is answered: the snapshot
+    /// shows the autopilot.
+    /// </summary>
+    public StarMapRefusal GuestStarMap(long peer, byte[] data, int game = 0)
+    {
+        if (game != Game)
+            return StarMapRefusal.OtherGame;
+        if (!_peers.TryGetValue(peer, out var id))
+            return StarMapRefusal.NotInGame;
+        StarMapMessage message;
+        try
+        {
+            message = StarMapMessage.Decode(data);
+        }
+        catch (InvalidDataException e)
+        {
+            Logged?.Invoke($"{id}'s star map message is bad: {e.Message}");
+            return StarMapRefusal.BadMessage;
+        }
+        return OnStarMap(id, message);
+    }
+
+    /// <summary>
+    /// A player's star map message, the host's own through here too: checked
+    /// and acted on by the world (<see cref="GameWorld.OnStarMap"/>), logged.
+    /// </summary>
+    public StarMapRefusal OnStarMap(string id, StarMapMessage message)
+    {
+        bool inOrbit = World.Find(id)?.Ship.Activity == Activity.Orbit;
+        var refusal = World.OnStarMap(id, message);
+        bool leftOrbit = inOrbit && World.Find(id)?.Ship.Activity != Activity.Orbit;
+        string what = message.Kind switch
+        {
+            StarMapMessageKind.Opened => "opened the star map",
+            StarMapMessageKind.Closed => "closed the star map",
+            StarMapMessageKind.Clear => "cleared the autopilot",
+            _ => World.Find(id)?.Ship.Flight.Autopilot is null && refusal == StarMapRefusal.None
+                ? $"set the autopilot to {message.X}:{message.Y}, its own place: cleared"
+                : $"set the autopilot to {message.X}:{message.Y}",
+        };
+        if (refusal != StarMapRefusal.None)
+            Logged?.Invoke($"{id}'s star map refused ({refusal}): {message}");
+        else
+            Logged?.Invoke($"{id} {what}" + (leftOrbit ? ", leaving orbit on the autopilot" : ""));
+        return refusal;
     }
 
     /// <summary>A guest drops a unit of cargo overboard (anything wrong is ignored).</summary>

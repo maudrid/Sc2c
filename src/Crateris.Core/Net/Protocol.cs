@@ -274,7 +274,15 @@ public static class Protocol
     /// the game menu opens, not only docked; a starbase drawing's
     /// FlagshipName says which of its two places it draws
     /// (<see cref="Starbase.ScreenOp.InStatusArea"/>).
-    public const int Version = 52;
+    /// 53: the autopilot on the wire (stage 6b item 2): a player's star map
+    /// messages (StarMap, reliable, with the load's number: the map opened
+    /// or closed, the autopilot set to a point or cleared,
+    /// <see cref="World.StarMapMessage"/>), which the host checks
+    /// (<see cref="World.GameWorld.OnStarMap"/>), answering nothing (the
+    /// snapshot shows what came of it); each ship's snapshot carries its
+    /// autopilot (<see cref="World.ShipSnapshot.Autopilot"/>, two numbers
+    /// after the portal's).
+    public const int Version = 53;
     public const int DefaultPort = 24642;
 
     /// <summary>

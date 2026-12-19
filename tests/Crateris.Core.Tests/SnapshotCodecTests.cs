@@ -85,7 +85,15 @@ public class SnapshotCodecTests
             Enumerable.Range(0, ShipHold.Categories).Select(_ => AnyCount(r)).ToArray(), AnyCount(r), (LanderUpgrades)r.Next(128),
             (uint)r.NextInt64(0, uint.MaxValue + 1L), r.Next(3) == 0 ? 0 : r.Next(int.MaxValue),
             r.Next(3) == 0 ? 0 : (uint)r.NextInt64(0, uint.MaxValue + 1L)))
-        with { ShipName = AnyName(r), CaptainName = AnyName(r), Wrecked = r.Next(4) == 0 };
+        with { ShipName = AnyName(r), CaptainName = AnyName(r), Wrecked = r.Next(4) == 0, Autopilot = AnyAutopilot(r) };
+
+    // An autopilot (stage 6b item 2): none, or a point of the universe, its corners too.
+    private static (short X, short Y)? AnyAutopilot(Random r) => r.Next(3) switch
+    {
+        0 => null,
+        1 => ((short)(r.Next(2) * 9999), (short)(r.Next(2) * 9999)),
+        _ => ((short)r.Next(10000), (short)r.Next(10000)),
+    };
 
     private static WorldSnapshot AnySnapshot(Random r, long frame) => new WorldSnapshot(frame, AnyInt(r), AnyInt(r), AnyInt(r),
         Enumerable.Range(0, r.Next(5)).Select(i => AnyShip(r, "p" + r.Next(6))).DistinctBy(s => s.Id).ToArray(),
@@ -106,7 +114,7 @@ public class SnapshotCodecTests
         {
             0 => AnyShip(r, sh.Id),
             1 => sh with { Hold = r.Next(2) == 0 ? null : new HoldSnapshot(r.Next(50), 1, 500, new int[8], r.Next(50)) },
-            2 => sh with { Name = AnyText(r), Entry = null, ShipName = r.Next(2) == 0 ? sh.ShipName : AnyName(r) },
+            2 => sh with { Name = AnyText(r), Entry = null, ShipName = r.Next(2) == 0 ? sh.ShipName : AnyName(r), Autopilot = AnyAutopilot(r) },
             9 when sh.IsHost => sh with
             {
                 Fleet = sh.Fleet is { Ships.Count: > 0 } f && r.Next(2) == 0

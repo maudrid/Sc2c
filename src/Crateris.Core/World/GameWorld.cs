@@ -60,7 +60,9 @@ public enum JoinResult
 /// fields then give), and PortalCounter, PortalX and PortalY its
 /// spawner's portal while it's open (the counter its elements were last
 /// made with, as drawn, <see cref="SpawnedPortal.Shown"/>; 0 for none; its
-/// place in hyperspace, universe units).
+/// place in hyperspace, universe units). Autopilot: the ship's autopilot's
+/// point (stage 6b item 2, protocol 53: <see cref="Hyperspace.HyperFlight.Autopilot"/>),
+/// or none, for its player's AUTO-PILOT words and later their map.
 /// Clients generate systems themselves from the star number.
 /// </summary>
 public sealed record ShipSnapshot(
@@ -75,7 +77,8 @@ public sealed record ShipSnapshot(
     short ViewX = Crateris.Core.Hyperspace.HyperFlight.CenterX, short ViewY = Crateris.Core.Hyperspace.HyperFlight.CenterY,
     StarEntryState? Entry = null, HoldSnapshot? Hold = null,
     string? ShipName = null, string? CaptainName = null, ModulesState? Modules = null, bool Wrecked = false,
-    FleetSnapshot? Fleet = null, int ArilouSide = 0, int PortalCounter = 0, int PortalX = 0, int PortalY = 0)
+    FleetSnapshot? Fleet = null, int ArilouSide = 0, int PortalCounter = 0, int PortalX = 0, int PortalY = 0,
+    (short X, short Y)? Autopilot = null)
 {
     /// <summary>In QuasiSpace (ARILOU_SPACE_SIDE 2 or 3, stage 3c item 9): its hyperspace fields are QuasiSpace's.</summary>
     public bool InQuasiSpace => ArilouSide > 1;
@@ -2281,7 +2284,8 @@ public sealed partial class GameWorld
                 ip?.Facing ?? 0, ip?.ZoomRadius ?? 0, ip?.Orbit?.Planet, ip?.Orbit?.Moon, ivx, ivy, f.ViewX, f.ViewY,
                 p.Ship.Entry is { } e && e.PlayingAt(Frame) ? e : null, p.Ship.Hold.Snapshot(),
                 p.Ship.Name, p.CaptainName, p.Ship.Modules.Save(), p.Ship.Wreck, p.IsHost ? Fleet.Snapshot() : null,
-                p.Ship.ArilouSpaceSide, p.Ship.Portal?.Shown ?? 0, p.Ship.Portal?.X ?? 0, p.Ship.Portal?.Y ?? 0);
+                p.Ship.ArilouSpaceSide, p.Ship.Portal?.Shown ?? 0, p.Ship.Portal?.X ?? 0, p.Ship.Portal?.Y ?? 0,
+                f.Autopilot);
         }).ToList();
 
         // Worlds being orbited, with what has been taken from them, so an

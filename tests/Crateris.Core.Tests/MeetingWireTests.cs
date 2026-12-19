@@ -719,8 +719,9 @@ public class MeetingWireTests
         // in its status (audit finding F44), 50 the starbase view's count of Save/Loads chosen, which opens the
         // player's game menu (stage 6a item 3), 51 loading in a session: the host's GameLoaded, the hello's and
         // each snapshot's and input's load number (stage 6a item 4), 52 a guest's rename one name at a time, anywhere,
-        // with the load's number, and the starbase's FlagshipName drawn in either place (stage 6a item 8).
-        Assert.Equal(52, Protocol.Version);
+        // with the load's number, and the starbase's FlagshipName drawn in either place (stage 6a item 8), 53 the
+        // star map's messages and each ship's autopilot in the snapshot (stage 6b item 2).
+        Assert.Equal(53, Protocol.Version);
         var game = NewGame(guests: 0);
         var refused = game.Host.Hello(9, "old", "Old", 45);
         Assert.False(Protocol.Accepted(refused.Result));

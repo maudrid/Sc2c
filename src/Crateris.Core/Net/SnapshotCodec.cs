@@ -44,8 +44,8 @@ public static partial class SnapshotCodec
         VelocityX = 6, VelocityY = 7, Fuel = 8, FuelCapacity = 9, SystemStar = 10, InnerPlanet = 11,
         IpX = 12, IpY = 13, ScreenX = 14, ScreenY = 15, IpFacing = 16, ZoomRadius = 17,
         OrbitPlanet = 18, OrbitMoon = 19, IpVelocityX = 20, IpVelocityY = 21, ViewX = 22, ViewY = 23,
-        PortalCounter = 24, PortalX = 25, PortalY = 26;
-    private const int Numbers = 27;
+        PortalCounter = 24, PortalX = 25, PortalY = 26, AutopilotX = 27, AutopilotY = 28;
+    private const int Numbers = 29;
 
     // The fields written whole.
     private const int BitId = Numbers, BitName = Numbers + 1, BitEntry = Numbers + 2, BitHold = Numbers + 3,
@@ -442,6 +442,8 @@ public static partial class SnapshotCodec
         v[PortalCounter] = s.PortalCounter;
         v[PortalX] = s.PortalX;
         v[PortalY] = s.PortalY;
+        v[AutopilotX] = Optional(s.Autopilot?.X);
+        v[AutopilotY] = Optional(s.Autopilot?.Y);
     }
 
     private static ShipSnapshot FromNumbers(ReadOnlySpan<long> v, string id, string name, StarEntryState? entry, HoldSnapshot? hold,
@@ -465,6 +467,11 @@ public static partial class SnapshotCodec
             throw new InvalidDataException("Bad ship facing.");
         if (v[ZoomRadius] < 0 || v[SystemStar] < 0 || v[InnerPlanet] < 0 || v[OrbitPlanet] < 0 || v[OrbitMoon] < 0)
             throw new InvalidDataException("Bad ship place.");
+        // The autopilot (protocol 53): none, or a point of the universe (both coordinates or neither).
+        int? autopilotX = ToOptional(v[AutopilotX]), autopilotY = ToOptional(v[AutopilotY]);
+        if (autopilotX.HasValue != autopilotY.HasValue
+                || autopilotX is int ax && autopilotY is int ay && !Crateris.Core.World.StarMapMessage.InUniverse(ax, ay))
+            throw new InvalidDataException("Bad autopilot.");
         return new ShipSnapshot(id, name, (flags & 1) != 0, kind,
             ToInt(v[LogX]), ToInt(v[LogY]), ToInt(v[UniverseX]), ToInt(v[UniverseY]),
             ToInt(v[Facing]), ToInt(v[VelocityX]), ToInt(v[VelocityY]),
@@ -473,7 +480,8 @@ public static partial class SnapshotCodec
             ToInt(v[IpX]), ToInt(v[IpY]), ToInt(v[ScreenX]), ToInt(v[ScreenY]), ToInt(v[IpFacing]), ToInt(v[ZoomRadius]),
             ToOptional(v[OrbitPlanet]), ToOptional(v[OrbitMoon]), ToInt(v[IpVelocityX]), ToInt(v[IpVelocityY]),
             ToShort(v[ViewX]), ToShort(v[ViewY]), entry, hold, shipName, captainName, modules, (flags & (1 << 9)) != 0, fleet,
-            (int)((flags >> 10) & 3), (int)v[PortalCounter], ToShort(v[PortalX]), ToShort(v[PortalY]));
+            (int)((flags >> 10) & 3), (int)v[PortalCounter], ToShort(v[PortalX]), ToShort(v[PortalY]),
+            autopilotX is int x && autopilotY is int y ? ((short)x, (short)y) : null);
     }
 
     private static void WriteEntry(WireWriter w, StarEntryState? e)

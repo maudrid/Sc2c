@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Attack on Crateris contributors.
 // Follows The Ur-Quan Masters 0.8.0 (src/uqm/planets/pstarmap.c: the
 // autopilot set on the star map, and cleared as it closes when it's the
-// ship's own place), Copyright Paul Reiche, Fred Ford and Toys for Bob, Inc.
+// ship's own place; src/uqm/planets/planets.c: from orbit, an autopilot set
+// as the map closes leaves orbit), Copyright Paul Reiche, Fred Ford and Toys for Bob, Inc.
 // 1992-2002, and the UQM contributors.
 //
 // This program is free software; you can redistribute it and/or modify
@@ -25,10 +26,83 @@ namespace Crateris.Core.World;
 /// the Chmmr's move of the bomb ship (<c>MoveBombShip</c>, reading (fo)) and
 /// when the ship is destroyed (<see cref="PlayerShip.Destroyed"/>, reading
 /// (fu)). Meetings, battles, orbits, loads and a player leaving and
-/// rejoining keep it.
+/// rejoining keep it. A player sets it with the star map's messages (6b
+/// item 2, <see cref="OnStarMap"/>), which the host checks.
 /// </summary>
 public sealed partial class GameWorld
 {
+    /// <summary>
+    /// A player's star map message (stage 6b item 2, co-op rule 10), checked
+    /// as the host takes it: the player in the world with their ship in
+    /// flight (hyperspace, QuasiSpace or a system) or in orbit, nothing in the
+    /// way (<see cref="StarMapRefusalFor"/>). Set and Clear change the
+    /// autopilot (<see cref="SetAutopilot"/>, the ship's own place a clear;
+    /// <see cref="ClearAutopilot"/>); Closed, in orbit with an autopilot set,
+    /// leaves orbit, as UQM's map falls through to Navigate then
+    /// (planets.c:413-438: StarMap returns whether one is set, whenever it
+    /// was set; reading (fx)), refused with the lander down; Opened only
+    /// checks for now (the spheres' update as it opens outside QuasiSpace is
+    /// 6b item 4's, rule 12). Returns the refusal, or
+    /// <see cref="StarMapRefusal.None"/> for a message taken (a Closed out of
+    /// orbit, or with no autopilot, is taken and does nothing, as UQM's map
+    /// closing in flight does nothing more).
+    /// </summary>
+    public StarMapRefusal OnStarMap(string id, StarMapMessage message)
+    {
+        if (Find(id) is not { InWorld: true } player)
+            return StarMapRefusal.NotInGame;
+        if (message.Kind == StarMapMessageKind.Closed && (player.Ship.Ip?.Orbit is null || player.Ship.Flight.Autopilot is null))
+            return StarMapRefusal.None;   // closed in flight, or with none set: nothing more (the own place's clear was the set's)
+        if (StarMapRefusalFor(player) is var refusal && refusal != StarMapRefusal.None)
+            return refusal;
+        var ship = player.Ship;
+        switch (message.Kind)
+        {
+            case StarMapMessageKind.Set:
+                SetAutopilot(id, message.X, message.Y);   // (a message's point is in the universe: StarMapMessage.Set, Decode)
+                break;
+            case StarMapMessageKind.Clear:
+                ClearAutopilot(id);
+                break;
+            case StarMapMessageKind.Closed:
+                LeaveOrbit(ship);   // planets.c's STARMAP falling through to NAVIGATION
+                break;
+        }
+        return StarMapRefusal.None;
+    }
+
+    /// <summary>
+    /// Why a player's star map message is refused now, or <see cref="StarMapRefusal.None"/>:
+    /// the game over, the story paused for a talk, the host's own pause (the
+    /// flight menus wait for it, so a map couldn't open), a wreck, the ship
+    /// not in flight or orbit (in a talk, at the starbase, in a battle), its
+    /// lander down (or on its way down or up), or something else in the way:
+    /// a meeting, a star entry or crossing playing, the spin back into
+    /// hyperspace, the bomb ship held by the Chmmr (where devices are refused
+    /// too: <see cref="UseDevice"/>). (A ship on the Talking Pet's journey or
+    /// aboard the flagship isn't in the world: <see cref="StarMapRefusal.NotInGame"/>.)
+    /// </summary>
+    private StarMapRefusal StarMapRefusalFor(Player player)
+    {
+        var ship = player.Ship;
+        if (GameOver)
+            return StarMapRefusal.GameOver;
+        if (StoryPaused)
+            return StarMapRefusal.StoryPaused;
+        if (HostPaused)
+            return StarMapRefusal.HostPaused;
+        if (ship.Destroyed)
+            return StarMapRefusal.Wreck;
+        if (ship.Activity is not (Activity.Hyperspace or Activity.OuterSystem or Activity.InnerSystem or Activity.Orbit
+                or Activity.Planetside))
+            return StarMapRefusal.NotInFlight;
+        if (ship.Lander is not null || ship.Hold.LanderOut is not null)
+            return StarMapRefusal.LanderDown;
+        if (ship.Meeting is not null || ship.Entry is not null || ship.AppearFrames > 0 || BombShipHeld(player))
+            return StarMapRefusal.InTheWay;
+        return StarMapRefusal.None;
+    }
+
     /// <summary>
     /// Sets a player's autopilot to a universe point of their ship's space
     /// (hyperspace's or QuasiSpace's), as the star map's Enter and its
@@ -69,4 +143,27 @@ public sealed partial class GameWorld
         flight.ClearAutopilot();
         flight.Status &= unchecked((ushort)~Hyperspace.HyperFlight.StatusAtMaxSpeed);
     }
+}
+
+/// <summary>Why the host refuses a player's star map message (stage 6b item 2), or None.</summary>
+public enum StarMapRefusal
+{
+    None,
+    /// <summary>No such player in the game (or not in the world: away, on the Talking Pet's journey, watching the intro).</summary>
+    NotInGame,
+    /// <summary>A message of another game than the host's (sent before a load: stage 6a item 4).</summary>
+    OtherGame,
+    /// <summary>A message that doesn't decode (an unknown kind, a point outside the universe, bytes left over).</summary>
+    BadMessage,
+    GameOver,
+    StoryPaused,
+    HostPaused,
+    /// <summary>The ship is a wreck (reading (fu)).</summary>
+    Wreck,
+    /// <summary>Not in flight or orbit: in a talk, at the starbase, in a battle.</summary>
+    NotInFlight,
+    /// <summary>The ship's lander is down (or on its way): planets.c's map is in the orbit menu, which a landing leaves.</summary>
+    LanderDown,
+    /// <summary>Something else in the way: a meeting, a star entry or crossing, the spin back into hyperspace, the bomb ship held.</summary>
+    InTheWay,
 }

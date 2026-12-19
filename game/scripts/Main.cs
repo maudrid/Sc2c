@@ -1212,6 +1212,11 @@ public partial class Main : Node2D
     private void RenameShip(int game, bool captain, string name) =>
         _host?.GuestRename(Multiplayer.GetRemoteSenderId(), captain, name, game);
 
+    // A guest's star map messages (stage 6b item 2, protocol 53): its map opened or closed, its autopilot set or cleared.
+    // The host checks each and answers nothing: the snapshot shows the autopilot.
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void StarMap(int game, byte[] message) => _host?.GuestStarMap(Multiplayer.GetRemoteSenderId(), message, game);
+
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void StarbaseRedraw() => _host?.GuestStarbaseRedraw(Multiplayer.GetRemoteSenderId());
 
@@ -1531,6 +1536,8 @@ public partial class Main : Node2D
                         _host.StarbaseKey(_host.HostId, key);
                     foreach (var (captain, name) in _player.TakeRenames())
                         _host.Rename(_host.HostId, captain ? null : name, captain ? name : null);
+                    foreach (var message in _player.TakeStarMapMessages())
+                        _host.OnStarMap(_host.HostId, message);
                     if (_player.TakeRevive() is var (wreck, crew) && _host.Revive(_host.HostId, wreck, crew) is var no
                             && no != RescueRefusal.None)
                         _player.RescueRefused(no);
@@ -1631,6 +1638,8 @@ public partial class Main : Node2D
                     RpcId(1, MethodName.GiveGift, gift.Encode());
                 foreach (var (captain, name) in _player.TakeRenames())
                     RpcId(1, MethodName.RenameShip, _player.Game, captain, name);
+                foreach (var message in _player.TakeStarMapMessages())
+                    RpcId(1, MethodName.StarMap, _player.Game, message.Encode());
                 if (_player.TakeRevive() is var (wreck, crew))
                     RpcId(1, MethodName.Revive, wreck, crew);
                 RpcId(1, MethodName.SendInput, snap.Frame + _inputDelay, (int)input, snap.Frame, _player.Game);
@@ -2263,6 +2272,10 @@ public partial class Main : Node2D
         ["story_pause"] = _player?.Snapshot?.StoryPause,
         ["host_paused"] = _player?.Snapshot?.HostPaused,
         ["snapshot"] = _player?.Snapshot,
+        // Each ship's autopilot as this player was last sent it (stage 6b item 2; the snapshot's tuple has no JSON of its own).
+        ["autopilots"] = _player?.Snapshot?.Ships.Where(s => s.Autopilot is not null)
+            .ToDictionary(s => s.Id, s => new[] { (int)s.Autopilot!.Value.X, s.Autopilot.Value.Y }),
+        ["autopilot_words"] = _player?.AutopilotWords(),
         ["snapshots"] = new
         {
             full = _player?.SnapshotsFull ?? 0,

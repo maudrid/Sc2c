@@ -37,7 +37,9 @@ namespace Crateris.Game;
 /// ships, the game menu's and "Really Quit?"'s (stage 6a item 3); menuleft and menuright are the menus' left and
 /// right), give opens or closes the giving screen, pause is the host's pause key, f10 asks "Really Quit?", guests:N (the host's) waits until the game has exactly N guests,
 /// intro:N holds nothing for N frames then waits until the intro plays on this screen: stage 6a item 4; type:TEXT types
-/// TEXT into the name the game menu's Settings have up, select keeping it and cancel leaving it: stage 6a item 8),
+/// TEXT into the name the game menu's Settings have up, select keeping it and cancel leaving it: stage 6a item 8;
+/// starmap:open, starmap:close, autopilot:X:Y (universe units) and autopilot:clear send the star map's messages to the
+/// host, a frame each, until the map is made: stage 6b item 2),
 /// --first-run-use FILE (the first-run screen acts as if the player chose
 /// that file), --quit-after FRAMES, --quit-after-join FRAMES (host), --report FILE (write what happened as JSON),
 /// --save FILE (the game saved to this file, not to an autosave; a relative path, a bare name too, is from Godot's
@@ -120,8 +122,9 @@ namespace Crateris.Game;
 /// as if they'd flown into its marker), --start-at X:Y (in hyperspace, universe units), --start-quasispace X:Y (host: in
 /// QuasiSpace at those coordinates, at rest, on the portal home only if put on it while it's open; stage 3c item 9),
 /// --start-autopilot X:Y (host: the ship's autopilot set to that point of its space, universe units, as the star map's
-/// Enter sets it, the ship's own place clearing it; set after the place (--start-at, --start-quasispace, --start-orbit),
-/// and refused unless the ship is in flight in hyperspace, QuasiSpace or a system; stage 6b item 1), --screenshot FILE.png
+/// Enter and closing set it, the ship's own place clearing it; set after the place (--start-at, --start-quasispace,
+/// --start-orbit), from orbit leaving it as the map's closing does (stage 6b item 2), and refused as the host refuses a
+/// star map's autopilot (not in flight or orbit, the lander down); stage 6b item 1), --screenshot FILE.png
 /// (save the last frame on quit; needs a display, not --headless), --show-about (start with the about screen open; a new game's intro, on top, closes it
 /// at once, so use it with --skip-intro or a testing start),
 /// --hello-version N (testing only: the handshake says this build is protocol N, to try a version mismatch),
