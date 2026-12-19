@@ -273,7 +273,11 @@ public class SpheresTests
         Assert.Equal(1, story.KnownSphere("host", "SPATHI_SHIP").Strength);
         changes = StoryState.Changes.Between(before, story.Save());
         Assert.Empty(changes.Retracked!);
+        // Only the put-back changes a copy here (no mark changes, so nothing for ForgetUnmarked): its own bump
+        // tells the copies' version, so the senders send the host its copy again (review round 4).
+        long version = story.SpheresVersion;
         changes.TakeBackFrom(story);
+        Assert.True(story.SpheresVersion > version);
         Assert.True(story.Fleet("SPATHI_SHIP").Tracked);
         Assert.Equal(default, story.KnownSphere("host", "SPATHI_SHIP"));
         Assert.Equal(late, story.KnownSphere("late", "SPATHI_SHIP"));

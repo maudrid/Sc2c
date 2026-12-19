@@ -1262,7 +1262,7 @@ public sealed class Talk : ITalkStory
     /// <summary>
     /// What each clock event the talk ran at once changed in the story
     /// (the fields, the races' fleets and standings, the crew's price, the
-    /// clock's events), in the order they ran: what an opening taken back
+    /// clock's events, the players' known spheres), in the order they ran: what an opening taken back
     /// takes back with its talks (StarbaseVisit).
     /// </summary>
     public IReadOnlyList<StoryState.Changes> RanAtOnce => _ranAtOnce;
