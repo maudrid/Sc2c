@@ -10912,8 +10912,9 @@ def starmap_steps(spec):
     "abort" CHECK_ABORT; "." a frame with no keys; "wN" N of them; else a
     frame's events, comma-separated: +Key a key goes down, -Key it comes
     up, Key pressed and let go, T:text typed (a frame a character, each
-    with its key if menu.key binds it: '_' types a space). Keys by UQM's
-    names (menu.key's)."""
+    with its key if menu.key binds it: '_' types a space), t:text typed in
+    the frame, without keys ('_' a space; a trailing *N repeats the text N
+    times). Keys by UQM's names (menu.key's)."""
     steps, t = [], 0
 
     def add(kind, events, dt=STARMAP_FRAME):
@@ -10943,7 +10944,11 @@ def starmap_steps(spec):
         else:
             events = []
             for ev in tok.split(","):
-                events.append(ev if ev[0] in "+-" or ev.startswith("t:") else "=" + ev)
+                if ev.startswith("t:"):
+                    text, _, n = ev[2:].partition("*")
+                    events.append("t:" + text.replace("_", " ") * (int(n) if n else 1))
+                else:
+                    events.append(ev if ev[0] in "+-" else "=" + ev)
             add("turn", events, dt)
     return steps
 
@@ -11000,6 +11005,19 @@ def starmap_scenarios():
         "Right T:l . Return . Escape")
     add("search-joystick", "open . / . Up . Up . Down . Right Down . Down . PageUp . Down . Home PageDown . Up . "
         "Return . Escape")
+    # Left and the joystick alphabet in one frame: DoTextEntry's len, stale
+    # after Left, has the cursor at the text's end when Left moved over its
+    # last character (a new character from the alphabet's first, put over
+    # it; PageUp the register's), not otherwise; Right's isn't stale.
+    add("search-left-and-down-at-the-end", "open . / . T:sol . Left,Down . Escape . Escape")
+    add("search-left-and-pageup-at-the-end", "open . / . T:sol . Left,PageUp . End . Down . Escape . Escape")
+    add("search-left-and-up-in-the-middle", "open . / . T:sol . Left . Left,Up . Escape . Escape")
+    add("search-right-and-down", "open . / . T:sol . Home . Right,Down . Right,PageUp . Escape . Escape")
+    # A full text (255 bytes: matching still, the spaces between the prefix
+    # and the cluster): a failure for each character that doesn't fit, and
+    # for the joystick's new one.
+    add("search-full-failure-each", "open . / . T:a_cen . Home . Right . t:_*250 . t:xy . End . t:z,Down . "
+        "Escape . Escape")
     add("search-held-backspace", "open . / . T:sololololololol . +Backspace w50 -Backspace . Escape . Escape")
     add("search-select-with-a-character", "open . / . T:so ~0:t:l,Return w3 Escape")
     add("search-escape-returns-cursor", "open . Right Right . / . T:sol . Tab . Escape . . Escape")

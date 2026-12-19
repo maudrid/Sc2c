@@ -486,7 +486,7 @@ struct step
 {
 	int kind;
 	TimeCount t;
-	char events[1024];
+	char events[2048];   /* room for a frame of 255 characters typed (c:XX each) */
 };
 static struct step steps[MAX_STEPS];
 static int n_steps, next_step, pending = -1;
@@ -495,7 +495,7 @@ static TEXTENTRY_STATE *entry;   /* the search's text entry while it's on */
 static void
 apply_events (struct step *s)
 {
-	char buf[1024];
+	char buf[sizeof s->events];
 	char *tok;
 	snprintf (buf, sizeof buf, "%s", s->events);
 	for (tok = strtok (buf, " "); tok; tok = strtok (NULL, " "))
@@ -735,7 +735,8 @@ main (void)
 		int n = 0;
 		if (!strcmp (l, "end"))
 			break;
-		if (n_steps == MAX_STEPS || sscanf (l, "%15s %lu %n", kind, &t, &n) < 2)
+		if (n_steps == MAX_STEPS || sscanf (l, "%15s %lu %n", kind, &t, &n) < 2
+				|| strlen (l + n) >= sizeof steps[n_steps].events)
 		{
 			fprintf (stderr, "bad step %s\n", l);
 			exit (2);

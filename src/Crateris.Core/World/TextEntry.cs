@@ -63,7 +63,10 @@ public enum TextEntryStep
     None = 0,
     /// <summary>The text or the cursor changed (and the change was taken).</summary>
     Changed = 1,
-    /// <summary>MENU_SOUND_FAILURE: a character that doesn't fit, or a change refused (and undone).</summary>
+    /// <summary>
+    /// MENU_SOUND_FAILURE: a character that doesn't fit, or a change refused
+    /// (and undone); UQM plays one for each (<see cref="TextEntry.Refusals"/>).
+    /// </summary>
     Refused = 2,
     /// <summary>Select: the entry is over, the text taken.</summary>
     Done = 4,
@@ -171,6 +174,14 @@ public sealed class TextEntry
     /// <summary>UpperRegister: the case new characters from the joystick alphabet take.</summary>
     public bool UpperRegister { get; private set; } = true;
 
+    /// <summary>
+    /// The failure sounds (MENU_SOUND_FAILURE) the last <see cref="Step(string?, TextKeys)"/>
+    /// played, as DoTextEntry plays them: one for each typed character that
+    /// doesn't fit, one for a joystick character that doesn't fit, one for
+    /// the frame's changes refused.
+    /// </summary>
+    public int Refusals { get; private set; }
+
     /// <summary>The change callback: false refuses a frame's changes (undone, MENU_SOUND_FAILURE).</summary>
     public Func<TextEntry, bool>? Changed { get; set; }
 
@@ -201,9 +212,15 @@ public sealed class TextEntry
     public TextEntryStep Step(string? typed, TextKeys keys)
     {
         var step = TextEntryStep.None;
+        Refusals = 0;
         var cache = _text.ToList();
         int cacheCursor = Cursor;
         bool changed = false;
+        // DoTextEntry's len, the bytes after the cursor, goes stale with Left:
+        // it isn't lessened by the character moved over (getchar.c's
+        // "len += (prev - pStr)" adds nothing), so for the rest of the frame
+        // the joystick alphabet sees the text as ending after that character.
+        bool leftMoved = false;
         foreach (var ch in (typed ?? "").EnumerateRunes())
         {
             JoystickMode = false;
@@ -216,7 +233,7 @@ public sealed class TextEntry
                 changed = true;
             }
             else
-                step |= TextEntryStep.Refused;
+                Refuse(ref step);
         }
         if ((keys & TextKeys.Delete) != 0)
         {
@@ -240,6 +257,7 @@ public sealed class TextEntry
             {
                 --Cursor;
                 changed = true;
+                leftMoved = true;
             }
         }
         else if ((keys & TextKeys.Right) != 0)
@@ -270,7 +288,8 @@ public sealed class TextEntry
         if (Joystick is { } joy && (keys & joystickKeys) != 0)
         {
             JoystickMode = true;
-            bool atChar = Cursor < _text.Count;
+            // UQM's "if (len)": a character after the cursor, as the stale len has it.
+            bool atChar = Cursor < _text.Count - (leftMoved ? 1 : 0);
             Rune ch;
             bool upper;
             if (atChar)
@@ -309,20 +328,25 @@ public sealed class TextEntry
             if (newCh != ch)
             {
                 if (atChar)
-                {   // the character changed in place, if the new one fits
+                {   // the character changed in place, if the new one fits (after
+                    // Left, UQM's stale len moves the wrong bytes when the new
+                    // character's UTF-8 length isn't the old's: differences.md)
                     if (ByteCount - ch.Utf8SequenceLength + newCh.Utf8SequenceLength < MaxSize)
                     {
                         _text[Cursor] = newCh;
                         changed = true;
                     }
                 }
-                else if (ByteCount + newCh.Utf8SequenceLength < MaxSize)
-                {   // put at the cursor, which stays where it is
-                    _text.Insert(Cursor, newCh);
+                else if (Bytes(_text.Take(Cursor)) + newCh.Utf8SequenceLength < MaxSize)
+                {   // put at the cursor, which stays where it is, the text ended
+                    // after it (UQM's "append": after Left, the character moved
+                    // over, the text's last, is overwritten)
+                    _text.RemoveRange(Cursor, _text.Count - Cursor);
+                    _text.Add(newCh);
                     changed = true;
                 }
                 else
-                    step |= TextEntryStep.Refused;
+                    Refuse(ref step);
             }
         }
         if ((keys & TextKeys.Select) != 0)
@@ -335,10 +359,17 @@ public sealed class TextEntry
             {   // the change refused: undone
                 _text = cache;
                 Cursor = cacheCursor;
-                return step | TextEntryStep.Refused;
+                Refuse(ref step);
+                return step;
             }
             step |= TextEntryStep.Changed;
         }
         return step;
+    }
+
+    private void Refuse(ref TextEntryStep step)
+    {
+        step |= TextEntryStep.Refused;
+        ++Refusals;
     }
 }

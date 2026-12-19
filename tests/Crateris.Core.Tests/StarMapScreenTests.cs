@@ -150,6 +150,33 @@ public class StarMapScreenTests
         Assert.False(map.IsOpen);
     }
 
+    [ContentFact]
+    public void ClosedBeforeItsFirstFrameItClosesAsUqmsDoes()
+    {
+        // CHECK_ABORT set before the map's first frame: UQM's DoMoveCursor
+        // takes a turn to start (the readout drawn), then the next closes it
+        // as Escape does (the reviewer's recording of "open abort .": the
+        // title the ship's place, an autopilot at it cleared). The port's
+        // Close takes both turns at once.
+        var map = NewScreen();
+        map.Open(0, (5000, 5000), (5000, 5000), false, false);
+        Assert.Null(map.Title);
+        var step = map.Close(0);
+        Assert.True((step & StarMapStep.Closed) != 0, $"{step}");
+        Assert.False(map.IsOpen);
+        Assert.Equal("500.0 : 500.0", map.Title);
+        Assert.Equal(StarMapScreen.Coordinates(map.ShipPlace), map.Title);
+        Assert.Null(map.Autopilot);
+        Assert.Null(map.Message);
+        Assert.Null(map.Status);
+        // An autopilot elsewhere is kept.
+        map = NewScreen();
+        map.Open(0, (5000, 5000), (100, 100), false, false);
+        Assert.True((map.Close(0) & StarMapStep.Closed) != 0);
+        Assert.False(map.IsOpen);
+        Assert.Equal(((short)100, (short)100), map.Autopilot);
+    }
+
     [Fact]
     public void TheKeysAreBoundAsMenuKeysBindsThem()
     {

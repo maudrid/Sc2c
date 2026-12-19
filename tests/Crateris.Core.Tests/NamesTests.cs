@@ -93,4 +93,20 @@ public class NamesTests
         Assert.Same(names.Cluster(sol.Star), names.Cluster(sol.Star));
         Assert.NotEqual(names.PlanetOrMoon(sol.Star, 2, null), names.PlanetOrMoon(sol.Star, 2, 1));
     }
+
+    [ContentFact]
+    public void QuasiSpacesStarsAreKeptApartFromHyperspacesOfTheSameNumber()
+    {
+        // QuasiSpace's stars are numbered from 0 as hyperspace's are: the first
+        // of each named in turn by one Names must each get its own name.
+        var names = TestContent.With(Names.Load);
+        var star = Systems.Map.Stars[0];
+        var quasi = Systems.Map.QuasiSpace.Stars[0];
+        Assert.Equal(star.Number, quasi.Number);
+        Assert.Equal((0, 132), (quasi.NamePrefix, quasi.NamePostfix));   // QuasiSpace's stars: no prefix, string 132
+        string hyperName = names.Cluster(star);
+        Assert.Equal(names.GameString(132), names.Cluster(quasi));
+        Assert.NotEqual(hyperName, names.Cluster(quasi));
+        Assert.Equal(hyperName, names.Cluster(star));
+    }
 }

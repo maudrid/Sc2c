@@ -614,8 +614,8 @@ public sealed class StarMapScreen
                 keys |= text;
         }
         var step = search.Entry.Step(typed.ToString(), keys);
-        if ((step & TextEntryStep.Refused) != 0)
-            _sounds.Add(MenuSound.Failure);
+        for (int i = 0; i < search.Entry.Refusals; ++i)
+            _sounds.Add(MenuSound.Failure);   // one for each refusal, as DoTextEntry plays them
         if ((step & TextEntryStep.Done) != 0)
         {
             search.Success = true;
