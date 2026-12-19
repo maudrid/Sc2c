@@ -228,6 +228,58 @@ public class SpheresTests
     }
 
     [Fact]
+    public void ATakeBackPutsBackOnlyTheRacesItChangedInACopy()
+    {
+        // The opening's two weeks marking a race (ADVANCE_PKUNK_MISSION, the Yehat) and so changing the host's copy,
+        // then a guest's meeting after them, the opening still on (GameWorld.BeginTalk), marking the Spathi in every
+        // copy, and the host's map opened, updating the races its copy tracks (the Ilwrath's, tracked before); the
+        // two weeks taken back (an Undo, or a save through StoryWithout): the Yehat goes from the host's copy, the
+        // Spathi and the Ilwrath stay as they are since (review round 3: a copy isn't put back whole).
+        var story = NewStory();
+        story.AddPlayerSpheres("host");
+        story.StartSphereTracking("ILWRATH_SHIP");
+        var before = story.Save();
+        story.StartSphereTracking("YEHAT_SHIP");
+        var changes = StoryState.Changes.Between(before, story.Save());
+        Assert.Equal(new[] { "YEHAT_SHIP" }, changes.Known!["host"].Keys);
+        story.StartSphereTracking("SPATHI_SHIP");
+        Assert.True(story.UpdateMap("host"));
+        story.AddPlayerSpheres("late");
+        var spathi = story.KnownSphere("host", "SPATHI_SHIP");
+        var ilwrath = story.KnownSphere("host", "ILWRATH_SHIP");
+        Assert.NotEqual(0, spathi.Strength);
+        Assert.NotEqual(1, ilwrath.Strength);
+        Assert.NotEqual(0, ilwrath.Strength);
+        changes.TakeBackFrom(story);
+        Assert.False(story.Fleet("YEHAT_SHIP").Tracked);
+        Assert.True(story.Fleet("SPATHI_SHIP").Tracked);
+        Assert.Equal(default, story.KnownSphere("host", "YEHAT_SHIP"));
+        Assert.Equal(spathi, story.KnownSphere("host", "SPATHI_SHIP"));
+        Assert.Equal(ilwrath, story.KnownSphere("host", "ILWRATH_SHIP"));
+        Assert.Equal(default, story.KnownSphere("late", "YEHAT_SHIP"));
+        var late = story.KnownSphere("late", "SPATHI_SHIP");
+        Assert.Equal(1, late.Strength);
+        var loaded = StoryState.Restore(story.Rules, story.Save());
+        Assert.Equal(story.KnownSpheres("host"), loaded.KnownSpheres("host"));
+
+        // A race already marked, untracked in the host's copy (shrunk away at a map opening), taken up again in the
+        // interval (a tracking call): the mark unchanged, the take-back still leaves it untracked there.
+        story.SetFleet("SPATHI_SHIP", story.Fleet("SPATHI_SHIP") with { ActualStrength = 0 });
+        story.UpdateMap("host");
+        story.SetFleet("SPATHI_SHIP", story.Fleet("SPATHI_SHIP") with { ActualStrength = 100 });
+        Assert.Equal(default, story.KnownSphere("host", "SPATHI_SHIP"));
+        before = story.Save();
+        story.StartSphereTracking("SPATHI_SHIP");
+        Assert.Equal(1, story.KnownSphere("host", "SPATHI_SHIP").Strength);
+        changes = StoryState.Changes.Between(before, story.Save());
+        Assert.Empty(changes.Retracked!);
+        changes.TakeBackFrom(story);
+        Assert.True(story.Fleet("SPATHI_SHIP").Tracked);
+        Assert.Equal(default, story.KnownSphere("host", "SPATHI_SHIP"));
+        Assert.Equal(late, story.KnownSphere("late", "SPATHI_SHIP"));
+    }
+
+    [Fact]
     public void ATakeBackOfAMarkClearsTheRaceInACopyMadeSince()
     {
         // The opening's two weeks marking a race (ADVANCE_PKUNK_MISSION, the Yehat), a guest joining, then the
