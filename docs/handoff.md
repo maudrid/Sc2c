@@ -38,11 +38,11 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Next step
 
-In this order (the owner, 2026-12-19):
+The owner's order (2026-12-19): the fixes, then 6b item 2.
 
-1. **Endgame item 9's round-5 findings: fixed** (`5ba0cb9`: `Main.Fail` waits to be let go only after a refusal, a bad `--join` address now quitting in 1.7 s, not 5.4 s; the limpets comment's join frames). Reviewed once (the owner's word): nothing that held up; its one suggestion, an automated check of the bad-address path, is in the next commit.
-2. **`tools/test_network.py`'s flaky check, fixed:** the first session's save keeps two Slylandro probes flying at the players, and whoever one reached after the reload was moved by the meeting (the host's flagship 84 units off in one run of three, the "88 units north" seen before most likely the same). The reload now loads a copy of the save without its encounters (the checks are of the players' places): six runs of the reload and one whole network test (150 checks) all exact (`b940072`). Its review found a save with no encounters would stop the test (the key is left out then) and the bad-address check's 4 s included Godot's start and the name lookup: the key now popped, the check counted in frames; the stale docs with it.
-3. **Stage 6b item 2** (the autopilot on the wire). Its host checks should refuse a wreck too (`GameWorld.SetAutopilot` already does). Report it and stop: 6b item 3 needs the owner's word.
+Done (2026-12-19): endgame item 9's round-5 findings (`5ba0cb9`, reviewed once: nothing held up) and the flaky reload check (`b940072`, `abdddcb`, `b3e32fb`: the reload loads the save without its encounters; a bad `--join` address checked to end within 48 frames of saying so), reviewed in three rounds, the third finding nothing.
+
+**Next: stage 6b item 2** (the autopilot on the wire), being built. Its host checks should refuse a wreck too (`GameWorld.SetAutopilot` already does). Report it and stop: 6b item 3 needs the owner's word.
 
 6a is complete (items 1-9, each reviewed until a round found nothing, and reported; their Progress rows have the rounds and readings). 6b item 1 (the autopilot on the host) is done (`8409bfc`, `e7e2979`, save version 21), reviewed in four rounds and reported. The endgame plan's eleven items are built and reported. Stage 6 (`docs/plans/stage-6.md`: the menus, the star map and radar, audio, Super Melee) is named in `docs/design.md`'s build order; the visual-fidelity pass stays after it (don't start a plan unasked).
 
