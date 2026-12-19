@@ -300,6 +300,18 @@ def main():
         check(run.returncode == 5 and "can't be loaded" in said and not os.path.exists(kept),
               f"{what} given to --load: the host quits saying why, saving nothing")
 
+    # A --join whose client can't be made (an address that doesn't resolve)
+    # ends the game a second after saying so, not five: only a host's
+    # refusal waits to be let go (endgame item 9's review round 5).
+    began = time.monotonic()
+    nojoin = start(out, "nojoin", "--join", "nosuch.invalid:7777", "--name", "N", "--id", "guest-n",
+                   "--quit-after", "2000")
+    nojoin.wait(timeout=60)
+    took = time.monotonic() - began
+    rn = report(out, "nojoin")
+    check(rn["status"].startswith("Could not connect to nosuch.invalid:7777") and took < 4,
+          f"a --join to an address that doesn't resolve says so and quits a second later ({took:.1f} s)")
+
     save = os.path.join(out, "save.json")
     host = start(out, "host", "--host", "--no-upnp", "--port", PORT,
                  "--name", "Host", "--id", "host", "--save", save,
@@ -354,10 +366,23 @@ def main():
     check(all(not p["undock_pending"] for p in saved["players"]),
           "undocking recorded as shown")
 
-    # The host restarts from the save; A rejoins the restored game.
+    # The host restarts from the save; A rejoins the restored game. The
+    # save keeps the hyperspace encounters rolled meanwhile (two Slylandro
+    # probes, flying at the players), and whoever one reaches after the
+    # load is moved by the meeting (the host's flagship 84 to 88 units off
+    # in about one run in three), so the load is given a copy without them:
+    # these checks are of the players' places, the encounters' reload is
+    # HostSave's tests'.
+    with open(save) as f:
+        unmet = json.load(f)
+    check(len(unmet["encounters"]) > 0, "the save keeps the encounters rolled during the game")
+    unmet["encounters"] = []
+    save_unmet = os.path.join(out, "save-unmet.json")
+    with open(save_unmet, "w") as f:
+        json.dump(unmet, f)
     save2 = os.path.join(out, "save2.json")
     host2 = start(out, "host2", "--host", "--no-upnp", "--port", PORT,
-                  "--name", "Host", "--load", save, "--save", save2,
+                  "--name", "Host", "--load", save_unmet, "--save", save2,
                   "--script", "none:500", "--quit-after", "96")
     time.sleep(1)
     a3 = start(out, "a3", "--join", f"127.0.0.1:{PORT}", "--name", "A",
