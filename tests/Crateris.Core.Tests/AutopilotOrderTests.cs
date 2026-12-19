@@ -6,6 +6,7 @@
 // the Free Software Foundation; either version 2 of the License, or
 // (at your option) any later version.
 
+using Crateris.Core.Comm;
 using Crateris.Core.Data;
 using Crateris.Core.Hyperspace;
 using Crateris.Core.Net;
@@ -31,6 +32,8 @@ public class AutopilotOrderTests
     private static readonly string DataDir = Path.Combine(AppContext.BaseDirectory, "data");
     private const int Sol = 82, Earth = 2, Luna = 1;
     private const short ToX = 2058, ToY = 475;
+    private static readonly Lazy<TalkLibrary> Library =
+        new(() => TestContent.With(p => TalkLibrary.Load(p, ConversationScripts.Load(DataDir))));
 
     private static HostSession NewHost(List<string> log)
     {
@@ -247,5 +250,98 @@ public class AutopilotOrderTests
         Assert.Equal(Activity.Planetside, ship.Activity);
         Assert.Equal((ToX, ToY), ship.Flight.Autopilot);
         Assert.Contains("guest's star map refused (LanderDown): the star map closed", log);
+    }
+    // ------------------------------------------------------------ review round 1: each check on its own
+
+    [ContentFact]
+    public void RefusedDockedAtTheStarbase()
+    {
+        var log = new List<string>();
+        var host = NewHost(log);
+        host.World.TalkLibrary = Library.Value;
+        host.World.DialogueLocks = DialogueLocks.Load(DataDir);
+        Assert.Contains("docked", host.StartDocked());
+        Assert.Equal(Activity.Starbase, host.World.Host.Ship.Activity);
+        Assert.Equal(StarMapRefusal.NotInFlight, host.OnStarMap("host", StarMapMessage.Set(ToX, ToY)));
+        Assert.Equal(StarMapRefusal.NotInFlight, host.OnStarMap("host", StarMapMessage.Opened));
+        Assert.Null(host.World.Host.Ship.Flight.Autopilot);
+    }
+
+    [ContentFact]
+    public void RefusedInAMeetingsSpinInAndAtItsEncounterScreen()
+    {
+        // --start-at and --start-encounter's way: a group flying at the host in hyperspace, touched.
+        var log = new List<string>();
+        var host = NewHost(log);
+        var world = host.World;
+        world.BattleKit = WorldBattleTests.Kit();
+        world.DialogueLocks = DialogueLocks.Load(DataDir);
+        world.TalkLibrary = Library.Value;
+        host.StartAt(5800, 6100);
+        host.StartEncounter("spathi:3");
+        var ship = world.Host.Ship;
+        for (int i = 0; i < 600 && world.MeetingOf("host") is null; ++i)
+            host.Step(ShipInput.None);
+        // Spinning into the group: still in hyperspace, the meeting in the way.
+        Assert.Equal((MeetingStep.Spin, Activity.Hyperspace), (world.MeetingOf("host")!.Step, ship.Activity));
+        Assert.Equal(StarMapRefusal.InTheWay, host.OnStarMap("host", StarMapMessage.Set(ToX, ToY)));
+        // At the encounter screen: a talk's activity, not flight.
+        for (int i = 0; i < 200 && world.MeetingOf("host") is { Step: MeetingStep.Spin }; ++i)
+            host.Step(ShipInput.None);
+        Assert.Equal((MeetingStep.Encounter, Activity.Talk), (world.MeetingOf("host")!.Step, ship.Activity));
+        Assert.Equal(StarMapRefusal.NotInFlight, host.OnStarMap("host", StarMapMessage.Set(ToX, ToY)));
+        Assert.Null(ship.Flight.Autopilot);
+    }
+
+    [ContentFact]
+    public void RefusedWhileAStarEntryPlays()
+    {
+        var log = new List<string>();
+        var host = WithGuestInHyperspace(log);
+        var world = host.World;
+        var ship = world.Find("guest")!.Ship;
+        var star = world.Systems!.Map.Stars[40];
+        // Flown into it on the autopilot from nearby.
+        ship.Flight.PlaceAtUniverse((short)(star.X - 30), star.Y);
+        Assert.Equal(StarMapRefusal.None, Send(host, StarMapMessage.Set(star.X, star.Y)));
+        for (int i = 0; i < 400 && ship.Entry is null; ++i)
+            host.Step(ShipInput.None);
+        Assert.NotNull(ship.Entry);
+        Assert.Null(ship.Meeting);
+        Assert.Equal(0, ship.AppearFrames);
+        Assert.Equal(StarMapRefusal.InTheWay, Send(host, StarMapMessage.Set(ToX, ToY)));
+        Assert.Null(ship.Flight.Autopilot);
+    }
+
+    [ContentFact]
+    public void RefusedForTheBombShipHeldByTheChmmr()
+    {
+        var log = new List<string>();
+        var host = NewHost(log);
+        var world = host.World;
+        // CHMMR_BOMB_STATE 2 with the starbase there and no talks loaded: the ship moved and held until its visit can begin.
+        world.Story!.Set("STARBASE_AVAILABLE", 1);
+        world.Story.Set("CHMMR_BOMB_STATE", 2);
+        host.Step(ShipInput.None);
+        Assert.True(world.BombShipHeld(world.Host));
+        Assert.True(world.Host.Ship.Activity is Activity.OuterSystem or Activity.InnerSystem);
+        Assert.Equal(StarMapRefusal.InTheWay, host.OnStarMap("host", StarMapMessage.Set(ToX, ToY)));
+        Assert.Null(world.Host.Ship.Flight.Autopilot);
+    }
+
+    [ContentFact]
+    public void RefusedWithTheLanderOutThoughNotOnTheSurface()
+    {
+        // The lander out (on its way down or up: the hold's LanderOut) with no lander on a surface.
+        var log = new List<string>();
+        var host = WithGuestInHyperspace(log);
+        var world = host.World;
+        var ship = world.Find("guest")!.Ship;
+        world.PutInOrbit("guest", Sol, Earth, Luna);
+        ship.Hold.LanderLeaves();
+        Assert.Null(ship.Lander);
+        Assert.Equal(Activity.Orbit, ship.Activity);
+        Assert.Equal(StarMapRefusal.LanderDown, Send(host, StarMapMessage.Set(ToX, ToY)));
+        Assert.Null(ship.Flight.Autopilot);
     }
 }
