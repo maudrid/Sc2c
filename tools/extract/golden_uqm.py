@@ -11018,6 +11018,11 @@ def starmap_scenarios():
     # for the joystick's new one.
     add("search-full-failure-each", "open . / . T:a_cen . Home . Right . t:_*250 . t:xy . End . t:z,Down . "
         "Escape . Escape")
+    # A full text again, Left over its last character and the joystick's
+    # new one in one frame: the new one fits, the text being as long as the
+    # stale len has it (the bytes before the cursor), not as long as it is.
+    add("search-full-left-and-down-at-the-end", "open . / . T:a_ca . Home . Right . t:_*251 . End . Left,Down . "
+        "Escape . Escape")
     add("search-held-backspace", "open . / . T:sololololololol . +Backspace w50 -Backspace . Escape . Escape")
     add("search-select-with-a-character", "open . / . T:so ~0:t:l,Return w3 Escape")
     add("search-escape-returns-cursor", "open . Right Right . / . T:sol . Tab . Escape . . Escape")

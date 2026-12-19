@@ -216,10 +216,12 @@ public sealed class TextEntry
         var cache = _text.ToList();
         int cacheCursor = Cursor;
         bool changed = false;
-        // DoTextEntry's len, the bytes after the cursor, goes stale with Left:
-        // it isn't lessened by the character moved over (getchar.c's
-        // "len += (prev - pStr)" adds nothing), so for the rest of the frame
-        // the joystick alphabet sees the text as ending after that character.
+        // DoTextEntry's len, the bytes from the cursor on, goes stale with
+        // Left: it doesn't grow by the character moved over (getchar.c's
+        // "len += (prev - pStr)" adds nothing, pStr already being prev), so
+        // for the rest of the frame the joystick alphabet sees the text as one
+        // character short, ending before its last character (at the cursor,
+        // when Left moved over the last one).
         bool leftMoved = false;
         foreach (var ch in (typed ?? "").EnumerateRunes())
         {
