@@ -346,6 +346,12 @@ public class StarMapDrawingTests
         Assert.Equal(14, flashes);   // 0 to 0x1A by 2
         Assert.Contains(all, s => s.GetProperty("quasi").GetBoolean() && s.GetProperty("portal").GetBoolean());
         Assert.Contains(all, s => !s.GetProperty("quasi").GetBoolean() && s.GetProperty("portal").GetBoolean());
+        // A walk with hyperspace's portal open (a fleet whose known sphere isn't where it is): the walk's redraws draw
+        // the portal (review round 4).
+        Assert.Contains(all, s => !s.GetProperty("quasi").GetBoolean() && s.GetProperty("portal").GetBoolean()
+            && s.GetProperty("fleets").ValueKind == JsonValueKind.Array
+            && s.GetProperty("fleets").EnumerateArray().Any(f => !f.EnumerateArray().Take(3).Select(v => v.GetInt32())
+                .SequenceEqual(f.EnumerateArray().Skip(3).Select(v => v.GetInt32()))));
         Assert.Contains(all, s => s.GetProperty("fleets").ValueKind == JsonValueKind.Array
             && s.GetProperty("fleets").GetArrayLength() == 23);
         // Ovals over the window's edges: some with quarters left out, some whose quarters would differ if measured in

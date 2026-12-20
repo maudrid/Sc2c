@@ -11201,7 +11201,8 @@ def starmap_draw_scenarios():
     flashing place's phases (over one opening and across three), the
     search moving the cursor, the map closed at once, the spheres (static,
     every race's colour, labels kept off the edges, zoomed in past them),
-    and the walk's redraws (whole and repairs, a white sphere, a key)."""
+    and the walk's redraws (whole and repairs, a white sphere, a key, with
+    hyperspace's portal open)."""
     out = []
     walks = {w["name"]: w for w in starmap_sphere_scenarios()}
 
@@ -11273,6 +11274,11 @@ def starmap_draw_scenarios():
         fleets=[[30, 8560, 4900, 30, 8560, 5100], [1, 9999, 5000, 1, 9999, 5000],
                 [30, 3900, 670, 30, 4100, 670], [1, 4000, 0, 1, 4000, 0]])
     add("sphere-just-off-the-right-edge", "open . PageUp w9 Escape", fleets=[[1, 7530, 5000, 1, 7530, 5000]])
+    # 6b item 5's review round 4: the walk with hyperspace's portal open (DrawStarMap ((COUNT)~0, NULL) draws it in
+    # the walk's whole redraws and in its repairs): a sphere moving across the portal, so its repairs take the
+    # portal's star in, and one growing away from it.
+    add("walk-with-the-portal-open", "open . Escape", at=(450, 6380), portal=True,
+        fleets=[[60, 900, 6900, 60, 200, 6100], [1, 2000, 3000, 120, 2000, 3000]])
     return out
 
 
