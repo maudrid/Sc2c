@@ -71,8 +71,9 @@ public sealed partial class PlayerSession
     /// (UQM draws them in hyperspace's and QuasiSpace's frames and a
     /// system's, not in orbit, and not for a lost flagship, CrewEnlisted ~0:
     /// here a wreck). UQM's game strings, NAVIGATION_STRING_BASE + 2 and 3.
-    /// Said in the status panel until 6b item 6 draws them blinking in the
-    /// message box.
+    /// The report's (the network test reads them); the game draws them
+    /// blinking in the message box (6b item 6: Presentation's FlightBoxes,
+    /// from the ship in the snapshot), no longer in the status panel.
     /// </summary>
     public string? AutopilotWords()
     {

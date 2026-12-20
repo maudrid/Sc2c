@@ -1294,33 +1294,10 @@ public sealed class StarbaseScreens
     }
 
     // sis.c's DrawSISMessage (normal state).
-    private void SisMessage(string text)
-    {
-        var old = _c.SetContext(_c.OffScreen);
-        _c.SetClipRect(new URect(UqmCanvas.SisOrgX + 1, UqmCanvas.SisOrgY - SisMessageHeight, SisMessageWidth, SisMessageHeight - 1));
-        _c.SetBackground(SisMessageBack);
-        _c.SetForeground(SisMessageText);
-        _c.SetFont("tiny");
-        _c.Clear();
-        _c.Text(SisMessageWidth >> 1, SisMessageHeight - 2, TextAlign.Center, text);
-        _c.SetClipRect(null);
-        _c.SetContext(old);
-    }
+    private void SisMessage(string text) => SisBoxes.Message(_c, text);
 
     // sis.c's DrawSISTitle.
-    private void SisTitle(string text)
-    {
-        var old = _c.SetContext(_c.OffScreen);
-        _c.SetClipRect(new URect(UqmCanvas.SisOrgX + UqmCanvas.SisScreenWidth - SisTitleBoxWidth + 1, UqmCanvas.SisOrgY - SisTitleHeight,
-            SisTitleWidth, SisTitleHeight - 1));
-        _c.SetFont("tiny");
-        _c.SetBackground(C(0x00, 0x00, 0x14));
-        _c.Clear();
-        _c.SetForeground(C(0x1B, 0x00, 0x1B));
-        _c.Text(SisTitleWidth >> 1, SisTitleHeight - 2, TextAlign.Center, text);
-        _c.SetClipRect(null);
-        _c.SetContext(old);
-    }
+    private void SisTitle(string text) => SisBoxes.Title(_c, text);
 
     // sis.c's DrawFlagshipStats.
     private void FlagshipStats()

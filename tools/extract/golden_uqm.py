@@ -211,9 +211,11 @@ def build(uqm, main_c, link, out, extra=(), libs=(), includes=(), defines=()):
         if res.returncode:
             raise RuntimeError(f"gcc failed for {src}:\n{res.stderr}")
         objs.append(obj)
-    subprocess.run(["gcc", "-no-pie", *objs, "-o", out,
-                    "-Wl,--unresolved-symbols=ignore-all", *libs], check=True,
-                   capture_output=True, text=True)
+    res = subprocess.run(["gcc", "-no-pie", *objs, "-o", out,
+                          "-Wl,--unresolved-symbols=ignore-all", *libs],
+                         capture_output=True, text=True)
+    if res.returncode:
+        raise RuntimeError(f"linking {out} failed:\n{res.stderr}")
 
 
 def header(uqm, files, notes):
@@ -10875,6 +10877,137 @@ def record_gameopt(uqm, exe, fonts_exe, strings_exe, package):
     return {"gameopt-screens": data}
 
 
+# ------------------------------------------------------------ the SIS boxes
+
+SISBOXES_PROGRAM = os.path.join(HERE, "golden", "sisboxes.c")
+# screens' (sis.c and what it calls), and unicode.c's UTF-8 for the editing state.
+SISBOXES_LINK = SCREENS_LINK + ["libs/strings/unicode.c"]
+
+
+def sisboxes_scenarios():
+    """golden/sisboxes.c's scenarios (6b item 6): each a name and its steps.
+    The texts are invented (none is the content's); the game's strings are
+    {gs:N}, the cluster {cluster}."""
+    def h(text):
+        return text.encode().hex() or "-"
+
+    def blink(start, count, step=63, kind="pilot"):
+        # count turns of a frame loop's DrawAutoPilotMessage, a step apart
+        return [f"t:{start + i * step} {kind}" for i in range(count)]
+
+    out = []
+
+    def add(name, *steps):
+        out.append({"name": name, "steps": " ".join(steps).split()})
+
+    long_title = "A very long title that will not fit the title box at all"
+    long_msg = "A message far too long for the message box, running on and on past its edge"
+    add("titles", f"title:{h('Xenon IV')}", f"title:{h('')}", f"title:{h(long_title)}",
+        f"title:{h('Ünïcödé ✓')}", f"planet:{h('Planet Q')} inner")
+    add("coordinates", "coords:0:0", "coords:9999:9999", "coords:1752:1450", "coords:5:9", "coords:10:1",
+        "coords:6000:5800", "coords:-1:-1", "coords:-12:-7", "coords:-10:-20", "coords:32767:-32768",
+        "outer:4970:400")
+    add("messages", f"msg:{h('Hello there')}", f"msg:{h('')}", f"msg:{h(long_msg)}",
+        "act:3 side:0 msg:-", "side:1 msg:-", "side:2 msg:-", "side:3 msg:-",
+        "act:4 msg:-", "act:2 msg:-", "act:1 msg:-", "act:0 msg:-")
+    add("status", f"status:{h('Fuel: 12.3')}", f"status:{h('')}", f"status:{h(long_msg)}",
+        "status:-", "date:1:1:2155 status:-", "date:12:31:2160 day", "date:7:4:3000 day")
+    # The editing state (the star search): the cursor, the matched part, the block cursor, the flash.
+    edits = [
+        ("Alp", 3, -1, 0), ("Alpha", 2, -1, 0), ("Alpha", 0, -1, 0), ("Alpha", 5, -1, 0), ("Alpha", 6, -1, 0),
+        ("Alpha", 2, -1, 4), ("Alpha", 4, -1, 4), ("Alpha", 5, -1, 4), ("Alpha", 0, -1, 4),
+        ("", 0, 0, 1), ("", 0, -1, 2), ("", -1, 0, 0),
+        ("Alpha Cen", 3, 5, 2), ("Alpha Cen", 3, 5, 6), ("Alpha Cen", -1, 5, 0), ("Alpha Cen", 9, 9, 2),
+        ("Alpha Cen", 2, 0, 2), ("Alpha Cen", 9, 12, 2), ("Alpha", 1, -1, 1),
+        ("Ålpha é", 3, 4, 2), ("Al~pha\u00a7\u4e00", 4, 2, 4), ("  spaced  ", 1, 5, 0),
+        ("W" * 30, 2, -1, 0), ("W" * 30, 2, -1, 2), ("i" * 40, 40, -1, 0), ("i" * 60, 3, 10, 0),
+        ("Alpha", -1, -1, 1), ("Alpha", -1, -1, 2), ("Alpha", -1, -1, 8), ("Alpha", -1, -1, 9),
+    ]
+    add("editing", *(f"msgex:{h(t)}:{c}:{e}:{f}" for t, c, e, f in edits))
+    add("editing-flash-kept", f"msgex:{h('')}:0:0:1", f"msgex:{h('Sol')}:-1:-1:0", f"msg:{h('x')}",
+        f"msgex:{h('W' * 40)}:1:-1:0", f"msgex:{h('W' * 40)}:1:-1:2", f"msgex:{h('Sol')}:-1:-1:1",
+        f"msgex:{h('Sol')}:-1:-1:1", f"msgex:{h('Sol')}:-1:-1:2")
+    # DrawAutoPilotMessage's blink: its colour table round more than once, 9/120 s apart.
+    add("autopilot-blink", "t:0 pilot", "auto:100:200", *blink(5, 2, 30), *blink(68, 10), "t:700 pilot",
+        "t:701 pilot", "auto:- t:702 pilot", "t:703 pilot", "t:800 pilot", "auto:4000:4000 t:801 pilot",
+        *blink(830, 3, 21), "t:1000 pilot")
+    add("out-of-fuel", "t:0 pilot", "fuel:0", *blink(1, 9), "auto:5:5 t:700 pilot", "fuel:7 t:800 pilot",
+        "auto:- t:900 pilot", "t:1000 pilot", "fuel:0 t:1001 pilot")
+    add("blink-abort-and-lost", "auto:5:5 t:0 pilot", "abort:1", *blink(63, 3), "abort:0 t:252 pilot",
+        "crew:65535", *blink(315, 3), "crew:1 t:600 pilot", "auto:- abort:1 t:700 pilot")
+    add("blink-reset", "auto:5:5 t:0 pilot t:63 pilot", "reset", "t:70 pilot", "auto:- t:200 pilot",
+        "t:300 pilot", "auto:5:5 reset t:301 pilot", "t:302 reset auto:- pilot")
+    add("blink-clears-each-place", "auto:5:5 t:0 pilot", "auto:- t:63 pilot", "side:3 auto:5:5 t:126 pilot",
+        "auto:- t:189 pilot", "act:4 auto:5:5 t:252 pilot", "auto:- t:315 pilot", "act:2 auto:5:5 t:378 pilot",
+        "auto:- t:441 pilot")
+    # The callers' calls (golden/sisboxes.c's composite steps): the port's FlightBoxes draws as these do.
+    add("flight-hyperspace", "date:3:9:2155", "return:1000:2000", "day", "enter-hyper", "t:0 frame-hyper:1000:2000",
+        "t:30 frame-hyper:1000:2000", "t:60 frame-hyper:1001:2000", "t:70 frame-hyper:1001:1999",
+        "auto:3000:3000 t:90 frame-hyper:1002:1998", "t:120 frame-hyper:1002:1998", "t:153 frame-hyper:1003:1997",
+        "t:216 frame-hyper:1004:1996", "auto:- t:240 frame-hyper:1004:1996", "t:279 frame-hyper:1004:1996",
+        "date:3:10:2155 day t:285 frame-hyper:1004:1996",
+        # the star map's readout (UpdateCursorInfo, UpdateFuelRequirement, the search's start and typing), then its end
+        f"title:{h('123.4 : 567.8')} msgex:-:0:0:1 status:{h('Fuel: 1.5')}", f"msgex:{h('Alp')}:3:-1:2",
+        "map-close:1004:1996", "fuel:0 t:300 frame-hyper:1004:1996", "t:363 frame-hyper:1004:1996")
+    add("flight-autopilot-into-a-system", "auto:1752:1450 t:0 return:1700:1400 day enter-hyper",
+        "t:1 frame-hyper:1700:1400", "t:64 frame-hyper:1720:1420", f"planet:{h('Planet Q')}",
+        "t:100 enter-system:1752:1450", "t:101 pilot", "t:164 pilot", "inner", "t:170 pilot", "t:227 pilot",
+        "outer:1752:1450", "t:300 pilot", "t:400 enter-hyper", "t:401 frame-hyper:1750:1460",
+        "t:463 frame-hyper:1749:1461")
+    add("flight-quasispace", "side:3 return:5000:5000 enter-hyper", "t:0 frame-hyper:5000:5000",
+        "t:10 frame-hyper:4999:5001", "auto:5100:5100 t:20 frame-hyper:4998:5002", "t:83 frame-hyper:4997:5003",
+        "auto:- t:90 frame-hyper:4997:5003", "side:0 enter-hyper", "t:100 frame-hyper:1300:1400")
+    add("flight-system-and-orbit", f"planet:{h('A long planet name here')}", "act:4 enter-inner", "t:0 pilot",
+        "enter-orbit", "map-close:2000:2000", "act:4 return-inner", "t:5 pilot", "outer:2000:2000",
+        "map-close:2000:2000", "return:2000:2000", "date:2:29:2156 day")
+    return out
+
+
+def record_sisboxes(uqm, exe, fonts_exe, strings_exe, package):
+    """What UQM's sis.c draws in the SIS boxes (golden/sisboxes.c): each
+    scenario's steps, with what each drew and the flashing highlight after
+    it. The Tiny font's characters' metrics are read from the content (not
+    kept); the texts are the scenarios' own."""
+    glyphs = tiny_font_glyphs(fonts_exe, strings_exe, package)
+    scenarios = []
+    for sc in sisboxes_scenarios():
+        out = subprocess.run([exe], input=glyphs + "\n" + " ".join(sc["steps"]) + "\n",
+                             capture_output=True, text=True)
+        if out.returncode:
+            raise RuntimeError(f"sisboxes {sc['name']} ({out.returncode}): {out.stdout[-300:]}{out.stderr}")
+        steps = [json.loads(x) for x in out.stdout.splitlines()]
+        if [s["step"] for s in steps] != sc["steps"]:
+            raise RuntimeError(f"sisboxes {sc['name']}: steps {[s['step'] for s in steps]}")
+        scenarios.append(sc | {"drawn": [s["draw"] for s in steps], "flash": [s["flash"] for s in steps],
+                               "ret": [s["ret"] for s in steps]})
+    data = header(uqm, ["tools/extract/golden/sisboxes.c", "tools/extract/golden/screens.c", "src/uqm/sis.c",
+                        "src/libs/graphics/font.c", "src/libs/strings/unicode.c"], [
+        "What UQM 0.8.0's sis.c draws in the SIS boxes (DrawSISTitle, "
+        "DrawHyperCoords, DrawSISMessage, DrawSISMessageEx in its normal and "
+        "editing states, DrawStatusMessage, DrawAutoPilotMessage's blink), "
+        "recorded by running it with each drawing call recorded as "
+        "screens.json's are (tools/extract/golden/sisboxes.c); the Tiny "
+        "font's characters (TextRect's widths) read from the official "
+        f"content package (SHA-256 {CONTENT_SHA256}) but not kept.",
+        "Each scenario: steps (golden/sisboxes.c's: t:N the clock; act:N "
+        "the activity; side:N ARILOU_SPACE_SIDE; abort:N CHECK_ABORT; "
+        "auto:X:Y or auto:- the autopilot; fuel:N; crew:N; date:M:D:Y; "
+        "planet:HEX GLOBAL_SIS (PlanetName); title:HEX, coords:X:Y, msg:HEX "
+        "or msg:-, msgex:HEX:CUR:EX:FLAGS, status:HEX or status:-, pilot and "
+        "reset sis.c's own functions; enter-hyper, enter-system:X:Y, "
+        "enter-inner, return:X:Y, return-inner, enter-orbit, "
+        "frame-hyper:X:Y, outer:X:Y, inner, map-close:X:Y and day those "
+        "functions as UQM's callers call them, the program's comment naming "
+        "the lines). The texts are invented; the game's strings read {gs:N} "
+        "(GAME_STRING's index) and the system's name {cluster}.",
+        "drawn: each step's calls, as screens.json's. flash: the flashing "
+        "highlight after the step, or null. ret: DrawSISMessageEx's result "
+        "for a msgex step (1 drawn, 0 refused), else null.",
+    ])
+    data["scenarios"] = scenarios
+    return {"sis-boxes": data}
+
+
 # ------------------------------------------------------------ the star map
 
 STARMAP_PROGRAM = os.path.join(HERE, "golden", "starmap.c")
@@ -13069,6 +13202,10 @@ def main():
         if args.content:
             build(uqm, GAMEOPT_PROGRAM, GAMEOPT_LINK, gameopt, libs=["-lm", "-Wl,--wrap=WaitForAnyButton"],
                   includes=[os.path.join(HERE, "golden")])
+        sisboxes = os.path.join(build_dir, "sisboxes")
+        if args.content:
+            build(uqm, SISBOXES_PROGRAM, SISBOXES_LINK, sisboxes, libs=["-lm"],
+                  includes=[os.path.join(HERE, "golden")])
         starmap = os.path.join(build_dir, "starmap")
         starmap_draw = os.path.join(build_dir, "starmapdraw")
         if args.content:
@@ -13157,6 +13294,7 @@ def main():
                      ("screens", lambda: record_screens(uqm, screens, outfit, strings, args.content)),
                      ("encounter-screens", lambda: record_encounter(uqm, encounter, strings, args.content)),
                      ("gameopt", lambda: record_gameopt(uqm, gameopt, fonts, strings, args.content)),
+                     ("sis-boxes", lambda: record_sisboxes(uqm, sisboxes, fonts, strings, args.content)),
                      ("starmap", lambda: record_starmap(uqm, starmap, starmap_draw, fonts, strings, args.content)),
                      ("presentation", lambda: record_presentation(uqm, presentation, strings, args.content)),
                      ("credits", lambda: record_credits(uqm, credits, strings, fonts, args.content)),

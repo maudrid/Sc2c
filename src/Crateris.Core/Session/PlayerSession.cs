@@ -2137,8 +2137,6 @@ public sealed partial class PlayerSession
             {
                 lines.Add($"You: {Where(me)}");
                 lines.Add($"Fuel {me.Fuel / 100.0:0.00} / {me.FuelCapacity / 100}");
-                if (AutopilotWords() is { } autopilot)
-                    lines.Add(autopilot);   // the message box's words (stage 6b item 2), drawn blinking there in item 6
                 if (me.Hold is { } h)
                     lines.Add($"Crew {h.Crew}, landers {h.Landers}, minerals {h.MineralMass} / {h.StorageCapacity}, bio {h.BioData}, {h.ResourceUnits} RU, {h.Credits} Cr");
                 if (MyLander is { } l)

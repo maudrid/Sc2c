@@ -19,7 +19,8 @@ namespace Crateris.Core.Tests;
 /// messages as bytes, bad ones refused; each ship's autopilot in the
 /// snapshot; the script's steps that send the messages until the map is
 /// made; the client's AUTO-PILOT and OUT OF FUEL words (sis.c's
-/// DrawAutoPilotMessage). The host's checks are <see cref="AutopilotOrderTests"/>'.
+/// DrawAutoPilotMessage: the report's; drawn in the message box, 6b item 6's
+/// <see cref="SisBoxesTests"/>). The host's checks are <see cref="AutopilotOrderTests"/>'.
 /// </summary>
 [Trait("Topic", "net")]
 public class AutopilotWireTests
@@ -186,13 +187,14 @@ public class AutopilotWireTests
         {
             Observe(me, Ship("g", false, activity) with { Autopilot = (100, 200) });
             Assert.Equal("AUTO-PILOT", me.AutopilotWords());
-            Assert.Contains("AUTO-PILOT", me.StatusLines());
+            // Drawn blinking in the message box since 6b item 6 (SisBoxesView), not in the status panel.
+            Assert.DoesNotContain("AUTO-PILOT", me.StatusLines());
             // No fuel: OUT OF FUEL, with or without an autopilot (DrawAutoPilotMessage's OnAutoPilot).
             Observe(me, Ship("g", false, activity, fuel: 0) with { Autopilot = (100, 200) });
             Assert.Equal("OUT OF FUEL", me.AutopilotWords());
             Observe(me, Ship("g", false, activity, fuel: 0));
             Assert.Equal("OUT OF FUEL", me.AutopilotWords());
-            Assert.Contains("OUT OF FUEL", me.StatusLines());
+            Assert.DoesNotContain("OUT OF FUEL", me.StatusLines());
         }
         // Not in orbit (no flight frame draws it there), nor for a wreck; another's autopilot isn't this player's.
         Observe(me, Ship("g", false, Activity.Orbit) with { Autopilot = (100, 200), SystemStar = 82, OrbitPlanet = 2 });

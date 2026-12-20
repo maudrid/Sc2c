@@ -79,6 +79,7 @@ public partial class Main : Node2D
     private GivingView _givingView = null!;
     private DevicesView _devicesView = null!;
     private FlightMenuView _flightMenuView = null!;   // the hyperspace and system menus (stage 3c item 8)
+    private SisBoxesView _sisBoxesView = null!;   // the title, message and status boxes in flight (stage 6b item 6)
     private GameMenuView _gameMenuView = null!;   // the game menu and "Really Quit?" (stage 6a item 3)
     private OrbitScreenText? _nameText;   // UQM's menus' words and fonts, the Settings' names measured in them (stage 6a item 8)
     private readonly SaveScreenKeys _nameKeys = new();   // the Settings' name's keyboard (stage 6a item 8)
@@ -193,6 +194,9 @@ public partial class Main : Node2D
         var statusOrigin = new Vector2(12, systemScreenAt.Y + SisScreen.MenuTop)
             - new Vector2(OrbitScreenText.MenuAreaX - 1, OrbitScreenText.MenuAreaY) * SisScreen.Scale;
         (_systemScreenAt, _statusOrigin) = (systemScreenAt, statusOrigin);
+        // The SIS boxes above the system screen and in the status area, in hyperspace, systems and orbit (stage 6b item 6).
+        _sisBoxesView = new SisBoxesView(_systems.Map, systemScreenAt, statusOrigin) { Visible = false };
+        AddChild(_sisBoxesView);
         _sellingView = new SellingView
         {
             Position = statusOrigin + new Vector2(MineralSelling.Area.X - UqmCanvas.SpaceWidth, MineralSelling.Area.Y) * SisScreen.Scale,
@@ -486,6 +490,7 @@ public partial class Main : Node2D
                 _flightMenuView.Roster = new RosterPanel(() => _starbaseView.NewStatusArea(YardRace), YardRace,
                     race => _systems.StoryRules?.RaceIndex(race) ?? -1);
                 _rescueView.UseContent(content);
+                _sisBoxesView.UseContent(content, _names);
             }
         }
         catch (ContentPackageException e)
@@ -2160,6 +2165,13 @@ public partial class Main : Node2D
         _flightMenuView.Visible = !Headless && _flightMenuView.Show(player, _systems.StoryRules) && flight;
         // The Manifest's Devices list, while it's open in orbit or from those menus. One that can't be drawn is closed.
         _devicesView.Visible = !Headless && !_rescueView.Visible && (screen == PlayerScreen.Orbit || flight) && _devicesView.Show(player);
+        // The title, message and status boxes (stage 6b item 6), drawn from this player's ship; the status message
+        // not over what covers the status area (the cargo display, the roster, the Devices list, the giving, rescue
+        // and selling screens), which draws its own there as UQM's does.
+        _sisBoxesView.StatusCovered = _givingView.Visible || _rescueView.Visible || _devicesView.Visible || _sellingView.Visible
+            || (flight && (player.FlightMenu?.CargoOpen == true || player.FlightMenu?.Roster is not null))
+            || (screen == PlayerScreen.Orbit && (player.OrbitMenu?.CargoOpen == true || player.OrbitMenu?.Roster is not null));
+        _sisBoxesView.Visible = !Headless && _sisBoxesView.Show(player);
         if (_devicesView.Broken && player.OpenMenu?.DeviceList is not null)
         {
             player.CloseDevices();   // not a key: in a story pause the keys are the talk's

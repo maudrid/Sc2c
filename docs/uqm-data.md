@@ -104,6 +104,8 @@ The first checks the committed files (counts, known values, notices): 32 checks,
 
 - **`starmap-draw.json`** (needs `--content`; the `starmap` job's `RECORD_DRAW` build): what UQM's star map draws, call by call with its contexts, clips and origins, over zooms, cursor places, fuel, spheres (invented labels `R0`... measured with the tiny font), the walks' white sphere and repairs, the autopilot's line, the portal and QuasiSpace, and the flashing place; the whole maps kept once in a `maps` table (`tools/extract/golden/starmap.c`; stage 6b item 5).
 
+- **`sis-boxes.json`** (needs `--content`; `--only sis-boxes`): UQM's own `sis.c` drawing the SIS boxes call by call: `DrawSISTitle`, `DrawHyperCoords` (edge and negative values, printed unsigned as UQM's `%u` does), `DrawSISMessage` and `DrawSISMessageEx` in its normal and editing states (the cursor, the block cursor, the completion, a text too wide refused, the flash set and cleared), `DrawStatusMessage` and the date, `DrawAutoPilotMessage`'s blink through its colour table (OUT OF FUEL, a lost flagship, an abort, its reset), and the callers' sequences (entering hyperspace and a system, coming back from a screen of its own, orbit, the frames, the star map's end, a new day) as `tools/extract/golden/sisboxes.c` calls them; the texts invented, the game's strings `{gs:N}`, the Tiny font's metrics read from the content but not kept (stage 6b item 6).
+
 - **`ovals.json`** (`--only ovals`): UQM's own `oval.c` (`DrawOval`, `DrawFilledOval`, with `clipline.c`) over a spread of rectangles, flat and huge ones included: the primitives each draws, up to 48 kept whole and SHA-256 beyond (`tools/extract/golden/ovals.c`; stage 6b item 5). Recorded with 64-bit `long`s (reading (hh)).
 
 ```

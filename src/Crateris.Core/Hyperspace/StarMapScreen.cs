@@ -728,9 +728,14 @@ public sealed class StarMapScreen
         Status = $"{_names.GameString(FuelString)} {fuel / FuelTankScale}.{fuel % FuelTankScale / 10}";
     }
 
-    /// <summary>DrawHyperCoords' words for a universe point: "XXX.X : YYY.Y".</summary>
-    public static string Coordinates((short X, short Y) p) =>
-        $"{p.X / 10:D3}.{p.X % 10} : {p.Y / 10:D3}.{p.Y % 10}";
+    /// <summary>
+    /// DrawHyperCoords' words for a universe point: "XXX.X : YYY.Y", as
+    /// sis.c's "%03u.%01u : %03u.%01u" of x / 10, x % 10, y / 10 and y % 10
+    /// (C's division, printed unsigned: a negative part prints as 2^32 less
+    /// it; stage 6b item 6, tests/golden/sis-boxes.json).
+    /// </summary>
+    public static string Coordinates((short X, short Y) p) => string.Create(System.Globalization.CultureInfo.InvariantCulture,
+        $"{(uint)(p.X / 10):D3}.{(uint)(p.X % 10):D1} : {(uint)(p.Y / 10):D3}.{(uint)(p.Y % 10):D1}");
 
     // DrawSISMessageEx: false (nothing drawn) for a text in the editing state that's too wide for the box.
     private bool DrawMessage(string text, int cursorPos, int exPos, SisMessageFlags flags)

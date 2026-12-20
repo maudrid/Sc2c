@@ -135,7 +135,7 @@ groups there to meet anyone) and guest J, whose script sends the star
 map's messages (the map opened, the autopilot set to a point nearby, the
 map closed: until 6b item 7's map); J flies to the point and its
 autopilot ends there, J and the host both seeing it come and go; J sets
-one far off and leaves on its way, AUTO-PILOT in its status, the host
+one far off and leaves on its way, AUTO-PILOT in its report, the host
 saving it with J's ship.
 
 The spheres (stage 6b item 4): a host in hyperspace with the Ilwrath's
@@ -1466,7 +1466,7 @@ def main():
           and (rj.get("autopilots") or {}).get("guest-j") == [4300, 3900]
           and place_in(hl20, "Saw guest-j's autopilot set to 4300:3900") is not None
           and j_saved is not None and (j_saved.get("flight") or {}).get("autopilot") == [4300, 3900],
-          "J's second autopilot was on as it left (AUTO-PILOT in its status), the host saw it and saved it")
+          "J's second autopilot was on as it left (AUTO-PILOT in its report), the host saw it and saved it")
 
     # The spheres (stage 6b item 4): the host starts with the Ilwrath's
     # sphere tracked (as their talk tracks it), so guest K's copy starts at
