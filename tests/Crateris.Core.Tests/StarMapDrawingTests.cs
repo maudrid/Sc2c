@@ -500,7 +500,8 @@ public class StarMapDrawingTests
     /// The fuel circle's diameter is capped at four universes: fuel above the
     /// cap (more than 199.98 units) burning draws nothing again until the
     /// circle shrinks below it; in QuasiSpace, which has no fuel circle, fuel
-    /// burning draws nothing again.
+    /// changing (it never burns there, but a player may give fuel or be
+    /// given it) draws nothing again.
     /// </summary>
     [ContentFact]
     public void FuelAboveTheCapOrInQuasiSpaceDrawsNothingAgain()
@@ -597,6 +598,47 @@ public class StarMapDrawingTests
         // A point a pixel's the same: nothing again.
         map.Autopilot = (3001, 8000);
         Assert.DoesNotContain(Turn(map, drawing, ref t), a => a.Kind == StarMapDrawKind.Map);
+    }
+
+    /// <summary>
+    /// The Arilou's portal opening or closing while the map is open (the
+    /// world's ARILOU_SPACE, rule 9): the whole map once at the next turn,
+    /// the portal's star drawn or not, and nothing more while it stays as
+    /// it is; each drawing draws the portal as it was asked for.
+    /// </summary>
+    [ContentFact]
+    public void TheMapIsDrawnAgainWhenThePortalOpensOrCloses()
+    {
+        var (map, drawing, canvas) = OpenLive((5000, 5000), 2000, null);
+        long t = 14;
+        (int X, int Y) portal = (Ox + map.UniverseToDisplayX(StarMap.ArilouPortalX),
+            Oy + map.UniverseToDisplayY(StarMap.ArilouPortalY));
+        int Stamps() => canvas.Drawn.Count(d => d.Kind == UqmDrawKind.Stamp && (d.X, d.Y) == portal);
+        // The stamps at the portal's pixel with it closed (a star's may land there too).
+        canvas.Drawn.Clear();
+        drawing.Draw(new StarMapDraw(StarMapDrawKind.Map, map.Zoom, map.Origin, null, map.ShipPlace, 0, 0, Fuel: map.Fuel));
+        int without = Stamps();
+
+        for (int round = 0; round < 2; ++round)
+        {
+            bool open = round == 0;
+            Assert.Empty(Enumerable.Range(0, 6).SelectMany(_ => Turn(map, drawing, ref t)).Where(a => a.Kind == StarMapDrawKind.Map));
+            map.PortalOpen = open;
+            canvas.Drawn.Clear();
+            var asked = Turn(map, drawing, ref t);
+            Assert.Equal(StarMapDrawKind.Map, asked[0].Kind);
+            Assert.Single(asked, a => a.Kind == StarMapDrawKind.Map);
+            Assert.Equal(open, asked[0].Portal);
+            Assert.Equal(open ? without + 1 : without, Stamps());
+            // Nothing more while it stays.
+            Assert.Empty(Enumerable.Range(0, 6).SelectMany(_ => Turn(map, drawing, ref t)).Where(a => a.Kind == StarMapDrawKind.Map));
+            // The drawing draws the portal as it was asked for, whatever the model has since.
+            map.PortalOpen = !open;
+            canvas.Drawn.Clear();
+            drawing.Draw(asked[0]);
+            Assert.Equal(open ? without + 1 : without, Stamps());
+            map.PortalOpen = open;
+        }
     }
 
     /// <summary>

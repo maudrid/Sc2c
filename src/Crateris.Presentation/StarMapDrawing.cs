@@ -40,8 +40,9 @@ namespace Crateris.Presentation;
 /// or RepairMap's part round the moving sphere). The spheres are drawn at
 /// <see cref="Spheres"/> (a player's known values, a race's at its races.h
 /// index: during the walk, the walk's; after it, the walk's end); the fuel
-/// circle at the fuel each drawing carries (<see cref="StarMapDraw.Fuel"/>);
-/// QuasiSpace, the portal and the ship's place are the model's.
+/// circle at the fuel each drawing carries (<see cref="StarMapDraw.Fuel"/>)
+/// and the portal as it carries it (<see cref="StarMapDraw.Portal"/>);
+/// QuasiSpace is the model's, and so are the walk's portal and ship's place.
 /// </para>
 /// </summary>
 public sealed class StarMapDrawing
@@ -89,9 +90,9 @@ public sealed class StarMapDrawing
     public IReadOnlyList<KnownSphere> Spheres { get; set; } = Array.Empty<KnownSphere>();
 
     // What DrawStarMap reads of the map: the display's zoom and origin, the autopilot (null: none drawn), the ship and
-    // its fuel (FuelOnBoard, hundredths of a unit: the fuel circle's radius in universe units).
+    // its fuel (FuelOnBoard, hundredths of a unit: the fuel circle's radius in universe units), the portal open.
     private readonly record struct View(int Zoom, (short X, short Y) Origin, (short X, short Y)? Autopilot, (short X, short Y) Ship,
-        long Fuel)
+        long Fuel, bool Portal)
     {
         public short Dx(long ux) => StarMapScreen.UniverseToDisplayX(ux, Zoom, Origin.X);
         public short Dy(long uy) => StarMapScreen.UniverseToDisplayY(uy, Zoom, Origin.Y);
@@ -107,7 +108,7 @@ public sealed class StarMapDrawing
     /// <summary>One of the model's drawings.</summary>
     public void Draw(StarMapDraw d)
     {
-        var view = new View(d.Zoom, d.Origin, d.Autopilot, d.Ship, d.Fuel);
+        var view = new View(d.Zoom, d.Origin, d.Autopilot, d.Ship, d.Fuel, d.Portal);
         switch (d.Kind)
         {
             case StarMapDrawKind.Map:
@@ -145,7 +146,7 @@ public sealed class StarMapDrawing
     /// </summary>
     public void Walk(SphereRedraw redraw, IReadOnlyList<KnownSphere> known)
     {
-        var view = new View(_map.Zoom, _map.Origin, null, _map.ShipPlace, 0);
+        var view = new View(_map.Zoom, _map.Origin, null, _map.ShipPlace, 0, _map.PortalOpen);
         if (redraw.Whole)
         {
             DrawStarMap(view, known, null, true, null);
@@ -346,7 +347,7 @@ public sealed class StarMapDrawing
         }
 
         // The portal.
-        if (_map.PortalOpen)
+        if (view.Portal)
         {
             var (px, py) = quasi ? (StarMap.QuasiPortalX, StarMap.QuasiPortalY) : (ArilouPortalX, ArilouPortalY);
             _c.Stamp(Sheet, StarFrame + (int)StarSize.Giant * Star.StarColors + (int)StarColor.Green, view.Dx(px), view.Dy(py));

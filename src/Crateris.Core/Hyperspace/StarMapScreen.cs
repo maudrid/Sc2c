@@ -78,15 +78,16 @@ public enum StarMapDrawKind
 /// <summary>
 /// A drawing the star map asks for (stage 6b item 5), with the map as it
 /// stood at that moment of the frame: its zoom and origin, the autopilot
-/// (null none), the ship's place (universe units) and the fuel on board
-/// (<see cref="Fuel"/>, hundredths of a unit: the fuel circle's radius);
+/// (null none), the ship's place (universe units), the fuel on board
+/// (<see cref="Fuel"/>, hundredths of a unit: the fuel circle's radius)
+/// and whether the Arilou's portal is open (<see cref="Portal"/>);
 /// X and Y are display points of the map (the space window's pixels, as
 /// UNIVERSE_TO_DISPX and UNIVERSE_TO_DISPY give them). The drawing
 /// (Presentation's StarMapDrawing) draws them in order as UQM's calls do.
 /// </summary>
 public readonly record struct StarMapDraw(StarMapDrawKind Kind, int Zoom, (short X, short Y) Origin,
     (short X, short Y)? Autopilot, (short X, short Y) Ship, short X, short Y, short FromX = 0, short FromY = 0, int Level = 0,
-    long Fuel = 0);
+    long Fuel = 0, bool Portal = false);
 
 /// <summary>What a frame of the star map did (flags).</summary>
 [Flags]
@@ -136,7 +137,8 @@ public enum StarMapStep
 /// world runs on, the whole map is drawn again, and the flash put back at
 /// once, at a turn where what the map draws from the ship
 /// (<see cref="ShipPlace"/>'s pixel, <see cref="Fuel"/>'s circle,
-/// <see cref="Autopilot"/>'s line) has changed since it was last drawn;
+/// <see cref="Autopilot"/>'s line) or the Arilou's portal
+/// (<see cref="PortalOpen"/>) has changed since it was last drawn;
 /// UQM's never does, its world stopped.
 /// </para>
 /// </summary>
@@ -184,7 +186,7 @@ public sealed class StarMapScreen
     private long _flashNext;
     private bool _flashed;   // a flash drawn since the map last opened
     // What the last whole map drew from the live state (LiveLook).
-    private (short ShipX, short ShipY, short FuelW, short FuelH, (short X, short Y)? Autopilot) _drawnLook;
+    private (short ShipX, short ShipY, short FuelW, short FuelH, (short X, short Y)? Autopilot, bool Portal) _drawnLook;
     private long _clock;
     private bool _initialized, _abort;
     private string _lastBuf = "";
@@ -220,8 +222,16 @@ public sealed class StarMapScreen
     /// <summary>The map is QuasiSpace's (ARILOU_SPACE_SIDE above 1): its 16 stars, no search, no fuel needed.</summary>
     public bool QuasiSpace { get; private set; }
 
-    /// <summary>The Arilou's portal is open (ARILOU_SPACE): the cursor snaps to it and names it.</summary>
-    public bool PortalOpen { get; private set; }
+    /// <summary>
+    /// The Arilou's portal is open (ARILOU_SPACE): drawn on the map, and the
+    /// cursor snaps to it and names it. Set by <see cref="Open"/>; the port's
+    /// world runs on while the map is open (the portal opens on the 17th of
+    /// the month and closes three days later), so the view keeps it current:
+    /// the map is drawn again at the next turn if it changes, and the
+    /// readout (the snap and the name) follows at the cursor's next move, as
+    /// UQM's UpdateCursorInfo runs (reading (hp)).
+    /// </summary>
+    public bool PortalOpen { get; set; }
 
     /// <summary>zoomLevel: 0 (the whole universe) to <see cref="MaxZoomShift"/>.</summary>
     public int Zoom { get; private set; }
@@ -256,7 +266,7 @@ public sealed class StarMapScreen
     /// GLOBAL_SIS (FuelOnBoard): the ship's fuel, in hundredths of a unit
     /// (the fuel circle's radius in universe units). Set before
     /// <see cref="Open"/> and kept current by the view, as fuel burns in
-    /// hyperspace while the map is open: the map is drawn again at the next
+    /// hyperspace or is given while the map is open: the map is drawn again at the next
     /// turn if the circle's size on the display changes.
     /// </summary>
     public long Fuel { get; set; }
@@ -561,7 +571,7 @@ public sealed class StarMapScreen
     }
 
     private StarMapDraw Draw(StarMapDrawKind kind, short x, short y) =>
-        new(kind, Zoom, Origin, Autopilot, ShipPlace, x, y, Fuel: Fuel);
+        new(kind, Zoom, Origin, Autopilot, ShipPlace, x, y, Fuel: Fuel, Portal: PortalOpen);
 
     // DrawStarMap (0, NULL): the whole map, then the cursor where it is now.
     private void DrawMap()
@@ -572,8 +582,8 @@ public sealed class StarMapScreen
 
     // What DrawStarMap draws from the live state at the zoom and origin now: the ship's pixel (the fuel circle's
     // middle, the autopilot line's start, the flash), the fuel circle's size (none: -1; its diameter capped at four
-    // universes, none in QuasiSpace) and the autopilot line's end.
-    private (short, short, short, short, (short X, short Y)?) LiveLook()
+    // universes, none in QuasiSpace), the autopilot line's end and the portal.
+    private (short, short, short, short, (short X, short Y)?, bool) LiveLook()
     {
         short fw = -1, fh = -1;
         long diameter;
@@ -585,15 +595,16 @@ public sealed class StarMapScreen
             fh = (short)(UniverseToDisplayY(diameter) - UniverseToDisplayY(0));
         }
         (short X, short Y)? line = Autopilot is { } a ? (UniverseToDisplayX(a.X), UniverseToDisplayY(a.Y)) : null;
-        return (UniverseToDisplayX(ShipPlace.X), UniverseToDisplayY(ShipPlace.Y), fw, fh, line);
+        return (UniverseToDisplayX(ShipPlace.X), UniverseToDisplayY(ShipPlace.Y), fw, fh, line, PortalOpen);
     }
 
     // flashCurrentLocation: every sixteenth of a second, the ship's place a grey a step lighter or darker
     // (2 a step, turning at 0 and 26). UQM's flashes the place the map opened at; the port's the ship's place
     // now, which follows the ship as the world runs on (co-op rule 9). First, if what the map draws from the
-    // ship, its fuel or the autopilot has changed since it was drawn, the whole map again (which takes the old
-    // flash, circle and line away) and the flash at once at the new place, its grey as it was (the port's: UQM's
-    // world is stopped).
+    // ship, its fuel, the autopilot or the portal has changed since it was drawn, the whole map again (which takes
+    // the old flash, circle, line and portal away) and, if a flash has been drawn since the map opened, the flash
+    // at once at the new place, its grey as it was (before the first, the map alone: this turn's own flash comes
+    // below if it's due) (the port's: UQM's world is stopped).
     private void FlashCurrentLocation()
     {
         if (LiveLook() != _drawnLook)

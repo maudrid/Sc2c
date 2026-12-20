@@ -208,6 +208,70 @@ public class StarMapScreenTests
         Assert.Equal(clusters.Count, clusters.Distinct().Count());
     }
 
+    /// <summary>
+    /// The Arilou's portal opening or closing while the map is open (rule 9)
+    /// with the cursor on its pixel: the readout (the cursor's snap, the
+    /// title box, the message box) stays as it was until the cursor's next
+    /// move, as UQM's UpdateCursorInfo runs only then (reading (hp)); the
+    /// cursor moved off and back snaps to the portal and names it while it's
+    /// open, and doesn't once it has closed.
+    /// </summary>
+    [ContentFact]
+    public void ThePortalOpeningOrClosingShowsInTheReadoutAtTheCursorsNextMove()
+    {
+        var map = NewScreen();
+        (short X, short Y) portal = (StarMap.ArilouPortalX, StarMap.ArilouPortalY);
+        string name = Loaded.Value.Names.GameString(StarMapScreen.PortalNameString);
+        long t = 0;
+        void Turn(MenuKeys key = MenuKeys.None)
+        {
+            if (key != MenuKeys.None)
+                map.Input.KeyDown(key);
+            t += 14;
+            Assert.Equal(StarMapStep.None, map.Step(t));
+            if (key != MenuKeys.None)
+                map.Input.KeyUp(key);
+        }
+        void Readout(bool named)
+        {
+            Assert.Equal(named, map.Cursor == portal);
+            Assert.Equal(named, map.Message?.Text == name);
+            Assert.Equal(StarMapScreen.Coordinates(map.Cursor), map.Title);
+        }
+        void OffAndBack()
+        {
+            Turn(MenuKeys.Right);
+            Turn();   // the keys let go a frame: the next press is a press, not the gestalt repeat's
+            Assert.NotEqual(map.UniverseToDisplayX(portal.X), map.UniverseToDisplayX(map.Cursor.X));
+            Turn(MenuKeys.Left);
+            Turn();
+            Assert.Equal((map.UniverseToDisplayX(portal.X), map.UniverseToDisplayY(portal.Y)),
+                (map.UniverseToDisplayX(map.Cursor.X), map.UniverseToDisplayY(map.Cursor.Y)));
+        }
+
+        // Opened with the autopilot at the portal, closed: the cursor on its pixel, not snapped to it.
+        map.Open(t, (5000, 5000), portal, false, false);
+        Turn();
+        Readout(false);
+        var (cursor, title, message) = (map.Cursor, map.Title, map.Message);
+        map.PortalOpen = true;
+        for (int i = 0; i < 8; ++i)
+            Turn();
+        Assert.Equal((cursor, title, message), (map.Cursor, map.Title, map.Message));
+        OffAndBack();
+        Readout(true);
+
+        // Closed with the cursor on it: still named until the cursor moves.
+        (cursor, title, message) = (map.Cursor, map.Title, map.Message);
+        map.PortalOpen = false;
+        for (int i = 0; i < 8; ++i)
+            Turn();
+        Assert.Equal((cursor, title, message), (map.Cursor, map.Title, map.Message));
+        Readout(true);
+        OffAndBack();
+        Readout(false);
+    }
+
     [Fact]
     public void TheDisplayMapsAsUqmsAtTheEdges()
     {
