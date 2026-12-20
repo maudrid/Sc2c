@@ -26,9 +26,14 @@ namespace Crateris.Core.Hyperspace;
 /// moving sphere has shrunk to 0, which DrawStarMap doesn't draw,
 /// pstarmap.c:420). The spheres are drawn at the walk's
 /// <see cref="SphereWalk.Known"/> values as they are then, those at
-/// strength 0 not at all.
+/// strength 0 not at all. A repair names the race whose sphere is moving
+/// (<see cref="Race"/>, white or not) and its known sphere at the last
+/// repair of the same walk of its centre or strength, or at that walk's
+/// start (<see cref="From"/>): RepairMap's rectangle is the part round the
+/// sphere's place then and now (its last and next rectangles), which the
+/// drawing makes, as it needs the label's width (stage 6b item 5).
 /// </summary>
-public readonly record struct SphereRedraw(bool Whole, int? White);
+public readonly record struct SphereRedraw(bool Whole, int? White, int Race = -1, KnownSphere From = default);
 
 /// <summary>
 /// The spheres' walk as a player's star map opens outside QuasiSpace
@@ -213,6 +218,7 @@ public sealed class SphereWalk
                     mapDrawn = true;
                 }
                 var r0 = Rect(_known[race]);
+                var from = _known[race];   // RepairMap's last rectangle's sphere
                 bool visibleChange = false, cut = false;
                 (short X, short Y, short Width, short Height) r1;
                 do
@@ -258,11 +264,12 @@ public sealed class SphereWalk
                     if (r0.X != r1.X || r0.Y != r1.Y)
                     {
                         visibleChange = true;
-                        yield return new SphereRedraw(false, race);
+                        yield return new SphereRedraw(false, race, race, from);
+                        from = _known[race];
                     }
                 } while (delta >= 0);
                 if (!cut && visibleChange)
-                    yield return new SphereRedraw(false, null);
+                    yield return new SphereRedraw(false, null, race, from);
                 // DoneSphereMove:
                 _known[race] = _known[race] with { X = actual.X, Y = actual.Y };
             }
@@ -287,6 +294,7 @@ public sealed class SphereWalk
                 --sdelta;
 
                 var r0 = Rect(_known[race]);
+                var from = _known[race];
                 bool visibleChange = false, cut = false;
                 (short X, short Y, short Width, short Height) r1;
                 do
@@ -322,11 +330,12 @@ public sealed class SphereWalk
                     {
                         visibleChange = true;
                         // A sphere shrunk to 0 isn't drawn (DrawStarMap draws those with a known strength).
-                        yield return new SphereRedraw(false, _known[race].Strength != 0 ? race : null);
+                        yield return new SphereRedraw(false, _known[race].Strength != 0 ? race : null, race, from);
+                        from = _known[race];
                     }
                 } while (sdelta >= 0);
                 if (!cut && (visibleChange || r0.Width != r1.Width))
-                    yield return new SphereRedraw(false, null);
+                    yield return new SphereRedraw(false, null, race, from);
                 // DoneSphereGrowth:
                 _known[race] = _known[race] with { Strength = actual.Strength };
             }

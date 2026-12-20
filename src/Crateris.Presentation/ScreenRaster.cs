@@ -72,6 +72,18 @@ public sealed class ScreenRaster
     // SaveContextFrame's kept rectangles, the last kept on top: each its size and its pixels (RGBA, row by row).
     private readonly Stack<(int W, int H, byte[] Rgba)> _kept = new();
 
+    // UQM's extra screen (TFB_SCREEN_EXTRA): LoadIntoExtraScreen copies to it, DrawFromExtraScreen back.
+    private readonly byte[] _extra = NewScreen();
+
+    // TFB_DrawScreen_Copy: the rectangle (within the screen) from one screen to the other, in place.
+    private static void CopyRect(byte[] from, byte[] to, int x, int y, int w, int h)
+    {
+        int x0 = Math.Max(0, x), y0 = Math.Max(0, y), x1 = Math.Min(Width, x + w), y1 = Math.Min(Height, y + h);
+        for (int row = y0; row < y1; ++row)
+            if (x1 > x0)
+                Array.Copy(from, (row * Width + x0) * 4, to, (row * Width + x0) * 4, (x1 - x0) * 4);
+    }
+
     public void Paint(UqmDraw d)
     {
         if (d.Kind == UqmDrawKind.Save)
@@ -87,6 +99,16 @@ public sealed class ScreenRaster
                         Array.Copy(Rgba, (sy * Width + sx) * 4, px, o, 3);
                 }
             _kept.Push((d.Width, d.Height, px));
+            return;
+        }
+        if (d.Kind == UqmDrawKind.KeepExtra)
+        {
+            CopyRect(Rgba, _extra, d.X, d.Y, d.Width, d.Height);
+            return;
+        }
+        if (d.Kind == UqmDrawKind.FromExtra)
+        {
+            CopyRect(_extra, Rgba, d.X, d.Y, d.Width, d.Height);
             return;
         }
         // The clip rectangle, within the screen.
@@ -118,6 +140,17 @@ public sealed class ScreenRaster
                 break;
             case UqmDrawKind.Line:
                 Line(clip, d.X, d.Y, d.Width, d.Height, d.Color);
+                break;
+            case UqmDrawKind.Oval:
+            case UqmDrawKind.FilledOval:
+                var rect = new URect(d.X, d.Y, d.Width, d.Height);
+                foreach (var p in d.Kind == UqmDrawKind.Oval ? Ovals.Outline(rect, d.Count, d.Frame) : Ovals.Filled(rect))
+                {
+                    if (p.Kind == OvalPrimKind.Line)
+                        Line(clip, p.X, p.Y, p.B, p.C, d.Color);
+                    else
+                        Fill(clip, p.X, p.Y, p.Kind == OvalPrimKind.Point ? 1 : p.B, p.Kind == OvalPrimKind.Point ? 1 : p.C, d.Color);
+                }
                 break;
             case UqmDrawKind.Stamp:
             case UqmDrawKind.FilledStamp:

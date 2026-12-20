@@ -4,8 +4,10 @@
 // DoMoveCursor, ZoomStarMap, UpdateCursorLocation, UpdateCursorInfo,
 // UpdateFuelRequirement, the display-to-universe maps, DoStarSearch and its
 // callbacks, SortStarsOnName, SplitStarName, FindNextStarIndex and
-// MatchNextStar; src/uqm/starmap.c FindStar; src/uqm/sis.c DrawHyperCoords
-// and DrawSISMessageEx's width check; getchar.c DoTextEntry's frame),
+// MatchNextStar, flashCurrentLocation's timing and colour, and where
+// DrawStarMap, DrawCursor and EraseCursor are called; src/uqm/starmap.c
+// FindStar; src/uqm/sis.c DrawHyperCoords and DrawSISMessageEx's width
+// check; getchar.c DoTextEntry's frame),
 // Copyright Paul Reiche, Fred Ford and Toys for Bob, Inc. 1992-2002, and
 // the UQM contributors.
 //
@@ -44,6 +46,46 @@ public enum SisMessageFlags
 /// </summary>
 public sealed record SisMessage(string Text, int CursorPos, int ExPos, SisMessageFlags Flags);
 
+/// <summary>What a drawing the star map asks for is (<see cref="StarMapDraw"/>).</summary>
+public enum StarMapDrawKind
+{
+    /// <summary>
+    /// DrawStarMap (0, NULL) and the cursor on it: the whole map (the fuel
+    /// circle, the grid, the spheres, the stars, the portal, the autopilot's
+    /// line), the space window kept as the extra screen (LoadIntoExtraScreen),
+    /// then the cursor drawn at (<see cref="StarMapDraw.X"/>, <see cref="StarMapDraw.Y"/>).
+    /// The opening's (StarMap's <c>DrawStarMap (0, (RECT*)-1)</c> and its own
+    /// LoadIntoExtraScreen and DrawCursor) draws the same.
+    /// </summary>
+    Map,
+
+    /// <summary>
+    /// The cursor moved within the display (UpdateCursorLocation): EraseCursor
+    /// at (<see cref="StarMapDraw.FromX"/>, <see cref="StarMapDraw.FromY"/>), the
+    /// extra screen put back over the cursor's frame there (RepairBackRect), then
+    /// DrawCursor at (<see cref="StarMapDraw.X"/>, <see cref="StarMapDraw.Y"/>).
+    /// </summary>
+    Cursor,
+
+    /// <summary>
+    /// flashCurrentLocation's draw: the ship's place, (<see cref="StarMapDraw.X"/>,
+    /// <see cref="StarMapDraw.Y"/>), filled in the grey of <see cref="StarMapDraw.Level"/>
+    /// (MAKE_RGB15 (c, c, c)).
+    /// </summary>
+    Flash,
+}
+
+/// <summary>
+/// A drawing the star map asks for (stage 6b item 5), with the map as it
+/// stood at that moment of the frame: its zoom and origin, the autopilot
+/// (null none) and the ship's place (universe units); X and Y are display
+/// points of the map (the space window's pixels, as UNIVERSE_TO_DISPX and
+/// UNIVERSE_TO_DISPY give them). The drawing (Presentation's
+/// StarMapDrawing) draws them in order as UQM's calls do.
+/// </summary>
+public readonly record struct StarMapDraw(StarMapDrawKind Kind, int Zoom, (short X, short Y) Origin,
+    (short X, short Y)? Autopilot, (short X, short Y) Ship, short X, short Y, short FromX = 0, short FromY = 0, int Level = 0);
+
 /// <summary>What a frame of the star map did (flags).</summary>
 [Flags]
 public enum StarMapStep
@@ -77,9 +119,18 @@ public enum StarMapStep
 /// frame is one of UQM's input loop's turns, unless the map is still
 /// pausing (<see cref="WakeAt"/>: a sixtieth of a second after a move, an
 /// eighth after a zoom, a thirtieth each frame of the search). The spheres'
-/// walk as the map opens is item 4's; the drawing is item 5's. UQM pauses
+/// walk as the map opens is item 4's (<see cref="SphereWalk"/>). UQM pauses
 /// the world while the map is open; the port's runs on (co-op rule 9), so
 /// <see cref="ShipPlace"/> follows the ship.
+/// </para>
+/// <para>
+/// What each call draws (item 5) is <see cref="Draws"/>: the whole map
+/// where UQM's DrawStarMap (0, ...) comes (the opening, a zoom, Enter, the
+/// cursor leaving the display), the cursor moved within it, and the ship's
+/// flashing place (flashCurrentLocation, a sixteenth of a second apart,
+/// its grey stepping up and down by 2 between 0 and 26 across openings as
+/// UQM's statics do), each with the map as it was then; the drawing
+/// (Presentation's StarMapDrawing) turns them into UQM's calls.
 /// </para>
 /// </summary>
 public sealed class StarMapScreen
@@ -97,6 +148,7 @@ public sealed class StarMapScreen
     private const int MinAccelDelay = MenuInput.OneSecond / 60, MaxAccelDelay = MenuInput.OneSecond / 8,
         StepAccelDelay = MenuInput.OneSecond / 120;
     private const int ZoomPause = MenuInput.OneSecond / 8, SearchFramePause = MenuInput.OneSecond / 30;
+    private const int FlashPause = MenuInput.OneSecond / 16, FlashTop = 0x1A;
     private const int FuelTankScale = 100;
 
     /// <summary>STAR_SEARCH_BUFSIZE: the search text's bytes, its NUL among them.</summary>
@@ -115,7 +167,11 @@ public sealed class StarMapScreen
     private readonly JoystickAlphabet? _joystick;
     private readonly Func<string, bool>? _messageFits;
     private readonly List<MenuSound> _sounds = new();
+    private readonly List<StarMapDraw> _draws = new();
     private int[]? _sorted;
+    // flashCurrentLocation's statics (c, val, NextTime): kept from one opening to the next, as UQM's are.
+    private int _flashLevel, _flashStep = -2;
+    private long _flashNext;
     private long _clock;
     private bool _initialized, _abort;
     private string _lastBuf = "";
@@ -194,6 +250,15 @@ public sealed class StarMapScreen
     public IReadOnlyList<MenuSound> Sounds => _sounds;
 
     /// <summary>
+    /// What the last call (<see cref="Open"/>, <see cref="Step"/> or
+    /// <see cref="Close"/>) drew, in order (UQM's DrawStarMap, cursor and
+    /// flashCurrentLocation calls). <see cref="Open"/>'s is the opening's map,
+    /// which UQM draws once the spheres' walk (<see cref="SphereWalk"/>, drawn
+    /// a redraw a frame) is over.
+    /// </summary>
+    public IReadOnlyList<StarMapDraw> Draws => _draws;
+
+    /// <summary>
     /// The map opens (StarMap up to its input loop) at <paramref name="now"/>:
     /// the farthest zoom, centred; the cursor on the autopilot if one is set,
     /// else on the ship; the keys flushed (UpdateMap's, outside QuasiSpace);
@@ -204,6 +269,7 @@ public sealed class StarMapScreen
         if (IsOpen)
             throw new InvalidOperationException("the star map is open already");
         _sounds.Clear();
+        _draws.Clear();
         _clock = Math.Max(_clock, now);
         IsOpen = true;
         _initialized = false;
@@ -223,6 +289,7 @@ public sealed class StarMapScreen
             Input.Flush();
         Input.SetMenuSounds(MenuKeys.None, MenuKeys.None);
         Input.SetRepeat(MinAccelDelay, MaxAccelDelay, StepAccelDelay, true, _clock);
+        DrawMap();   // StarMap's DrawStarMap (0, (RECT*)-1), its LoadIntoExtraScreen and DrawCursor
     }
 
     /// <summary>
@@ -233,6 +300,7 @@ public sealed class StarMapScreen
     public StarMapStep Step(long now)
     {
         _sounds.Clear();
+        _draws.Clear();
         if (!IsOpen)
             return StarMapStep.None;
         if (now < _clock)
@@ -249,6 +317,7 @@ public sealed class StarMapScreen
     public StarMapStep Close(long now)
     {
         _sounds.Clear();
+        _draws.Clear();
         if (!IsOpen)
             return StarMapStep.None;
         _clock = Math.Max(_clock, now);
@@ -283,6 +352,7 @@ public sealed class StarMapScreen
         UpdateFuelRequirement();
         Input.SetRepeat(MinAccelDelay, MaxAccelDelay, StepAccelDelay, true, _clock);
         Input.SetMenuSounds(MenuKeys.None, MenuKeys.None);
+        FlashCurrentLocation();
         return _abort ? Finish() : StarMapStep.None;
     }
 
@@ -293,6 +363,7 @@ public sealed class StarMapScreen
         if (!_initialized)
         {
             _initialized = true;
+            FlashCurrentLocation();
             _lastBuf = "";
             UpdateCursorInfo();
             UpdateFuelRequirement();
@@ -305,6 +376,7 @@ public sealed class StarMapScreen
         {
             Autopilot = Cursor;
             step |= StarMapStep.AutopilotSet;
+            DrawMap();
         }
         else if (Input.IsPulsed(MenuKeys.Search))
         {
@@ -336,6 +408,7 @@ public sealed class StarMapScreen
             }
             _clock = Math.Max(_clock, timeIn + MinAccelDelay);   // SleepThreadUntil
         }
+        FlashCurrentLocation();
         return _abort ? step | Finish() : step;
     }
 
@@ -362,6 +435,7 @@ public sealed class StarMapScreen
             {
                 ++Zoom;
                 Origin = Cursor;
+                DrawMap();
                 _clock += ZoomPause;
             }
         }
@@ -371,6 +445,7 @@ public sealed class StarMapScreen
             {
                 Origin = Zoom > 1 ? Cursor : (CenterX, CenterY);
                 --Zoom;
+                DrawMap();
                 _clock += ZoomPause;
             }
         }
@@ -449,7 +524,34 @@ public sealed class StarMapScreen
             sY = UniverseToDisplayY(y);
         }
         if (OffScreen(sX, sY))
+        {
             Origin = Cursor;   // re-centred on the cursor
+            DrawMap();
+        }
+        else
+            _draws.Add(Draw(StarMapDrawKind.Cursor, sX, sY) with { FromX = ptX, FromY = ptY });   // EraseCursor, DrawCursor
+    }
+
+    private StarMapDraw Draw(StarMapDrawKind kind, short x, short y) =>
+        new(kind, Zoom, Origin, Autopilot, ShipPlace, x, y);
+
+    // DrawStarMap (0, NULL): the whole map, then the cursor where it is now.
+    private void DrawMap() =>
+        _draws.Add(Draw(StarMapDrawKind.Map, UniverseToDisplayX(Cursor.X), UniverseToDisplayY(Cursor.Y)));
+
+    // flashCurrentLocation: every sixteenth of a second, the ship's place a grey a step lighter or darker
+    // (2 a step, turning at 0 and 26). UQM's flashes the place the map opened at; the port's the ship's place
+    // now, which follows the ship as the world runs on (co-op rule 9).
+    private void FlashCurrentLocation()
+    {
+        if (_clock < _flashNext)
+            return;
+        _flashNext = _clock + FlashPause;
+        if (_flashLevel == 0 || _flashLevel == FlashTop)
+            _flashStep = -_flashStep;
+        _flashLevel = (byte)(_flashLevel + _flashStep);
+        _draws.Add(Draw(StarMapDrawKind.Flash, UniverseToDisplayX(ShipPlace.X), UniverseToDisplayY(ShipPlace.Y))
+            with { Level = _flashLevel });
     }
 
     // UpdateCursorInfo: the snap to the biggest star (or the portal) at the cursor's pixel, the readout.
@@ -645,6 +747,7 @@ public sealed class StarMapScreen
             DrawMatchedStarName(search);
             UpdateFuelRequirement();
         }
+        FlashCurrentLocation();
         _clock += SearchFramePause;
         return true;
     }

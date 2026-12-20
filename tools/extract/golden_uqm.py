@@ -11091,6 +11091,235 @@ def starmap_sphere_scenarios():
     return out
 
 
+OVALS_PROGRAM = os.path.join(HERE, "golden", "ovals.c")
+OVALS_LINK = ["libs/graphics/clipline.c"]
+# An oval's primitives are kept whole up to this many, else hashed.
+OVALS_KEEP = 48
+
+
+def ovals_cases():
+    """The ovals recorded (6b item 5): lines (a pixel wide or high, or
+    less), every small size, the points left out (0 to 3), ovals over each
+    edge and corner of the space window and off it (the quarters shown),
+    and big ones (the fuel circle zoomed in: up to the 16-bit sizes'
+    limits), and 1,500 more at random about the window (outlined); each
+    of the first drawn outlined and filled."""
+    cases = []
+    for w, h in [(0, 0), (1, 1), (1, 7), (7, 1), (0, 5), (5, 0), (-3, 4), (4, -3), (1, 0)]:
+        cases.append(("o", 40, 50, w, h, 0))
+        cases.append(("f", 40, 50, w, h, 0))
+    for w in range(2, 22):
+        for h in range(2, 22, 3):
+            cases.append(("o", 100, 100, w, h, 0))
+            cases.append(("f", 100, 100, w, h, 0))
+    for off in range(4):
+        for w, h in [(30, 30), (41, 17), (9, 60), (120, 121)]:
+            cases.append(("o", 60, 50, w, h, off))
+    sw, sh = 242, 227
+    for x in (-70, -40, -20, -5, 0, 100, sw - 50, sw - 30, sw - 10, sw, sw + 5):
+        for y in (-70, -40, -20, -5, 0, 100, sh - 50, sh - 30, sh - 10, sh, sh + 5):
+            cases.append(("o", x, y, 60, 45, 0))
+    # Ovals across the window's corners, wide, tall and round, where the chords decide the quarters shown.
+    for w, h in [(50, 50), (120, 120), (400, 90), (90, 400), (301, 41), (41, 301)]:
+        for x in range(-w + 7, sw + 7, max(w // 3, 23)):
+            for y in (-h + 9, -h // 2 - 3, -h // 4, sh - 3 * h // 4, sh - h // 2 + 3, sh - 9):
+                cases.append(("o", x, y, w, h, 0))
+        for y in range(-h + 7, sh + 7, max(h // 3, 23)):
+            for x in (-w + 9, -w // 2 - 3, -w // 4, sw - 3 * w // 4, sw - w // 2 + 3, sw - 9):
+                cases.append(("o", x, y, w, h, 0))
+    # And ovals at random about the window (a fixed seed), their chords every way.
+    import random
+    rng = random.Random(116)
+    for _ in range(1500):
+        w, h = rng.randint(2, 700), rng.randint(2, 700)
+        cases.append(("o", rng.randint(-w - 20, sw + 20), rng.randint(-h - 20, sh + 20), w, h, 0))
+    for x, y, w, h in [(-300, -300, 900, 900), (-1000, 100, 1500, 30), (100, -2000, 20, 2400),
+                       (-5000, -5000, 10000, 10000), (-20000, -20000, 40000 // 2, 40000 // 2),
+                       (-16000, -16000, 32000, 32000), (-16383, -16383, 32767, 32767), (-2000, -10, 4100, 400),
+                       (-10, -2000, 400, 4100), (300, 300, 50, 50), (-200, -200, 100, 100), (-3000, 50, 2990, 80),
+                       # Two pixels high or wide: a chord straight across (_clip_line's straight line, never refused).
+                       (-50, 100, 400, 2), (100, -50, 2, 400), (-100, -1, 500, 2), (-1, -100, 2, 500), (-60, 226, 400, 3)]:
+        cases.append(("o", x, y, w, h, 0))
+        cases.append(("f", x, y, w, h, 0))
+    return cases
+
+
+def ovals_key(prims):
+    """An oval's primitives as one string (its hash's input): "p x y;",
+    "r x y w h;" or "l x1 y1 x2 y2;" each, in order."""
+    return "".join(f"{p[0]} {' '.join(map(str, p[1:]))};" for p in prims)
+
+
+def record_ovals(uqm, exe):
+    """UQM's ovals (planets/oval.c, golden/ovals.c): each case's
+    primitives in the order drawn."""
+    import hashlib
+    cases = ovals_cases()
+    lines = [f"{k} {x} {y} {w} {h} {off}" for k, x, y, w, h, off in cases] + ["end"]
+    out = subprocess.run([exe], input="\n".join(lines) + "\n", capture_output=True, text=True, check=True).stdout
+    rows = [json.loads(x) for x in out.splitlines()]
+    if len(rows) != len(cases):
+        raise RuntimeError(f"ovals: {len(rows)} records for {len(cases)} cases")
+    data = header(uqm, ["tools/extract/golden/ovals.c", "src/uqm/planets/oval.c", "src/libs/graphics/clipline.c",
+                        "src/libs/graphics/frame.c"], [
+        "UQM 0.8.0's ovals (planets/oval.c's DrawOval and DrawFilledOval: "
+        "the star map's spheres and its fuel circle), recorded by "
+        "tools/extract/golden/ovals.c, which includes oval.c and links "
+        "clipline.c (the quarters shown), with DrawBatch following the "
+        "primitives' links as frame.c's does. Built for x86-64 (a long 64 "
+        "bits).",
+        "Each case: kind (\"o\" DrawOval, \"f\" DrawFilledOval), rect [x, y, "
+        "w, h] (in the space window's coordinates), off (DrawOval's "
+        "num_off_pixels), count (the primitives drawn) and either prims "
+        "(each [\"p\", x, y] a point, [\"r\", x, y, w, h] a filled "
+        "rectangle, [\"l\", x1, y1, x2, y2] DrawLine, in the order drawn) "
+        f"if there are {OVALS_KEEP} or fewer, or sha256 (of the primitives "
+        "as \"p x y;\", \"r x y w h;\" or \"l x1 y1 x2 y2;\" each, in order, "
+        "UTF-8).",
+    ])
+    data["cases"] = []
+    for (k, x, y, w, h, off), prims in zip(cases, rows):
+        case = {"kind": k, "rect": [x, y, w, h], "off": off, "count": len(prims)}
+        if len(prims) <= OVALS_KEEP:
+            case["prims"] = prims
+        else:
+            case["sha256"] = hashlib.sha256(ovals_key(prims).encode()).hexdigest()
+        data["cases"].append(case)
+    return data
+
+
+def starmap_draw_scenarios():
+    """What the map draws (6b item 5: the RECORD_DRAW build): the opening,
+    the fuel circle (none, a line, small, capped), every zoom level, the
+    cursor moved within the display, at its edges and re-centring the map,
+    the autopilot's line (set before and by Enter, every way), a system,
+    QuasiSpace (with and without the portal), hyperspace's portal, the
+    flashing place's phases (over one opening and across three), the
+    search moving the cursor, the map closed at once, the spheres (static,
+    every race's colour, labels kept off the edges, zoomed in past them),
+    and the walk's redraws (whole and repairs, a white sphere, a key)."""
+    out = []
+    walks = {w["name"]: w for w in starmap_sphere_scenarios()}
+
+    def add(name, spec, at=(5000, 5000), system=False, autopilot=None, quasi=False, portal=False, fuel=0,
+            fleets=None, keys=()):
+        out.append({"name": name, "system": system, "at": list(at), "autopilot": list(autopilot) if autopilot else None,
+                    "quasi": quasi, "portal": portal, "fuel": fuel,
+                    "fleets": None if fleets is None else [list(f) for f in fleets], "keys": [list(k) for k in keys],
+                    "spec": spec, "steps": starmap_steps(spec)})
+    zoom4 = "PageUp w9 PageUp w9 PageUp w9 PageUp w9"
+    still = [[150, 2000, 3000, 150, 2000, 3000],   # a sphere, its label inside it
+             [1, 4412, 1558, 1, 4412, 1558],   # strength 1: the smallest
+             [300, 60, 9950, 300, 60, 9950],   # at the top left corner: the label kept inside the display
+             [250, 9990, 20, 250, 9990, 20],   # at the bottom right corner
+             [0, 5000, 5000, 200, 5000, 5000],   # not tracked: not drawn
+             [2794, 6000, 6500, 2794, 6000, 6500],   # the strongest
+             [40, 5100, 5050, 40, 5100, 5050]]   # near the middle (the cursor's and the ship's)
+    add("open-centre", "open . Escape")
+    add("fuel-small", "open . Escape", at=SOL, fuel=1000)
+    add("fuel-a-line", "open . PageUp w9 PageUp w9 Escape", fuel=1)
+    add("fuel-a-little", "open . " + zoom4 + " Escape", fuel=30, at=(4000, 6000))
+    add("fuel-capped", "open . " + zoom4 + " +Right w40 -Right Escape", fuel=50000, at=(1000, 9000))
+    add("fuel-every-zoom-level", "open . PageUp w9 Right . PageUp w9 Up . PageUp w9 Left . PageUp w9 Down . PageUp w9 "
+        "PageDown w9 Right . PageDown w9 PageDown w9 PageDown w9 PageDown w9 Up . Escape", fuel=5000, at=(5200, 4800))
+    add("cursor-taps", "open . Right . Right Right Right Up Up . Left Down Down Down . Escape", fuel=2000)
+    add("cursor-at-the-bottom-left", "open . +Left w40 -Left . +Down w40 -Down . Escape", at=(100, 100))
+    add("cursor-at-the-top-right", "open . +Right w40 -Right . +Up w40 -Up . Escape", at=(9900, 9900))
+    add("cursor-zoomed-in-at-the-edge", "open . " + zoom4 + " +Left w160 -Left +Down w160 -Down . Escape",
+        at=(150, 120), fuel=200)
+    add("cursor-recentres", "open . " + zoom4 + " +Right w140 -Right . +Up w140 -Up . Escape", at=(3000, 3000), fuel=3000)
+    add("autopilot-line", "open . PageUp w9 PageUp w9 . Escape", at=(2000, 8000), autopilot=(6000, 4000), fuel=4000)
+    add("autopilot-every-way", "open . +Left w30 -Left Return . +Up w30 -Up Return . +Right w60 -Right Return . "
+        "+Down w60 -Down Return . +Left w20 -Left Return . PageUp w9 Return . +Up w20 -Up Return . Escape",
+        at=(5000, 5000), fuel=1500)
+    add("autopilot-kept-to-the-next-opening", "open . Right Right . Return . Escape ~42:open . Escape", fuel=900)
+    add("in-a-system", "open . Return . Escape ~28:open . Right Right Up . Return . Escape", at=SOL, system=True,
+        fuel=2500)
+    add("quasispace", "open . Left Left Left . Down Down . PageUp w9 Up Up Up . Return . Escape", at=(5000, 5000),
+        quasi=True, portal=True, fuel=3000, fleets=still)
+    add("quasispace-portal-closed", "open . Right . +Up w20 -Up . Escape", at=(5000, 5000), quasi=True)
+    add("portal-in-hyperspace", "open . Right . Left . Return . PageUp w9 Escape", at=(450, 6380), portal=True,
+        fuel=600)
+    add("flash-phases", "open w150 Escape", fuel=100)
+    add("flash-across-openings", "open w10 Escape ~42:open w30 Escape ~400:open w5 Escape")
+    add("search-moves-the-cursor", "open . / . T:al w2 " + "Tab . " * 6 + "Return . Escape", fuel=1200)
+    add("search-zoomed-in", "open . PageUp w9 PageUp w9 PageUp w9 / . T:al w2 Tab . Tab . Tab . Escape . Escape")
+    add("search-sol-then-back", "open . Right Right . / . T:sol . Tab . Escape . . Escape")
+    add("abort-in-the-search", "open . Right . / . T:sol w2 abort")
+    add("abort-in-the-map", "open . +Right w5 -Right . abort", fuel=700)
+    add("spheres", "open . PageUp w9 Right . PageUp w9 PageUp w9 PageUp w9 +Left w30 -Left Escape", fleets=still,
+        fuel=1800)
+    add("spheres-at-the-edges", "open . PageUp w9 +Left w60 -Left +Up w60 -Up . PageDown w9 +Right w140 -Right "
+        "+Down w140 -Down . Escape", fleets=still)
+    add("spheres-every-race", "open . Escape",
+        fleets=[[30 + 10 * i, 400 * (i % 6) + 700, 1500 * (i // 6) + 900] * 2 for i in range(23)])
+    # Small spheres growing at the top and right edges, a still one beside each: their labels kept inside the
+    # window, off the spheres' far edges (GetSphereRect's BoxUnion over its first rectangle).
+    add("walk-at-the-top-and-right", "open . Escape",
+        fleets=[[20, 5000, 9990, 45, 5000, 9990], [25, 5300, 9995, 25, 5300, 9995],
+                [20, 9995, 5000, 45, 9995, 5000], [25, 9990, 5300, 25, 9990, 5300]])
+    for name in ("widens-only", "narrows-only", "key-at-the-third-check", "key-in-the-growth", "several-key-at-9",
+                 "at-the-edges", "shrinks-to-nothing", "moves-left-and-down"):
+        add("walk-" + name, "open . Escape", fleets=walks[name]["fleets"], keys=walks[name]["keys"])
+    return out
+
+
+def starmap_draw_groups(calls, maps, index):
+    """A step's drawing calls with each DrawStarMap's (between ["{"] and
+    ["}"]) put in the maps table (shared by identical ones): its clip
+    rectangle once, each call without it, a stamp without its sheet (all
+    graphics.miscdata's). The step's list has ["map", k] in its place."""
+    out, group = [], None
+    for c in calls:
+        if c == ["{"]:
+            if group is not None:
+                raise RuntimeError("starmap draw: a map inside a map")
+            group = []
+        elif c == ["}"]:
+            clip = group[0][-4:]
+            body = []
+            for g in group:
+                if g[-4:] != clip:
+                    raise RuntimeError(f"starmap draw: a map's clip changed: {g}")
+                g = g[:-4]
+                if g[0] in ("s", "f"):
+                    if g[1] != "graphics.miscdata":
+                        raise RuntimeError(f"starmap draw: a stamp of {g[1]}")
+                    g = [g[0]] + g[2:]
+                body.append(g)
+            entry = {"clip": clip, "calls": body}
+            key = json.dumps(entry, separators=(",", ":"))
+            if key not in index:
+                index[key] = len(maps)
+                maps.append(entry)
+            out.append(["map", index[key]])
+            group = None
+        elif group is not None:
+            group.append(c)
+        else:
+            out.append(c)
+    if group is not None:
+        raise RuntimeError("starmap draw: a map not ended")
+    return out
+
+
+def miscdata_frames(strings_exe, package):
+    """graphics.miscdata's frames from the content: each one's hot spot
+    (the .ani's) and size (its picture's)."""
+    import zipfile
+    with zipfile.ZipFile(package) as z, tempfile.TemporaryDirectory() as tmp:
+        index_file = os.path.join(tmp, "uqm.rmp")
+        with open(index_file, "wb") as f:
+            f.write(z.read("uqm.rmp"))
+        ani_path = read_resource_index(strings_exe, index_file)["graphics.miscdata"][1]
+        lines = [l.split() for l in z.read(ani_path).decode("latin-1").splitlines() if l.strip()]
+        frames = []
+        for l in lines:
+            png = z.read(os.path.dirname(ani_path) + "/" + l[0])
+            frames.append((int(l[3]), int(l[4]), int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")))
+    return frames
+
+
 def tiny_font_glyphs(fonts_exe, strings_exe, package):
     """The tiny font's characters' metrics as golden/gameopt.c reads them:
     "CHAR:DISPWIDTH:DISPHEIGHT:HOTY ..."."""
@@ -11115,11 +11344,14 @@ def tiny_font_glyphs(fonts_exe, strings_exe, package):
     return " ".join(f"{g[0]}:{g[5]}:{g[6]}:{g[4]}" for g in json.loads(lines[0])["glyphs"])
 
 
-def record_starmap(uqm, exe, fonts_exe, strings_exe, package):
+def record_starmap(uqm, exe, draw_exe, fonts_exe, strings_exe, package):
     """UQM's star map driven by keys (golden/starmap.c): each scenario's
-    steps, and the map's state after each. The game strings, the joystick
-    alphabet and the tiny font's metrics are read from the content; the
-    words the map shows are kept as hashes (they're the content's)."""
+    steps, and the map's state after each (starmap.json); and what it draws
+    (the program built with RECORD_DRAW, starmap-draw.json). The game
+    strings, the joystick alphabet, the tiny font's metrics and
+    graphics.miscdata's frames are read from the content; the words the map
+    shows are kept as hashes (they're the content's), and none are drawn
+    (the spheres' labels are invented)."""
     import hashlib
     tables = read_string_tables(strings_exe, package, lambda key: key in ("text.starcon", GAMEOPT_JOYALPHA))
     strings = [bytes.fromhex(data)[:-1] if length else b"" for length, data in tables["text.starcon"][1]]
@@ -11235,7 +11467,79 @@ def record_starmap(uqm, exe, fonts_exe, strings_exe, package):
                         for key, mask in sorted(masks.items())}
     data["scenarios"] = scenarios
     data["spheres"] = spheres
-    return data
+
+    # What the map draws (6b item 5).
+    frames = miscdata_frames(strings_exe, package)
+    hx, hy, cw, ch = frames[48]
+    maps, index, drawn = [], {}, []
+    for sc in starmap_draw_scenarios():
+        ap = sc["autopilot"] or [-1, -1]
+        lines = [str(len(strings)), *(s.hex() or "-" for s in strings), *(j.hex() or "-" for j in joy), glyphs,
+                 f"{1 if sc['system'] else 0} {sc['at'][0]} {sc['at'][1]} {ap[0]} {ap[1]} "
+                 f"{3 if sc['quasi'] else 0} {1 if sc['portal'] else 0}",
+                 f"fuel {sc['fuel']}", f"miscdata {len(frames)} {hx} {hy} {cw} {ch}"]
+        if sc["fleets"] is not None:
+            lines += [f"fleets {len(sc['fleets'])}", *(" ".join(map(str, f)) for f in sc["fleets"])]
+        if sc["keys"]:
+            lines.append("anykey " + ",".join(f"{a}-{b}" for a, b in sc["keys"]))
+        lines += [f"{s['kind']} {s['t']} {c_events(s['events'])}".rstrip() for s in sc["steps"]]
+        lines.append("end")
+        out = subprocess.run([draw_exe], input="\n".join(lines) + "\n", capture_output=True, text=True)
+        if out.returncode:
+            raise RuntimeError(f"starmap draw {sc['name']} ({out.returncode}): {out.stdout[-300:]}{out.stderr}")
+        rows = [json.loads(x) for x in out.stdout.splitlines()]
+        rows = [r for r in rows[1:] if "walk" not in r]
+        if len(rows) != len(sc["steps"]):
+            raise RuntimeError(f"starmap draw {sc['name']}: {len(rows)} records for {len(sc['steps'])} steps")
+        del sc["spec"]
+        drawn.append(sc | {"draw": [starmap_draw_groups(r["draw"], maps, index) for r in rows],
+                           "skipped": [r["skipped"] for r in rows]})
+    draw = header(uqm, ["tools/extract/golden/starmap.c", "src/uqm/planets/pstarmap.c", "src/uqm/planets/scan.c",
+                        "src/uqm/races.h", "src/libs/graphics/boxint.c", "src/libs/graphics/pixmap.c",
+                        "src/libs/graphics/context.c", "src/libs/graphics/frame.c"], [
+        "What UQM 0.8.0's star map draws (pstarmap.c's DrawStarMap, "
+        "DrawCursor, EraseCursor, flashCurrentLocation and the walk's "
+        "RepairMap), recorded by tools/extract/golden/starmap.c built with "
+        "RECORD_DRAW, driven as starmap.json's scenarios are. The game "
+        "strings, the joystick alphabet, the tiny font's characters (the "
+        "labels' widths) and graphics.miscdata's frames (their count and the "
+        "cursor's rectangle) read from the official content package "
+        f"(SHA-256 {CONTENT_SHA256}), but not kept but for the cursor's "
+        "rectangle and the count.",
+        "Each scenario as starmap.json's (system, at, autopilot, quasi, "
+        "portal, steps), with fuel (GLOBAL_SIS (FuelOnBoard)), fleets "
+        "(avail_race_q's, as starmap.json's spheres', fleet i drawn in "
+        "races.h's RACE_COLORS[i] and labelled \"R\" and i; null none) "
+        "and keys (as the spheres'). skipped: whether each step had no turn "
+        "(the map asleep).",
+        "draw: for each step, the drawing calls made from the step until the "
+        "next was asked for (the open step's: the spheres' walk, then the "
+        "opening's map and cursor), in the screen's coordinates as "
+        "screens.json's: [\"s\", resource, frame, x, y, CLIP] DrawStamp "
+        "(the origin), [\"f\", resource, frame, x, y, r, g, b, CLIP] "
+        "DrawFilledStamp, [\"r\", x, y, w, h, r, g, b, CLIP] "
+        "DrawFilledRectangle, [\"p\", x, y, r, g, b, CLIP] DrawPoint, "
+        "[\"c\", x, y, w, h, r, g, b, CLIP] ClearDrawable, [\"t\", font, x, "
+        "y, align, count, text, r, g, b, effect, CLIP] font_DrawText, "
+        "[\"oval\", x, y, w, h, off, r, g, b, CLIP] DrawOval and "
+        "[\"foval\", x, y, w, h, r, g, b, CLIP] DrawFilledOval (their "
+        "pixels are ovals.json's), [\"k\", x, y, w, h] LoadIntoExtraScreen, "
+        "[\"x\", x, y, w, h] DrawFromExtraScreen (scan.c's RepairBackRect: "
+        "the rectangle on the screen, its top rounded down to even); and "
+        "[\"map\", k] for a DrawStarMap's calls, maps[k].",
+        "maps: each DrawStarMap's calls once (identical ones shared): clip "
+        "(the context's clip rectangle, the same for all its calls) and "
+        "calls (each without its CLIP; stamps without their resource, "
+        "graphics.miscdata).",
+        "frames and rects: graphics.miscdata's frame count, and the "
+        "cursor's frame's (48) rectangle as GetFrameRect gives it (its "
+        "corner the hot spot's negative, its size).",
+    ])
+    draw["frames"] = {"graphics.miscdata": len(frames)}
+    draw["rects"] = {"graphics.miscdata": {"48": [-hx, -hy, cw, ch]}}
+    draw["scenarios"] = drawn
+    draw["maps"] = maps
+    return {"starmap": data, "starmap-draw": draw}
 
 
 # ------------------------------------------------------------ the presentation player
@@ -12713,6 +13017,8 @@ def main():
         build(uqm, os.path.join(HERE, "golden", "flight.c"), FLIGHT_LINK,
               flight)
         build(uqm, os.path.join(HERE, "golden", "math.c"), MATH_LINK, math)
+        ovals = os.path.join(build_dir, "ovals")
+        build(uqm, OVALS_PROGRAM, OVALS_LINK, ovals)
         lander = os.path.join(build_dir, "lander")
         build(uqm, os.path.join(HERE, "golden", "lander.c"), LANDER_LINK,
               lander, extra=[LANDER_STUBS])
@@ -12746,8 +13052,11 @@ def main():
             build(uqm, GAMEOPT_PROGRAM, GAMEOPT_LINK, gameopt, libs=["-lm", "-Wl,--wrap=WaitForAnyButton"],
                   includes=[os.path.join(HERE, "golden")])
         starmap = os.path.join(build_dir, "starmap")
+        starmap_draw = os.path.join(build_dir, "starmapdraw")
         if args.content:
             build(uqm, STARMAP_PROGRAM, STARMAP_LINK, starmap, libs=["-Wl,--wrap=DoInput", "-Wl,--wrap=AnyButtonPress"])
+            build(uqm, STARMAP_PROGRAM, STARMAP_LINK, starmap_draw,
+                  libs=["-Wl,--wrap=DoInput", "-Wl,--wrap=AnyButtonPress"], defines=["RECORD_DRAW"])
         presentation = os.path.join(build_dir, "presentation")
         if args.content:
             build(uqm, PRESENTATION_PROGRAM, PRESENTATION_LINK, presentation, extra=[UIO_FILES, SDL_STANDIN],
@@ -12792,6 +13101,7 @@ def main():
         # a name for them all) and how to record it.
         jobs = [("hyperspace-flight", lambda: record_flight(uqm, flight)),
                 ("uqm-math", lambda: record_math(uqm, math)),
+                ("ovals", lambda: record_ovals(uqm, ovals)),
                 ("lander", lambda: record_lander(uqm, lander)),
                 ("lander-killcrew", lambda: record_lander_killcrew(uqm, lander)),
                 ("star-systems", lambda: record_systems(uqm, systems)),
@@ -12829,7 +13139,7 @@ def main():
                      ("screens", lambda: record_screens(uqm, screens, outfit, strings, args.content)),
                      ("encounter-screens", lambda: record_encounter(uqm, encounter, strings, args.content)),
                      ("gameopt", lambda: record_gameopt(uqm, gameopt, fonts, strings, args.content)),
-                     ("starmap", lambda: record_starmap(uqm, starmap, fonts, strings, args.content)),
+                     ("starmap", lambda: record_starmap(uqm, starmap, starmap_draw, fonts, strings, args.content)),
                      ("presentation", lambda: record_presentation(uqm, presentation, strings, args.content)),
                      ("credits", lambda: record_credits(uqm, credits, strings, fonts, args.content)),
                      ("report", lambda: record_report(uqm, report, strings, args.content)),

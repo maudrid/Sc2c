@@ -55,6 +55,29 @@ public enum UqmDrawKind
     /// rectangle.
     /// </summary>
     Restore,
+
+    /// <summary>
+    /// DrawOval (planets/oval.c): the oval in the rectangle (X, Y, Width,
+    /// Height), <see cref="UqmDraw.Count"/> points left out between those
+    /// drawn, only its quarters <see cref="UqmDraw.Frame"/> (bits, as
+    /// <see cref="Ovals.VisibleQuarters"/> found them where it was drawn).
+    /// </summary>
+    Oval,
+
+    /// <summary>DrawFilledOval: the oval in the rectangle (X, Y, Width, Height), filled.</summary>
+    FilledOval,
+
+    /// <summary>
+    /// LoadIntoExtraScreen: the screen's rectangle (X, Y, Width, Height)
+    /// copied to the extra screen, there, not clipped.
+    /// </summary>
+    KeepExtra,
+
+    /// <summary>
+    /// DrawFromExtraScreen (scan.c's RepairBackRect): the extra screen's
+    /// rectangle (X, Y, Width, Height) copied back to the screen, not clipped.
+    /// </summary>
+    FromExtra,
 }
 
 /// <summary>
@@ -220,11 +243,41 @@ public sealed class UqmCanvas
 
     public void Point(int x, int y) => Drawn.Add(new UqmDraw(UqmDrawKind.Point, Ox + x, Oy + y, Color: _cur.Fg, Clip: ClipRect));
 
+    /// <summary>ClearDrawable: the clip rectangle (<see cref="Context.Within"/>'s, if one is set) in the background colour.</summary>
     public void Clear()
     {
         var r = ClipRect;
-        Drawn.Add(new UqmDraw(UqmDrawKind.Clear, Ox, Oy, r.W, r.H, _cur.Bg, Clip: r));
+        int x = _cur.Within is { } w ? w.X : Ox, y = _cur.Within is { } v ? v.Y : Oy;
+        Drawn.Add(new UqmDraw(UqmDrawKind.Clear, x, y, r.W, r.H, _cur.Bg, Clip: r));
     }
+
+    /// <summary>DrawLine: from (x1, y1) to (x2, y2), both ends.</summary>
+    public void Line(int x1, int y1, int x2, int y2) =>
+        Drawn.Add(new UqmDraw(UqmDrawKind.Line, Ox + x1, Oy + y1, Ox + x2, Oy + y2, _cur.Fg, Clip: ClipRect));
+
+    /// <summary>
+    /// DrawOval (oval.c): the oval in the rectangle, <paramref name="offPixels"/>
+    /// points left out between those drawn; its quarters that may show in the
+    /// space window are found here, where it's drawn (oval.c takes the
+    /// context's origin for the space window's corner).
+    /// </summary>
+    public void Oval(URect r, int offPixels) =>
+        Drawn.Add(new UqmDraw(UqmDrawKind.Oval, Ox + r.X, Oy + r.Y, r.W, r.H, _cur.Fg, Count: offPixels,
+            Frame: Ovals.VisibleQuarters(r), Clip: ClipRect));
+
+    /// <summary>DrawFilledOval (oval.c).</summary>
+    public void FilledOval(URect r) =>
+        Drawn.Add(new UqmDraw(UqmDrawKind.FilledOval, Ox + r.X, Oy + r.Y, r.W, r.H, _cur.Fg, Clip: ClipRect));
+
+    /// <summary>LoadIntoExtraScreen: the screen's rectangle (in the screen's coordinates) kept in the extra screen.</summary>
+    public void KeepExtra(URect screen) =>
+        Drawn.Add(new UqmDraw(UqmDrawKind.KeepExtra, screen.X, screen.Y, screen.W, screen.H,
+            Clip: new URect(0, 0, ScreenWidth, ScreenHeight)));
+
+    /// <summary>DrawFromExtraScreen: the extra screen's rectangle (in the screen's coordinates) put back on the screen.</summary>
+    public void FromExtra(URect screen) =>
+        Drawn.Add(new UqmDraw(UqmDrawKind.FromExtra, screen.X, screen.Y, screen.W, screen.H,
+            Clip: new URect(0, 0, ScreenWidth, ScreenHeight)));
 
     public void Stamp(string sheet, int frame, int x, int y) =>
         Drawn.Add(new UqmDraw(UqmDrawKind.Stamp, Ox + x, Oy + y, Sheet: sheet, Frame: Frame(sheet, frame), Clip: ClipRect));

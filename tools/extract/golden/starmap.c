@@ -3,7 +3,9 @@
  * StarMap: the cursor, the zoom and origin, the snap to a star, the
  * readout, the fuel needed, the autopilot, and the star search with
  * getchar.c's DoTextEntry), for the C# port (docs/plans/stage-6.md, 6b
- * item 3); and the spheres' walk as the map opens (UpdateMap), 6b item 4.
+ * item 3); and the spheres' walk as the map opens (UpdateMap), 6b item 4;
+ * and, built with RECORD_DRAW, what the map draws (DrawStarMap, the
+ * cursor, the flashing place, the walk's redraws), 6b item 5.
  *
  * Copyright (C) 2026 Attack on Crateris contributors.
  *
@@ -19,7 +21,8 @@
  * getchar.c (DoTextEntry), starmap.c (FindStar, GetClusterName),
  * plandata.c (the stars), globdata.c (the game state), libs/math/sqrt.c
  * and libs/strings/unicode.c. This program's own, standing in for what
- * the map's model doesn't need: the drawing (nothing is drawn; the
+ * the map's model doesn't need: the drawing (nothing is drawn but with
+ * RECORD_DRAW, which records the calls and keeps the contexts; the
  * spheres' queue is empty unless the input gives fleets, so UpdateMap
  * mostly only flushes the keys), the
  * sounds (recorded), the SIS boxes (DrawHyperCoords, DrawSISMessageEx and
@@ -63,6 +66,10 @@
  *     c:HEX a character typed (UniChar, hex);
  *   "end".
  *
+ *   optionally (6b item 5) "fuel N": GLOBAL_SIS (FuelOnBoard); and
+ *     "miscdata COUNT HX HY W H": graphics.miscdata's frame count and its
+ *     frame 48's (the cursor's) hot spot and size (GetFrameRect);
+ *
  * Output: a JSON line {"ship": [x, y]} (the ship's universe place as the
  * map has it), then one JSON line a step: {"skipped": true if no turn
  * came of it, "open", "search", "cursor", "origin", "zoom", "autopilot"
@@ -78,6 +85,27 @@
  * whether it's RepairMap's (a clip rectangle), "white": the fleet drawn
  * white (its index; null none), "known": each fleet's [known_strength,
  * known_loc.x, known_loc.y]}; N AnyButtonPress's calls in all.
+ *
+ * RECORD_DRAW: each step's line also has "draw", the drawing calls made
+ * from when the step was taken until the next was asked for (the open
+ * step's: the walk's redraws, the opening's map and cursor), in the
+ * screen's coordinates as golden/screens.c records them (CLIP the
+ * context's clip rectangle): ["s", resource, frame, x, y, CLIP]
+ * DrawStamp (x, y its origin: the hot spot's place), ["f", resource,
+ * frame, x, y, r, g, b, CLIP] DrawFilledStamp, ["r", x, y, w, h, r, g, b,
+ * CLIP] DrawFilledRectangle, ["p", x, y, r, g, b, CLIP] DrawPoint, ["c",
+ * x, y, w, h, r, g, b, CLIP] ClearDrawable (the clip rectangle in the
+ * background colour), ["t", font, x, y, align, count, text, r, g, b,
+ * effect, CLIP] font_DrawText, ["oval", x, y, w, h, off, r, g, b, CLIP]
+ * DrawOval (oval.c isn't linked: its pixels are golden/ovals.c's),
+ * ["foval", x, y, w, h, r, g, b, CLIP] DrawFilledOval, ["k", x, y, w, h]
+ * LoadIntoExtraScreen, ["x", x, y, w, h] scan.c's RepairBackRect's
+ * DrawFromExtraScreen (its rectangle moved to the screen and its top
+ * rounded down to even, as RepairBackRect does); and ["{"] and ["}"]
+ * round each DrawStarMap's calls (from its ClearDrawable to its
+ * UnbatchGraphics). The contexts' clip rectangles and the screen's origin
+ * (SetContextOrigin: DrawStarMap's repair keeps the drawing where it was)
+ * are kept as UQM's; only the space context is drawn in.
  */
 
 #include "planets/pstarmap.c"
@@ -218,6 +246,8 @@ static FLEET_INFO fleets[MAX_FLEETS];
 static int n_fleets = -1;   /* -1: no fleets given */
 static char race_label[MAX_FLEETS][16];
 static int key_from[64], key_to[64], n_key_ranges;
+static unsigned long fuel_on_board;
+static int misc_count = 256, cursor_hx, cursor_hy, cursor_w = 1, cursor_h = 1;
 
 /* What the walk drew (6b item 4): from StarMap's call until its first
  * LoadIntoExtraScreen (after its own whole draw, which ends UpdateMap's). */
@@ -506,37 +536,212 @@ PlayMenuSound (MENU_SOUND_EFFECT S)
 	sound (names[S]);
 }
 
-/* ------------------------------------------------------------ drawing: nothing */
+/* ------------------------------------------------------------ drawing */
 
-CONTEXT SetContext (CONTEXT c) { (void) c; return 0; }
+/* What the walk records (6b item 4) is kept in both builds: the fleet drawn
+ * white (DrawOval's colour, then its label), DrawStarMap's start
+ * (ClearDrawable) and the walk's end (LoadIntoExtraScreen). Without
+ * RECORD_DRAW nothing else is drawn; with it every call is recorded. */
+
+#ifdef RECORD_DRAW
+#define FRAME_BASE 0x100000   /* graphics.miscdata's frame i: FRAME_BASE + i */
+static int frame_of (FRAME f) { return (int) ((intptr_t) f - FRAME_BASE); }
+static FRAME frame_at (int i) { return (FRAME) (intptr_t) (FRAME_BASE + i); }
+
+struct ctx { int clipped; RECT clip; Color fg, bg; };
+static struct ctx contexts[4];
+static struct ctx *cur_ctx = &contexts[0];
+static POINT hot;   /* the screen frame's hot spot: SetContextOrigin's */
+
+static char *drawn;
+static size_t drawn_len, drawn_cap;
+
+static void
+draw_emit (const char *s)
+{
+	size_t n = strlen (s);
+	if (drawn_len + n + 3 > drawn_cap)
+	{
+		drawn_cap = (drawn_len + n + 3) * 2;
+		drawn = realloc (drawn, drawn_cap);
+	}
+	if (drawn_len)
+	{
+		drawn[drawn_len++] = ',';
+		drawn[drawn_len++] = ' ';
+	}
+	memcpy (drawn + drawn_len, s, n + 1);
+	drawn_len += n;
+}
+
+static void
+clip_of (RECT *r)
+{
+	if (cur_ctx->clipped)
+		*r = cur_ctx->clip;
+	else
+	{
+		r->corner.x = r->corner.y = 0;
+		r->extent.width = ScreenWidth;
+		r->extent.height = ScreenHeight;
+	}
+}
+
+static const char *
+clip4 (void)
+{
+	static char b[64];
+	RECT r;
+	clip_of (&r);
+	snprintf (b, sizeof b, "%d, %d, %d, %d", r.corner.x, r.corner.y, r.extent.width, r.extent.height);
+	return b;
+}
+
+/* The drawing's origin on the screen: the clip rectangle's corner and the hot spot (GetContextValidRect). */
+static int ox (void) { return (cur_ctx->clipped ? cur_ctx->clip.corner.x : 0) + hot.x; }
+static int oy (void) { return (cur_ctx->clipped ? cur_ctx->clip.corner.y : 0) + hot.y; }
+static int in_group;
+#endif
+
+CONTEXT
+SetContext (CONTEXT c)
+{
+#ifdef RECORD_DRAW
+	CONTEXT old = (CONTEXT) (intptr_t) (cur_ctx - contexts + 1);
+	if (c)
+		cur_ctx = &contexts[(intptr_t) c - 1];
+	return old;
+#else
+	(void) c;
+	return 0;
+#endif
+}
+
 Color
 SetContextForeGroundColor (Color c)
 {
 	Color w = WHITE_COLOR;
 	cur_white = c.r == w.r && c.g == w.g && c.b == w.b && c.a == w.a;
+#ifdef RECORD_DRAW
+	{
+		Color old = cur_ctx->fg;
+		cur_ctx->fg = c;
+		return old;
+	}
+#else
 	return c;
+#endif
 }
-Color SetContextBackGroundColor (Color c) { return c; }
-BOOLEAN SetContextClipRect (RECT *r) { (void) r; ++clip_depth; return TRUE; }
+
+Color
+SetContextBackGroundColor (Color c)
+{
+#ifdef RECORD_DRAW
+	Color old = cur_ctx->bg;
+	cur_ctx->bg = c;
+	return old;
+#else
+	return c;
+#endif
+}
+
+BOOLEAN
+SetContextClipRect (RECT *r)
+{
+	++clip_depth;
+#ifdef RECORD_DRAW
+	if (r)
+	{
+		cur_ctx->clipped = 1;
+		cur_ctx->clip = *r;
+	}
+	else
+		cur_ctx->clipped = 0;
+#else
+	(void) r;
+#endif
+	return TRUE;
+}
+
 BOOLEAN
 GetContextClipRect (RECT *r)
 {
+#ifdef RECORD_DRAW
+	clip_of (r);
+	return cur_ctx->clipped;
+#else
 	r->corner.x = SIS_ORG_X;
 	r->corner.y = SIS_ORG_Y;
 	r->extent.width = SIS_SCREEN_WIDTH;
 	r->extent.height = SIS_SCREEN_HEIGHT;
 	return TRUE;
+#endif
 }
-POINT SetContextOrigin (POINT p) { return p; }
+
+POINT
+SetContextOrigin (POINT p)
+{
+#ifdef RECORD_DRAW
+	POINT old = hot;
+	hot = p;
+	return old;
+#else
+	return p;
+#endif
+}
+
 void SetTransitionSource (const RECT *r) { (void) r; }
 void ScreenTransition (int t, const RECT *r) { (void) t; (void) r; }
 void BatchGraphics (void) {}
-void UnbatchGraphics (void) {}
+
+void
+UnbatchGraphics (void)
+{
+#ifdef RECORD_DRAW
+	if (in_group)
+	{
+		draw_emit ("[\"}\"]");
+		in_group = 0;
+	}
+#endif
+}
+
+#ifdef RECORD_DRAW
+static void
+color3 (char *b, size_t n, Color c)
+{
+	snprintf (b, n, "%d, %d, %d", c.r, c.g, c.b);
+}
+
+static void
+rect_call (const char *kind, RECT *r, Color col)
+{
+	char b[200], c[40];
+	color3 (c, sizeof c, col);
+	snprintf (b, sizeof b, "[\"%s\", %d, %d, %d, %d, %s, %s]", kind, ox () + r->corner.x, oy () + r->corner.y,
+			r->extent.width, r->extent.height, c, clip4 ());
+	draw_emit (b);
+}
+#endif
+
 /* DrawStarMap's start (it clears the drawable once a call): a draw. */
 void
 ClearDrawable (void)
 {
 	int i;
+#ifdef RECORD_DRAW
+	{
+		RECT r;
+		char b[200], c[40];
+		clip_of (&r);
+		color3 (c, sizeof c, cur_ctx->bg);
+		draw_emit ("[\"{\"]");
+		in_group = 1;
+		snprintf (b, sizeof b, "[\"c\", %d, %d, %d, %d, %s, %s]", r.corner.x, r.corner.y, r.extent.width,
+				r.extent.height, c, clip4 ());
+		draw_emit (b);
+	}
+#endif
 	if (!walking)
 		return;
 	flush_draw ();
@@ -551,40 +756,190 @@ ClearDrawable (void)
 		draw_known[i][2] = fleets[i].known_loc.y;
 	}
 }
-void DrawFilledOval (RECT *r) { (void) r; }
-void DrawOval (RECT *r, BYTE n) { (void) r; (void) n; oval_white = cur_white; }
-void DrawFilledRectangle (RECT *r) { (void) r; }
-void DrawStamp (STAMP *s) { (void) s; }
-void DrawFilledStamp (STAMP *s) { (void) s; }
-void DrawPoint (POINT *p) { (void) p; }
+
+void
+DrawFilledOval (RECT *r)
+{
+#ifdef RECORD_DRAW
+	rect_call ("foval", r, cur_ctx->fg);
+#else
+	(void) r;
+#endif
+}
+
+void
+DrawOval (RECT *r, BYTE n)
+{
+	oval_white = cur_white;
+#ifdef RECORD_DRAW
+	{
+		char b[200], c[40];
+		color3 (c, sizeof c, cur_ctx->fg);
+		snprintf (b, sizeof b, "[\"oval\", %d, %d, %d, %d, %d, %s, %s]", ox () + r->corner.x, oy () + r->corner.y,
+				r->extent.width, r->extent.height, n, c, clip4 ());
+		draw_emit (b);
+	}
+#else
+	(void) r;
+	(void) n;
+#endif
+}
+
+void
+DrawFilledRectangle (RECT *r)
+{
+#ifdef RECORD_DRAW
+	rect_call ("r", r, cur_ctx->fg);
+#else
+	(void) r;
+#endif
+}
+
+void
+DrawStamp (STAMP *s)
+{
+#ifdef RECORD_DRAW
+	char b[200];
+	snprintf (b, sizeof b, "[\"s\", \"graphics.miscdata\", %d, %d, %d, %s]", frame_of (s->frame),
+			ox () + s->origin.x, oy () + s->origin.y, clip4 ());
+	draw_emit (b);
+#else
+	(void) s;
+#endif
+}
+
+void
+DrawFilledStamp (STAMP *s)
+{
+#ifdef RECORD_DRAW
+	char b[200], c[40];
+	color3 (c, sizeof c, cur_ctx->fg);
+	snprintf (b, sizeof b, "[\"f\", \"graphics.miscdata\", %d, %d, %d, %s, %s]", frame_of (s->frame),
+			ox () + s->origin.x, oy () + s->origin.y, c, clip4 ());
+	draw_emit (b);
+#else
+	(void) s;
+#endif
+}
+
+void
+DrawPoint (POINT *p)
+{
+#ifdef RECORD_DRAW
+	char b[200], c[40];
+	color3 (c, sizeof c, cur_ctx->fg);
+	snprintf (b, sizeof b, "[\"p\", %d, %d, %s, %s]", ox () + p->x, oy () + p->y, c, clip4 ());
+	draw_emit (b);
+#else
+	(void) p;
+#endif
+}
+
 void
 LoadIntoExtraScreen (RECT *r)
 {
+#ifdef RECORD_DRAW
+	char b[160];
+	snprintf (b, sizeof b, "[\"k\", %d, %d, %d, %d]", r->corner.x, r->corner.y, r->extent.width, r->extent.height);
+	draw_emit (b);
+#else
 	(void) r;
+#endif
 	if (walking)
 	{
 		flush_draw ();
 		walking = 0;
 	}
 }
-void RepairBackRect (RECT *r) { (void) r; }
+
+/* scan.c's: the rectangle moved to the screen, its top rounded down to even, from the extra screen. */
+void
+RepairBackRect (RECT *pRect)
+{
+#ifdef RECORD_DRAW
+	RECT new_r, old_r;
+	char b[160];
+	GetContextClipRect (&old_r);
+	new_r.corner.x = pRect->corner.x + old_r.corner.x;
+	new_r.corner.y = pRect->corner.y + old_r.corner.y;
+	new_r.extent = pRect->extent;
+	new_r.extent.height += new_r.corner.y & 1;
+	new_r.corner.y &= ~1;
+	snprintf (b, sizeof b, "[\"x\", %d, %d, %d, %d]", new_r.corner.x, new_r.corner.y, new_r.extent.width,
+			new_r.extent.height);
+	draw_emit (b);
+#else
+	(void) pRect;
+#endif
+}
+
 BOOLEAN
 GetFrameRect (FRAME f, RECT *r)
 {
+#ifdef RECORD_DRAW
+	if (frame_of (f) == 48)
+	{
+		r->corner.x = -cursor_hx;
+		r->corner.y = -cursor_hy;
+		r->extent.width = cursor_w;
+		r->extent.height = cursor_h;
+		return TRUE;
+	}
+	fprintf (stderr, "no rectangle for frame %d\n", frame_of (f));
+	exit (3);
+#else
 	(void) f;
 	r->corner.x = r->corner.y = 0;
 	r->extent.width = r->extent.height = 1;
 	return TRUE;
+#endif
 }
+
+#ifdef RECORD_DRAW
+/* pixmap.c's index arithmetic, on graphics.miscdata's misc_count frames. */
+FRAME SetAbsFrameIndex (FRAME f, COUNT i) { (void) f; return frame_at (i % misc_count); }
+FRAME
+SetRelFrameIndex (FRAME f, SIZE offs)
+{
+	if (offs < 0)
+		while ((offs += misc_count) < 0)
+			;
+	return frame_at ((frame_of (f) + offs) % misc_count);
+}
+FRAME IncFrameIndex (FRAME f) { return frame_at (frame_of (f) < misc_count - 1 ? frame_of (f) + 1 : 0); }
+#else
 FRAME SetAbsFrameIndex (FRAME f, COUNT i) { (void) i; return f; }
 FRAME SetRelFrameIndex (FRAME f, SIZE i) { (void) i; return f; }
 FRAME IncFrameIndex (FRAME f) { return f; }
+#endif
 FONT SetContextFont (FONT f) { return f; }
 /* A sphere's label, drawn after its oval: the fleet drawn white, if that oval was. */
 void
 font_DrawText (TEXT *t)
 {
 	int i;
+#ifdef RECORD_DRAW
+	{
+		static char b[4096];
+		char c[40];
+		int n, k;
+		color3 (c, sizeof c, cur_ctx->fg);
+		n = snprintf (b, sizeof b, "[\"t\", \"tiny\", %d, %d, %d, %d, \"", ox () + t->baseline.x, oy () + t->baseline.y,
+				(int) t->align, t->CharCount == (COUNT)~0 ? -1 : (int) t->CharCount);
+		for (k = 0; t->pStr && t->pStr[k] && n < (int) sizeof b - 64; ++k)
+		{
+			unsigned char ch = (unsigned char) t->pStr[k];
+			if (ch == '"' || ch == '\\')
+				n += snprintf (b + n, sizeof b - n, "\\%c", ch);
+			else if (ch < 0x20)
+				n += snprintf (b + n, sizeof b - n, "\\u%04x", ch);
+			else
+				b[n++] = ch;
+		}
+		snprintf (b + n, sizeof b - n, "\", %s, -1, %s]", c, clip4 ());
+		draw_emit (b);
+	}
+#endif
 	if (!draw_open || !oval_white)
 		return;
 	for (i = 0; i < n_fleets; ++i)
@@ -683,7 +1038,14 @@ emit (int skipped)
 	}
 	else
 		printf ("null");
-	printf (", \"sounds\": [%s], \"clock\": %lu}\n", sounds, (unsigned long) now);
+	printf (", \"sounds\": [%s], \"clock\": %lu", sounds, (unsigned long) now);
+#ifdef RECORD_DRAW
+	printf (", \"draw\": [%s]", drawn ? drawn : "");
+	drawn_len = 0;
+	if (drawn)
+		drawn[0] = '\0';
+#endif
+	printf ("}\n");
 	sounds[0] = '\0';
 	fflush (stdout);
 }
@@ -880,6 +1242,21 @@ main (void)
 			}
 			continue;
 		}
+		if (!strncmp (l, "fuel ", 5))
+		{
+			fuel_on_board = strtoul (l + 5, 0, 10);
+			continue;
+		}
+		if (!strncmp (l, "miscdata ", 9))
+		{
+			if (sscanf (l + 9, "%d %d %d %d %d", &misc_count, &cursor_hx, &cursor_hy, &cursor_w, &cursor_h) != 5
+					|| misc_count <= 0)
+			{
+				fprintf (stderr, "bad miscdata %s\n", l);
+				exit (2);
+			}
+			continue;
+		}
 		if (!strncmp (l, "anykey", 6))
 		{
 			char *tk;
@@ -918,6 +1295,20 @@ main (void)
 #ifdef QUEUE_TABLE
 	GLOBAL (avail_race_q).pq_tab = (BYTE *) fleets;
 	GLOBAL (avail_race_q).num_objects = MAX_FLEETS;
+#endif
+	GLOBAL_SIS (FuelOnBoard) = (DWORD) fuel_on_board;
+#ifdef RECORD_DRAW
+	MiscDataFrame = frame_at (0);
+	SpaceContext = (CONTEXT) (intptr_t) 1;
+	StatusContext = (CONTEXT) (intptr_t) 2;
+	OffScreenContext = (CONTEXT) (intptr_t) 3;
+	ScreenContext = (CONTEXT) (intptr_t) 4;
+	contexts[0].clipped = 1;   /* SpaceContext: the SIS window (border.c's InitSISContexts) */
+	contexts[0].clip.corner.x = SIS_ORG_X;
+	contexts[0].clip.corner.y = SIS_ORG_Y;
+	contexts[0].clip.extent.width = SIS_SCREEN_WIDTH;
+	contexts[0].clip.extent.height = SIS_SCREEN_HEIGHT;
+	cur_ctx = &contexts[3];
 #endif
 	SET_GAME_STATE (ARILOU_SPACE_SIDE, side);
 	SET_GAME_STATE (ARILOU_SPACE, portal);
