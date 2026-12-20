@@ -430,7 +430,7 @@
   "tests/Crateris.Core.Tests/SpritesTests.cs": "5ce999c8e2ce4cc0",
   "tests/Crateris.Core.Tests/StarEntryTests.cs": "7239a2af620e59c7",
   "tests/Crateris.Core.Tests/StarEntryTrackerTests.cs": "93f843a3d7b2b3a4",
-  "tests/Crateris.Core.Tests/StarMapDrawingTests.cs": "9abef44113099808",
+  "tests/Crateris.Core.Tests/StarMapDrawingTests.cs": "b8328c5be69613fb",
   "tests/Crateris.Core.Tests/StarMapScreenTests.cs": "c684c7524d132067",
   "tests/Crateris.Core.Tests/StarSystemTests.cs": "a822532e44182158",
   "tests/Crateris.Core.Tests/StarbaseScreensTests.cs": "1070ccd15d5d58c3",

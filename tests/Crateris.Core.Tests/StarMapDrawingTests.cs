@@ -396,7 +396,10 @@ public class StarMapDrawingTests
     {
         var (map, drawing, canvas) = OpenLive((5000, 5000), 2000, (7000, 3000));
         long t = 14;
-        int flashes = 0, redraws = 0;
+        int flashes = 0, redraws = 0, levels = 0;
+        // The last timed flash's grey (the first turn's) and its stamp's colour: what a put-back flash draws again.
+        int level = map.Draws.Last(a => a.Kind == StarMapDrawKind.Flash).Level;
+        var color = canvas.Drawn.Last(d => d.Kind == UqmDrawKind.FilledStamp).Color;
         for (int i = 0; i < 40; ++i)
         {
             map.ShipPlace = ((short)(map.ShipPlace.X + 100), map.ShipPlace.Y);
@@ -411,6 +414,16 @@ public class StarMapDrawingTests
             Assert.Equal(map.ShipPlace, asked[0].Ship);
             Assert.All(asked.Where(a => a.Kind == StarMapDrawKind.Flash), f => Assert.Equal((sx, sy), (f.X, f.Y)));
             flashes += asked.Count(a => a.Kind == StarMapDrawKind.Flash);
+
+            // The flash put back in the grey the last timed flash had, its stamp in that colour.
+            Assert.Equal(level, asked[1].Level);
+            var stamps = canvas.Drawn.Where(d => d.Kind == UqmDrawKind.FilledStamp).ToList();
+            Assert.Equal(color, stamps[0].Color);
+            Assert.Equal(Rgb.From15(level, level, level), stamps[0].Color);
+            if (asked.Count > 2)
+                ++levels;   // a timed flash too: its grey the next put-back's
+            level = asked[^1].Level;
+            color = stamps[^1].Color;
 
             // On the canvas: the window cleared before any flash, every flash at the ship's pixel now.
             int clear = canvas.Drawn.FindIndex(d => d.Kind == UqmDrawKind.Clear);
@@ -428,6 +441,7 @@ public class StarMapDrawingTests
         }
         Assert.Equal(40, redraws);
         Assert.True(flashes > 40, $"{flashes} flashes");   // the puts-back and the flash's own every sixteenth of a second
+        Assert.True(levels > 2, $"{levels} timed flashes");   // the grey put back changing as the flash steps
 
         // The ship still: nothing drawn but the flash, a sixteenth of a second apart, where it was.
         var still = Enumerable.Range(0, 12).SelectMany(_ => Turn(map, drawing, ref t)).ToList();
@@ -480,6 +494,81 @@ public class StarMapDrawingTests
         Assert.NotNull(Redraw());
         Assert.DoesNotContain(canvas.Drawn, d => d.Kind == UqmDrawKind.FilledOval);
         Assert.Null(Redraw());
+    }
+
+    /// <summary>
+    /// The fuel circle's diameter is capped at four universes: fuel above the
+    /// cap (more than 199.98 units) burning draws nothing again until the
+    /// circle shrinks below it; in QuasiSpace, which has no fuel circle, fuel
+    /// burning draws nothing again.
+    /// </summary>
+    [ContentFact]
+    public void FuelAboveTheCapOrInQuasiSpaceDrawsNothingAgain()
+    {
+        long cap = StarMapScreen.MaxFuelDiameter >> 1;   // 19,998 hundredths
+        var (map, drawing, canvas) = OpenLive((5000, 5000), cap + 2000, null);
+        long t = 14;
+        for (int i = 0; i < 20; ++i)
+        {
+            map.Fuel -= 100;
+            Assert.All(Turn(map, drawing, ref t), a => Assert.Equal(StarMapDrawKind.Flash, a.Kind));
+        }
+        Assert.Equal(cap, map.Fuel);
+        map.Fuel = cap / 2;   // below the cap: the circle shrinks
+        Assert.Equal(StarMapDrawKind.Map, Turn(map, drawing, ref t)[0].Kind);
+
+        var c = Loaded.Value;
+        map = new StarMapScreen(Stars.Value, c.Names, c.Joy, StarMapText.MessageFits(c.Tiny)) { Fuel = 2000 };
+        drawing = new StarMapDrawing(canvas, map, Stars.Value, Colors.Value, i => $"R{i}", c.Tiny);
+        map.Open(0, (5000, 5000), null, true, false);
+        drawing.Draw(map.Draws);
+        t = 0;
+        for (int i = 0; i < 20; ++i)
+        {
+            map.Fuel -= 50;
+            Assert.All(Turn(map, drawing, ref t), a => Assert.Equal(StarMapDrawKind.Flash, a.Kind));
+        }
+        map.Fuel = 0;
+        Assert.All(Turn(map, drawing, ref t), a => Assert.Equal(StarMapDrawKind.Flash, a.Kind));
+    }
+
+    /// <summary>
+    /// A flash is put back only if one was drawn since the map opened: the
+    /// ship moved before the first turn draws the map and that turn's own
+    /// flash, and moved on a map opened again before the next flash is due
+    /// (a sixteenth of a second after the last) draws the map alone.
+    /// </summary>
+    [ContentFact]
+    public void NoFlashIsPutBackBeforeOneIsDrawn()
+    {
+        var c = Loaded.Value;
+        var canvas = NewCanvas();
+        var map = new StarMapScreen(Stars.Value, c.Names, c.Joy, StarMapText.MessageFits(c.Tiny)) { Fuel = 2000 };
+        var drawing = new StarMapDrawing(canvas, map, Stars.Value, Colors.Value, i => $"R{i}", c.Tiny);
+        map.Open(0, (5000, 5000), null, false, false);
+        drawing.Draw(map.Draws);
+        map.ShipPlace = (5500, 5000);
+        map.Step(14);
+        drawing.Draw(map.Draws);
+        Assert.Equal(new[] { StarMapDrawKind.Map, StarMapDrawKind.Flash }, map.Draws.Select(a => a.Kind));
+
+        // Closed and opened again at once: the next flash is a sixteenth of a second after the first turn's.
+        Assert.Equal(StarMapStep.Closed, map.Close(14) & StarMapStep.Closed);
+        long t = map.WakeAt;
+        Assert.True(t < 14 + MenuInput.OneSecond / 16, $"reopened at {t}");
+        map.Open(t, (5500, 5000), null, false, false);
+        drawing.Draw(map.Draws);
+        map.ShipPlace = (6000, 5000);
+        map.Step(t);
+        drawing.Draw(map.Draws);
+        Assert.Equal(new[] { StarMapDrawKind.Map }, map.Draws.Select(a => a.Kind));
+        // The flash once it's due, and put back when the ship moves after it.
+        while (!map.Draws.Any(a => a.Kind == StarMapDrawKind.Flash))
+            Turn(map, drawing, ref t);
+        map.ShipPlace = (6500, 5000);
+        var asked = Turn(map, drawing, ref t);
+        Assert.Equal(StarMapDrawKind.Map, asked[0].Kind);
+        Assert.Equal(StarMapDrawKind.Flash, asked[1].Kind);
     }
 
     /// <summary>
