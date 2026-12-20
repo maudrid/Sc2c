@@ -293,7 +293,7 @@
   "src/Crateris.Presentation/StarbaseScreens.cs": "b047ff04373c6a92",
   "src/Crateris.Presentation/SystemSprites.cs": "2671471006a87a4a",
   "src/Crateris.Presentation/TakenKeys.cs": "3d40631bb30f049b",
-  "src/Crateris.Presentation/UqmCanvas.cs": "c1e1c476ac106c11",
+  "src/Crateris.Presentation/UqmCanvas.cs": "1dad77247f3c5b81",
   "src/Crateris.Presentation/UqmFont.cs": "5ffab2368d9d56d2",
   "tests/Crateris.Core.Tests/ActivityTests.cs": "0f61a79b15200dda",
   "tests/Crateris.Core.Tests/AlienAnimationTests.cs": "1dc50239a7108350",

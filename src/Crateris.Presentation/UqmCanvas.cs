@@ -251,10 +251,6 @@ public sealed class UqmCanvas
         Drawn.Add(new UqmDraw(UqmDrawKind.Clear, x, y, r.W, r.H, _cur.Bg, Clip: r));
     }
 
-    /// <summary>DrawLine: from (x1, y1) to (x2, y2), both ends.</summary>
-    public void Line(int x1, int y1, int x2, int y2) =>
-        Drawn.Add(new UqmDraw(UqmDrawKind.Line, Ox + x1, Oy + y1, Ox + x2, Oy + y2, _cur.Fg, Clip: ClipRect));
-
     /// <summary>
     /// DrawOval (oval.c): the oval in the rectangle, <paramref name="offPixels"/>
     /// points left out between those drawn; its quarters that may show in the

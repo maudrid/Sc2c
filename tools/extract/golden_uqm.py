@@ -11274,9 +11274,9 @@ def starmap_draw_scenarios():
         fleets=[[30, 8560, 4900, 30, 8560, 5100], [1, 9999, 5000, 1, 9999, 5000],
                 [30, 3900, 670, 30, 4100, 670], [1, 4000, 0, 1, 4000, 0]])
     add("sphere-just-off-the-right-edge", "open . PageUp w9 Escape", fleets=[[1, 7530, 5000, 1, 7530, 5000]])
-    # 6b item 5's review round 4: the walk with hyperspace's portal open (DrawStarMap ((COUNT)~0, NULL) draws it in
-    # the walk's whole redraws and in its repairs): a sphere moving across the portal, so its repairs take the
-    # portal's star in, and one growing away from it.
+    # 6b item 5's review round 4: the walk with hyperspace's portal open (drawn in the walk's whole redraws,
+    # DrawStarMap ((COUNT)~0, NULL), and in its repairs, RepairMap's DrawStarMap (update_race, &r)): a sphere
+    # moving across the portal, so its repairs take the portal's star in, and one growing away from it.
     add("walk-with-the-portal-open", "open . Escape", at=(450, 6380), portal=True,
         fleets=[[60, 900, 6900, 60, 200, 6100], [1, 2000, 3000, 120, 2000, 3000]])
     return out
