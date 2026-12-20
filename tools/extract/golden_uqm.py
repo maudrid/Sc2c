@@ -11088,6 +11088,10 @@ def starmap_sphere_scenarios():
     add("key-held-from-the-middle", [[1, 3000, 3000, 180, 3500, 3600]], [[20, 100000]])
     for n in (2, 4, 9, 30):
         add(f"several-key-at-{n}", several, [[n, n]])
+    # A sphere wider than the label's room (50 pixels) narrowing by a pixel,
+    # its height the same: the last repair's last rectangle is the sphere's
+    # before the walk, wider than its next (6b item 5's review round 1).
+    add("narrows-only-wide", [[227, 3000, 6000, 226, 3000, 6000]])
     return out
 
 
@@ -11259,8 +11263,16 @@ def starmap_draw_scenarios():
         fleets=[[20, 5000, 9990, 45, 5000, 9990], [25, 5300, 9995, 25, 5300, 9995],
                 [20, 9995, 5000, 45, 9995, 5000], [25, 9990, 5300, 25, 9990, 5300]])
     for name in ("widens-only", "narrows-only", "key-at-the-third-check", "key-in-the-growth", "several-key-at-9",
-                 "at-the-edges", "shrinks-to-nothing", "moves-left-and-down"):
+                 "at-the-edges", "shrinks-to-nothing", "moves-left-and-down", "narrows-only-wide"):
         add("walk-" + name, "open . Escape", fleets=walks[name]["fleets"], keys=walks[name]["keys"])
+    # 6b item 5's review round 1: still spheres at the right and bottom edges, their labels kept inside the window
+    # (GetSphereRect's clamps), each just outside the clip of a sphere moving beside it, so the clamped repair
+    # rectangle's edge decides whether it's drawn in the repair; and a sphere whose rectangle starts at the display's
+    # right edge (x = 242) when zoomed in, not drawn.
+    add("walk-beside-clamped-labels", "open . Escape",
+        fleets=[[30, 8560, 4900, 30, 8560, 5100], [1, 9999, 5000, 1, 9999, 5000],
+                [30, 3900, 670, 30, 4100, 670], [1, 4000, 0, 1, 4000, 0]])
+    add("sphere-just-off-the-right-edge", "open . PageUp w9 Escape", fleets=[[1, 7530, 5000, 1, 7530, 5000]])
     return out
 
 

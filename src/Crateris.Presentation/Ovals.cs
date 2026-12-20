@@ -40,9 +40,10 @@ public readonly record struct OvalPrim(OvalPrimKind Kind, int X, int Y, int B = 
 /// in the space window); each point is drawn once for each quarter shown,
 /// the fourth first, every <c>offPixels + 1</c>-th step (0: every one). A
 /// COORD is 16 bits and a <c>long</c> 64 (UQM's 64-bit builds, which the
-/// recordings are from; where <c>long</c> is 32 bits, oval.c halves its
-/// squares until they fit, so an oval wider than about 2,000 pixels comes
-/// out differently).
+/// recordings are from; where <c>long</c> is 32 bits, oval.c's squares and
+/// the sums its loop makes of them overflow for an oval from about 2,000
+/// pixels across, which comes out differently: its halving of the squares
+/// starts only at about 2,100).
 /// </summary>
 public static class Ovals
 {

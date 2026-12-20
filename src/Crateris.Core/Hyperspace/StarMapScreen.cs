@@ -78,13 +78,15 @@ public enum StarMapDrawKind
 /// <summary>
 /// A drawing the star map asks for (stage 6b item 5), with the map as it
 /// stood at that moment of the frame: its zoom and origin, the autopilot
-/// (null none) and the ship's place (universe units); X and Y are display
-/// points of the map (the space window's pixels, as UNIVERSE_TO_DISPX and
-/// UNIVERSE_TO_DISPY give them). The drawing (Presentation's
-/// StarMapDrawing) draws them in order as UQM's calls do.
+/// (null none), the ship's place (universe units) and the fuel on board
+/// (<see cref="Fuel"/>, hundredths of a unit: the fuel circle's radius);
+/// X and Y are display points of the map (the space window's pixels, as
+/// UNIVERSE_TO_DISPX and UNIVERSE_TO_DISPY give them). The drawing
+/// (Presentation's StarMapDrawing) draws them in order as UQM's calls do.
 /// </summary>
 public readonly record struct StarMapDraw(StarMapDrawKind Kind, int Zoom, (short X, short Y) Origin,
-    (short X, short Y)? Autopilot, (short X, short Y) Ship, short X, short Y, short FromX = 0, short FromY = 0, int Level = 0);
+    (short X, short Y)? Autopilot, (short X, short Y) Ship, short X, short Y, short FromX = 0, short FromY = 0, int Level = 0,
+    long Fuel = 0);
 
 /// <summary>What a frame of the star map did (flags).</summary>
 [Flags]
@@ -130,7 +132,12 @@ public enum StarMapStep
 /// flashing place (flashCurrentLocation, a sixteenth of a second apart,
 /// its grey stepping up and down by 2 between 0 and 26 across openings as
 /// UQM's statics do), each with the map as it was then; the drawing
-/// (Presentation's StarMapDrawing) turns them into UQM's calls.
+/// (Presentation's StarMapDrawing) turns them into UQM's calls. Since the
+/// world runs on, the whole map is drawn again, and the flash put back at
+/// once, at a turn where what the map draws from the ship
+/// (<see cref="ShipPlace"/>'s pixel, <see cref="Fuel"/>'s circle,
+/// <see cref="Autopilot"/>'s line) has changed since it was last drawn;
+/// UQM's never does, its world stopped.
 /// </para>
 /// </summary>
 public sealed class StarMapScreen
@@ -140,6 +147,9 @@ public sealed class StarMapScreen
 
     /// <summary>MAX_ZOOM_SHIFT: the closest zoom (each level twice the last).</summary>
     public const int MaxZoomShift = 4;
+
+    /// <summary>DrawStarMap's cap on the fuel circle's diameter (MAX_X_UNIVERSE * 4, universe units).</summary>
+    public const long MaxFuelDiameter = Units.MaxXUniverse * 4;
 
     /// <summary>The middle of the universe: the map's origin at the farthest zoom.</summary>
     public const short CenterX = Units.MaxXUniverse >> 1, CenterY = Units.MaxYUniverse >> 1;
@@ -172,6 +182,9 @@ public sealed class StarMapScreen
     // flashCurrentLocation's statics (c, val, NextTime): kept from one opening to the next, as UQM's are.
     private int _flashLevel, _flashStep = -2;
     private long _flashNext;
+    private bool _flashed;   // a flash drawn since the map last opened
+    // What the last whole map drew from the live state (LiveLook).
+    private (short ShipX, short ShipY, short FuelW, short FuelH, (short X, short Y)? Autopilot) _drawnLook;
     private long _clock;
     private bool _initialized, _abort;
     private string _lastBuf = "";
@@ -222,17 +235,31 @@ public sealed class StarMapScreen
     /// <summary>
     /// The autopilot as the map has it (GLOBAL (autopilot)): the ship's at
     /// opening, the cursor's at Enter; cleared at closing if it's the ship's
-    /// own place. The host has the ship's (co-op rule 10).
+    /// own place. The host has the ship's (co-op rule 10), which flies
+    /// while the map is open: the view may set it meanwhile (the host's
+    /// clear), and the map is drawn again at the next turn if its line
+    /// changes.
     /// </summary>
-    public (short X, short Y)? Autopilot { get; private set; }
+    public (short X, short Y)? Autopilot { get; set; }
 
     /// <summary>
     /// The ship's universe place: in a system, its star's (UQM's
     /// CurStarDescPtr), else the ship's own. The fuel line, the closing's
     /// clear and its coordinates use it as they come; the port's world runs
-    /// on while the map is open, so the view keeps it current.
+    /// on while the map is open, so the view keeps it current, and the map
+    /// is drawn again at the next turn if the ship's pixel moved (the fuel
+    /// circle's middle, the autopilot line's start, the flashing place).
     /// </summary>
     public (short X, short Y) ShipPlace { get; set; }
+
+    /// <summary>
+    /// GLOBAL_SIS (FuelOnBoard): the ship's fuel, in hundredths of a unit
+    /// (the fuel circle's radius in universe units). Set before
+    /// <see cref="Open"/> and kept current by the view, as fuel burns in
+    /// hyperspace while the map is open: the map is drawn again at the next
+    /// turn if the circle's size on the display changes.
+    /// </summary>
+    public long Fuel { get; set; }
 
     /// <summary>The title box's words (DrawHyperCoords: "XXX.X : YYY.Y"), or null for none drawn since the map opened.</summary>
     public string? Title { get; private set; }
@@ -273,6 +300,7 @@ public sealed class StarMapScreen
         _clock = Math.Max(_clock, now);
         IsOpen = true;
         _initialized = false;
+        _flashed = false;
         _abort = false;
         _search = null;
         Zoom = 0;
@@ -533,26 +561,59 @@ public sealed class StarMapScreen
     }
 
     private StarMapDraw Draw(StarMapDrawKind kind, short x, short y) =>
-        new(kind, Zoom, Origin, Autopilot, ShipPlace, x, y);
+        new(kind, Zoom, Origin, Autopilot, ShipPlace, x, y, Fuel: Fuel);
 
     // DrawStarMap (0, NULL): the whole map, then the cursor where it is now.
-    private void DrawMap() =>
+    private void DrawMap()
+    {
         _draws.Add(Draw(StarMapDrawKind.Map, UniverseToDisplayX(Cursor.X), UniverseToDisplayY(Cursor.Y)));
+        _drawnLook = LiveLook();
+    }
+
+    // What DrawStarMap draws from the live state at the zoom and origin now: the ship's pixel (the fuel circle's
+    // middle, the autopilot line's start, the flash), the fuel circle's size (none: -1; its diameter capped at four
+    // universes, none in QuasiSpace) and the autopilot line's end.
+    private (short, short, short, short, (short X, short Y)?) LiveLook()
+    {
+        short fw = -1, fh = -1;
+        long diameter;
+        if (!QuasiSpace && (diameter = Fuel << 1) != 0)
+        {
+            if (diameter > MaxFuelDiameter)
+                diameter = MaxFuelDiameter;
+            fw = (short)(UniverseToDisplayX(diameter) - UniverseToDisplayX(0));
+            fh = (short)(UniverseToDisplayY(diameter) - UniverseToDisplayY(0));
+        }
+        (short X, short Y)? line = Autopilot is { } a ? (UniverseToDisplayX(a.X), UniverseToDisplayY(a.Y)) : null;
+        return (UniverseToDisplayX(ShipPlace.X), UniverseToDisplayY(ShipPlace.Y), fw, fh, line);
+    }
 
     // flashCurrentLocation: every sixteenth of a second, the ship's place a grey a step lighter or darker
     // (2 a step, turning at 0 and 26). UQM's flashes the place the map opened at; the port's the ship's place
-    // now, which follows the ship as the world runs on (co-op rule 9).
+    // now, which follows the ship as the world runs on (co-op rule 9). First, if what the map draws from the
+    // ship, its fuel or the autopilot has changed since it was drawn, the whole map again (which takes the old
+    // flash, circle and line away) and the flash at once at the new place, its grey as it was (the port's: UQM's
+    // world is stopped).
     private void FlashCurrentLocation()
     {
+        if (LiveLook() != _drawnLook)
+        {
+            DrawMap();
+            if (_flashed)
+                _draws.Add(FlashDraw());
+        }
         if (_clock < _flashNext)
             return;
         _flashNext = _clock + FlashPause;
         if (_flashLevel == 0 || _flashLevel == FlashTop)
             _flashStep = -_flashStep;
         _flashLevel = (byte)(_flashLevel + _flashStep);
-        _draws.Add(Draw(StarMapDrawKind.Flash, UniverseToDisplayX(ShipPlace.X), UniverseToDisplayY(ShipPlace.Y))
-            with { Level = _flashLevel });
+        _draws.Add(FlashDraw());
+        _flashed = true;
     }
+
+    private StarMapDraw FlashDraw() =>
+        Draw(StarMapDrawKind.Flash, UniverseToDisplayX(ShipPlace.X), UniverseToDisplayY(ShipPlace.Y)) with { Level = _flashLevel };
 
     // UpdateCursorInfo: the snap to the biggest star (or the portal) at the cursor's pixel, the readout.
     private void UpdateCursorInfo()

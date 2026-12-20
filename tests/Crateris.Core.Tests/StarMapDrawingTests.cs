@@ -76,7 +76,7 @@ public class StarMapDrawingTests
             new Dictionary<string, int>());
     }
 
-    // A drawing call as golden/starmap.c writes it.
+    // A drawing call as golden/starmap.c writes it; an oval's with its quarters shown (UqmDraw.Frame) after the clip.
     internal static string Json(UqmDraw d)
     {
         JsonArray call;
@@ -97,10 +97,19 @@ public class StarMapDrawingTests
         }
         foreach (int v in new[] { d.Clip.X, d.Clip.Y, d.Clip.W, d.Clip.H })
             call.Add(v);
+        if (d.Kind == UqmDrawKind.Oval)
+            call.Add(d.Frame);
         return call.ToJsonString();
     }
 
-    // A step's recorded calls, each map's put back in its place (its clip added to each call, its stamps' sheet).
+    // DrawOval's quarters shown for a recorded oval (its rectangle in the screen's pixels): oval.c's quad_visible
+    // measures the rectangle in the space window's (the context's) coordinates, which OvalsTests check against UQM's.
+    private static int Quarters(JsonArray oval) => Ovals.VisibleQuarters(new URect(
+        oval[1]!.GetValue<int>() - UqmCanvas.SisOrgX, oval[2]!.GetValue<int>() - UqmCanvas.SisOrgY,
+        oval[3]!.GetValue<int>(), oval[4]!.GetValue<int>()));
+
+    // A step's recorded calls, each map's put back in its place (its clip added to each call, its stamps' sheet, an
+    // oval's quarters shown).
     private static List<string> Expand(JsonElement step)
     {
         var calls = new List<string>();
@@ -120,6 +129,8 @@ public class StarMapDrawingTests
                     call.Insert(1, Sheet);
                 foreach (int v in clip)
                     call.Add(v);
+                if (call[0]!.GetValue<string>() == "oval")
+                    call.Add(Quarters(call));
                 calls.Add(call.ToJsonString());
             }
         }
@@ -163,11 +174,11 @@ public class StarMapDrawingTests
     private static void Replay(JsonElement sc, UqmCanvas canvas, Action<int, JsonElement, List<UqmDraw>> onStep)
     {
         var c = Loaded.Value;
-        var map = new StarMapScreen(Stars.Value, c.Names, c.Joy, StarMapText.MessageFits(c.Tiny));
-        var drawing = new StarMapDrawing(canvas, map, Stars.Value, Colors.Value, i => $"R{i}", c.Tiny)
+        var map = new StarMapScreen(Stars.Value, c.Names, c.Joy, StarMapText.MessageFits(c.Tiny))
         {
             Fuel = sc.GetProperty("fuel").GetInt64(),
         };
+        var drawing = new StarMapDrawing(canvas, map, Stars.Value, Colors.Value, i => $"R{i}", c.Tiny);
         var ship = Point(sc.GetProperty("at"));
         (short X, short Y)? autopilot = sc.GetProperty("autopilot").ValueKind == JsonValueKind.Null
             ? null : Point(sc.GetProperty("autopilot"));
@@ -337,6 +348,200 @@ public class StarMapDrawingTests
         Assert.Contains(all, s => !s.GetProperty("quasi").GetBoolean() && s.GetProperty("portal").GetBoolean());
         Assert.Contains(all, s => s.GetProperty("fleets").ValueKind == JsonValueKind.Array
             && s.GetProperty("fleets").GetArrayLength() == 23);
+        // Ovals over the window's edges: some with quarters left out, some whose quarters would differ if measured in
+        // the screen's pixels rather than the space window's (so the comparison checks where the canvas measures them).
+        var ovals = calls.Where(c => Kind(c) == "oval").ToList();
+        Assert.Contains(ovals, c => c[^1]!.GetValue<int>() != Ovals.AllQuarters);
+        Assert.Contains(ovals, c => c[^1]!.GetValue<int>() != Ovals.VisibleQuarters(new URect(
+            c[1]!.GetValue<int>(), c[2]!.GetValue<int>(), c[3]!.GetValue<int>(), c[4]!.GetValue<int>())));
+    }
+
+    // ---------------------------------------------------------------- the world running on (rule 9)
+
+    private const int Ox = UqmCanvas.SisOrgX, Oy = UqmCanvas.SisOrgY;
+
+    // A map opened at the ship's place with its fuel and autopilot, drawn on a canvas of its own, and its first turn.
+    private static (StarMapScreen Map, StarMapDrawing Drawing, UqmCanvas Canvas) OpenLive((short X, short Y) ship, long fuel,
+        (short X, short Y)? autopilot)
+    {
+        var c = Loaded.Value;
+        var canvas = NewCanvas();
+        var map = new StarMapScreen(Stars.Value, c.Names, c.Joy, StarMapText.MessageFits(c.Tiny)) { Fuel = fuel };
+        var drawing = new StarMapDrawing(canvas, map, Stars.Value, Colors.Value, i => $"R{i}", c.Tiny);
+        map.Open(0, ship, autopilot, false, false);
+        drawing.Draw(map.Draws);
+        map.Step(14);
+        drawing.Draw(map.Draws);
+        return (map, drawing, canvas);
+    }
+
+    // A turn 14 ticks on (a frame's), its drawings drawn; what the model asked for.
+    private static List<StarMapDraw> Turn(StarMapScreen map, StarMapDrawing drawing, ref long t)
+    {
+        t += 14;
+        map.Step(t);
+        drawing.Draw(map.Draws);
+        return map.Draws.ToList();
+    }
+
+    /// <summary>
+    /// The ship moving while the map is open (rule 9): the flashing place
+    /// follows it, and leaves no trail: the whole map is drawn again as the
+    /// ship's pixel moves (taking the last flash away), the flash put back
+    /// at once at the new place in its grey; the fuel circle's middle and
+    /// the autopilot line's start are the ship's place as it is.
+    /// </summary>
+    [ContentFact]
+    public void TheFlashTheFuelCircleAndTheLineFollowTheShip()
+    {
+        var (map, drawing, canvas) = OpenLive((5000, 5000), 2000, (7000, 3000));
+        long t = 14;
+        int flashes = 0, redraws = 0;
+        for (int i = 0; i < 40; ++i)
+        {
+            map.ShipPlace = ((short)(map.ShipPlace.X + 100), map.ShipPlace.Y);
+            canvas.Drawn.Clear();
+            var asked = Turn(map, drawing, ref t);
+            short sx = map.UniverseToDisplayX(map.ShipPlace.X), sy = map.UniverseToDisplayY(map.ShipPlace.Y);
+
+            // The ship's pixel moved: the map first, then the flash at once.
+            Assert.True(asked.Count >= 2 && asked[0].Kind == StarMapDrawKind.Map && asked[1].Kind == StarMapDrawKind.Flash,
+                $"turn {i}: {string.Join(", ", asked.Select(a => a.Kind))}");
+            ++redraws;
+            Assert.Equal(map.ShipPlace, asked[0].Ship);
+            Assert.All(asked.Where(a => a.Kind == StarMapDrawKind.Flash), f => Assert.Equal((sx, sy), (f.X, f.Y)));
+            flashes += asked.Count(a => a.Kind == StarMapDrawKind.Flash);
+
+            // On the canvas: the window cleared before any flash, every flash at the ship's pixel now.
+            int clear = canvas.Drawn.FindIndex(d => d.Kind == UqmDrawKind.Clear);
+            int stamp = canvas.Drawn.FindIndex(d => d.Kind == UqmDrawKind.FilledStamp);
+            Assert.True(clear >= 0 && clear < stamp, $"turn {i}: a flash before the map was drawn again");
+            Assert.All(canvas.Drawn.Where(d => d.Kind == UqmDrawKind.FilledStamp),
+                d => Assert.Equal((Ox + sx, Oy + sy), (d.X, d.Y)));
+
+            // The fuel circle round the ship's pixel; the autopilot's line from it.
+            var fuel = canvas.Drawn.Single(d => d.Kind == UqmDrawKind.FilledOval);
+            Assert.Equal((Ox + sx, Oy + sy), (fuel.X + (fuel.Width >> 1), fuel.Y + (fuel.Height >> 1)));
+            var line = canvas.Drawn.First(d => d.Kind == UqmDrawKind.Point);   // DrawAutoPilot's first point: a step on
+            Assert.InRange(line.X - (Ox + sx), -1, 1);
+            Assert.InRange(line.Y - (Oy + sy), -1, 1);
+        }
+        Assert.Equal(40, redraws);
+        Assert.True(flashes > 40, $"{flashes} flashes");   // the puts-back and the flash's own every sixteenth of a second
+
+        // The ship still: nothing drawn but the flash, a sixteenth of a second apart, where it was.
+        var still = Enumerable.Range(0, 12).SelectMany(_ => Turn(map, drawing, ref t)).ToList();
+        Assert.All(still, d => Assert.Equal(StarMapDrawKind.Flash, d.Kind));
+        Assert.InRange(still.Count, 2, 4);
+    }
+
+    /// <summary>
+    /// The ship moving less than a pixel draws nothing again; the fuel
+    /// burning draws the map again only when the circle's size on the
+    /// display changes, and none once it's gone.
+    /// </summary>
+    [ContentFact]
+    public void TheMapIsDrawnAgainWhenTheFuelCirclesSizeChanges()
+    {
+        var (map, drawing, canvas) = OpenLive((5000, 5000), 2000, null);
+        long t = 14;
+        StarMapDraw? Redraw()
+        {
+            canvas.Drawn.Clear();
+            var asked = Turn(map, drawing, ref t);
+            Assert.All(asked.Skip(1), a => Assert.Equal(StarMapDrawKind.Flash, a.Kind));
+            return asked.Count > 0 && asked[0].Kind == StarMapDrawKind.Map ? asked[0] : null;
+        }
+        (int W, int H) Circle() => canvas.Drawn.Where(d => d.Kind == UqmDrawKind.FilledOval)
+            .Select(d => (d.Width, d.Height)).Single();
+        short W(long fuel) => (short)(map.UniverseToDisplayX(fuel << 1) - map.UniverseToDisplayX(0));
+        short H(long fuel) => (short)(map.UniverseToDisplayY(fuel << 1) - map.UniverseToDisplayY(0));
+
+        Assert.Null(Redraw());
+        map.ShipPlace = ((short)(map.ShipPlace.X + 1), map.ShipPlace.Y);   // the same pixel
+        Assert.Null(Redraw());
+        // Burnt a hundredth at a time: the map again exactly where the circle's width or height changes.
+        long was = map.Fuel;
+        for (int i = 0; i < 60; ++i)
+        {
+            map.Fuel -= 1;
+            bool changed = W(map.Fuel) != W(was) || H(map.Fuel) != H(was);
+            var redraw = Redraw();
+            Assert.Equal(changed, redraw is not null);
+            if (redraw is { } r)
+            {
+                Assert.Equal(map.Fuel, r.Fuel);
+                Assert.Equal((Math.Abs((int)W(map.Fuel)), Math.Abs((int)H(map.Fuel))), Circle());
+                was = map.Fuel;
+            }
+        }
+        Assert.NotEqual(2000, was);
+        map.Fuel = 0;
+        Assert.NotNull(Redraw());
+        Assert.DoesNotContain(canvas.Drawn, d => d.Kind == UqmDrawKind.FilledOval);
+        Assert.Null(Redraw());
+    }
+
+    /// <summary>
+    /// The autopilot changed or cleared while the map is open (the host's,
+    /// rule 10): the map is drawn again, the line to the new point or none.
+    /// </summary>
+    [ContentFact]
+    public void TheMapIsDrawnAgainWhenTheAutopilotChanges()
+    {
+        var (map, drawing, canvas) = OpenLive((5000, 5000), 0, (7000, 3000));
+        long t = 14;
+        Assert.DoesNotContain(Turn(map, drawing, ref t), a => a.Kind == StarMapDrawKind.Map);
+        map.Autopilot = null;
+        canvas.Drawn.Clear();
+        var asked = Turn(map, drawing, ref t);
+        Assert.Equal(StarMapDrawKind.Map, asked[0].Kind);
+        Assert.Null(asked[0].Autopilot);
+        Assert.DoesNotContain(canvas.Drawn, d => d.Kind == UqmDrawKind.Point);
+        Assert.DoesNotContain(Turn(map, drawing, ref t), a => a.Kind == StarMapDrawKind.Map);
+        map.Autopilot = (3000, 8000);
+        canvas.Drawn.Clear();
+        asked = Turn(map, drawing, ref t);
+        Assert.Equal(StarMapDrawKind.Map, asked[0].Kind);
+        Assert.Equal(((short)3000, (short)8000), asked[0].Autopilot);
+        Assert.Contains(canvas.Drawn, d => d.Kind == UqmDrawKind.Point);
+        // A point a pixel's the same: nothing again.
+        map.Autopilot = (3001, 8000);
+        Assert.DoesNotContain(Turn(map, drawing, ref t), a => a.Kind == StarMapDrawKind.Map);
+    }
+
+    /// <summary>
+    /// The cursor's and the flash's drawings set the space window's context
+    /// themselves: drawn after another context was left current (the status
+    /// area's, say), they land where they would have.
+    /// </summary>
+    [ContentFact]
+    public void TheCursorAndTheFlashDrawInTheSpaceWindowWhateverTheContext()
+    {
+        var c = Loaded.Value;
+        List<UqmDraw> Drawn(bool statusLeft)
+        {
+            var canvas = NewCanvas();
+            var map = new StarMapScreen(Stars.Value, c.Names, c.Joy, StarMapText.MessageFits(c.Tiny));
+            var drawing = new StarMapDrawing(canvas, map, Stars.Value, Colors.Value, i => $"R{i}", c.Tiny);
+            map.Open(0, (5000, 5000), null, false, false);
+            drawing.Draw(map.Draws);
+            map.Step(14);
+            drawing.Draw(map.Draws);
+            canvas.Drawn.Clear();
+            if (statusLeft)
+                canvas.SetContext(canvas.Status);
+            map.Input.KeyDown(MenuKeys.Right);
+            map.Step(100);
+            Assert.Contains(map.Draws, d => d.Kind == StarMapDrawKind.Cursor);
+            drawing.Draw(map.Draws);
+            map.Input.KeyUp(MenuKeys.Right);
+            return canvas.Drawn.ToList();
+        }
+        var want = Drawn(false);
+        Assert.Contains(want, d => d.Kind == UqmDrawKind.FromExtra);
+        Assert.Contains(want, d => d.Kind == UqmDrawKind.Stamp);
+        Assert.Equal(want.Select(Json), Drawn(true).Select(Json));
     }
 
     /// <summary>

@@ -39,9 +39,9 @@ namespace Crateris.Presentation;
 /// (<see cref="Walk"/>, a <see cref="SphereRedraw"/> a frame: the whole map
 /// or RepairMap's part round the moving sphere). The spheres are drawn at
 /// <see cref="Spheres"/> (a player's known values, a race's at its races.h
-/// index: during the walk, the walk's; after it, the walk's end), the fuel
-/// circle at <see cref="Fuel"/>; QuasiSpace, the portal and the ship's
-/// place are the model's.
+/// index: during the walk, the walk's; after it, the walk's end); the fuel
+/// circle at the fuel each drawing carries (<see cref="StarMapDraw.Fuel"/>);
+/// QuasiSpace, the portal and the ship's place are the model's.
 /// </para>
 /// </summary>
 public sealed class StarMapDrawing
@@ -53,7 +53,8 @@ public sealed class StarMapDrawing
     public const int CursorFrame = 48, FlashFrame = 49, StarFrame = 50;
 
     private const int W = UqmCanvas.SisScreenWidth, H = UqmCanvas.SisScreenHeight;
-    private const int GridDelta = 500, MaxFuelDiameter = 9999 * 4, SphereRadiusIncrement = 11;
+    private const int GridDelta = 500, SphereRadiusIncrement = 11;
+    private const long MaxFuelDiameter = StarMapScreen.MaxFuelDiameter;
     private const short ArilouPortalX = StarMap.ArilouPortalX, ArilouPortalY = StarMap.ArilouPortalY;
 
     private static readonly Rgb Grid = Rgb.From15(0x00, 0x00, 0x07), QuasiGrid = Rgb.From15(0x00, 0x0B, 0x00),
@@ -84,14 +85,13 @@ public sealed class StarMapDrawing
         _tiny = tiny;
     }
 
-    /// <summary>GLOBAL_SIS (FuelOnBoard): the fuel on board, in hundredths of a unit (the reach's radius in universe units).</summary>
-    public long Fuel { get; set; }
-
     /// <summary>The known spheres drawn (a race's at its races.h index; strength 0 not drawn).</summary>
     public IReadOnlyList<KnownSphere> Spheres { get; set; } = Array.Empty<KnownSphere>();
 
-    // What DrawStarMap reads of the map: the display's zoom and origin, the autopilot (null: none drawn) and the ship.
-    private readonly record struct View(int Zoom, (short X, short Y) Origin, (short X, short Y)? Autopilot, (short X, short Y) Ship)
+    // What DrawStarMap reads of the map: the display's zoom and origin, the autopilot (null: none drawn), the ship and
+    // its fuel (FuelOnBoard, hundredths of a unit: the fuel circle's radius in universe units).
+    private readonly record struct View(int Zoom, (short X, short Y) Origin, (short X, short Y)? Autopilot, (short X, short Y) Ship,
+        long Fuel)
     {
         public short Dx(long ux) => StarMapScreen.UniverseToDisplayX(ux, Zoom, Origin.X);
         public short Dy(long uy) => StarMapScreen.UniverseToDisplayY(uy, Zoom, Origin.Y);
@@ -107,7 +107,7 @@ public sealed class StarMapDrawing
     /// <summary>One of the model's drawings.</summary>
     public void Draw(StarMapDraw d)
     {
-        var view = new View(d.Zoom, d.Origin, d.Autopilot, d.Ship);
+        var view = new View(d.Zoom, d.Origin, d.Autopilot, d.Ship, d.Fuel);
         switch (d.Kind)
         {
             case StarMapDrawKind.Map:
@@ -116,9 +116,13 @@ public sealed class StarMapDrawing
                 DrawCursor(d.X, d.Y);
                 break;
             case StarMapDrawKind.Cursor:
+            {
+                var old = _c.SetContext(_c.Space);
                 EraseCursor(d.FromX, d.FromY);
                 DrawCursor(d.X, d.Y);
+                _c.SetContext(old);
                 break;
+            }
             case StarMapDrawKind.Flash:
             {
                 var old = _c.SetContext(_c.Space);
@@ -141,7 +145,7 @@ public sealed class StarMapDrawing
     /// </summary>
     public void Walk(SphereRedraw redraw, IReadOnlyList<KnownSphere> known)
     {
-        var view = new View(_map.Zoom, _map.Origin, null, _map.ShipPlace);
+        var view = new View(_map.Zoom, _map.Origin, null, _map.ShipPlace, 0);
         if (redraw.Whole)
         {
             DrawStarMap(view, known, null, true, null);
@@ -271,7 +275,7 @@ public sealed class StarMapDrawing
 
         // The fuel's reach.
         long diameter;
-        if (!update && !quasi && (diameter = Fuel << 1) != 0)
+        if (!update && !quasi && (diameter = view.Fuel << 1) != 0)
         {
             if (diameter > MaxFuelDiameter)
                 diameter = MaxFuelDiameter;
