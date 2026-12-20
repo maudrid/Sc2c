@@ -154,6 +154,20 @@ public class SisBoxesTests
                 case "outer": boxes.Outer(c, Point(a[1], a[2])); break;
                 case "inner": boxes.Inner(c, st.Planet); break;
                 case "map-close": boxes.MapClosed(c, Point(a[1], a[2]), st.PlaceMessage, st.Month, st.Day, st.Year); break;
+                case "map-close-outer":
+                    boxes.MapClosed(c, Point(a[1], a[2]), st.PlaceMessage, st.Month, st.Day, st.Year);
+                    boxes.Outer(c, Point(a[1], a[2]));
+                    break;
+                case "map-close-inner":
+                    boxes.MapClosed(c, Point(a[1], a[2]), st.PlaceMessage, st.Month, st.Day, st.Year);
+                    boxes.Inner(c, st.Planet);
+                    break;
+                case "map-close-orbit":
+                    boxes.MapClosed(c, Point(a[1], a[2]), st.PlaceMessage, st.Month, st.Day, st.Year);
+                    boxes.EnterOrbit(c, st.PlaceMessage, st.Planet);
+                    break;
+                case "leave-orbit": boxes.LeaveOrbit(c, st.Planet); break;
+                case "leave": flash = null; break;   // starcon.c:288 (FlightBoxes.Frame's None, FramesWithTheMapInASystem)
                 case "day": boxes.Day(c, st.Month, st.Day, st.Year); break;
                 default: throw new InvalidOperationException($"step {step}");
             }
@@ -171,15 +185,21 @@ public class SisBoxesTests
         new(FlightView.Hyperspace, (x, y), "{cluster}", "", auto, noFuel, false, 3, day, 2155, map);
 
     // Frame driven by states, each frame's calls the recorded steps' (by index) one after another.
+    // Frame driven by states, each frame's calls the recorded steps' (by index) one after another, and the flash
+    // after it the last of those steps' (UQM's after the step).
     private static void Frames(string name, params (FlightBoxState State, long Now, int[] Steps)[] frames)
     {
         var drawn = Scenario(name).GetProperty("drawn").EnumerateArray().ToList();
+        var flashes = Scenario(name).GetProperty("flash").EnumerateArray().ToList();
         var boxes = new FlightBoxes(Gs, TestContent.PackagePath is null ? null : Tiny.Value);
         foreach (var (state, now, steps) in frames)
         {
             var c = Canvas();
             boxes.Frame(c, state, now);
             Same(steps.SelectMany(i => Want(drawn[i])).ToList(), c.Drawn, $"{name}, the frame at {now}");
+            if (steps.Length > 0)
+                Assert.True(JsonNode.DeepEquals(JsonNode.Parse(flashes[steps[^1]].GetRawText()), FlashJson(boxes.Flash)),
+                    $"{name}, the frame at {now}: the flash {FlashJson(boxes.Flash)?.ToJsonString() ?? "null"}");
         }
     }
 
@@ -192,8 +212,8 @@ public class SisBoxesTests
     [ContentFact]
     public void FramesInHyperspaceDrawAsUqmsCallersDo()
     {
-        var map1 = new StarMapReadout("123.4 : 567.8", new SisMessage("", 0, 0, SisMessageFlags.SetFlash), "Fuel: 1.5");
-        var map2 = map1 with { Message = new SisMessage("Alp", 3, -1, SisMessageFlags.ClearFlash) };
+        var map1 = new StarMapReadout("123.4 : 567.8", new SisMessage("", 0, 0, SisMessageFlags.SetFlash), "Fuel: 1.5", true);
+        var map2 = map1 with { Message = new SisMessage("Alp", 3, -1, SisMessageFlags.ClearFlash), Flashing = false };
         Frames("flight-hyperspace",
             (Hyper(1000, 2000), 0, new[] { 1, 2, 3, 5 }),
             (Hyper(1000, 2000), 30, new[] { 7 }),
@@ -236,6 +256,42 @@ public class SisBoxesTests
     }
 
     /// <summary>
+    /// The map in a system's outer view, a planet's inner system and orbit
+    /// (stage 6b item 6's review round 1): each menu's redraw after the
+    /// map's end (the outer view's coordinates again, the inner system's
+    /// planet, orbit's message and planet, none for orbit left on the
+    /// autopilot, whose leaving draws the planet's name); the search's
+    /// flash stopped at its end though the turn's last message doesn't
+    /// say so; an activity's end stopping the flash.
+    /// </summary>
+    [ContentFact]
+    public void FramesWithTheMapInASystemDrawAsUqmsCallersDo()
+    {
+        FlightBoxState S(FlightView view, bool auto = false, StarMapReadout? map = null) =>
+            new(view, (1752, 1450), "{cluster}", "Planet Q", auto, false, false, 2, 17, 2155, map);
+        var search = new StarMapReadout("123.4 : 567.8", new SisMessage("", 0, 0, SisMessageFlags.SetFlash), "Fuel: 1.5", true);
+        var found = search with { Message = new SisMessage("Alpha", -1, -1, SisMessageFlags.None), Flashing = false };
+        var orbitMap = new StarMapReadout("111.1 : 222.2", null, null);
+        var again = new StarMapReadout(null, new SisMessage("", 0, 0, SisMessageFlags.SetFlash), null, true);
+        Frames("flight-map-in-a-system",
+            (S(FlightView.OuterSystem), 0, new[] { 3, 4, 5, 6 }),
+            (S(FlightView.OuterSystem, map: search), 50, new[] { 7, 8, 9 }),
+            (S(FlightView.OuterSystem, map: found), 60, new[] { 11 }),
+            (S(FlightView.OuterSystem), 100, new[] { 13, 14 }),
+            (S(FlightView.InnerSystem), 200, new[] { 16, 17 }),
+            (S(FlightView.InnerSystem, map: found), 250, new[] { 18, 19, 20 }),
+            (S(FlightView.InnerSystem), 300, new[] { 22, 23 }),
+            (S(FlightView.Orbit), 350, new[] { 24 }),
+            (S(FlightView.Orbit, map: orbitMap), 400, new[] { 25 }),
+            (S(FlightView.Orbit), 450, new[] { 26 }),
+            (S(FlightView.Orbit, map: orbitMap), 500, new[] { 27 }),
+            (S(FlightView.Orbit, auto: true), 550, new[] { 29 }),
+            (S(FlightView.InnerSystem, auto: true), 600, new[] { 31, 32 }),
+            (S(FlightView.InnerSystem, auto: true, map: again), 650, new[] { 33 }),
+            (S(FlightView.None), 700, new[] { 34 }));
+    }
+
+    /// <summary>
     /// A screen of its own (None) draws nothing; coming back draws the boxes
     /// afresh; orbit draws its boxes and no blink, and leaving it for the
     /// inner system draws nothing.
@@ -262,8 +318,9 @@ public class SisBoxesTests
         Assert.Empty(c.Drawn);   // no blink in orbit
         boxes.Frame(c, S(FlightView.InnerSystem), 600);
         want = Canvas();
+        expect.LeaveOrbit(want, "World");   // the system reloaded: DrawInnerSystem's title
         new AutopilotMessage().Draw(want, 600, true, false, true, "{cluster}", gs);
-        Assert.Equal(want.Drawn, c.Drawn);   // the blink only: the orbit's boxes stand
+        Assert.Equal(want.Drawn, c.Drawn);
         c.Drawn.Clear();
         boxes.Frame(c, S(FlightView.None), 700);
         boxes.Frame(c, S(FlightView.None), 800);

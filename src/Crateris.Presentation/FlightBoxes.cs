@@ -36,9 +36,12 @@ public enum FlightView
 /// <summary>
 /// The star map's readout as its model last drew it (<see cref="StarMapScreen.Title"/>,
 /// <see cref="StarMapScreen.Message"/>, <see cref="StarMapScreen.Status"/>):
-/// each null for nothing drawn since the map opened.
+/// each null for nothing drawn since the map opened; and whether the
+/// message box flashes (<see cref="StarMapScreen.MessageFlashing"/>: the
+/// search's DSME_SETFR and DSME_CLEARFR as the model's message calls left
+/// it, a turn's last message not always carrying the flag that cleared it).
 /// </summary>
-public sealed record StarMapReadout(string? Title, SisMessage? Message, string? Status);
+public sealed record StarMapReadout(string? Title, SisMessage? Message, string? Status, bool Flashing = false);
 
 /// <summary>
 /// A player's ship as its flight boxes show it, a frame: the view, the
@@ -93,8 +96,9 @@ public sealed class FlightBoxes
         var from = _view;
         _view = s.View;
         if (s.View == FlightView.None)
-        {
+        {   // an activity over: starcon.c:288's SetFlashRect (NULL)
             _map = null;
+            Flash = null;
             return;
         }
         string place = PlaceMessage(s);
@@ -125,7 +129,8 @@ public sealed class FlightBoxes
                     Inner(c, s.Planet);
                     break;
                 case FlightView.InnerSystem when from == FlightView.Orbit:
-                    break;   // the orbit's boxes stand
+                    LeaveOrbit(c, s.Planet);
+                    break;
                 case FlightView.InnerSystem:
                     EnterInner(c, place, s.Planet);
                     break;
@@ -143,6 +148,18 @@ public sealed class FlightBoxes
         {
             _map = null;
             MapClosed(c, s.Universe, place, s.Month, s.Day, s.Year);
+            switch (s.View)
+            {   // the menu's redraw after StarMap
+                case FlightView.OuterSystem:
+                    Outer(c, s.Universe);   // solarsys.c:1940-1945's TransitionSystemIn: DrawOuterSystem
+                    break;
+                case FlightView.InnerSystem:
+                    Inner(c, s.Planet);   // the same: DrawInnerSystem
+                    break;
+                case FlightView.Orbit when !s.Autopilot:
+                    EnterOrbit(c, place, s.Planet);   // planets.c:430-432: DrawOrbitalDisplay (DRAW_ORBITAL_FULL)
+                    break;
+            }   // hyperspace's menu draws nothing more (hyper.c:1664-1666); orbit's with an autopilot leaves orbit
         }
         if (_date != (s.Month, s.Day, s.Year))
             Day(c, s.Month, s.Day, s.Year);
@@ -239,6 +256,13 @@ public sealed class FlightBoxes
         SisBoxes.Title(c, planet);
     }
 
+    /// <summary>
+    /// Out of orbit into the planet's inner system (solarsys.c:1302-1310:
+    /// the system reloaded, TransitionSystemIn's DrawInnerSystem): the
+    /// planet's name in the title.
+    /// </summary>
+    public void LeaveOrbit(UqmCanvas c, string planet) => SisBoxes.Title(c, planet);
+
     /// <summary>Into orbit (planets.c:200-201): the system's name, the planet's.</summary>
     public void EnterOrbit(UqmCanvas c, string placeMessage, string planet)
     {
@@ -248,9 +272,11 @@ public sealed class FlightBoxes
 
     /// <summary>
     /// The star map closed (pstarmap.c:1620-1622): the coordinates of the
-    /// ship's place (its star's in a system: in an inner system or orbit
-    /// too, until the title's next drawing), the place's message, the date;
-    /// the search's flashing stopped.
+    /// ship's place (its star's in a system), the place's message, the date;
+    /// the search's flashing stopped. The menu that opened it draws its
+    /// view again at once (<see cref="Frame"/>: a system's outer view its
+    /// coordinates, an inner system its planet's name, orbit its message
+    /// and planet's name unless the autopilot takes it out of orbit).
     /// </summary>
     public void MapClosed(UqmCanvas c, (short X, short Y) universe, string placeMessage, int month, int day, int year)
     {
@@ -281,10 +307,10 @@ public sealed class FlightBoxes
             SisBoxes.Title(c, title);
         if (map.Message is { } m && m != drawn.Message)
         {
-            var flash = Flash;
+            URect? flash = null;   // the model's flag says whether it flashes (a turn's flags may have been overwritten)
             SisBoxes.MessageEx(c, _tiny, m.Text, m.CursorPos, m.ExPos, m.Flags, ref flash);
-            Flash = flash;
         }
+        Flash = map.Flashing ? SisBoxes.MessageRect : null;
         if (map.Status is { } status && status != drawn.Status)
             SisBoxes.Status(c, status);
         _map = map;

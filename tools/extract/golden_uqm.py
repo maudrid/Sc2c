@@ -10960,6 +10960,15 @@ def sisboxes_scenarios():
     add("flight-system-and-orbit", f"planet:{h('A long planet name here')}", "act:4 enter-inner", "t:0 pilot",
         "enter-orbit", "map-close:2000:2000", "act:4 return-inner", "t:5 pilot", "outer:2000:2000",
         "map-close:2000:2000", "return:2000:2000", "date:2:29:2156 day")
+    # The map in a system's views and orbit (review round 1): each view's redraw after the map's end; the
+    # search's flash set, then cleared at its end (the plain readout after it in the same turn); an activity's end.
+    readout = f"title:{h('123.4 : 567.8')} msgex:-:0:0:1 status:{h('Fuel: 1.5')}"
+    add("flight-map-in-a-system", f"t:0 act:4 planet:{h('Planet Q')}", "return:1752:1450 day enter-system:1752:1450",
+        "pilot", readout, f"msgex:{h('Alpha')}:-1:-1:2", f"msgex:{h('Alpha')}:-1:-1:0",
+        "t:100 map-close-outer:1752:1450 pilot", "t:200 inner pilot",
+        f"title:{h('123.4 : 567.8')} msgex:{h('Alpha')}:-1:-1:0 status:{h('Fuel: 1.5')}", "t:300 map-close-inner:1752:1450 pilot",
+        "enter-orbit", f"title:{h('111.1 : 222.2')}", "map-close-orbit:1752:1450", f"title:{h('111.1 : 222.2')}",
+        "auto:1000:1000 map-close:1752:1450", "t:600 leave-orbit pilot", "msgex:-:0:0:1", "leave")
     return out
 
 
@@ -10996,7 +11005,9 @@ def record_sisboxes(uqm, exe, fonts_exe, strings_exe, package):
         "or msg:-, msgex:HEX:CUR:EX:FLAGS, status:HEX or status:-, pilot and "
         "reset sis.c's own functions; enter-hyper, enter-system:X:Y, "
         "enter-inner, return:X:Y, return-inner, enter-orbit, "
-        "frame-hyper:X:Y, outer:X:Y, inner, map-close:X:Y and day those "
+        "frame-hyper:X:Y, outer:X:Y, inner, map-close:X:Y, "
+        "map-close-outer:X:Y, map-close-inner:X:Y, map-close-orbit:X:Y, "
+        "leave-orbit, leave and day those "
         "functions as UQM's callers call them, the program's comment naming "
         "the lines). The texts are invented; the game's strings read {gs:N} "
         "(GAME_STRING's index) and the system's name {cluster}.",

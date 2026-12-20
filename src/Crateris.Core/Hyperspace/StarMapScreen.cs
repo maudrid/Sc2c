@@ -277,6 +277,14 @@ public sealed class StarMapScreen
     /// <summary>The message box's words, or null for the flight's own (none drawn since the map opened, or drawn back as it closed).</summary>
     public SisMessage? Message { get; private set; }
 
+    /// <summary>
+    /// Whether the message box's highlight flashes (SetFlashRect on the
+    /// message box: the search's DSME_SETFR sets it, DSME_CLEARFR stops it,
+    /// even for a text refused), as the model's message calls left it; off
+    /// as the map opens and closes.
+    /// </summary>
+    public bool MessageFlashing { get; private set; }
+
     /// <summary>The status line's words (the fuel needed), or null for the flight's own.</summary>
     public string? Status { get; private set; }
 
@@ -323,6 +331,7 @@ public sealed class StarMapScreen
         Title = null;
         Message = null;
         Status = null;
+        MessageFlashing = false;
         if (!quasiSpace)
             Input.Flush();
         Input.SetMenuSounds(MenuKeys.None, MenuKeys.None);
@@ -458,6 +467,7 @@ public sealed class StarMapScreen
         Title = Coordinates(ShipPlace);
         Message = null;
         Status = null;
+        MessageFlashing = false;   // the search ended with DSME_CLEARFR; an abort's activity end clears it (starcon.c:288)
         if (Autopilot == ShipPlace)
             Autopilot = null;
         _search = null;
@@ -740,9 +750,13 @@ public sealed class StarMapScreen
     // DrawSISMessageEx: false (nothing drawn) for a text in the editing state that's too wide for the box.
     private bool DrawMessage(string text, int cursorPos, int exPos, SisMessageFlags flags)
     {
+        if ((flags & SisMessageFlags.ClearFlash) != 0)
+            MessageFlashing = false;   // before the width check, as DrawSISMessageEx's
         if ((cursorPos >= 0 || exPos >= 0) && _messageFits is { } fits && !fits(text))
             return false;
         Message = new SisMessage(text, cursorPos, exPos, flags);
+        if ((flags & SisMessageFlags.SetFlash) != 0)
+            MessageFlashing = true;
         return true;
     }
 

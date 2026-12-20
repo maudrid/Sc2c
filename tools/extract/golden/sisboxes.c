@@ -70,6 +70,21 @@
  *     map-close:X:Y  StarMap's end (pstarmap.c:1620-1622):
  *                    DrawHyperCoords (X, Y), DrawSISMessage (NULL),
  *                    DrawStatusMessage (NULL);
+ *     map-close-outer:X:Y   the system menu's map (solarsys.c:1940-1945):
+ *                    StarMap's end as map-close, then TransitionSystemIn's
+ *                    DrawOuterSystem: DrawHyperCoords (X, Y) again;
+ *     map-close-inner:X:Y   the same in an inner system: map-close, then
+ *                    DrawInnerSystem's DrawSISTitle (PlanetName);
+ *     map-close-orbit:X:Y   the orbit menu's map with no autopilot set
+ *                    (planets.c:423-432): map-close, then
+ *                    DrawOrbitalDisplay (DRAW_ORBITAL_FULL)'s
+ *                    DrawSISMessage (NULL) and DrawSISTitle (PlanetName)
+ *                    (planets.c:199-201); with one set the menu leaves
+ *                    orbit, plain map-close then leave-orbit;
+ *     leave-orbit    leaving orbit (solarsys.c:1302-1310): the system
+ *                    reloaded, TransitionSystemIn's DrawInnerSystem:
+ *                    DrawSISTitle (PlanetName);
+ *     leave          an activity over (starcon.c:288): SetFlashRect (NULL);
  *     day            clock.c:84's DrawStatusMessage (NULL).
  *
  * Output: one JSON line a step, {"step": s, "draw": [...], "flash": [x,
@@ -432,6 +447,32 @@ main (void)
 			DrawSISMessage (NULL);
 			DrawStatusMessage (NULL);
 		}
+		else if (sscanf (tok, "map-close-outer:%d:%d", &a, &b) == 2)
+		{
+			draw_coords (a, b);
+			DrawSISMessage (NULL);
+			DrawStatusMessage (NULL);
+			draw_coords (a, b);
+		}
+		else if (sscanf (tok, "map-close-inner:%d:%d", &a, &b) == 2)
+		{
+			draw_coords (a, b);
+			DrawSISMessage (NULL);
+			DrawStatusMessage (NULL);
+			DrawSISTitle (GLOBAL_SIS (PlanetName));
+		}
+		else if (sscanf (tok, "map-close-orbit:%d:%d", &a, &b) == 2)
+		{
+			draw_coords (a, b);
+			DrawSISMessage (NULL);
+			DrawStatusMessage (NULL);
+			DrawSISMessage (NULL);
+			DrawSISTitle (GLOBAL_SIS (PlanetName));
+		}
+		else if (!strcmp (tok, "leave-orbit"))
+			DrawSISTitle (GLOBAL_SIS (PlanetName));
+		else if (!strcmp (tok, "leave"))
+			SetFlashRect (NULL);
 		else if (!strcmp (tok, "day"))
 			DrawStatusMessage (NULL);
 		else

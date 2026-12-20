@@ -135,6 +135,13 @@ public class StarMapScreenTests
                 : $"{msg[0].GetString()} {msg[1].GetInt32()} {msg[2].GetInt32()} {msg[3].GetInt32()}";
             string? got = map.Message is { } m ? $"{Hash(m.Text)} {m.CursorPos} {m.ExPos} {(int)m.Flags}" : null;
             Assert.True(want == got, $"{at}: message {got} ('{map.Message?.Text}'), UQM's {want}");
+            // The message box's flash (stage 6b item 6's review round 1): set by a DSME_SETFR message, stopped by a
+            // DSME_CLEARFR one, off outside the search (its end's DSME_CLEARFR, pstarmap.c:1203, under the plain
+            // readout drawn after it in the same turn).
+            if (msg.ValueKind != JsonValueKind.Null && (msg[3].GetInt32() & 1) != 0)
+                Assert.True(map.MessageFlashing, $"{at}: the message flashes");
+            if (msg.ValueKind != JsonValueKind.Null && (msg[3].GetInt32() & 2) != 0 || !map.Searching)
+                Assert.False(map.MessageFlashing, $"{at}: the message doesn't flash");
             Assert.True(r.GetProperty("status").GetString() == Hash(map.Status), $"{at}: status '{map.Status}'");
             var entry = r.GetProperty("entry");
             want = entry.ValueKind == JsonValueKind.Null ? null
