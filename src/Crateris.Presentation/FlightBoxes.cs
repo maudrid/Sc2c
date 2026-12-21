@@ -156,10 +156,14 @@ public sealed class FlightBoxes
                 case FlightView.InnerSystem:
                     Inner(c, s.Planet);   // the same: DrawInnerSystem
                     break;
-                case FlightView.Orbit when !s.Autopilot:
-                    EnterOrbit(c, place, s.Planet);   // planets.c:430-432: DrawOrbitalDisplay (DRAW_ORBITAL_FULL)
+                case FlightView.Orbit:
+                    // planets.c:430-432: DrawOrbitalDisplay (DRAW_ORBITAL_FULL). UQM's menu leaves orbit instead when
+                    // the map set an autopilot; here it's drawn all the same, since the snapshot's autopilot may not
+                    // be what the host does (a guest's clear not yet echoed, a Closed refused under a pause) and the
+                    // ship may stay; if it leaves, LeaveOrbit draws the same title, the picture UQM's.
+                    EnterOrbit(c, place, s.Planet);
                     break;
-            }   // hyperspace's menu draws nothing more (hyper.c:1664-1666); orbit's with an autopilot leaves orbit
+            }   // hyperspace's menu draws nothing more (hyper.c:1664-1666)
         }
         if (_date != (s.Month, s.Day, s.Year))
             Day(c, s.Month, s.Day, s.Year);
@@ -276,7 +280,7 @@ public sealed class FlightBoxes
     /// the search's flashing stopped. The menu that opened it draws its
     /// view again at once (<see cref="Frame"/>: a system's outer view its
     /// coordinates, an inner system its planet's name, orbit its message
-    /// and planet's name unless the autopilot takes it out of orbit).
+    /// and planet's name, even with an autopilot set: reading (ht)).
     /// </summary>
     public void MapClosed(UqmCanvas c, (short X, short Y) universe, string placeMessage, int month, int day, int year)
     {

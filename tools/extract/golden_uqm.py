@@ -11145,6 +11145,11 @@ def starmap_scenarios():
     add("search-spaces", "open . / . T:__sol . Backspace Backspace Backspace T:sol_ . Tab . Escape . Escape")
     add("search-no-match-and-tab", "open . / . Tab . T:xyz . Tab . Escape . Escape")
     add("search-too-wide", "open . / . T:qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq . Backspace . Tab . Escape . Escape")
+    # Spaces before "sol" (SplitStarName skips them) make a text too wide for the editing state (the matches'
+    # drawings refused, the text kept); Tab wraps to the single cluster, its whole name drawn in the normal state
+    # with DSME_SETFR (no width check); a letter more matches nothing, and its DSME_CLEARFR editing state is
+    # refused for its width, the flash stopped all the same, the letter taken back (6b item 6's review round 2).
+    add("search-refused-text-stops-the-flash", "open . / . T:" + "_" * 45 + "sol . Tab . T:x . Return . Escape")
     add("search-editing-keys", "open . / . T:sxol . Left Left Backspace . Home . Delete T:s . End . Left Delete . "
         "Right T:l . Return . Escape")
     add("search-joystick", "open . / . Up . Up . Down . Right Down . Down . PageUp . Down . Home PageDown . Up . "
@@ -11606,7 +11611,10 @@ def record_starmap(uqm, exe, draw_exe, fonts_exe, strings_exe, package):
         "title (DrawHyperCoords' words, null none drawn since the map "
         "opened), msg ([SHA-256 of the message box's words, CurPos, ExPos, "
         "the DSME flags]; null none drawn since the map opened, or "
-        "DrawSISMessage (NULL) as it closed), status (SHA-256 of the status "
+        "DrawSISMessage (NULL) as it closed), msgflash (the message box "
+        "flashing: set by a DSME_SETFR message drawn, cleared by a "
+        "DSME_CLEARFR one even when refused, off as the map opens), status "
+        "(SHA-256 of the status "
         "line's words, null as msg), entry ([SHA-256 of the search's text, "
         "its CursorPos, JoystickMode] while it's on), sounds (the menu "
         "sounds played: move, success, failure) and clock (the time then). "

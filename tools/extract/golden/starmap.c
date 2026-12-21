@@ -74,7 +74,9 @@
  * map has it), then one JSON line a step: {"skipped": true if no turn
  * came of it, "open", "search", "cursor", "origin", "zoom", "autopilot"
  * (null none), "title" (hex, null none drawn), "msg" ([hex, CurPos,
- * ExPos, flags], null none or NULL drawn), "status" (hex, null), "entry"
+ * ExPos, flags], null none or NULL drawn), "msgflash" (the message box
+ * flashing: DSME_SETFR drawn, DSME_CLEARFR even refused; off at the
+ * opening), "status" (hex, null), "entry"
  * ([hex, CursorPos, JoystickMode] while searching, else null), "sounds"
  * (["move"|"success"|"failure"|"invoked", ...], played from the step
  * until the next), "clock" (the time when the next step was asked for)},
@@ -459,6 +461,7 @@ static char title[256];
 static int title_set;
 static char msg[1024];
 static int msg_set, msg_cur, msg_ex, msg_flags;
+static int msg_flash;   /* the message box's flashing (SetFlashRect on it): DSME_SETFR and DSME_CLEARFR */
 static char status[256];
 static int status_set;
 
@@ -476,6 +479,8 @@ DrawHyperCoords (POINT universe)
 BOOLEAN
 DrawSISMessageEx (const UNICODE *pStr, SIZE CurPos, SIZE ExPos, COUNT flags)
 {
+	if (flags & DSME_CLEARFR)
+		msg_flash = 0;   /* sis.c:240-241: before the width check, so a refused text clears it too */
 	if (pStr == 0)
 	{
 		msg_set = 0;
@@ -501,6 +506,8 @@ DrawSISMessageEx (const UNICODE *pStr, SIZE CurPos, SIZE ExPos, COUNT flags)
 	msg_ex = ExPos;
 	msg_flags = flags;
 	msg_set = 1;
+	if (flags & DSME_SETFR)
+		msg_flash = 1;   /* sis.c:330-335, once drawn */
 	return TRUE;
 }
 
@@ -1027,6 +1034,7 @@ emit (int skipped)
 	}
 	else
 		printf ("null");
+	printf (", \"msgflash\": %s", msg_flash ? "true" : "false");
 	printf (", \"status\": ");
 	hex (status_set ? status : 0);
 	printf (", \"entry\": ");
@@ -1348,7 +1356,7 @@ main (void)
 			now = s->t;
 		apply_events (s);
 		GLOBAL (CurrentActivity) &= ~CHECK_ABORT;
-		title_set = msg_set = status_set = 0;
+		title_set = msg_set = status_set = msg_flash = 0;
 		pending = next_step - 1;
 		in_map = 1;
 		walking = n_fleets >= 0;

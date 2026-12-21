@@ -184,7 +184,6 @@ public class SisBoxesTests
         StarMapReadout? map = null) =>
         new(FlightView.Hyperspace, (x, y), "{cluster}", "", auto, noFuel, false, 3, day, 2155, map);
 
-    // Frame driven by states, each frame's calls the recorded steps' (by index) one after another.
     // Frame driven by states, each frame's calls the recorded steps' (by index) one after another, and the flash
     // after it the last of those steps' (UQM's after the step).
     private static void Frames(string name, params (FlightBoxState State, long Now, int[] Steps)[] frames)
@@ -285,16 +284,49 @@ public class SisBoxesTests
             (S(FlightView.Orbit, map: orbitMap), 400, new[] { 25 }),
             (S(FlightView.Orbit), 450, new[] { 26 }),
             (S(FlightView.Orbit, map: orbitMap), 500, new[] { 27 }),
-            (S(FlightView.Orbit, auto: true), 550, new[] { 29 }),
+            // The map closed in orbit with the autopilot set: UQM's menu leaves orbit with no orbit's redraw (step 29);
+            // the port draws it all the same (the host may not take the autopilot, reading (ht)), map-close-orbit's
+            // calls (step 26), then leaving's title (31), the picture UQM's.
+            (S(FlightView.Orbit, auto: true), 550, new[] { 26 }),
             (S(FlightView.InnerSystem, auto: true), 600, new[] { 31, 32 }),
             (S(FlightView.InnerSystem, auto: true, map: again), 650, new[] { 33 }),
             (S(FlightView.None), 700, new[] { 34 }));
     }
 
     /// <summary>
+    /// The map closed in orbit with the autopilot in the snapshot while the
+    /// ship stays in orbit (stage 6b item 6's review round 2): a guest's
+    /// clear not yet echoed by the host (Enter on its own place, then Esc),
+    /// or a Closed the host refused (its pause, a story's): the title is
+    /// orbit's again, not the map's coordinates, whether the autopilot then
+    /// goes or stays.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheMapClosedInOrbitWithAnAutopilotLeavesOrbitsTitleIfTheShipStays(bool autopilotStays)
+    {
+        var gs = (Func<int, string>)Gs;
+        FlightBoxState S(bool auto, StarMapReadout? map = null) =>
+            new(FlightView.Orbit, (2000, 2000), "{cluster}", "World", auto, false, false, 2, 29, 2156, map);
+        var boxes = new FlightBoxes(gs);
+        var c = Canvas();
+        boxes.Frame(c, S(false), 0);
+        boxes.Frame(c, S(true, new StarMapReadout("111.1 : 222.2", null, null)), 10);
+        c.Drawn.Clear();
+        boxes.Frame(c, S(true), 20);   // the map closed, the autopilot still in the snapshot
+        boxes.Frame(c, S(autopilotStays), 30);
+        boxes.Frame(c, S(autopilotStays), 40);
+        var titles = c.Drawn.Where(d => d.Kind == UqmDrawKind.Text && d.Clip.Equals(SisBoxes.TitleRect)).ToList();
+        Assert.Equal("World", titles[^1].Text);
+        var messages = c.Drawn.Where(d => d.Kind == UqmDrawKind.Text && d.Clip.Equals(SisBoxes.MessageRect)).ToList();
+        Assert.Equal("{cluster}", messages[^1].Text);
+    }
+
+    /// <summary>
     /// A screen of its own (None) draws nothing; coming back draws the boxes
     /// afresh; orbit draws its boxes and no blink, and leaving it for the
-    /// inner system draws nothing.
+    /// inner system draws the planet's name (DrawInnerSystem's title).
     /// </summary>
     [Fact]
     public void OrbitAndScreensOfTheirOwn()
