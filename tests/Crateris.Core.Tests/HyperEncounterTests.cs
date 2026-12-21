@@ -827,6 +827,8 @@ public class HyperEncounterTests
                 break;
             }
             Assert.NotNull(me.SystemStar);
+            if (frames == 0)
+                SeenFromTheTouch(world.Snapshot(), entry);
             Assert.True(GroupSnapshot.SeenBy(sent, "h").Any(g => g.Star is null && g.Id == e.SnapshotId),
                 $"frame {frames} of the spin: {sent.Groups?.Count ?? 0} groups sent, the group at {e.LogX}:{e.LogY}, touched at {entry.LogX}:{entry.LogY}");
             var scene = Presentation.Radar.SceneOf(sent, "h", entry.LogX, entry.LogY, false, map, 0);
@@ -839,6 +841,96 @@ public class HyperEncounterTests
             world.Step();
         }
         Assert.True(frames >= 18, $"{frames} frames of the spin");
+    }
+
+    // The spinning host sees hyperspace's groups from where it touched the star, not from the star (its place in
+    // the snapshot): one just inside the span from the touch and just outside it from the star is seen, one the
+    // other way round isn't (review round 2).
+    private static void SeenFromTheTouch(WorldSnapshot snapshot, StarEntryState entry)
+    {
+        var me = snapshot.Ships.Single(s => s.Id == "h");
+        int tx = Uqm.Units.LogXToUniverse(entry.LogX), ty = Uqm.Units.LogYToUniverse(entry.LogY);
+        Assert.NotEqual(tx, me.UniverseX);
+        Assert.InRange(Math.Abs(ty - me.UniverseY), 0, HyperEncounters.SpanY);
+        int away = Math.Sign(tx - me.UniverseX);
+        GroupSnapshot At(int id, int x)
+        {
+            var g = new GroupSnapshot(id, null, 0, 0, Uqm.Units.UniverseToLogX((short)x), Uqm.Units.UniverseToLogY((short)ty));
+            Assert.Equal((x, ty), (Uqm.Units.LogXToUniverse(g.X), Uqm.Units.LogYToUniverse(g.Y)));
+            return g;
+        }
+        var fromTouch = At(901, tx + away * HyperEncounters.SpanX);   // span + |tx - star| from the star
+        var fromStar = At(902, me.UniverseX - away * HyperEncounters.SpanX);   // span + |tx - star| from the touch
+        var seen = GroupSnapshot.SeenBy(snapshot with { Groups = new[] { fromTouch, fromStar } }, "h");
+        Assert.Equal(new[] { 901 }, seen.Select(g => g.Id));
+    }
+
+    [ContentFact]
+    public void AShipCrossingInQuasiSpaceIsSentNoHyperspaceGroupAtItsCoordinates()
+    {
+        // A crossing's spin (here a QuasiSpace vortex's) is not an entry into a
+        // star: the ship is in QuasiSpace, whose coordinates overlap
+        // hyperspace's, and sees none of hyperspace's groups, even one by
+        // where it touched the vortex, kept there by another player in
+        // hyperspace (review round 2).
+        var systems = Systems.Value;
+        var world = GameWorld.NewGame(new GameSettings(), NewGameData.Load(DataDir, systems.Map), "h", "Host", systems, TestContent.Shapes);
+        world.MeetingTalks = MeetingTests.SilentTalks(world);
+        Assert.Equal(JoinResult.Joined, world.Join("g", "Guest"));
+        world.UndockShown("g");
+        world.EncounterRaces = world.Story!.Rules.Races.ToHashSet();
+        world.Story.Set("STARBASE_AVAILABLE", 1);
+        world.Story.Set("SLYLANDRO_MULTIPLIER", 0);
+        world.Clock.FramesIntoDay = -100000;   // no day meanwhile
+        world.Clock.FramesIntoRoll = -100000;   // nor roll
+        var vortex = systems.Map.QuasiSpace.Stars[1];
+        world.PutInHyperspace("h");
+        world.PutInQuasiSpace("h", vortex.X, (short)(vortex.Y - 30));
+        // The guest in hyperspace beside the vortex's coordinates, at rest, keeping a group at them.
+        world.PutInHyperspace("g");
+        var guest = world.Find("g")!.Ship;
+        guest.ArilouSpaceSide = 0;
+        guest.Flight.PlaceAtUniverse((short)(vortex.X + 300), vortex.Y);
+        guest.Flight.Stop();
+        guest.Flight.StarJustLeft = null;
+        var e = Group(world, "URQUAN_SHIP", vortex.X, vortex.Y, "g");
+        e.OriginX = vortex.X;
+        e.OriginY = vortex.Y;
+        e.Radius = 2000;
+        var host = world.Host.Ship;
+        for (int i = 0; i < 300 && host.Entry is null; ++i)
+        {
+            world.SubmitInput("h", world.Frame + 1, ShipInput.Thrust);
+            world.SubmitInput("g", world.Frame + 1, ShipInput.None);
+            world.Step();
+        }
+        Assert.Equal(EntryKind.Vortex, host.Entry?.Kind);
+        int frames = 0;
+        while (true)
+        {
+            var w = new WireWriter(16);
+            SnapshotCodec.Encode(w, world.Snapshot(), null, "h");
+            var sent = SnapshotCodec.Decode(w.Written.ToArray());
+            var me = sent.Ships.Single(s => s.Id == "h");
+            if (me.Entry is not { } entry)
+                break;
+            Assert.True(entry.Crossing && me.InQuasiSpace);
+            // The group is there, the guest's, within the span of where the host touched the vortex.
+            Assert.NotNull(e.Element);
+            Assert.Null(e.MeetingPlayer);
+            Assert.Contains(GroupSnapshot.SeenBy(world.Snapshot(), "g"), g => g.Id == e.SnapshotId);
+            Assert.InRange(Math.Abs(e.LocX - Uqm.Units.LogXToUniverse(entry.LogX)), 0, HyperEncounters.SpanX);
+            Assert.InRange(Math.Abs(e.LocY - Uqm.Units.LogYToUniverse(entry.LogY)), 0, HyperEncounters.SpanY);
+            // The crossing host is sent none.
+            Assert.Empty(GroupSnapshot.SeenBy(sent, "h"));
+            Assert.Empty(sent.Groups ?? Array.Empty<GroupSnapshot>());
+            ++frames;
+            world.SubmitInput("h", world.Frame + 1, ShipInput.None);
+            world.SubmitInput("g", world.Frame + 1, ShipInput.None);
+            world.Step();
+        }
+        Assert.True(frames >= 10, $"{frames} frames of the crossing");
+        Assert.Null(guest.SystemStar);
     }
 
     [ContentFact]
