@@ -6,7 +6,7 @@ Stage 3c makes the story move: the events UQM's talks queue run, the story world
 
 What you can try, each in its item's section below:
 
-- **Play on past the opening with the story moving** (items 1 to 4). The calendar runs every one of UQM's events. Ally with the Zoq-Fot-Pik and three months later they're in distress, the Kohr-Ah at their world: save them within six months or they're destroyed. The Spathi shield themselves six months after their alliance; the Shofixti come back two months after Tanaka is recruited; the Yehat's civil war gives the rebels a fleet. Send the Thraddash, the Mycon, the Utwig and the Supox off on their missions, see the Pkunk migrate to the Yehat and the Ilwrath go to war with the Thraddash: every step is told to every player, and the status panel lists the spheres the players know (there's no star map). Four years in, the Kohr-Ah win their war and begin killing the races one by one; if they reach Sol the game is over for everyone, after the Black Ur-Quan's last talk.
+- **Play on past the opening with the story moving** (items 1 to 4). The calendar runs every one of UQM's events. Ally with the Zoq-Fot-Pik and three months later they're in distress, the Kohr-Ah at their world: save them within six months or they're destroyed. The Spathi shield themselves six months after their alliance; the Shofixti come back two months after Tanaka is recruited; the Yehat's civil war gives the rebels a fleet. Send the Thraddash, the Mycon, the Utwig and the Supox off on their missions, see the Pkunk migrate to the Yehat and the Ilwrath go to war with the Thraddash: every step is told to every player, and the status panel lists the spheres the players know (there's no star map) *[since stage 6b item 7 the star map opens from the menus, drawing the spheres as each player knows them; the panel's line is gone, row 113]*. Four years in, the Kohr-Ah win their war and begin killing the races one by one; if they reach Sol the game is over for everyone, after the Black Ur-Quan's last talk.
 - **Land on the story worlds and pick up what's there** (items 5 to 7): the Maidens, Zex's Beauty, the Ultron's parts, the Sun Device, the bomb, the Aqua Helix, the Taalo protector, the egg cases, the two broadcasters, the portal key. Read the ruins, the Androsynth's three chapters among them. Find Fwiffo on Pluto (it costs a lander 8 crew), and bring him into the host's fleet.
 - **Devices held by ships** (item 5): each ship holds its own (the portal spawner everyone's once anyone has it). Hand one to a friend close by on the giving screen, find a leaver's devices in the container they leave, and follow the arrows at the screen's edge to other players, wrecks and containers.
 - **Use them** (items 8 to 11): Esc in hyperspace or in a system opens UQM's menu, its Manifest with the Devices list (orbit's too). Mend the Ultron, call the Melnorme with a broadcaster, talk to the Ilwrath's "gods", set off the Utwig bomb aboard the host's ship, open a portal of your own with the spawner, talk to the Talking Pet, free the Chmmr with the Sun Device.
@@ -104,7 +104,7 @@ Each is a row of `docs/differences.md`: the calendar's co-op rules (row 88: the 
 
 - **The portal** opens and closes only as story fields: drawn and entered since item 9 (below).
 - **The missions and the Kohr-Ah** (the Pkunk's, the Thraddash's, the Ilwrath's, the Mycon's, the Utwig and Supox's; the Kohr-Ah's victory and genocide) are still set aside: items 3 and 4 (built, below).
-- **The fleets aren't on the screen**: the rebels' and the others' spheres change, but there's no star map; the status panel's fleet lines come with item 3 (the plan's question 8; built, below).
+- **The fleets aren't on the screen**: the rebels' and the others' spheres change, but there's no star map; the status panel's fleet lines come with item 3 (the plan's question 8; built, below) *[since stage 6b item 7 the star map opens from the menus, drawing the spheres as each player knows them; the panel's line is gone, row 113]*.
 - **The Shofixti's return** is reached in play only once the Maidens are picked up (item 5, part 2: built, below).
 
 ## Item 2: story pauses generalised
@@ -212,7 +212,7 @@ Rows 50 (the Kohr-Ah's game over, everyone's, the last talk on a story pause hel
 
 ### Known limits of item 4
 
-- **No star map**: the Kohr-Ah's course is told in words; their sphere is in the status panel's line once their talk (the last one included) has tracked it.
+- **No star map**: the Kohr-Ah's course is told in words; their sphere is in the status panel's line once their talk (the last one included) has tracked it *[since stage 6b item 7 the star map opens from the menus, drawing the spheres as each player knows them; the panel's line is gone, row 113]*.
 - **The Sa-Matra itself** (its guards, the Talking Pet's use there, the last battle) is the endgame's; only its gate is here.
 
 ## Item 5, part 1: devices held by ships
@@ -395,7 +395,7 @@ Row 93 (QuasiSpace with several players: each ship's side, every place check com
 
 ### Known limits of item 9
 
-- **No star map or radar** in QuasiSpace either (their own stage): the vortices are found by flying, the markers and the status panel's places.
+- **No star map or radar** in QuasiSpace either (their own stage): the vortices are found by flying, the markers and the status panel's places *[since stage 6b item 7 the star map opens in QuasiSpace too, with its 16 stars; the radar is 6b item 8]*.
 - **No QuasiSpace music** (`QUASISPACE_MUSIC`, the audio stage).
 - **The spawner's user touches its portal a frame later** than UQM's would (the menus don't stop the game: the ship flies a frame before the portal's first element is made), so at speed it's a frame's flight further from it; it still spins in at once.
 
