@@ -14,11 +14,15 @@
  * (at your option) any later version.
  *
  * Compiled without UQM's headers, so each stand-in can take any
- * arguments; functions return 0.
+ * arguments; functions return 0. The draw build (-DRECORD_DRAW, stage 6b
+ * item 8) records the radar's drawing instead (hyperspace.c), so those
+ * calls' stand-ins are left out of it.
  */
 long Async_process () { return 0; }
 long BatchGraphics () { return 0; }
+#ifndef RECORD_DRAW
 long ClearDrawable () { return 0; }
+#endif
 long CreateContextAux () { return 0; }
 long CurrentInputToBattleInput () { return 0; }
 long DestroyContext () { return 0; }
@@ -26,10 +30,14 @@ long DestroyDrawable () { return 0; }
 long DestroyMusic () { return 0; }
 long DestroyStringTable () { return 0; }
 long DrawBatch () { return 0; }
+#ifndef RECORD_DRAW
 long DrawFilledRectangle () { return 0; }
+#endif
 long DrawFilledStamp () { return 0; }
 long DrawRectangle () { return 0; }
+#ifndef RECORD_DRAW
 long DrawStamp () { return 0; }
+#endif
 long FlushSounds () { return 0; }
 long font_DrawText () { return 0; }
 long free_gravity_well () { return 0; }
@@ -50,12 +58,18 @@ long ProcessSound () { return 0; }
 long ReleaseStringTable () { return 0; }
 long RemoveSoundsForObject () { return 0; }
 long ScreenTransition () { return 0; }
+#ifndef RECORD_DRAW
 long SetContext () { return 0; }
+#endif
+#ifndef RECORD_DRAW
 long SetContextBackGroundColor () { return 0; }
+#endif
 long SetContextClipRect () { return 0; }
 long SetContextFGFrame () { return 0; }
 long SetContextFont () { return 0; }
+#ifndef RECORD_DRAW
 long SetContextForeGroundColor () { return 0; }
+#endif
 long SetContextOrigin () { return 0; }
 long SetGraphicScale () { return 0; }
 long SetGraphicScaleMode () { return 0; }
@@ -74,7 +88,9 @@ long utf8StringCopy () { return 0; }
 long ClearSISRect () { return 0; }
 long DrawAutoPilotMessage () { return 0; }
 long DrawHyperCoords () { return 0; }
+#ifndef RECORD_DRAW
 long DrawPoint () { return 0; }
+#endif
 long DrawSISFrame () { return 0; }
 long DrawSISMessage () { return 0; }
 long GetColorMapAddress () { return 0; }

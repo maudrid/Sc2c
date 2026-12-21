@@ -238,6 +238,16 @@ public sealed partial class PlayerSession
     /// <summary>What the hyperspace or system menu last said.</summary>
     public string FlightMessage { get; private set; } = "";
 
+    /// <summary>
+    /// Whether this player's radar is drawn (stage 6b item 8, co-op rule
+    /// 13): on the hyperspace screen, QuasiSpace's too (SeedUniverse draws
+    /// it every hyperspace frame, through a meeting's and a star's spin),
+    /// while their flight menu is closed: its box is drawn where the radar
+    /// is (question 23), and the star map and the game menu open from it.
+    /// </summary>
+    public bool RadarShown => Me is not null && Screen == PlayerScreen.Hyperspace && FlightMenu is null && !StarMapOpen
+        && GameMenu is null;
+
     // Where the flight menu was opened: the system's star, or -1 in hyperspace, -2 in QuasiSpace (stage 3c item 9).
     private int _flightPlace;
 

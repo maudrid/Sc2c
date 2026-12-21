@@ -722,7 +722,7 @@ public sealed class StarMapScreen
     /// <paramref name="last"/> (-1: the first), the next star within the
     /// bounds of the point, by the stars' order (sorted by y), or -1.
     /// </summary>
-    internal static int FindStar(IReadOnlyList<Star> stars, int last, (short X, short Y) point, int xBounds, int yBounds)
+    public static int FindStar(IReadOnlyList<Star> stars, int last, (short X, short Y) point, int xBounds, int yBounds)
     {
         // The array's end: a star at MAX_X_UNIVERSE << 1, MAX_Y_UNIVERSE << 1.
         int Y(int i) => i < stars.Count ? stars[i].Y : Units.MaxYUniverse << 1;

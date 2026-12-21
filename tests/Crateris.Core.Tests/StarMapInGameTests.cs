@@ -382,10 +382,14 @@ public class StarMapInGameTests
         var me = Session(world, "guest");
         var log = new List<string>();
         me.Logged += log.Add;
+        // The radar (6b item 8) while the menu's closed: its box is the menu's.
+        Assert.True(me.RadarShown);
         me.PressMenu(MenuKey.Cancel);
+        Assert.False(me.RadarShown);
         Assert.Equal(OrbitMenuItem.Starmap, me.FlightMenu!.Selected);
         me.PressMenu(MenuKey.Select);
         Assert.True(me.StarMapOpen);
+        Assert.False(me.RadarShown);
         Assert.Contains("The star map opened, its spheres walking", log);
         Assert.Equal(new[] { StarMapMessage.Opened }, Send(world, me, "guest"));
         // The menu under it takes no keys; the ship none.
@@ -416,6 +420,7 @@ public class StarMapInGameTests
         Assert.False(me.StarMapOpen);
         Assert.Null(me.StarMapReadout);
         Assert.Null(me.FlightMenu);
+        Assert.True(me.RadarShown);
         Assert.Equal(new[] { StarMapMessage.Closed }, Send(world, me, "guest"));
         Assert.Contains("Back to flight", log);
         Assert.Equal(ShipInput.None, me.NextInput(ShipInput.Thrust));
@@ -438,6 +443,7 @@ public class StarMapInGameTests
         Run(world, me);
         Assert.False(me.StarMapOpen);
         Assert.Null(me.FlightMenu);
+        Assert.False(me.RadarShown);   // no radar in a system (6b item 8)
         Assert.Equal(new[] { StarMapMessage.Closed }, Send(world, me, "guest"));
 
         // From the system menu, the ship put out of the system: its place changed, closed.

@@ -83,6 +83,21 @@ public partial class HyperspaceView : Control
     private static bool InHyperspace(ShipSnapshot s) =>
         s.Activity == Activity.Hyperspace || s.Activity == Activity.Battle && s.SystemStar is null;
 
+    /// <summary>
+    /// Where a ship's hyperspace screen is (and its radar, stage 6b item 8):
+    /// the ship's place, or while its entry into a star plays, where it
+    /// touched the star; and its space (QuasiSpace, stage 3c item 9: the
+    /// ship's side, or while a crossing plays, the side it spins in). Null
+    /// for a ship that isn't in hyperspace and isn't entering a star.
+    /// </summary>
+    public static (int LogX, int LogY, bool Quasi)? ScreenPlace(ShipSnapshot me, StarEntryTracker entries)
+    {
+        bool quasi = entries.Of(me.Id)?.State is { Crossing: true } crossing ? crossing.InQuasiSpace : me.InQuasiSpace;
+        if (entries.Of(me.Id) is { } mine)
+            return (mine.State.LogX, mine.State.LogY, quasi);
+        return InHyperspace(me) ? (me.LogX, me.LogY, quasi) : null;
+    }
+
     public override void _Draw()
     {
         // The local player's ship, or until it's known, the first one.
@@ -94,11 +109,9 @@ public partial class HyperspaceView : Control
             return;
         // Where the screen is: the ship's place, or while its entry into a
         // star plays, where it touched the star.
-        int logX = me.LogX, logY = me.LogY;
-        if (_entries.Of(me.Id) is { } mine)
-            (logX, logY) = (mine.State.LogX, mine.State.LogY);
-        else if (!InHyperspace(me))
+        if (ScreenPlace(me, _entries) is not { } place)
             return;
+        var (logX, logY, _) = place;
         int ux = Units.LogXToUniverse(logX), uy = Units.LogYToUniverse(logY);
         var space = Sprites.Sprites;
 

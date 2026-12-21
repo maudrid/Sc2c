@@ -74,6 +74,21 @@ public static class EdgeMarkers
     // A point in a direction from the screen's middle, far beyond its edge.
     private const double Far = 1 << 20;
 
+    /// <summary>
+    /// A marker's colour by what it points at: another player light green,
+    /// a wreck grey, a container orange, a battle red. The views' markers
+    /// and the star map's others are drawn in it (<c>SisScreen.MarkerColor</c>,
+    /// a wreck's a little see-through there), and so are the radar's blips
+    /// of them (stage 6b item 8, <see cref="Radar"/>).
+    /// </summary>
+    public static Rgb ColorOf(MarkerKind kind) => kind switch
+    {
+        MarkerKind.Wreck => new Rgb(140, 140, 140),
+        MarkerKind.Container => new Rgb(255, 153, 51),
+        MarkerKind.Battle => new Rgb(255, 64, 51),
+        _ => new Rgb(144, 238, 144),
+    };
+
     private static readonly double HyperScale = (double)(1 << HyperScreen.ZoomShift) / (HyperScreen.Reduction << Units.OneShift);
 
     /// <summary>

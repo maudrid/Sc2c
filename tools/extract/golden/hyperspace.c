@@ -98,7 +98,14 @@
  *    error w, h, incr w, h, hTarget set, current x, y, next x, y,
  *    primitive's type]
  * Every frame ends with two more fields (stage 6b item 1): the autopilot's x
- * and y (-1 -1 none), after the quasi mode's.
+ * and y (-1 -1 none), after the quasi mode's. Built with RECORD_DRAW (stage
+ * 6b item 8), every frame then ends with one more: the radar's drawing
+ * calls that frame (SeedUniverse's, in RadarContext), in the screen's
+ * coordinates: ["c", x, y, w, h, r, g, b] ClearDrawable (the context's
+ * clip rectangle in its background colour), ["r", x, y, w, h, r, g, b]
+ * DrawFilledRectangle, ["p", x, y, r, g, b] DrawPoint, ["s", sheet, frame,
+ * x, y] DrawStamp (x, y its origin), each clipped to the radar's box
+ * (RADAR_X, RADAR_Y, RADAR_WIDTH, RADAR_HEIGHT).
  * "end": the frame count run and CurrentActivity after (then the quasi
  * mode's four, then the autopilot's x and y); "start_seed"
  * TFB_Random's seed as the first frame began (after Battle's start:
@@ -499,6 +506,121 @@ static BattleInputHandlers handlers = {
 };
 static InputContext inputs[NUM_PLAYERS];
 
+#ifdef RECORD_DRAW
+/* ---- The radar, recorded (the draw build, -DRECORD_DRAW: stage 6b item
+ * 8). The drawing calls made in RadarContext (SeedUniverse's: the grid,
+ * the blips, the border), in the screen's coordinates (the context's clip
+ * rectangle is RADAR_X, RADAR_Y, RADAR_WIDTH, RADAR_HEIGHT, as globdata.c's
+ * CreateRadar sets it; RadarContext is this program's own, set in main),
+ * each frame's appended to the frame's record as one more field. The
+ * other contexts' calls draw nothing, as the stubs. ---- */
+
+static char radar_context[64];
+static CONTEXT cur_context;
+static Color radar_fg, radar_bg;
+static char *radar_drawn;
+static size_t radar_len, radar_cap;
+
+static void
+radar_emit (const char *s)
+{
+	size_t n = strlen (s);
+	if (radar_len + n + 3 > radar_cap)
+	{
+		radar_cap = (radar_len + n + 3) * 2;
+		radar_drawn = realloc (radar_drawn, radar_cap);
+	}
+	if (radar_len)
+	{
+		radar_drawn[radar_len++] = ',';
+		radar_drawn[radar_len++] = ' ';
+	}
+	memcpy (radar_drawn + radar_len, s, n + 1);
+	radar_len += n;
+}
+
+static int in_radar (void) { return cur_context != 0 && cur_context == RadarContext; }
+
+CONTEXT
+SetContext (CONTEXT c)
+{
+	CONTEXT old = cur_context;
+	cur_context = c;
+	return old;
+}
+
+Color
+SetContextForeGroundColor (Color c)
+{
+	Color old = radar_fg;
+	if (!in_radar ())
+		return c;
+	radar_fg = c;
+	return old;
+}
+
+Color
+SetContextBackGroundColor (Color c)
+{
+	Color old = radar_bg;
+	if (!in_radar ())
+		return c;
+	radar_bg = c;
+	return old;
+}
+
+void
+ClearDrawable (void)
+{
+	char b[160];
+	if (!in_radar ())
+		return;
+	snprintf (b, sizeof b, "[\"c\", %d, %d, %d, %d, %d, %d, %d]", RADAR_X, RADAR_Y, RADAR_WIDTH, RADAR_HEIGHT,
+			radar_bg.r, radar_bg.g, radar_bg.b);
+	radar_emit (b);
+}
+
+void
+DrawFilledRectangle (RECT *r)
+{
+	char b[160];
+	if (!in_radar ())
+		return;
+	snprintf (b, sizeof b, "[\"r\", %d, %d, %d, %d, %d, %d, %d]", RADAR_X + r->corner.x, RADAR_Y + r->corner.y,
+			r->extent.width, r->extent.height, radar_fg.r, radar_fg.g, radar_fg.b);
+	radar_emit (b);
+}
+
+void
+DrawPoint (POINT *p)
+{
+	char b[160];
+	if (!in_radar ())
+		return;
+	snprintf (b, sizeof b, "[\"p\", %d, %d, %d, %d, %d]", RADAR_X + p->x, RADAR_Y + p->y,
+			radar_fg.r, radar_fg.g, radar_fg.b);
+	radar_emit (b);
+}
+
+void
+DrawStamp (STAMP *s)
+{
+	char b[200];
+	int sheet;
+	if (!in_radar ())
+		return;
+	sheet = frame_sheet (s->frame);
+	if (sheet < 0)
+	{
+		fprintf (stderr, "a radar stamp without a frame\n");
+		exit (1);
+	}
+	snprintf (b, sizeof b, "[\"s\", \"%s\", %d, %d, %d]", sheet_names[sheet], (int) s->frame->Index,
+			RADAR_X + s->origin.x, RADAR_Y + s->origin.y);
+	radar_emit (b);
+}
+#endif
+
 /* ---- Recording ---- */
 
 static int quasi_mode;   /* QuasiSpace's scenarios (stage 3c item 9) */
@@ -625,7 +747,14 @@ record (int first)
 	printf ("]");
 	if (quasi_mode)
 		record_quasi ();
-	printf (", %d, %d]", GLOBAL (autopilot.x), GLOBAL (autopilot.y));
+	printf (", %d, %d", GLOBAL (autopilot.x), GLOBAL (autopilot.y));
+#ifdef RECORD_DRAW
+	printf (", [%s]", radar_drawn ? radar_drawn : "");
+	radar_len = 0;
+	if (radar_drawn)
+		radar_drawn[0] = '\0';
+#endif
+	printf ("]");
 }
 
 /* starcon.c's checkArilouGate (static there), as UQM 0.8.0 has it. */
@@ -714,6 +843,9 @@ main (int argc, char *argv[])
 		return 1;
 	}
 	quasi_mode = argc > 3 && strcmp (argv[3], "quasi") == 0;
+#ifdef RECORD_DRAW
+	RadarContext = (CONTEXT) radar_context;
+#endif
 	load_sheets (argv[1], argv[2]);
 	InitQueue (&disp_q, MAX_DISPLAY_ELEMENTS, sizeof (ELEMENT));
 	star_array = starmap_array;

@@ -120,7 +120,7 @@ public struct URect : IEquatable<URect>
 /// golden/screens.c records UQM's: what the starbase's screens are ported
 /// onto, so they read as UQM's code does. The contexts are setup.c's and
 /// border.c's: the screen, the status area, the SIS window and the
-/// off-screen one (clipped as each use sets it).
+/// off-screen one (clipped as each use sets it), and globdata.c's radar.
 /// </summary>
 public sealed class UqmCanvas
 {
@@ -151,6 +151,9 @@ public sealed class UqmCanvas
     }
 
     public readonly Context Screen = new(), Status = new(), Space = new(), OffScreen = new();
+
+    /// <summary>RadarContext (globdata.c's CreateRadar): the radar's box in the status area (stage 6b item 8).</summary>
+    public readonly Context Radar = new();
     private Context _cur;
     private readonly Func<string, int> _frameCount;
     private readonly Func<string, int, URect> _frameRect;
@@ -167,6 +170,7 @@ public sealed class UqmCanvas
         _cur = Screen;
         Status.Clip = new URect(SpaceWidth + SafeX, SafeY, StatusWidth, StatusHeight);
         Space.Clip = new URect(SisOrgX, SisOrgY, SisScreenWidth, SisScreenHeight);
+        Radar.Clip = new URect(RadarX, RadarY, RadarWidth, RadarHeight);
     }
 
     /// <summary>What was drawn, in order.</summary>

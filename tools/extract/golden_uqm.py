@@ -9285,6 +9285,137 @@ def record_quasi(uqm, exe, strings_exe, images_exe, package):
     return data
 
 
+# ---- The radar (stage 6b item 8) ----
+
+# RADAR_X, RADAR_Y, RADAR_WIDTH, RADAR_HEIGHT (units.h): RadarContext's clip
+# rectangle, which every call of the radar's is drawn in.
+RADAR_BOX = [260, 184, 56, 53]
+# A frame's calls are kept whole at every RADAR_KEEP_EVERY-th frame of a run,
+# its first and last, and at each frame whose blips differ from the frame
+# before's (a blip of a frame more or fewer); the others as their hash.
+RADAR_KEEP_EVERY = 25
+# graphics.ambient's radar frames (SeedUniverse): the ship's blip, an
+# encounter's, the stars' (92 a dwarf, 93 a giant, 94 a super giant), a portal's.
+RADAR_SHIP, RADAR_ENCOUNTER, RADAR_STARS, RADAR_PORTAL = 90, 91, (92, 93, 94), 95
+
+
+def radar_hash(calls):
+    """A frame's radar calls (as recorded, without their clip) hashed: the
+    first 16 hex digits of the SHA-256 of their compact JSON."""
+    import hashlib
+    return hashlib.sha256(json.dumps(calls, separators=(",", ":")).encode()).hexdigest()[:16]
+
+
+def radar_frames(name, frames):
+    """A run's frames' radar calls as kept (radar-draw.json's)."""
+    out, last = [], None
+    for t, calls in enumerate(frames):
+        blips = sorted((c[2] for c in calls if c[0] == "s"))
+        keep = t == 0 or t == len(frames) - 1 or t % RADAR_KEEP_EVERY == 0 or blips != last
+        last = blips
+        out.append(calls if keep else radar_hash(calls))
+    return out
+
+
+def same_runs(name, recorded, runs):
+    """The draw build's runs, their radar calls aside, are the recorded ones
+    (hyperspace-encounters.json's or quasispace.json's), every frame."""
+    for rec, run in zip(recorded, runs):
+        for part in ("frames", "after"):
+            if [f[:-1] for f in run.get(part, [])] != rec.get(part, []):
+                raise RuntimeError(f"radar: {rec['name']} ({part}): the draw build's run isn't {name}'s")
+        for key in ("end", "start_seed", "after_end", "after_start_seed"):
+            if run.get(key) != rec.get(key):
+                raise RuntimeError(f"radar: {rec['name']} ({key}): the draw build's run isn't {name}'s")
+
+
+def check_radar(scenarios):
+    """What the recording must show, or the scenarios don't test it: every
+    frame drawn (the ground, the grid, the ship, the border), each
+    encounter's blip (one for each encounter there, off the screen too),
+    the stars of each size, the portals, QuasiSpace's stars with the
+    Arilou's homeworld a super giant."""
+    seen, off_screen = set(), False
+    for sc in scenarios:
+        for part in ("frames", "after"):
+            for frame, calls in zip(sc[f"recorded_{part}"], sc.get(f"calls_{part}", [])):
+                if not calls or calls[0][0] != "c" or calls[-1][0] != "p":
+                    raise RuntimeError(f"radar: {sc['name']}: a frame without its ground or border")
+                if sum(c[0] == "s" and c[2] == RADAR_SHIP for c in calls) != 1:
+                    raise RuntimeError(f"radar: {sc['name']}: a frame without the ship's blip")
+                encounters = frame[8]
+                if sum(c[0] == "s" and c[2] == RADAR_ENCOUNTER for c in calls) != len(encounters):
+                    raise RuntimeError(f"radar: {sc['name']}: an encounter without its blip")
+                ux, uy = log_to_universe(*frame[:2])
+                if any(abs(e[7] - ux) > 63 or abs(e[8] - uy) > 50 for e in encounters):
+                    off_screen = True
+                quasi = len(frame) > 11 and frame[9] >= 2
+                seen |= {(quasi, c[2]) for c in calls if c[0] == "s"}
+    need = {(False, RADAR_ENCOUNTER), (False, RADAR_PORTAL), (True, RADAR_PORTAL), (True, 94)} \
+        | {(False, f) for f in RADAR_STARS}
+    if need - seen:
+        raise RuntimeError(f"radar: never drawn: {sorted(need - seen)}")
+    if not off_screen:
+        raise RuntimeError("radar: no encounter off the screen")
+
+
+def record_radar_draw(uqm, draw_exe, strings_exe, images_exe, package):
+    """What UQM's radar draws (SeedUniverse in RadarContext), frame by frame,
+    on hyperspace-encounters.json's and quasispace.json's scenarios run
+    again in golden/hyperspace.c built with RECORD_DRAW."""
+    parts = []
+    for name, scenarios, run in (("hyperspace-encounters", hyperspace_scenarios(), run_hyperspace),
+                                 ("quasispace", quasi_scenarios(), run_quasi)):
+        with open(os.path.join(REPO, "tests", "golden", f"{name}.json")) as f:
+            recorded = json.load(f)["scenarios"]
+        if [s["name"] for s in scenarios] != [s["name"] for s in recorded]:
+            raise RuntimeError(f"radar: {name}.json's scenarios aren't the recorder's")
+        runs = run(uqm, draw_exe, strings_exe, images_exe, package, scenarios)
+        same_runs(name, recorded, runs)
+        for rec, r in zip(recorded, runs):
+            sc = {"name": rec["name"], "from": name, "recorded_frames": rec["frames"],
+                  "recorded_after": rec.get("after", [])}
+            for part in ("frames", "after"):
+                if part in r:
+                    sc[f"calls_{part}"] = [f[-1] for f in r[part]]
+            parts.append(sc)
+    check_radar(parts)
+    out = []
+    for sc in parts:
+        entry = {"name": sc["name"], "from": sc["from"],
+                 "frames": radar_frames(sc["name"], sc["calls_frames"])}
+        if "calls_after" in sc:
+            entry["after"] = radar_frames(sc["name"], sc["calls_after"])
+        out.append(entry)
+    data = header(uqm, ["tools/extract/golden/hyperspace.c", "tools/extract/golden/hyperspace_stubs.c",
+                        "src/uqm/battle.c", "src/uqm/hyper.c", "src/uqm/galaxy.c", "src/uqm/starcon.c",
+                        "src/libs/math/random.c"] + [f"src/{f}" for f in HYPERSPACE_LINK], [
+        "What UQM 0.8.0's radar draws (stage 6b item 8): SeedUniverse's calls in RadarContext (DrawHyperGrid's "
+        "ground and grid, the stars' blips, the portals', the encounters' (ProcessEncounters), the ship's, the "
+        "border), recorded by golden/hyperspace.c built with RECORD_DRAW on hyperspace-encounters.json's and "
+        "quasispace.json's scenarios (from: which), run again and checked to be the same runs (every frame, its "
+        "radar aside, and the ends, as that file has them): their inputs and frames are that file's.",
+        f"Every call is clipped to the radar's box, RadarContext's clip rectangle {RADAR_BOX} (RADAR_X, RADAR_Y, "
+        "RADAR_WIDTH, RADAR_HEIGHT), and is given in the screen's coordinates without it: [\"c\", x, y, w, h, r, "
+        "g, b] ClearDrawable (the box in the background colour), [\"r\", x, y, w, h, r, g, b] "
+        "DrawFilledRectangle, [\"p\", x, y, r, g, b] DrawPoint, [\"s\", sheet, frame, x, y] DrawStamp (x, y "
+        "its origin; graphics.ambient's frames: 90 the ship, 91 an encounter, 92 to 94 the stars by size, 95 a "
+        "portal).",
+        "frames and after: each frame's calls (the frames of that file's run, and of its after), kept whole at "
+        f"every {RADAR_KEEP_EVERY}th frame, the run's first and last, and each frame whose blips (the stamps' "
+        "frames) differ from the frame before's; any other frame's as its hash: the first 16 hex digits of the "
+        "SHA-256 of the calls' compact JSON (json.dumps with separators \",\" and \":\").",
+        "Checked when recorded: every frame drawn with its ground, the ship's blip and its border; one "
+        "encounter's blip for each encounter in the frame (off the screen too); the stars of each size, an "
+        "encounter, a portal in hyperspace and in QuasiSpace, and the Arilou's homeworld a super giant in "
+        "QuasiSpace, each drawn somewhere.",
+    ])
+    data["box"] = RADAR_BOX
+    data["sheets"] = HYPERSPACE_SHEETS
+    data["scenarios"] = out
+    return data
+
+
 GROUPS_PROGRAM = os.path.join(HERE, "golden", "groups.c")
 GROUPS_STUBS = os.path.join(HERE, "golden", "groups_stubs.c")
 # The sheets a system's contact tests (CheckIntersect's worlds, process.c's
@@ -13259,8 +13390,11 @@ def main():
         build(uqm, os.path.join(HERE, "golden", "battle.c"), BATTLE_LINK + SAMATRA_LINK, battle,
               extra=[BATTLE_STUBS])
         hyperspace = os.path.join(build_dir, "hyperspace")
+        hyperspace_draw = os.path.join(build_dir, "hyperspacedraw")
         if args.content:
             build(uqm, HYPERSPACE_PROGRAM, HYPERSPACE_LINK, hyperspace, extra=[HYPERSPACE_STUBS])
+            build(uqm, HYPERSPACE_PROGRAM, HYPERSPACE_LINK, hyperspace_draw, extra=[HYPERSPACE_STUBS],
+                  defines=["RECORD_DRAW"])
         groups = os.path.join(build_dir, "groups")
         if args.content:
             build(uqm, GROUPS_PROGRAM, groups_link(uqm), groups, extra=[GROUPS_STUBS], libs=["-lm"])
@@ -13323,6 +13457,8 @@ def main():
                      ("hyperspace-encounters", lambda: record_hyperspace(uqm, hyperspace, strings, images,
                                                                          args.content)),
                      ("quasispace", lambda: record_quasi(uqm, hyperspace, strings, images, args.content)),
+                     ("radar-draw", lambda: record_radar_draw(uqm, hyperspace_draw, strings, images,
+                                                              args.content)),
                      ("system-groups", lambda: record_groups(uqm, groups, strings, images, args.content)),
                      ("battle-masks", lambda: record_battle_masks(uqm, strings, images, args.content)),
                      ("battle", lambda: record_battle(uqm, battle, strings, images, args.content)),

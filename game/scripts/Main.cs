@@ -82,6 +82,7 @@ public partial class Main : Node2D
     private DevicesView _devicesView = null!;
     private FlightMenuView _flightMenuView = null!;   // the hyperspace and system menus (stage 3c item 8)
     private SisBoxesView _sisBoxesView = null!;   // the title, message and status boxes in flight (stage 6b item 6)
+    private RadarView _radarView = null!;   // the radar in the status area, in hyperspace and QuasiSpace (stage 6b item 8)
     private GameMenuView _gameMenuView = null!;   // the game menu and "Really Quit?" (stage 6a item 3)
     private OrbitScreenText? _nameText;   // UQM's menus' words and fonts, the Settings' names measured in them (stage 6a item 8)
     private readonly SaveScreenKeys _nameKeys = new();   // the Settings' name's keyboard (stage 6a item 8)
@@ -207,6 +208,13 @@ public partial class Main : Node2D
             MapReadout = () => _player?.StarMapReadout is { } r ? new StarMapReadout(r.Title, r.Message, r.Status, r.Flashing) : null,
         };
         AddChild(_sisBoxesView);
+        // The radar in its box in the status area, where the flight menu's box is (stage 6b item 8).
+        _radarView = new RadarView(_systems.Map)
+        {
+            Position = statusOrigin + new Vector2(SisScreen.RadarX, SisScreen.RadarY) * SisScreen.Scale,
+            Visible = false,
+        };
+        AddChild(_radarView);
         _sellingView = new SellingView
         {
             Position = statusOrigin + new Vector2(MineralSelling.Area.X - UqmCanvas.SpaceWidth, MineralSelling.Area.Y) * SisScreen.Scale,
@@ -503,6 +511,7 @@ public partial class Main : Node2D
                 _rescueView.UseContent(content);
                 _sisBoxesView.UseContent(content, _names);
                 _starMapView.UseContent(content, sheets, _systems.StoryRules, _ships, _systems.Map);
+                _radarView.UseContent(content, sheets);
             }
         }
         catch (ContentPackageException e)
@@ -530,7 +539,7 @@ public partial class Main : Node2D
         _systemView.Names = _orbitView.Names = _names;
         _view.Names = _names;   // the markers' stars (stage 3c item 5)
         // The Arilou's portal (stage 3c item 9): ARILOU_SPACE_COUNTER in the snapshot's story.
-        _view.ArilouCounter = _systemView.ArilouCounter = ArilouCounterOf;
+        _view.ArilouCounter = _systemView.ArilouCounter = _radarView.ArilouCounter = ArilouCounterOf;
         return true;
     }
 
@@ -2246,6 +2255,8 @@ public partial class Main : Node2D
             || (flight && (player.FlightMenu?.CargoOpen == true || player.FlightMenu?.Roster is not null))
             || (screen == PlayerScreen.Orbit && (player.OrbitMenu?.CargoOpen == true || player.OrbitMenu?.Roster is not null));
         _sisBoxesView.Visible = !Headless && _sisBoxesView.Show(player);
+        // The radar (stage 6b item 8) while the flight menu's closed, not under the giving or rescue screens.
+        _radarView.Visible = !Headless && !_givingView.Visible && !_rescueView.Visible && _radarView.Show(player);
         if (_devicesView.Broken && player.OpenMenu?.DeviceList is not null)
         {
             player.CloseDevices();   // not a key: in a story pause the keys are the talk's
