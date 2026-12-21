@@ -39,7 +39,7 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Next step
 
-**Next: 6c item 1** (the add-ons and the sound data, M), on the owner's word only; 6c (audio) goes one item at a time (*Working agreements*). 6b is complete (items 1-9, each reviewed and reported). The owner's answer on the port's menu keys is still waiting (*Decisions waiting*).
+**Next: 6c item 1** (the add-ons and the sound data, M), then the rest of stage 6 in order, on the owner's go-ahead of 2026-12-21 (*Working agreements*). 6b is complete (items 1-9, each reviewed and reported). The owner's answer on the port's menu keys is still waiting (*Decisions waiting*).
 
 6a (items 1-9) and 6b items 1-8 are done, each reviewed until a round found nothing (or five rounds) and reported; their Progress rows have the rounds and readings. Stage 6 (`docs/plans/stage-6.md`: the menus, the star map and radar, audio, Super Melee) is named in `docs/design.md`'s build order; the visual-fidelity pass stays after it (don't start a plan unasked).
 
@@ -57,8 +57,8 @@ Smaller items left for later stages are notes under the items that own them in t
 ## Working agreements
 
 - **Tests during review rounds (the owner, 2026-12-13):** targeted tests only (the topics or classes a fix touches; the network test only if the fix changes its flow); the full set (every topic and the network test) once a large item is complete (`CLAUDE.md`).
-- **Stage 6's standing go-ahead (the owner, 2026-12-12):** "stop before doing the super melee": build 6a, 6b and 6c's items in order, each reviewed and reported, without waiting between them; stop before 6d and ask.
-- **One item per go-ahead.** "Start item N" (or "push and start item N without me") covers that one item. When it's done, report and wait; don't push further items or start the next one unasked.
+- **Stage 6's go-ahead (the owner, 2026-12-21):** "start with stage 6c and complete all of stage 6": build 6c's and 6d's items in order (6c 1-9, then 6d 1-10), each reviewed until a round finds nothing (the full set after an M or larger item) and reported, without waiting between them. The grant ends with stage 6; the visual-fidelity pass or any other plan isn't started unasked. (It replaces 2026-12-12's "stop before doing the super melee" and the one-item go-aheads of 6b.)
+- **One item per go-ahead** outside such a grant: "Start item N" covers that one item. When it's done, report and wait.
 - **UQM's behaviour by default.** The project's practice is to do as UQM 0.8.0 does unless co-op needs otherwise; the owner said so for leaving a system and for the ship's velocity through a meeting (2026-11-30: "match UQM", "fix it to match UQM"). `differences.md` records what's different from UQM (its rows and change history): co-op's rules and placeholders (many the owner's decisions), the bug and crash fixes, and the built items' readings, some still waiting on the owner (*Decisions waiting*).
 - **Placeholders for playtesting (the owner, 2026-11-29):** the clock's 45 s a game day (`--seconds-per-day`), the hyperspace encounters rolled every 5 s of real time (`GameSettings.SecondsPerEncounterRoll`), not on the days, and the Talking Pet's journey 5 game days, not UQM's 15 (`differences.md` rows 1, 67, 94).
 - **Backlog:** guests' alien hulls (`design.md`, "Backlog"), not to be built now.
