@@ -178,7 +178,7 @@ Rows 66 (the missions run, the Kohr-Ah's still set aside until item 4), 76 (each
 
 - **`--start-state` sets a mission's field, not its fleet.** A state that says a race is on the move with its fleet still at home plays on as UQM's would with that state: `--start-state PKUNK_MISSION=1` and a good reason have the Pkunk absorbed by the Yehat at once, as having arrived. Reach a mission by its talk, and move the clock with `--start-date`.
 - **The Ilwrath's war** is reached in play only by the broadcaster's talk with their "gods" (item 8, built: below).
-- **No star map**: the spheres are a line of words in the status panel, the known strength and place read, not moved as UQM's map moves them (row 89); the map is a stage of its own. *[since 6b item 4 row 89 is closed: each player's known strengths and centres are walked to the actual ones as UQM's map walks them, as that player's map opens (row 115); the map isn't drawn yet (6b's later items), and the panel's line, listing the races in the player's own copy at their actual strength and centre, is row 113's]*
+- **No star map**: the spheres are a line of words in the status panel, the known strength and place read, not moved as UQM's map moves them (row 89); the map is a stage of its own. *[since 6b item 4 row 89 is closed: each player's known strengths and centres are walked to the actual ones as UQM's map walks them, as that player's map opens (row 115); the map isn't drawn yet (6b's later items), and the panel's line, listing the races in the player's own copy at their actual strength and centre, is row 113's; since 6b item 7 the map draws them and the panel's line is gone (row 113 closed)]*
 - **The Kohr-Ah** (their victory, which a year's delay holds while the Utwig and Supox fight them, `UTWIG_SUPOX_MISSION` set as UQM's; and the genocide) are item 4's (below).
 
 ## Item 4: the Kohr-Ah
@@ -365,7 +365,7 @@ Row 92 (the menus the player's own screen, the uses by the holder through the ho
 ### Known limits of item 8
 
 - **The menus don't hold the ship still**: it coasts while one is open (UQM's game stops).
-- **The star map** says it comes later; the game menu, and saving from it anywhere, came with stage 6a item 3 (`docs/how-to-try/menus.md`).
+- **The star map** says it comes later *[since stage 6b item 7 Starmap opens the star map]*; the game menu, and saving from it anywhere, came with stage 6a item 3 (`docs/how-to-try/menus.md`).
 - **The Pet, the spawner and the Chmmr's halves** come with items 10, 9 and 11 (the spawner's since item 9, the Pet's since item 10, the Chmmr's since item 11, below).
 
 ## Item 9: QuasiSpace

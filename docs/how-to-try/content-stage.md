@@ -138,7 +138,7 @@ Our own text stays in the engine's font: the status on the left, the world and s
 
 ### Try it in the game
 
-1. `godot --path game -- --host --start-orbit 82:2:1`: the menu box shows "SCAN, STARMAP, MANIFEST, GAME, NAVIGATE", with "(later)" beside Starmap and Game.
+1. `godot --path game -- --host --start-orbit 82:2:1`: the menu box shows "SCAN, STARMAP, MANIFEST, GAME, NAVIGATE", with "(later)" beside Starmap and Game *[since stage 6a item 3 Game opens the game menu, and since stage 6b item 7 Starmap opens the star map]*.
 2. Choose Scan: the report appears around the planet, and the menu shows the scan entries. Choose an entry that comes later (Dispatch): the message under the box says so.
 3. Choose Autoscan: each scan's name shows above the map while it's drawn.
 4. Compare with UQM 0.8.0 (PC menus): the words, colours, letter shapes and spacing should match; the screen is three times UQM's size.
