@@ -583,9 +583,22 @@ public class StarMapInGameTests
         Assert.Equal(StarMapKey.Game, me.StarMapKeyFor(pauseKey: true, host: true));
         Assert.Equal(StarMapKey.Nowhere, me.StarMapKeyFor(pauseKey: false, host: true));
         Assert.Equal(StarMapKey.Nowhere, me.StarMapKeyFor(pauseKey: true, host: false));
-        // Under a story pause: what's over the map has them.
-        world.SetHostPause(false);
+        // Under the host's pause, a rescue offer's screen over the map has the keys (review round 2).
+        me.ShowBattleNotice(new BattleNotice(BattleNoticeKind.RescueOffer, Other: "host"));
+        Assert.NotNull(me.Rescue);
+        Assert.Equal(StarMapKey.Game, me.StarMapKeyFor(pauseKey: false, host: true));
+        Assert.Equal(StarMapKey.Game, me.StarMapKeyFor(pauseKey: false, host: false));
+        Run(world, me);
+        Assert.Null(me.Rescue);   // no wreck here: put away
+        Assert.Equal(StarMapKey.Nowhere, me.StarMapKeyFor(pauseKey: false, host: true));
+        // A story pause under the host's: what's over the map has them (review round 2).
         Assert.NotNull(world.StartStoryPause(world.Host, "a test's skip", 1));
+        Run(world, me);
+        Assert.True(me.HostPaused && me.StoryPaused);
+        Assert.Equal(StarMapKey.Game, me.StarMapKeyFor(pauseKey: false, host: true));
+        Assert.Equal(StarMapKey.Game, me.StarMapKeyFor(pauseKey: false, host: false));
+        // The story pause alone: the same.
+        world.SetHostPause(false);
         Run(world, me);
         Assert.Equal(StarMapKey.Game, me.StarMapKeyFor(pauseKey: false, host: true));
     }
