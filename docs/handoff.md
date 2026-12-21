@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-12-21. 6b item 9 (the docs) is built, on the owner's go-ahead for item 9 alone, and in review (`cfa4ebd`; its Progress row in `docs/plans/stage-6.md` says what each doc got, what was checked and left, and the stale code comment found). With it 6b is complete once its review is done. One decision waits on the owner (the port's menu keys, below).
+**Last updated:** 2026-12-21. 6b item 9 (the docs) is built, on the owner's go-ahead for item 9 alone, and in review (`cfa4ebd`; its Progress row in `docs/plans/stage-6.md` says what each doc got, what was checked and left, and the two stale code comments, fixed). With it 6b is complete once its review is done. One decision waits on the owner (the port's menu keys, below).
 
 ## Where things are
 
@@ -23,7 +23,7 @@ Where the work stands, so the next session (on any computer) can pick it up. Kee
   - Item 12: `docs/how-to-try/stage-3b-1.md`'s meetings with a friend and the spheres' groups come from the tests and the plan's rules, not run by hand with two players (the network test covers joining).
   - Item 11: the encounter screen's menu and message line and the battle-won screen's status area are the status lines' (the port draws the space window only); the host's fleet ships aren't drawn in the battle-won screen's pick frame.
   - Item 9: the notices go in words over the battle notices' message (a message of their own when a client does more with them).
-  - Item 2: the fleets' `crew_level`, `max_crew` and `max_energy` are the race's ship's, not kept per fleet. (The fleets aren't sent to clients: the star map, built in 6b, needs only `StorySnapshot.ActualSpheres`.)
+  - Item 2: the fleets' `crew_level`, `max_crew` and `max_energy` are the race's ship's, not kept per fleet.
 - **The port's menu keys (raised at 6b item 7's review round 1):** `Main.MenuKeyOf` (and the endings' `EndingKey`) make Space a Select and Backspace a Cancel for the port's menus, where UQM's `menu.key` has Space as Cancel (with Right Shift, Escape and Keypad-0) and Backspace as the text's own key; so since stage 2, not in `differences.md`. The star map uses `menu.key`'s bindings (`MenuKeyBindings.Of`). Whether to bring the menus to `menu.key` (or record the difference) is the owner's to say.
 - The escorts' caps are placeholders to be set by playtesting (`design.md`'s open item).
 
