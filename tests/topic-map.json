@@ -436,7 +436,7 @@
   "tests/Crateris.Core.Tests/StarEntryTests.cs": "7239a2af620e59c7",
   "tests/Crateris.Core.Tests/StarEntryTrackerTests.cs": "93f843a3d7b2b3a4",
   "tests/Crateris.Core.Tests/StarMapDrawingTests.cs": "489e372298f7b810",
-  "tests/Crateris.Core.Tests/StarMapInGameTests.cs": "bc3118ea05cc0f45",
+  "tests/Crateris.Core.Tests/StarMapInGameTests.cs": "cf9305739e401f75",
   "tests/Crateris.Core.Tests/StarMapScreenTests.cs": "bf5da0a2cbd260e7",
   "tests/Crateris.Core.Tests/StarSystemTests.cs": "a822532e44182158",
   "tests/Crateris.Core.Tests/StarbaseScreensTests.cs": "1070ccd15d5d58c3",

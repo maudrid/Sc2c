@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-12-21. 6b item 7 (the map in the game) is built on the owner's go-ahead for item 7 alone, and review round 1's six findings are fixed (`3e2c8a5` and the commit after it). Its Progress row in `docs/plans/stage-6.md` has what was built, readings (hz)-(ig), the hand mutations, the checks and the round.
+**Last updated:** 2026-12-21. 6b item 7 (the map in the game) is built on the owner's go-ahead for item 7 alone; review round 1's six findings and round 2's three (a test of `StarMapKeyFor`'s overlays under the pause, two doc notes) are fixed. Its Progress row in `docs/plans/stage-6.md` has what was built, readings (hz)-(ig), the hand mutations, the checks and the rounds.
 
 ## Where things are
 
@@ -10,7 +10,7 @@ Where the work stands, so the next session (on any computer) can pick it up. Kee
 - **Plan being built:** `docs/plans/stage-6.md` (below). The endgame's plan, `docs/plans/endgame.md`, 11 items, is finished: all built and reviewed (each one's Progress row; item 9's row stops at its review round 4, its round 5's findings are in the plan's Decided bullet) and reported to the owner (items 1 to 8, 10 and 11 by their commits, rows 10 and 11 too; item 9 with its round 5 question, `9c9532d`, inferred from item 10's go-ahead following it); item 9's fifth-round findings fixed (`5ba0cb9`, the owner's word, 2026-12-19); item 11 accepted as it stands. Protocol 54 and save version 22 (since stage 6b item 4). **Stage 6 (`docs/plans/stage-6.md`)** is being built item by item: 6a done (items 1-9); 6b item 1 done; 6b item 2 done; 6b item 3 done; 6b item 4 done (five review rounds), reported; 6b item 5 done (five review rounds), reported; 6b item 6 done (three review rounds), reported; 6b item 7 built, its review rounds to come.
 - **The talks' recordings** are one file per script since item 1 (`tests/golden/talks-NAME.json`); `golden_uqm.py --only talks` writes them all (about 45 s) and they re-record byte for byte; `GOLDEN_TALKS=melnorm` (comma-separated) records only those scripts.
 - **Debugging aid:** a UQM run of one recorded battle with every frame whole can be had with a small script on `tools/extract/golden_uqm.py`'s `BattleProgram` (build `battle`, `strings` and `images` with its `build`, then `run_race_battles` on the recorded input).
-- **Last checks** (2026-12-21): 6b item 7's review round 1 fixes: `run_tests.py --changed`: 15 topics (every one but planet-maps), 3,954 passed, 0 failed, 0 skipped, with the content (3 new); the game project builds (`dotnet build`); `tools/test_network.py` not run (the fixes don't change its flow). Three hand mutations, each caught. Item 7 as built: every topic 3,967 passed; `tools/test_network.py` all 155 checks on the first run; the Godot build exit 0.
+- **Last checks** (2026-12-21): 6b item 7's review round 2 fixes: `StarMapInGameTests` 14 passed, 0 failed, with the content; three hand mutations, each caught. Round 1's: `run_tests.py --changed`, 15 topics (all but planet-maps), 3,954 passed. Item 7 as built: every topic 3,967 passed; `tools/test_network.py` all 155 checks on the first run; the Godot build exit 0.
 - **Headless runs:** always give the host a `--save` file or a `--saves` folder in a scratch folder. `--load` without `--save` saves to the loaded game's autosave in the saves folder (`user://saves/auto-<id>.json` unless `--saves DIR`) (a `--load` file that's missing or won't load quits with code 5, saving nothing), and `--start-fleet`, `--start-allied`, `--start-units` and the like without a `--start-*` place change the game the host loads (the newest autosave in the saves folder, `user://saves` or `--saves DIR`, or a new game if it has none, autosaved there).
 
 ## Open items
@@ -43,7 +43,7 @@ The owner's order (2026-12-19): the fixes, then 6b item 2, then 6b item 3.
 
 Done (2026-12-19): endgame item 9's round-5 findings (`5ba0cb9`, reviewed once: nothing held up) and the flaky reload check (`b940072`, `abdddcb`, `b3e32fb`: the reload loads the save without its encounters; a bad `--join` address checked to end within 48 frames of saying so), reviewed in three rounds, the third finding nothing.
 
-**Next: 6b item 7's review round 2** (on `3e2c8a5` and the commit after it), then rounds until one finds nothing, then report it. Item 8 (the radar) waits on the owner's word. Item 6 is done and reported (`2a9cdbd` and the commits after it).
+**Next: 6b item 7's review round 3** (on `7fcfc4e` and the commit after it), then rounds until one finds nothing, then report it. Item 8 (the radar) waits on the owner's word. Item 6 is done and reported (`2a9cdbd` and the commits after it).
 
 6a is complete (items 1-9, each reviewed until a round found nothing, and reported; their Progress rows have the rounds and readings). 6b item 1 (the autopilot on the host) is done (`8409bfc`, `e7e2979`, save version 21), reviewed in four rounds and reported. The endgame plan's eleven items are built and reported. Stage 6 (`docs/plans/stage-6.md`: the menus, the star map and radar, audio, Super Melee) is named in `docs/design.md`'s build order; the visual-fidelity pass stays after it (don't start a plan unasked).
 
