@@ -60,6 +60,9 @@ public sealed class WavSound
     private const uint FmtId = 0x20746D66;    // "fmt "
     private const uint DataId = 0x61746164;   // "data"
 
+    // The decoder's buffer (_GetSoundBankData's SoundDecoder_Load (..., 4096, ...)) and DecodeAll's growth step.
+    private const long DecodeBuffer = 4096;
+
     /// <summary>
     /// Reads a WAVE file as <c>wava_Open</c> and <c>SoundDecoder_DecodeAll</c>
     /// do, or returns null where UQM's decoder refuses it. The chunks are
@@ -70,8 +73,11 @@ public sealed class WavSound
     /// kept. With no data (or an empty one), a format other than PCM (1),
     /// or other than 1 or 2 channels, it's refused. The data is then read
     /// in whole frames up to the chunk's size or the file's end, whichever
-    /// comes first. A block align of 0, which would divide by zero in
-    /// UQM, is refused too.
+    /// comes first, as <c>SoundDecoder_DecodeAll</c> reads it: into a
+    /// 4,096-byte buffer grown only when full, so with a block align that
+    /// doesn't divide 4,096 only the frames that fit in the first 4,096
+    /// bytes (none with one over 4,096). A block align of 0, which would
+    /// divide by zero in UQM, is refused too.
     /// </summary>
     public static WavSound? Read(ReadOnlySpan<byte> file)
     {
@@ -123,9 +129,24 @@ public sealed class WavSound
 
         uint maxFrames = dataSize / blockAlign;
         long available = Math.Max(0, file.Length - dataOffset) / blockAlign;
-        int frames = (int)Math.Min(maxFrames, available);
+        // SoundDecoder_DecodeAll: a 4,096-byte buffer, grown by 4,096 only
+        // once it's full; each wava_Decode reads as many whole frames as fit
+        // in what's left of it (and the chunk and file have), and a read of
+        // none ends it. So with a block align that doesn't divide 4,096 only
+        // the first buffer's frames are kept (none if it's over 4,096).
+        long bufferSize = DecodeBuffer, decoded = 0, frames = 0;
+        while (true)
+        {
+            if (decoded >= bufferSize)
+                bufferSize += DecodeBuffer;
+            long n = Math.Min((bufferSize - decoded) / blockAlign, Math.Min(maxFrames, available) - frames);
+            if (n <= 0)
+                break;
+            frames += n;
+            decoded += n * blockAlign;
+        }
         // Where the file ends before the data's start, uio's seek stops at the end and nothing is read.
-        var data = frames == 0 ? Array.Empty<byte>() : file.Slice((int)dataOffset, frames * blockAlign).ToArray();
+        var data = frames == 0 ? Array.Empty<byte>() : file.Slice((int)dataOffset, (int)decoded).ToArray();
         return new WavSound(channels, bits, blockAlign, (int)rate, data, (float)maxFrames / rate);
     }
 

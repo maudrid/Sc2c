@@ -168,12 +168,14 @@ public class AddonPackageTests
             zip.Add("3domusic/credits.ogg", "3do credits");
         });
 
-    private static string VoicePackage(string index) => TestPackages.Make(zip =>
+    private static string VoicePackage(string index, params (string Name, string Text)[] more) => TestPackages.Make(zip =>
     {
         zip.Add("3dovoice/3dovoice.rmp", index);
         zip.Add("3dovoice/x/x.txt", "#(A) x-000.ogg\nreworded text\n");
         zip.Add("3dovoice/x/x.ts", "#(A) 1500,700\n");
         zip.Add("3dovoice/x/x-000.ogg", "a clip");
+        foreach (var (name, text) in more)
+            zip.Add(name, text);
     });
 
     private static void Cleanup(params string[] paths)
@@ -248,6 +250,7 @@ public class AddonPackageTests
         string music = MusicPackage();
         string voice = VoicePackage("music.orbit3 = MUSICRES:addons/3dovoice/x/x-000.ogg\n");
         string missing = music + ".gone";
+        string noIndex = TestPackages.Make(zip => zip.Add("other/3dovoice.rmp", ""));
         try
         {
             ContentPackage Open(AddonOptions options, out AddonsLoaded loaded)
@@ -278,6 +281,13 @@ public class AddonPackageTests
                 Assert.Empty(p.Addons);
                 Assert.Equal("base/nav/orbit.mod", p.Resource("music.orbit3").Value);
             }
+            // A voice package that's refused after the music opened: neither is loaded.
+            using (var p = ContentPackage.Open(basePath, null))
+            {
+                Assert.Throws<ContentPackageException>(() => p.LoadAddons(new AddonOptions(music, true, noIndex, true, CheckOfficial: false)));
+                Assert.Empty(p.Addons);
+                Assert.Equal("base/nav/orbit.mod", p.Resource("music.orbit3").Value);
+            }
             // The voices there but speech off.
             using (var p = Open(new AddonOptions(music, true, voice, false), out var loaded))
             {
@@ -287,7 +297,7 @@ public class AddonPackageTests
         }
         finally
         {
-            Cleanup(basePath, music, voice);
+            Cleanup(basePath, music, voice, noIndex);
         }
     }
 
@@ -325,7 +335,9 @@ public class AddonPackageTests
         string path = TestPackages.Make(zip =>
         {
             zip.Add("uqm.rmp", "music.a = MUSICRES:base/a.mod\nmusic.b = MUSICRES:base/b.ogg\nmusic.gone = MUSICRES:base/gone.mod\n"
-                + "music.upper = MUSICRES:base/c.MOD\nmusic.none = MUSICRES:base/nodot\nnot.music = STRTAB:base/a.mod\n");
+                + "music.upper = MUSICRES:base/c.MOD\nmusic.none = MUSICRES:base/nodot\nnot.music = STRTAB:base/a.mod\n"
+                + "music.empty = MUSICRES:base/empty.mod\n");
+            zip.Add("base/empty.mod", "");
             zip.Add("base/a.mod", "m");
             zip.Add("base/b.ogg", "o");
             zip.Add("base/c.MOD", "m");
@@ -341,6 +353,7 @@ public class AddonPackageTests
             Assert.Null(SoundData.Music(package, "music.none"));
             Assert.Null(SoundData.Music(package, "not.music"));
             Assert.Null(SoundData.Music(package, "music.missing"));
+            Assert.Null(SoundData.Music(package, "music.empty"));   // LoadResourceFromPath refuses an empty file
             Assert.Equal(SoundFileFormat.Wav, SoundData.FormatOf("a/b.c/d.wav"));
             Assert.Equal(SoundFileFormat.Unsupported, SoundData.FormatOf("a.wav/b"));
             Assert.Equal(SoundFileFormat.Duk, SoundData.FormatOf("x.duk"));
@@ -359,6 +372,9 @@ public class AddonPackageTests
         // The voice add-on names its own reworded text, its folder and its timestamps.
         string voice = VoicePackage("comm.x.dialogue = CONVERSATION:addons/3dovoice/x/x.txt:addons/3dovoice/x/:addons/3dovoice/x/x.ts\n");
         string noStamps = VoicePackage("comm.x.dialogue = CONVERSATION:base/comm/x/x.txt:addons/3dovoice/x/:addons/3dovoice/x/none.ts\n");
+        // A timestamp path with a ':' in it: UQM keeps all after the second ':'.
+        string colon = VoicePackage("comm.x.dialogue = CONVERSATION:base/comm/x/x.txt:addons/3dovoice/x/:addons/3dovoice/x/odd:name.ts\n",
+            ("3dovoice/x/odd:name.ts", "#(A) 42\n"));
         try
         {
             using (var plain = ContentPackage.Open(basePath, null))
@@ -391,10 +407,17 @@ public class AddonPackageTests
                 Assert.False(c.HasTimeStamps);
                 Assert.Null(c[0].TimeStamps);
             }
+            using (var voiced = ContentPackage.Open(basePath, null))
+            {
+                voiced.LoadAddons(new AddonOptions(null, false, colon, true, CheckOfficial: false));
+                var c = Conversation.Load(voiced, "comm.x.dialogue");
+                Assert.Equal("addons/3dovoice/x/", c.VoiceFolder);
+                Assert.Equal("42\n", c[0].TimeStamps);
+            }
         }
         finally
         {
-            Cleanup(basePath, voice, noStamps);
+            Cleanup(basePath, voice, noStamps, colon);
         }
     }
 }
@@ -517,6 +540,25 @@ public class WavTests
     }
 
     [Fact]
+    public void DecodeAllKeepsWhatFitsItsBufferWhenTheBlockAlignDoesntDivideIt()
+    {
+        // SoundDecoder_DecodeAll's 4,096-byte buffer grows only when full: a
+        // block align that divides 4,096 reads on to the end ...
+        var data = Enumerable.Range(0, 9000).Select(i => (byte)i).ToArray();
+        WavSound Read(ushort blockAlign) => WavSound.Read(TestPackages.Riff(null,
+            ("fmt ", TestPackages.Fmt(1, 1, 1000, blockAlign, 8), null), ("data", data, null)))!;
+        Assert.Equal(9000 / 4, Read(4).Frames);
+        Assert.Equal(data[..9000], Read(4).Data);
+        // ... one that doesn't stops when the next frame doesn't fit the first buffer.
+        Assert.Equal(4096 / 3, Read(3).Frames);
+        Assert.Equal(data[..(4096 / 3 * 3)], Read(3).Data);
+        Assert.Equal(4096 / 6, Read(6).Frames);
+        Assert.Equal(0, Read(5000).Frames);   // over 4,096: none
+        // The length is still the header's.
+        Assert.Equal(3000f / 1000, Read(3).Length);
+    }
+
+    [Fact]
     public void WhatUqmsDecoderRefusesIsRefused()
     {
         var fmt = TestPackages.Fmt(1, 1, 8000, 1, 8);
@@ -594,12 +636,15 @@ public class OggVorbisTests
     }
 
     [Fact]
-    public void ALinksLengthIsItsLastGranulePosition()
+    public void ALinksLengthIsItsLastPagesGranulePosition()
     {
-        // The last page ends no packet (granule -1): the one before it counts.
-        var info = OggVorbis.ReadInfo(Link(7, 2, 44100, 1000, 5000, -1))!;
+        var info = OggVorbis.ReadInfo(Link(7, 2, 44100, 1000, 5000))!;
         Assert.Equal(new OggInfo(2, 44100, 5000, 5000.0 / 44100), info);
         Assert.Equal((float)(5000.0 / 44100), info.Length);
+        // The last page's granule whatever it is (_get_prev_page_serial): -1
+        // there makes the link's length 0 (endgran<0?0:endgran), as
+        // libvorbisfile 1.3.7 gives it, not an earlier page's.
+        Assert.Equal(new OggInfo(2, 44100, 0, 0), OggVorbis.ReadInfo(Link(7, 2, 44100, 1000, 5000, -1)));
     }
 
     [Fact]
@@ -634,6 +679,13 @@ public class OggVorbisTests
         var file = Page(2, 0, 9, 0, Ident(1, 8000, "theora")).Concat(Page(2, 0, 3, 0, Ident(1, 8000)))
             .Concat(Page(0, 800, 3, 1, new byte[20])).Concat(Page(0, 99999, 9, 1, new byte[20])).ToArray();
         Assert.Equal(800, OggVorbis.ReadInfo(file)!.Samples);
+        // The Vorbis stream's BOS first and another's after it: still one link, the Vorbis stream's.
+        file = Page(2, 0, 3, 0, Ident(1, 8000)).Concat(Page(2, 0, 9, 0, Ident(1, 8000, "theora")))
+            .Concat(Page(0, 800, 3, 1, new byte[20])).Concat(Page(0, 99999, 9, 1, new byte[20])).ToArray();
+        Assert.Equal(800, OggVorbis.ReadInfo(file)!.Samples);
+        // A first link without a Vorbis stream is refused (ov_open fails), whatever links follow.
+        file = Page(2, 0, 9, 0, Ident(1, 8000, "theora")).Concat(Page(0, 10, 9, 1, new byte[5])).Concat(Link(3, 1, 8000, 800)).ToArray();
+        Assert.Null(OggVorbis.ReadInfo(file));
         Assert.Null(OggVorbis.ReadInfo(Page(2, 0, 9, 0, Ident(1, 8000, "theora")).Concat(Page(0, 10, 9, 1, new byte[5])).ToArray()));
         Assert.Null(OggVorbis.ReadInfo("not an ogg file"u8));
         Assert.Null(OggVorbis.ReadInfo(Array.Empty<byte>()));
@@ -654,6 +706,8 @@ public class SoundListTests
         Assert.Equal(new[] { "a\\b\\s.wav" }, SoundData.SoundList("s.wav\n"u8, "a\\b\\x.snd"));
         Assert.Equal(new[] { "a/s.wav" }, SoundData.SoundList("s.wav\n"u8, "a/b\\x.snd"));
         Assert.Equal(new[] { "s.wav" }, SoundData.SoundList("s.wav\n"u8, "x.snd"));
+        // isspace's vertical tab and form feed are spaces too.
+        Assert.Equal(new[] { "f/a.wav" }, SoundData.SoundList("\v\fa.wav\f\vb.wav\n\v\f\n"u8, "f/x.snd"));
         // A NUL ends a line; fgets reads a long line in 1,023-byte pieces, each a line.
         Assert.Equal(new[] { "f/a.wav" }, SoundData.SoundList("a.wav\0b.wav\n"u8, "f/x.snd"));
         var longLine = Encoding.ASCII.GetBytes(new string('x', 1020) + " y.wav\n");

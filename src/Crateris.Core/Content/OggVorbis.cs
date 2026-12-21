@@ -31,8 +31,10 @@ public static class OggVorbis
     /// The file's channels and rate (its first Vorbis identification
     /// header's) and its length as libvorbisfile's <c>ov_pcm_total</c> and
     /// <c>ov_time_total</c> give them for a seekable file: each chained
-    /// link's last granule position (of its Vorbis stream's last page that
-    /// has one), summed, and each over its own rate for the seconds. Pages
+    /// link's end granule position, its Vorbis stream's last page's
+    /// whatever it is (<c>_get_prev_page_serial</c>), as 0 if that's -1 or
+    /// less (<c>_bisect_forward_serialno</c>'s <c>endgran&lt;0?0:endgran</c>),
+    /// summed, and each over its own rate for the seconds. Pages
     /// are found as libogg finds them: by their capture pattern, with a
     /// page whose CRC doesn't match skipped. libvorbisfile also takes off a
     /// link's initial PCM offset (<c>_initial_pcmoffset</c>: samples a
@@ -92,8 +94,8 @@ public static class OggVorbis
                     any = true;
                 }
             }
-            if (serial == page.Serial && page.Granule != -1)
-                lastGranule = page.Granule;
+            if (serial == page.Serial)
+                lastGranule = page.Granule;   // the last page's, even -1 (counted as 0)
         }
         EndLink();
         return any ? new OggInfo(channels, firstRate, samples, seconds) : null;

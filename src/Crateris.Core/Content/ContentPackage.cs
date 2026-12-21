@@ -188,6 +188,9 @@ internal sealed class PackageZip : IDisposable
 
     public bool HasFile(string path) => _files.ContainsKey(path);
 
+    /// <summary>A file's size in bytes; null if there's none at that path.</summary>
+    public long? SizeOf(string path) => _files.TryGetValue(path, out var e) ? e.Length : null;
+
     /// <summary>A file's bytes; null if there's none at that path.</summary>
     public byte[]? TryRead(string path)
     {
@@ -318,27 +321,39 @@ public sealed class ContentPackage : IDisposable
     /// Loads the 3DO add-ons as UQM's <c>LoadKernel</c> does (<c>setup.c</c>):
     /// the music if it's preferred, then the voices if speech is on, each
     /// only if its package is there. Speech is used only with the voices
-    /// loaded (UQM's <c>usingSpeech</c>).
+    /// loaded (UQM's <c>usingSpeech</c>). Both are opened (and checked)
+    /// before either is loaded, so one that's refused leaves neither loaded.
     /// </summary>
     public AddonsLoaded LoadAddons(AddonOptions options)
     {
-        bool music = false, speech = false;
-        if (options.Prefer3doMusic && options.MusicPackage is { } m && File.Exists(m))
+        AddonPackage? music = null, voice = null;
+        try
         {
-            Load(AddonPackage.Open(m, OfficialPackages.Music, options.CheckOfficial));
-            music = true;
+            if (options.Prefer3doMusic && options.MusicPackage is { } m && File.Exists(m))
+                music = AddonPackage.Open(m, OfficialPackages.Music, options.CheckOfficial);
+            if (options.Speech && options.VoicePackage is { } v && File.Exists(v))
+                voice = AddonPackage.Open(v, OfficialPackages.Voice, options.CheckOfficial);
         }
-        if (options.Speech && options.VoicePackage is { } v && File.Exists(v))
+        catch
         {
-            Load(AddonPackage.Open(v, OfficialPackages.Voice, options.CheckOfficial));
-            speech = true;
+            music?.Dispose();
+            voice?.Dispose();
+            throw;
         }
-        return new AddonsLoaded(music, speech);
+        if (music is not null)
+            Load(music);
+        if (voice is not null)
+            Load(voice);
+        return new AddonsLoaded(music is not null, voice is not null);
     }
 
     /// <summary>Whether the package (or a loaded add-on, at <c>addons/NAME/...</c>) holds a file at this path.</summary>
     public bool HasFile(string path) =>
         AddonOf(path) is { } addon ? addon.HasFile(path) : _zip.HasFile(path);
+
+    /// <summary>A file's size in bytes, by its path (an add-on's at <c>addons/NAME/...</c>); null if there's none.</summary>
+    public long? FileSize(string path) =>
+        AddonOf(path) is { } addon ? addon.SizeOf(path) : _zip.SizeOf(path);
 
     /// <summary>A file's bytes, by its path (an add-on's at <c>addons/NAME/...</c>); safe from any thread. A missing file is a <see cref="ContentPackageException"/>.</summary>
     public byte[] ReadFile(string path)

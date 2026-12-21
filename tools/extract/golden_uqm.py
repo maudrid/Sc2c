@@ -1397,6 +1397,7 @@ VOICE_CASES = [
     ("a_missing_timestamp_file", b"#(A) a.ogg\na\n", "v/", MISSING),
     ("only_empty_timestamps", b"#(A)\na\n#(B)\nb\n", "v/", b"#(A)\n#(B)   \n"),
     ("a_nul_ends_a_line", b"#(A)\na\n#(B)\nb\n", "v/", b"#(A) 1\x002\n#(B\x00) 3\n"),
+    ("the_name_only_past_a_nul", b"#(A)\na\n#(B)\nb\n", "v/", b"#(X\x00A) 1\n#(B) 2\n"),
     ("the_last_line_without_a_newline", b"#(A)\na\n#(B)\nb", "v/", b"#(A) 1\n#(B) 2"),
     ("odd_fields", b"#(A)\na\n#(B)\nb\n#(C)\nc\n", "v/",
      b"#(A) ,5,,6\n#(B) x,-3,+4, 7 ,0,4294967297\n#(C) 12abc,99999999999999999999999\n"),

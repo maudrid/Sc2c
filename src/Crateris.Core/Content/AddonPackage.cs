@@ -101,6 +101,10 @@ public sealed class AddonPackage : IDisposable
     public bool HasFile(string path) =>
         path.StartsWith(MountFolder, StringComparison.Ordinal) && _zip.HasFile(path[MountFolder.Length..]);
 
+    /// <summary>A file's size by its path (<c>addons/NAME/...</c>), or null if it has none there.</summary>
+    public long? SizeOf(string path) =>
+        path.StartsWith(MountFolder, StringComparison.Ordinal) ? _zip.SizeOf(path[MountFolder.Length..]) : null;
+
     /// <summary>A file's bytes by its path (<c>addons/NAME/...</c>), or null if it has none there; safe from any thread.</summary>
     public byte[]? TryRead(string path) =>
         path.StartsWith(MountFolder, StringComparison.Ordinal) ? _zip.TryRead(path[MountFolder.Length..]) : null;

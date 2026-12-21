@@ -60,8 +60,9 @@ public static class SoundData
     /// <c>ship.vux.ditty</c>), as the index has it with the add-ons loaded:
     /// with the 3DO music, its Ogg tracks in place of the base's modules.
     /// Null where UQM's <c>LoadMusic</c> gets nothing: no such id, an id
-    /// that isn't MUSICRES, a file that isn't there, or one no decoder
-    /// takes (<c>_GetMusicData</c>). <c>music.credits</c> is the 3DO music's
+    /// that isn't MUSICRES, a file that isn't there or is empty
+    /// (<c>LoadResourceFromPath</c>), or one no decoder takes
+    /// (<c>_GetMusicData</c>). <c>music.credits</c> is the 3DO music's
     /// only: with the base content alone it's null.
     /// </summary>
     public static MusicTrack? Music(ContentPackage package, string id)
@@ -69,7 +70,7 @@ public static class SoundData
         if (!package.Resources.TryGetValue(id, out var entry) || entry.Type != "MUSICRES")
             return null;
         var format = FormatOf(entry.Value);
-        if (format == SoundFileFormat.Unsupported || !package.HasFile(entry.Value))
+        if (format == SoundFileFormat.Unsupported || package.FileSize(entry.Value) is null or 0)
             return null;
         return new MusicTrack(id, entry.Value, format);
     }
