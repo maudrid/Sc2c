@@ -267,8 +267,8 @@ public abstract class ShipMenu
 /// the Manifest as orbit's (Cargo, Devices, the host's Roster, Exit).
 /// Navigate closes it, back to flight; cancel on the first page does
 /// nothing (DoMenuChooser passes it on, and the menus ignore it), on the
-/// Manifest goes back to it. The star map says it comes
-/// later (the star map is a stage of its own, question 8); the Game menu
+/// Manifest goes back to it. Starmap opens the star map (stage 6b item 7:
+/// <see cref="MenuOutcome.StarMap"/>); the Game menu
 /// opens the game menu (stage 6a item 3: <see cref="Systems.GameMenu"/>,
 /// the session's), the hyperspace or system menu under it. The player's
 /// own screen, as orbit's: the world goes on meanwhile (the ship gets no
