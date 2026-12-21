@@ -44,9 +44,10 @@ public class FlightMenuTests
         Assert.Equal(OrbitMenuItem.Starmap, menu.Selected);
         // Cancel on the first page does nothing (DoMenuChooser passes it on; the menus ignore it).
         Assert.Equal(MenuOutcome.None, menu.Press(MenuKey.Cancel));
-        // The star map comes later; the Game menu opens the game menu (stage 6a item 3); Navigate is back to flight.
-        Assert.Equal(MenuOutcome.NotYet, menu.Press(MenuKey.Select));
-        Assert.False(menu.Offers(OrbitMenuItem.Starmap));
+        // Starmap opens the star map (stage 6b item 7); the Game menu opens the game menu (stage 6a item 3); Navigate
+        // is back to flight.
+        Assert.Equal(MenuOutcome.StarMap, menu.Press(MenuKey.Select));
+        Assert.True(menu.Offers(OrbitMenuItem.Starmap));
         menu.Press(MenuKey.Down);
         menu.Press(MenuKey.Down);
         Assert.Equal((OrbitMenuItem.GameMenu, MenuOutcome.GameMenu), (menu.Selected, menu.Press(MenuKey.Select)));
@@ -159,9 +160,6 @@ public class FlightMenuTests
         Assert.False(me.FlightMenu!.InSystem);
         Assert.Equal(ShipInput.None, me.NextInput(ShipInput.Thrust));
         Assert.Contains(me.StatusLines(), l => l.StartsWith("The hyperspace menu"));
-        // The star map comes later.
-        me.PressMenu(MenuKey.Select);
-        Assert.Equal("Starmap comes in a later stage.", me.FlightMessage);
         // Navigate: back to flight, the keys the ship's once they've come up.
         me.PressMenu(MenuKey.Up);
         me.PressMenu(MenuKey.Select);

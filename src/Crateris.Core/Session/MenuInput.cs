@@ -164,6 +164,13 @@ public sealed class MenuInput
     /// <summary>The keys held or pressed since the last frame (ImmediateInputState).</summary>
     public MenuKeys Held => Flags(_immediate);
 
+    /// <summary>
+    /// CurrentInputState after <see cref="Update"/>: the keys held this
+    /// frame, or pressed and let go since the last (AnyButtonPress's
+    /// answer: any of them; the spheres' walk, stage 6b item 7).
+    /// </summary>
+    public MenuKeys Current => Flags(_cached);
+
     /// <summary>PulsedInputState: the keys that act this frame.</summary>
     public MenuKeys Pulsed => Flags(_pulsed);
 

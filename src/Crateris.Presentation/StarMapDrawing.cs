@@ -105,6 +105,23 @@ public sealed class StarMapDrawing
             Draw(d);
     }
 
+    /// <summary>
+    /// What the player's map asks to be drawn (stage 6b item 7,
+    /// <see cref="Crateris.Core.Session.PlayerStarMap.TakePaints"/>): a
+    /// redraw of the spheres' walk (<see cref="Walk"/>) or one of the
+    /// model's drawings (<see cref="Draw(StarMapDraw)"/>), in order.
+    /// </summary>
+    public void Paint(IEnumerable<Crateris.Core.Session.StarMapPaint> paints)
+    {
+        foreach (var p in paints)
+        {
+            if (p.Walk is { } redraw)
+                Walk(redraw, p.Known ?? Spheres);
+            else if (p.Draw is { } d)
+                Draw(d);
+        }
+    }
+
     /// <summary>One of the model's drawings.</summary>
     public void Draw(StarMapDraw d)
     {

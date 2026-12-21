@@ -32,14 +32,20 @@ namespace Crateris.Core.Session;
 /// 6a item 8: no commas or colons in it), the menu keys' select and cancel
 /// then keeping or leaving it. starmap:open, starmap:close, autopilot:X:Y
 /// (universe units) and autopilot:clear send the star map's messages to
-/// the host as their frame starts (stage 6b item 2, until 6b items 3 and 7
-/// make the map), one frame each, nothing held.
+/// the host as their frame starts (stage 6b item 2), one frame each,
+/// nothing held. mapkey:NAME:N holds a key of UQM's keyboard names
+/// (menu.key's: Up, Return, Escape, PageUp, Tab, /, F6...) down on the
+/// player's star map for N frames (stage 6b item 7: pressed as the step
+/// starts, let go as the next starts, so mapkey:NAME:1 is a tap), and
+/// maptype:TEXT types TEXT on it (the search's text: no commas or colons);
+/// with the map closed they do nothing.
 /// </summary>
 public sealed class InputScript
 {
     /// <summary>One step: input held for some frames; a menu key is pressed once as the step starts.</summary>
     public sealed record Step(int Frames, ShipInput Input, MenuKey? Key = null, bool Give = false, bool Pause = false, bool Quit = false,
-        int? WaitGuests = null, bool WaitIntro = false, string? Typed = null, World.StarMapMessage? Map = null);
+        int? WaitGuests = null, bool WaitIntro = false, string? Typed = null, World.StarMapMessage? Map = null,
+        MenuKeys MapKey = MenuKeys.None, string? MapTyped = null);
 
     /// <summary>How many guests the game has, for guests:N steps (the host's game sets it); none if not set, so they wait for ever.</summary>
     public Func<int>? Guests { get; set; }
@@ -85,7 +91,7 @@ public sealed class InputScript
                 steps.Add(new Step(wait, ShipInput.None, WaitIntro: true));
                 continue;
             }
-            // The star map's messages (stage 6b item 2), until the map (6b items 3 and 7): starmap:open and starmap:close,
+            // The star map's messages (stage 6b item 2), sent with no map opened: starmap:open and starmap:close,
             // autopilot:X:Y (universe units) and autopilot:clear, each a frame.
             if (kv.Length == 2 && kv[0].Trim() == "starmap")
             {
@@ -108,6 +114,22 @@ public sealed class InputScript
                 else
                     throw new ArgumentException(
                         $"An autopilot step is autopilot:X:Y (0 to {Uqm.Units.MaxXUniverse}:{Uqm.Units.MaxYUniverse}) or autopilot:clear, not '{part}'");
+                continue;
+            }
+            // The star map's keys (stage 6b item 7): mapkey:NAME:N, a key held for N frames; maptype:TEXT.
+            if (kv[0].Trim() == "mapkey")
+            {
+                if (kv.Length != 3 || MenuKeyBindings.Of(kv[1]) is var bound && bound == MenuKeys.None
+                        || !int.TryParse(kv[2], out int held) || held < 1)
+                    throw new ArgumentException($"A mapkey step is mapkey:NAME:N, NAME a key menu.key binds (Up, Return, Escape, Tab...) and N its frames, not '{part}'");
+                steps.Add(new Step(held, ShipInput.None, MapKey: MenuKeyBindings.Of(kv[1])));
+                continue;
+            }
+            if (kv.Length == 2 && kv[0].Trim() == "maptype")
+            {
+                if (kv[1].Length == 0)
+                    throw new ArgumentException($"A maptype step is maptype:TEXT, with some text, not '{part}'");
+                steps.Add(new Step(1, ShipInput.None, MapTyped: kv[1]));
                 continue;
             }
             if (kv.Length == 2 && kv[0].Trim() == "type")
@@ -205,14 +227,36 @@ public sealed class InputScript
         quit = false;
         typed = null;
         map = null;
+        MapKeys = default;
         Skip();
+        if (_heldMapKey != MenuKeys.None && _heldMapStep != _step)
+        {
+            MapKeys = (MenuKeys.None, _heldMapKey, null);   // a mapkey step's key let go as the next step starts
+            _heldMapKey = MenuKeys.None;
+        }
         if (_step >= _steps.Count)
             return ShipInput.None;
         var step = _steps[_step];
         if (_frame++ == 0)
+        {
             (press, give, pause, quit, typed, map) = (step.Key, step.Give, step.Pause, step.Quit, step.Typed, step.Map);
+            if (step.MapKey != MenuKeys.None)
+                (_heldMapKey, _heldMapStep) = (step.MapKey, _step);
+            MapKeys = (step.MapKey, MapKeys.Up, step.MapTyped);
+        }
         return step.Input;
     }
+
+    // A mapkey step's key held down, and its step.
+    private MenuKeys _heldMapKey;
+    private int _heldMapStep;
+
+    /// <summary>
+    /// The star map's keys of the frame <see cref="Next(out MenuKey?)"/> last gave (stage 6b item 7): the
+    /// keys a mapkey step pressed as it started, those let go as the step after it started, and the text a
+    /// maptype step typed.
+    /// </summary>
+    public (MenuKeys Down, MenuKeys Up, string? Typed) MapKeys { get; private set; }
 
     private void Skip()
     {

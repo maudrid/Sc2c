@@ -192,7 +192,7 @@ public partial class ShipyardTests
     {
         var menu = new OrbitMenu(new WorldId(Sol, Earth, Luna), Systems[Sol].EnterOrbit(Earth, Luna));
         Assert.False(menu.Offers(OrbitMenuItem.Roster));    // a guest's: no fleet, it comes later
-        Assert.False(menu.Offers(OrbitMenuItem.Starmap));
+        Assert.True(menu.Offers(OrbitMenuItem.Starmap));     // the star map, since stage 6b item 7
         Assert.True(menu.Offers(OrbitMenuItem.Cargo));
         int crew = 30;
         menu.Fleet = new TestFleet(new HostFleet(), () => crew, c => crew = c, () => 50);

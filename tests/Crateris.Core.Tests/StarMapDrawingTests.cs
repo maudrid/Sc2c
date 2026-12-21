@@ -367,6 +367,57 @@ public class StarMapDrawingTests
     private const int Ox = UqmCanvas.SisOrgX, Oy = UqmCanvas.SisOrgY;
 
     // A map opened at the ship's place with its fuel and autopilot, drawn on a canvas of its own, and its first turn.
+    /// <summary>
+    /// The player's map in the game (stage 6b item 7, <see cref="PlayerStarMap"/>)
+    /// painted (<see cref="StarMapDrawing.Paint"/>) draws what the walk and
+    /// the map draw in a recorded scenario's opening (the replay's own
+    /// order: the walk's redraws, each with the known spheres then, then the
+    /// opening's map and the first turn), call for call.
+    /// </summary>
+    [ContentFact]
+    public void ThePlayersMapPaintedDrawsTheWalkThenTheOpeningsMapAsTheReplayDoes()
+    {
+        var sc = Recorded.EnumerateArray().First(s => !s.GetProperty("quasi").GetBoolean()
+            && s.GetProperty("keys").GetArrayLength() == 0 && Fleets(s) is var (k, a)
+            && k.Zip(a).Any(p => p.First.Strength > 0 && p.First != p.Second));
+        var c = Loaded.Value;
+        var ship = Point(sc.GetProperty("at"));
+        long fuel = sc.GetProperty("fuel").GetInt64();
+        var (known, actual) = Fleets(sc);
+
+        var played = NewCanvas();
+        var map = new PlayerStarMap(new StarMapScreen(Stars.Value, c.Names, c.Joy, StarMapText.MessageFits(c.Tiny)));
+        var drawing = new StarMapDrawing(played, map.Screen, Stars.Value, Colors.Value, i => $"R{i}", c.Tiny);
+        var state = new StarMapState(ship, null, fuel, false, Array.Empty<StarMapTarget>());
+        map.Open(state, false, new SphereWalk(known, actual), known);
+        int frames = 0;
+        while (map.Walking && frames++ < 1000)
+        {
+            map.Frame(state);
+            drawing.Spheres = map.Spheres;
+            drawing.Paint(map.TakePaints());
+        }
+        map.Frame(state);
+        drawing.Spheres = map.Spheres;
+        drawing.Paint(map.TakePaints());
+
+        var replayed = NewCanvas();
+        var screen = new StarMapScreen(Stars.Value, c.Names, c.Joy, StarMapText.MessageFits(c.Tiny)) { Fuel = fuel };
+        var direct = new StarMapDrawing(replayed, screen, Stars.Value, Colors.Value, i => $"R{i}", c.Tiny);
+        screen.Open(0, ship, null, false, false);
+        var opening = screen.Draws.ToList();
+        var walk = new SphereWalk(known, actual);
+        while (walk.Frame(false) is { } redraw)
+            direct.Walk(redraw, walk.Known);
+        direct.Spheres = walk.Known;
+        direct.Draw(opening);
+        screen.Step(map.Clock.Now);
+        direct.Draw(screen.Draws);
+
+        Assert.True(frames > 1);
+        Assert.Equal(replayed.Drawn.Select(Json), played.Drawn.Select(Json));
+    }
+
     private static (StarMapScreen Map, StarMapDrawing Drawing, UqmCanvas Canvas) OpenLive((short X, short Y) ship, long fuel,
         (short X, short Y)? autopilot)
     {

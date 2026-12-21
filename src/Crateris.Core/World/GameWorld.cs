@@ -620,6 +620,7 @@ public sealed partial class GameWorld
         _heldReplies.RemoveAll(h => h.Id == id);   // the player's reply, choice and closing held through a pause go with them
         _heldChoices.RemoveAll(h => h.Id == id);
         _heldClosings.RemoveAll(h => h.Id == id);
+        _heldStarMap.RemoveAll(h => h.Id == id);   // the star map's messages held through a pause (reading (hz))
         LeaveQuasiSpace(player);   // a crossing dropped, its spawner's portal closed (stage 3c item 9)
         if (player.Ship.Journey is { Faded: false })
             LeaveForJourney(player);   // the hypnotised ship's fade done at once: out of its system, unseen (stage 3c item 10)
@@ -722,6 +723,8 @@ public sealed partial class GameWorld
             foreach (var (id, index, round) in held)
                 ChooseReply(id, index, round);
         }
+        if (!paused)
+            ReleaseStarMap();   // the star map's messages held through the pause (stage 6b item 7, reading (hz))
         if (!paused && _heldChoices.Count > 0)
         {
             // The encounter screens' choices made during a pause, made now

@@ -1132,7 +1132,9 @@ public sealed class HostSession
                 ? $"set the autopilot to {message.X}:{message.Y}, its own place: cleared"
                 : $"set the autopilot to {message.X}:{message.Y}",
         };
-        if (refusal != StarMapRefusal.None)
+        if (refusal == StarMapRefusal.Held)
+            Logged?.Invoke($"{id}'s star map held for the pause: {message}");
+        else if (refusal != StarMapRefusal.None)
             Logged?.Invoke($"{id}'s star map refused ({refusal}): {message}");
         else
             Logged?.Invoke($"{id} {what}" + (leftOrbit ? ", leaving orbit on the autopilot" : ""));
@@ -2038,6 +2040,10 @@ public sealed class HostSession
         }
         World.SubmitInput(HostId, World.Frame + World.Settings.InputDelayFrames, hostInput);
         World.Step();
+        foreach (var (id, message, refusal) in World.TakeReleasedStarMap())
+            Logged?.Invoke(refusal == StarMapRefusal.None
+                ? $"{id}'s star map, held through the pause, taken: {message}"
+                : $"{id}'s star map, held through the pause, refused ({refusal}): {message}");
         foreach (var id in _toJoinBattle.ToList())
         {
             // In a battle, gone, or its battle gone (no battle where it is): it's let in no more.

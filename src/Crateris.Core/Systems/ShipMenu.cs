@@ -45,10 +45,10 @@ public abstract class ShipMenu
     /// Whether an entry does something in this stage for anyone. The others
     /// are shown but say they come later (<see cref="MenuOutcome.NotYet"/>).
     /// The Roster is the host's (<see cref="Offers"/>); the Game menu opens
-    /// since stage 6a item 3 (<see cref="MenuOutcome.GameMenu"/>).
+    /// since stage 6a item 3 (<see cref="MenuOutcome.GameMenu"/>), the
+    /// Starmap since stage 6b item 7 (<see cref="MenuOutcome.StarMap"/>).
     /// </summary>
-    public static bool Available(OrbitMenuItem item) => item is not
-        (OrbitMenuItem.Starmap or OrbitMenuItem.Roster);
+    public static bool Available(OrbitMenuItem item) => item is not OrbitMenuItem.Roster;
 
     /// <summary>
     /// Whether an entry does something for this player: those
@@ -311,6 +311,7 @@ public sealed class FlightMenu : ShipMenu
                 {
                     OrbitMenuItem.Navigate => MenuOutcome.CloseMenu,
                     OrbitMenuItem.GameMenu => MenuOutcome.GameMenu,
+                    OrbitMenuItem.Starmap => MenuOutcome.StarMap,
                     _ => MenuOutcome.NotYet,
                 };
         }

@@ -291,6 +291,26 @@ public sealed class StarMapScreen
     /// <summary>The time (ticks) the map waits until: a frame before it does nothing.</summary>
     public long WakeAt => _clock;
 
+    /// <summary>
+    /// The others on the map (co-op rule 11, stage 6b item 7): the other
+    /// players, wrecks, containers and battle markers in the map's space,
+    /// each at its universe place as it is now (<see cref="StarMapTargets"/>),
+    /// kept current by the view. Tab outside the search moves the cursor to
+    /// the next of them (<see cref="Chosen"/>), the port's own (UQM's map
+    /// does nothing with Tab outside the search but wait a sixtieth of a
+    /// second, as the moves do).
+    /// </summary>
+    public IReadOnlyList<StarMapTarget> Targets { get; set; } = Array.Empty<StarMapTarget>();
+
+    /// <summary>
+    /// The target the cursor is on (Tab's choice), or null: the cursor
+    /// follows it each turn while it moves, the message box giving its
+    /// label and the title box its place, so Enter sets the autopilot to its
+    /// place at that moment (question 18); a move of the cursor, the search,
+    /// or the target leaving <see cref="Targets"/> lets it go.
+    /// </summary>
+    public StarMapTarget? Chosen { get; private set; }
+
     /// <summary>The menu sounds the last call played, in order.</summary>
     public IReadOnlyList<MenuSound> Sounds => _sounds;
 
@@ -321,6 +341,7 @@ public sealed class StarMapScreen
         _flashed = false;
         _abort = false;
         _search = null;
+        Chosen = null;
         Zoom = 0;
         Origin = (CenterX, CenterY);
         ShipPlace = shipPlace;
@@ -337,6 +358,20 @@ public sealed class StarMapScreen
         Input.SetMenuSounds(MenuKeys.None, MenuKeys.None);
         Input.SetRepeat(MinAccelDelay, MaxAccelDelay, StepAccelDelay, true, _clock);
         DrawMap();   // StarMap's DrawStarMap (0, (RECT*)-1), its LoadIntoExtraScreen and DrawCursor
+    }
+
+    /// <summary>
+    /// The spheres' walk that ran between <see cref="Open"/> and the first
+    /// turn has ended at <paramref name="now"/> (stage 6b item 7): the
+    /// map's repeat starts over then, as UQM's StarMap sets it after
+    /// UpdateMap (pstarmap.c:1615-1616). The keys stay as the walk left
+    /// them (UpdateMap flushed them as it started, <see cref="Open"/>'s
+    /// flush).
+    /// </summary>
+    public void WalkEnded(long now)
+    {
+        if (IsOpen && !_initialized)
+            Input.SetRepeat(MinAccelDelay, MaxAccelDelay, StepAccelDelay, true, Math.Max(_clock, now));
     }
 
     /// <summary>
@@ -416,6 +451,7 @@ public sealed class StarMapScreen
             UpdateFuelRequirement();
             return StarMapStep.None;   // even when aborting: the next turn closes
         }
+        FollowChosen();
         var step = StarMapStep.None;
         if (Input.IsPulsed(MenuKeys.Cancel))
             return Finish();
@@ -429,6 +465,7 @@ public sealed class StarMapScreen
         {
             if (!QuasiSpace)
             {
+                Chosen = null;
                 StartSearch();
                 return step;   // DoMoveCursor goes on when the search ends (Turn)
             }
@@ -449,10 +486,13 @@ public sealed class StarMapScreen
                 sy = 1;
             if (sx != 0 || sy != 0)
             {
+                Chosen = null;
                 UpdateCursorLocation(sx, sy, null);
                 UpdateCursorInfo();
                 UpdateFuelRequirement();
             }
+            else if (Input.IsPulsed(MenuKeys.Next) && Targets.Count > 0)
+                ChooseNext();   // the port's: the next of the others on the map (co-op rule 11)
             _clock = Math.Max(_clock, timeIn + MinAccelDelay);   // SleepThreadUntil
         }
         FlashCurrentLocation();
@@ -471,6 +511,7 @@ public sealed class StarMapScreen
         if (Autopilot == ShipPlace)
             Autopilot = null;
         _search = null;
+        Chosen = null;
         IsOpen = false;
         return StarMapStep.Closed;
     }
@@ -746,6 +787,67 @@ public sealed class StarMapScreen
     /// </summary>
     public static string Coordinates((short X, short Y) p) => string.Create(System.Globalization.CultureInfo.InvariantCulture,
         $"{(uint)(p.X / 10):D3}.{(uint)(p.X % 10):D1} : {(uint)(p.Y / 10):D3}.{(uint)(p.Y % 10):D1}");
+
+    // Tab outside the search (the port's, co-op rule 11): the cursor to the next of the others on the map after the
+    // one chosen (the first if none is, or it's gone), its label in the message box and its place in the title box.
+    private void ChooseNext()
+    {
+        int next = 0;
+        if (Chosen is { } chosen)
+        {
+            for (int i = 0; i < Targets.Count; ++i)
+            {
+                if (Targets[i].Key == chosen.Key)
+                {
+                    next = (i + 1) % Targets.Count;
+                    break;
+                }
+            }
+        }
+        ShowChosen(Targets[next]);
+    }
+
+    // The cursor on a target where it is now, and its readout: the place in the title box, the label in the message box
+    // (as UpdateCursorInfo's normal state), the fuel needed.
+    private void ShowChosen(StarMapTarget t)
+    {
+        Chosen = t;
+        var place = (Math.Clamp(t.X, (short)0, (short)Units.MaxXUniverse), Math.Clamp(t.Y, (short)0, (short)Units.MaxYUniverse));
+        if (place != Cursor)
+            UpdateCursorLocation(0, 0, place);
+        Title = Coordinates(Cursor);
+        if (t.Label != _lastBuf)
+        {
+            _lastBuf = t.Label;
+            DrawMessage(t.Label, -1, -1, SisMessageFlags.None);
+        }
+        UpdateFuelRequirement();
+    }
+
+    // At each turn the cursor follows the target chosen as it moves (its readout with it), or, the target gone from
+    // the map (out of the game, into another space), lets it go: the readout as the cursor's pixel gives it.
+    private void FollowChosen()
+    {
+        if (Chosen is not { } chosen)
+            return;
+        StarMapTarget? now = null;
+        foreach (var t in Targets)
+        {
+            if (t.Key == chosen.Key)
+            {
+                now = t;
+                break;
+            }
+        }
+        if (now is null)
+        {
+            Chosen = null;
+            UpdateCursorInfo();
+            UpdateFuelRequirement();
+        }
+        else if (now != chosen)
+            ShowChosen(now);
+    }
 
     // DrawSISMessageEx: false (nothing drawn) for a text in the editing state that's too wide for the box.
     private bool DrawMessage(string text, int cursorPos, int exPos, SisMessageFlags flags)

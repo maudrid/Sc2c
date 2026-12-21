@@ -142,7 +142,12 @@ The spheres (stage 6b item 4): a host in hyperspace with the Ilwrath's
 sphere tracked (--start-tracked) and guest K, whose copy of the known
 spheres starts it at strength 1 as K joins; K's script opens the star map,
 the host takes the opening and updates K's copy alone to the sphere's
-actual strength, which K is sent; the save keeps each player's copy.
+actual strength, which K is sent; the save keeps each player's copy. The
+map is the game's own (stage 6b item 7): K's script opens it from the
+hyperspace menu (Esc, Enter on Starmap), its spheres walk, then the map's
+own keys move its cursor, Enter sets the autopilot there (sent to the
+host, who sets it, K seeing it come back) and Escape closes it, back to
+flight.
 """
 
 import json
@@ -1475,13 +1480,18 @@ def main():
     # taking its Opened), which K is sent back; the host's own copy, its map
     # never opened, stays at 1. The save keeps each player's copy. (J's map,
     # above, opened in QuasiSpace, where nothing is updated: J was tracking
-    # nothing.) Names of their own (host21, save21).
+    # nothing.) K's map is the game's own (stage 6b item 7): opened from the
+    # hyperspace menu (Esc, then Enter on Starmap), the spheres' walk, Right
+    # held on the map, Enter (the autopilot set at the cursor, sent to the
+    # host), Escape (closed, back to flight). Names of their own (host21,
+    # save21).
     save21 = os.path.join(out, "save21.json")
     host21 = start(out, "host21", "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
                    "--save", save21, "--start-at", "1752:1450", "--start-tracked", "ilwrath", "--quit-after", "480")
     hosting21 = wait_for_log(out, "host21", "Hosting on port")
     guestk = start(out, "guest-k", "--join", f"127.0.0.1:{PORT}", "--name", "K", "--id", "guest-k",
-                   "--script", "none:96,starmap:open,none:24,starmap:close,none:48", "--quit-after", "300")
+                   "--script", "none:96,cancel:1,select:1,none:72,mapkey:Right:6,none:2,mapkey:Return:1,none:4,mapkey:Escape:1,none:48",
+                   "--quit-after", "300")
     for proc in (host21, guestk):
         try:
             proc.wait(timeout=120)
@@ -1500,6 +1510,19 @@ def main():
           and started is not None and updated is not None and started < updated
           and not any("star map refused" in l for l in hl21),
           f"K's copy started the Ilwrath's sphere at 1 and K's map opening updated it to their actual 256 ({known_k})")
+    # The map's own Enter: the autopilot set at the cursor, moved right of K's place by the map's keys, the host taking
+    # it and K seeing it back; then its Escape, closing it (the host told) and back to flight.
+    k_set = next((m for m in (re.match(r"Star map: the autopilot set to (\d+):(\d+)$", l) for l in kl) if m), None)
+    k_point = f"{k_set.group(1)}:{k_set.group(2)}" if k_set else None
+    check(k_set is not None
+          and in_order(kl, "Star map: the star map opened", "The star map opened, its spheres walking",
+                       f"Star map: the autopilot set to {k_point}", "Star map: the star map closed", "The star map closed",
+                       "Back to flight")
+          and f"guest-k set the autopilot to {k_point}" in hl21
+          and any(l.startswith(f"Saw guest-k's autopilot set to {k_point}") for l in hl21)
+          and any(l.startswith(f"Saw guest-k's autopilot set to {k_point}") for l in kl)
+          and "guest-k closed the star map" in hl21,
+          f"K's own map set its autopilot to {k_point} with its keys, the host took it and both saw it; its Escape closed it")
     try:
         with open(save21) as f:
             saved21 = json.load(f)

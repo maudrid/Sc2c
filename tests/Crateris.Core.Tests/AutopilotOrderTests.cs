@@ -21,9 +21,10 @@ namespace Crateris.Core.Tests;
 /// co-op rule 10): the autopilot set or cleared in flight or orbit (the
 /// ship's own place a clear, a clear unlocking the heading), refused for
 /// another game, a player not in the game, a bad message, out of flight, a
-/// wreck, the lander down, something in the way, the pauses and the game
-/// over; from orbit, the map's closing leaving orbit on the autopilot
-/// (planets.c:413-438), not with the lander down. The wire is
+/// wreck, the lander down, something in the way and the game over; held
+/// under the pauses and taken in order as they lift (stage 6b item 7,
+/// reading (hz)); from orbit, the map's closing leaving orbit on the
+/// autopilot (planets.c:413-438), not with the lander down. The wire is
 /// <see cref="AutopilotWireTests"/>'.
 /// </summary>
 [Trait("Topic", "world")]
@@ -143,7 +144,7 @@ public class AutopilotOrderTests
     }
 
     [ContentFact]
-    public void RefusedInTheSpinBackUnderThePausesForAWreckAndOutOfFlight()
+    public void RefusedInTheSpinBackForAWreckAndOutOfFlightAndHeldUnderThePauses()
     {
         var log = new List<string>();
         var host = WithGuestInHyperspace(log, spinPlayed: false);
@@ -155,22 +156,69 @@ public class AutopilotOrderTests
         Assert.Contains($"guest's star map refused (InTheWay): the autopilot set to {ToX}:{ToY}", log);
         for (int i = 0; i < 100 && ship.AppearFrames > 0; ++i)
             host.Step(ShipInput.None);
-        // The host's own pause: refused, taken once it lifts.
+        // The host's own pause: held (reading (hz)), taken once it lifts.
         Assert.True(world.SetHostPause(true));
-        Assert.Equal(StarMapRefusal.HostPaused, Send(host, StarMapMessage.Set(ToX, ToY)));
+        Assert.Equal(StarMapRefusal.Held, Send(host, StarMapMessage.Set(ToX, ToY)));
+        Assert.Contains($"guest's star map held for the pause: the autopilot set to {ToX}:{ToY}", log);
+        host.Step(ShipInput.None);
         Assert.Null(ship.Flight.Autopilot);
         world.SetHostPause(false);
-        Assert.Equal(StarMapRefusal.None, Send(host, StarMapMessage.Set(ToX, ToY)));
+        host.Step(ShipInput.None);
+        Assert.Equal((ToX, ToY), ship.Flight.Autopilot);
+        Assert.Contains($"guest's star map, held through the pause, taken: the autopilot set to {ToX}:{ToY}", log);
+        Assert.Equal(StarMapRefusal.None, Send(host, StarMapMessage.Clear));
         // A wreck: neither set nor cleared (reading (fu)).
         ship.Destroyed = true;
         Assert.Equal(StarMapRefusal.Wreck, Send(host, StarMapMessage.Set(ToX, ToY)));
         Assert.Equal(StarMapRefusal.Wreck, Send(host, StarMapMessage.Clear));
         Assert.Null(ship.Flight.Autopilot);
         ship.Destroyed = false;
-        // A story pause holds everyone.
+        // A story pause holds everyone's messages too.
         Assert.NotNull(world.StartStoryPause(world.Host, "a test's skip", 1));
-        Assert.Equal(StarMapRefusal.StoryPaused, Send(host, StarMapMessage.Set(ToX, ToY)));
+        Assert.Equal(StarMapRefusal.Held, Send(host, StarMapMessage.Set(ToX, ToY)));
         Assert.Null(ship.Flight.Autopilot);
+        Assert.Single(world.HeldStarMap);
+    }
+
+    [ContentFact]
+    public void HeldUnderThePausesInOrderAClosingFromOrbitLeavingItAsTheyLiftAndALeaversDropped()
+    {
+        // Reading (hz): the map's messages under a pause are held and taken in order as it lifts, so the closing a
+        // guest sent from orbit as the host paused leaves orbit on the autopilot set before it, as in UQM.
+        var log = new List<string>();
+        var host = WithGuestInHyperspace(log);
+        var world = host.World;
+        var ship = world.Find("guest")!.Ship;
+        world.PutInOrbit("guest", Sol, Earth, Luna);
+        Assert.Equal(StarMapRefusal.None, Send(host, StarMapMessage.Opened));
+        Assert.True(world.SetHostPause(true));
+        Assert.Equal(StarMapRefusal.Held, Send(host, StarMapMessage.Set(ToX, ToY)));
+        Assert.Equal(StarMapRefusal.Held, Send(host, StarMapMessage.Closed));
+        for (int i = 0; i < 5; ++i)
+            host.Step(ShipInput.None);
+        Assert.Equal(Activity.Orbit, ship.Activity);
+        Assert.Null(ship.Flight.Autopilot);
+        world.SetHostPause(false);
+        host.Step(ShipInput.None);
+        Assert.Equal((ToX, ToY), ship.Flight.Autopilot);
+        Assert.Equal(Activity.InnerSystem, ship.Activity);
+        Assert.Empty(world.HeldStarMap);
+        Assert.Contains("guest's star map, held through the pause, taken: the star map closed", log);
+
+        // Under a story pause: a closing with none held isn't taken out of turn either, and a message held after a
+        // pause lifts can't overtake those held: each waits for the one before it.
+        world.PutInOrbit("guest", Sol, Earth, Luna);
+        Assert.Equal(StarMapRefusal.None, Send(host, StarMapMessage.Clear));
+        Assert.Equal(StarMapRefusal.None, Send(host, StarMapMessage.Opened));
+        Assert.NotNull(world.StartStoryPause(world.Host, "a test's skip", 1));
+        Assert.Equal(StarMapRefusal.Held, Send(host, StarMapMessage.Set(ToX, ToY)));
+        Assert.Equal(StarMapRefusal.Held, Send(host, StarMapMessage.Closed));
+        Assert.Equal(2, world.HeldStarMap.Count);
+        Assert.Equal(Activity.Orbit, ship.Activity);
+
+        // A player who leaves: theirs dropped, never taken.
+        world.Leave("guest");
+        Assert.Empty(world.HeldStarMap);
     }
 
     [ContentFact]

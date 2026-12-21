@@ -48,11 +48,27 @@ public sealed partial class GameWorld
     /// <see cref="StarMapRefusal.None"/> for a message taken (a Closed out of
     /// orbit, or with no autopilot, is taken and does nothing, as UQM's map
     /// closing in flight does nothing more).
+    /// <para>
+    /// A message that comes under the host's pause or a story's (a guest's
+    /// map closed before the guest saw the pause start), or while one of the
+    /// player's is held, is held (<see cref="StarMapRefusal.Held"/>) and
+    /// taken as the pause lifts, in the order they came, checked then
+    /// (stage 6b item 7's reading (hz)): so a Closed in orbit after a Set
+    /// taken still leaves orbit, as the map's Enter and closing asked, and a
+    /// Set the guest's map shows isn't dropped unseen. The client's map
+    /// takes no keys under either pause, as the flight menus wait for the
+    /// host's; the hold covers the messages already on their way.
+    /// </para>
     /// </summary>
     public StarMapRefusal OnStarMap(string id, StarMapMessage message)
     {
         if (Find(id) is not { InWorld: true } player)
             return StarMapRefusal.NotInGame;
+        if (!GameOver && (HostPaused || StoryPaused || _heldStarMap.Exists(h => h.Id == id)))
+        {
+            _heldStarMap.Add((id, message));
+            return StarMapRefusal.Held;
+        }
         if (message.Kind == StarMapMessageKind.Closed && (player.Ship.Ip?.Orbit is null || player.Ship.Flight.Autopilot is null))
             return StarMapRefusal.None;   // closed in flight, or with none set: nothing more (the own place's clear was the set's)
         if (StarMapRefusalFor(player) is var refusal && refusal != StarMapRefusal.None)
@@ -76,6 +92,38 @@ public sealed partial class GameWorld
                 break;
         }
         return StarMapRefusal.None;
+    }
+
+    // The star map messages held through a pause (reading (hz)), in the order they came, each with its player.
+    private readonly List<(string Id, StarMapMessage Message)> _heldStarMap = new();
+
+    /// <summary>The star map messages held through a pause, for tests: each with its player, in order.</summary>
+    internal IReadOnlyList<(string Id, StarMapMessage Message)> HeldStarMap => _heldStarMap;
+
+    /// <summary>
+    /// The held star map messages taken as the pause lifted (<see cref="OnStarMap"/>),
+    /// each with what came of it, since last asked, in order (the host's
+    /// session logs them).
+    /// </summary>
+    public IReadOnlyList<(string Id, StarMapMessage Message, StarMapRefusal Refusal)> TakeReleasedStarMap()
+    {
+        var all = _releasedStarMap.ToList();
+        _releasedStarMap.Clear();
+        return all;
+    }
+
+    private readonly List<(string Id, StarMapMessage Message, StarMapRefusal Refusal)> _releasedStarMap = new();
+
+    // The pause has lifted (StepFrame, before the players' frame): the star map messages held through it are taken
+    // now, in the order they came, each checked as it would have been.
+    private void ReleaseStarMap()
+    {
+        if (_heldStarMap.Count == 0)
+            return;
+        var held = _heldStarMap.ToList();
+        _heldStarMap.Clear();
+        foreach (var (id, message) in held)
+            _releasedStarMap.Add((id, message, OnStarMap(id, message)));
     }
 
     /// <summary>
@@ -163,8 +211,12 @@ public enum StarMapRefusal
     /// <summary>A message that doesn't decode (an unknown kind, a point outside the universe, bytes left over).</summary>
     BadMessage,
     GameOver,
+    /// <summary>Not given now (since stage 6b item 7 a message under a pause is held instead: <see cref="Held"/>).</summary>
     StoryPaused,
+    /// <summary>Not given now (since stage 6b item 7 a message under a pause is held instead: <see cref="Held"/>).</summary>
     HostPaused,
+    /// <summary>Held through the host's or a story's pause, taken as it lifts (reading (hz)).</summary>
+    Held,
     /// <summary>The ship is a wreck (reading (fu)).</summary>
     Wreck,
     /// <summary>Not in flight or orbit: in a talk, at the starbase, in a battle.</summary>

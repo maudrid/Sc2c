@@ -82,7 +82,7 @@ public class OrbitMenuTests
     {
         var menu = Luna();
         menu.Press(MenuKey.Down, NothingTaken);
-        Assert.Equal(MenuOutcome.NotYet, menu.Press(MenuKey.Select, NothingTaken));   // Starmap
+        Assert.Equal(MenuOutcome.StarMap, menu.Press(MenuKey.Select, NothingTaken));   // Starmap: the map (stage 6b item 7)
         menu.Press(MenuKey.Down, NothingTaken);
         Assert.Equal(MenuOutcome.Moved, menu.Press(MenuKey.Select, NothingTaken));    // Manifest opens
         Assert.Equal(new[] { OrbitMenuItem.Cargo, OrbitMenuItem.Devices, OrbitMenuItem.Roster, OrbitMenuItem.ExitManifest },

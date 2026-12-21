@@ -159,6 +159,8 @@ public sealed partial class PlayerSession
             Status = Status,
             NameFits = NameFits,
             Joystick = Joystick,
+            StarMapMessageFits = StarMapMessageFits,
+            BattleRaceName = BattleRaceName,
         };
         fresh._guestCount = _guestCount;
         fresh.Logged = Logged;
@@ -572,6 +574,7 @@ public sealed partial class PlayerSession
         FollowRescue();
         UpdateOrbitMenu();
         UpdateFlightMenu();
+        FollowStarMap();   // closed as the ship leaves where it was opened (stage 6b item 7)
         UpdateGameMenu();
         // The Devices list follows the story the host sends while it's
         // open (another player's talk or lander can change what the group
@@ -675,11 +678,19 @@ public sealed partial class PlayerSession
     {
         UpdateOrbitMenu();   // so a key on the first frame in orbit reaches the menu
         UpdateFlightMenu();
+        FollowStarMap();
         UpdateGameMenu();
         ShipInput input;
         if (_script != null)
         {
             input = _script.Next(out var press, out bool give, out bool pause, out bool quit, out string? typed, out var map);
+            // The star map's keys (stage 6b item 7): those let go first, so a key let go and pressed again as the next
+            // step starts counts as a press.
+            var (mapDown, mapUp, mapTyped) = _script.MapKeys;
+            StarMapKeyUp(mapUp);
+            StarMapKeyDown(mapDown);
+            if (mapTyped is not null)
+                StarMapType(mapTyped);
             _pausePressed |= pause;
             if (map is not null)
                 SendStarMap(map);   // the star map's messages (stage 6b item 2), until the map (items 3 and 7)
@@ -691,8 +702,9 @@ public sealed partial class PlayerSession
                 AskQuit();   // F10
             if (press is MenuKey key)
                 PressMenu(key);
-            if (Trade is not null || Rescue is not null || FlightMenu is not null || GameMenu is not null || QuitBox is not null)
-                input = ShipInput.None;   // the ship waits while the giving or rescue screen or a menu is open, as with keys
+            if (Trade is not null || Rescue is not null || FlightMenu is not null || GameMenu is not null || QuitBox is not null
+                    || StarMapOpen)
+                input = ShipInput.None;   // the ship waits while the giving or rescue screen, a menu or the map is open, as with keys
         }
         else
         {
@@ -702,7 +714,7 @@ public sealed partial class PlayerSession
                 _waitForRelease = false;
             input = Me?.Activity is Activity.Orbit or Activity.Talk or Activity.Starbase || StoryPaused || Trade is not null
                     || Screen == PlayerScreen.BattleWon || FlightMenu is not null || GameMenu is not null || QuitBox is not null
-                    || Rescue is not null || _waitForRelease
+                    || Rescue is not null || _waitForRelease || StarMapOpen
                 ? ShipInput.None : keys;   // on the surface, the lander's keys
         }
         if (Entering || JourneyShown is not null || IntroPlaying)
@@ -1701,6 +1713,8 @@ public sealed partial class PlayerSession
                 PressTalk(key);
             return;   // a watcher's keys do nothing while the story waits
         }
+        if (StarMapOpen)
+            return;   // the star map has the keys (its own: StarMapKeyDown), the menu under it waits (stage 6b item 7)
         if (FlashHolding)
             return;   // the Sun Device's flash holds the screen (SleepThreadUntil)
         if (OrbitMenu is null && (FlightMenu is not null || InFlight))
@@ -1758,6 +1772,8 @@ public sealed partial class PlayerSession
         }
         if (outcome == MenuOutcome.GameMenu)
             OpenGameMenu(GameMenuFrom.Orbit);
+        if (outcome == MenuOutcome.StarMap)
+            ShowStarMap(fromOrbit: true);   // planets.c's STARMAP (stage 6b item 7)
         // A key can finish the last scan type: log it as when it runs out.
         NoteScanEnd();
     }
@@ -1797,6 +1813,9 @@ public sealed partial class PlayerSession
         {
             case MenuOutcome.GameMenu:
                 OpenGameMenu(menu.InSystem ? GameMenuFrom.System : GameMenuFrom.Hyperspace);
+                break;
+            case MenuOutcome.StarMap:
+                ShowStarMap(fromOrbit: false);   // hyper.c's and solarsys.c's STARMAP (stage 6b item 7)
                 break;
             case MenuOutcome.CloseMenu:
                 FlightMenu = null;
@@ -1931,6 +1950,7 @@ public sealed partial class PlayerSession
     public void Advance(double seconds, HeldKeys held = HeldKeys.None)
     {
         _time += seconds;
+        StepStarMap(seconds);   // the star map's frames (stage 6b item 7)
         if (Trade is not null)
             held = HeldKeys.None;   // the arrows are the giving screen's then, not the landing site's
         if (OrbitMenu == null || StoryPaused || HostPaused || GameOver)

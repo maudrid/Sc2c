@@ -10,6 +10,7 @@
 // (at your option) any later version.
 
 using Crateris.Core.Content;
+using Crateris.Core.Hyperspace;
 using Crateris.Core.World;
 
 namespace Crateris.Core.Session;
@@ -17,13 +18,181 @@ namespace Crateris.Core.Session;
 /// <summary>
 /// The autopilot on the client (stage 6b item 2): the star map's messages
 /// to the host (the map's opening and closing, the autopilot set or
-/// cleared), and the AUTO-PILOT and OUT OF FUEL words. The map itself is
-/// 6b items 3 and 7's: until then a script's steps send the messages.
+/// cleared), and the AUTO-PILOT and OUT OF FUEL words. The map itself
+/// (stage 6b item 7): opened by the hyperspace, system and orbit menus'
+/// Starmap, its keys and frames, kept current with the world, closed by
+/// its Esc or as the ship leaves flight, what comes of it sent to the host.
 /// </summary>
 public sealed partial class PlayerSession
 {
     private readonly Queue<StarMapMessage> _starMap = new();
     private readonly Dictionary<string, (short X, short Y)?> _seenAutopilot = new();
+    private PlayerStarMap? _map;
+    private bool _mapFromOrbit;   // opened from the orbit menu (else the hyperspace or system menu)
+    private int _mapPlace;   // FlightPlace as it opened from flight
+    private StarMapState _mapState;   // the world as the map last had it
+
+    /// <summary>
+    /// The message box's width check for the map's search (Presentation's
+    /// StarMapText.MessageFits: the tiny font's), set by the game with the
+    /// content; none, every text fits.
+    /// </summary>
+    public Func<string, bool>? StarMapMessageFits { get; set; }
+
+    /// <summary>A battle marker's race name on the map, by its enemy ship's id (set by the game with the content; none, the id).</summary>
+    public Func<string, string>? BattleRaceName { get; set; }
+
+    /// <summary>The player's star map while it's open (stage 6b item 7), else null.</summary>
+    public PlayerStarMap? StarMap => _map is { IsOpen: true } map ? map : null;
+
+    /// <summary>Whether the player's star map is open.</summary>
+    public bool StarMapOpen => _map?.IsOpen == true;
+
+    /// <summary>
+    /// Whether the open map takes the keys and runs its frames: not under
+    /// the host's pause or a story's (the map waits, as the flight menus wait
+    /// for the host's; reading (hz)), nor under "Really Quit?", the giving
+    /// or rescue screen, or a talk shown.
+    /// </summary>
+    public bool StarMapHasKeys => StarMapOpen && !HostPaused && !StoryPaused && !TalkShown && QuitBox is null && Trade is null
+        && Rescue is null && GameMenu is null;
+
+    /// <summary>
+    /// The map's readout for the SIS boxes each frame it's open (stage 6b
+    /// item 6's <c>StarMapReadout</c>): the title, message and status
+    /// line's words and the message box's flash; null while it's closed.
+    /// </summary>
+    public (string? Title, SisMessage? Message, string? Status, bool Flashing)? StarMapReadout =>
+        StarMap is { Screen: var m } ? (m.Title, m.Message, m.Status, m.MessageFlashing) : null;
+
+    /// <summary>A key menu.key binds goes down on the map (<see cref="MenuKeyBindings.Of"/>: a first press, not the system's repeat).</summary>
+    public void StarMapKeyDown(MenuKeys bound)
+    {
+        if (StarMapHasKeys && bound != MenuKeys.None)
+            _map!.Screen.Input.KeyDown(bound);
+    }
+
+    /// <summary>A key comes up (taken whenever the map is open, so a key let go under a pause isn't left held).</summary>
+    public void StarMapKeyUp(MenuKeys bound)
+    {
+        if (StarMapOpen && bound != MenuKeys.None)
+            _map!.Screen.Input.KeyUp(bound);
+    }
+
+    /// <summary>Text typed on the map (the search's).</summary>
+    public void StarMapType(string text)
+    {
+        if (StarMapHasKeys)
+            _map!.Screen.Input.Type(text);
+    }
+
+    /// <summary>The keys held come up elsewhere (the window losing the focus): none is left held on the map.</summary>
+    public void StarMapLetGo()
+    {
+        if (StarMapOpen)
+            _map!.Screen.Input.Flush();
+    }
+
+    // The menus' Starmap (planets.c's, hyper.c's and solarsys.c's STARMAP): the map opens over the menu, the host told
+    // (OpenStarMap: the spheres' walk made), the model opened on the ship's place, autopilot, space and portal.
+    private void ShowStarMap(bool fromOrbit)
+    {
+        if (Me is not { } me || _names is null)
+        {
+            Log("The star map can't be shown: no content or no ship");
+            return;
+        }
+        _map ??= new PlayerStarMap(new StarMapScreen(_systems.Map, _names, Joystick, StarMapMessageFits));
+        _mapFromOrbit = fromOrbit;
+        _mapPlace = FlightPlace(me);
+        var known = KnownArray();
+        OpenStarMap();
+        _mapState = MapState(me);
+        _map.Open(_mapState, me.InQuasiSpace, SphereWalk, known);
+        Log(SphereWalk is null ? "The star map opened" : "The star map opened, its spheres walking");
+    }
+
+    // The player's known spheres as an array by race (strength 0 for one not tracked).
+    private Story.KnownSphere[] KnownArray()
+    {
+        var known = new Story.KnownSphere[_systems.StoryRules?.Races.Count ?? 0];
+        foreach (var k in KnownSpheres?.Known ?? Array.Empty<Story.RaceSphere>())
+            if (k.Race < known.Length)
+                known[k.Race] = new Story.KnownSphere(k.Strength, k.X, k.Y);
+        return known;
+    }
+
+    // The world as the map shows it: the ship's place (its star's in a system), the host's autopilot, the fuel, the
+    // Arilou's portal (ARILOU_SPACE), the others on the map.
+    private StarMapState MapState(ShipSnapshot me)
+    {
+        (short X, short Y) place = me.SystemStar is int star && star >= 0 && star < _systems.Map.Stars.Count
+            ? (_systems.Map.Stars[star].X, _systems.Map.Stars[star].Y)
+            : ((short)Math.Clamp(me.UniverseX, 0, Uqm.Units.MaxXUniverse), (short)Math.Clamp(me.UniverseY, 0, Uqm.Units.MaxYUniverse));
+        bool portal = _systems.StoryRules is { } rules && Snapshot?.Story is { } story && story.Get(rules.Table, "ARILOU_SPACE") != 0;
+        var targets = Snapshot is { } snap && _names is { } names
+            ? StarMapTargets.Of(snap, PlayerId, me.InQuasiSpace, _systems.Map, names.Cluster, BattleRaceName)
+            : new List<StarMapTarget>();
+        return new StarMapState(place, me.Autopilot, me.Fuel, portal, targets);
+    }
+
+    // The map's frames for the real time passed (StarMapClock: 14 of UQM's ticks a frame at 60 a second), each with the
+    // world as it is; none under a pause (the map waits). Enter's autopilot and the closing go to the host.
+    private void StepStarMap(double seconds)
+    {
+        if (_map is not { IsOpen: true } map)
+            return;
+        if (!StarMapHasKeys || Me is not { } me)
+        {
+            map.Clock.Reset();   // waiting: no frames owed for the pause
+            return;
+        }
+        int due = map.Clock.Due(seconds);
+        for (int i = 0; i < due && map.IsOpen; ++i)
+        {
+            _mapState = MapState(me);
+            var step = map.Frame(_mapState);
+            if ((step & StarMapStep.AutopilotSet) != 0 && map.Screen.Autopilot is { } at)
+                SetAutopilot(at.X, at.Y);
+            if ((step & StarMapStep.Closed) != 0)
+                StarMapClosed(aborted: false);
+        }
+    }
+
+    // Closes the map as the ship leaves where it was opened (co-op rule 9): out of flight or into another place (a
+    // star, a crossing, out of the system), out of orbit, a wreck, the game over (UQM's CHECK_ABORT).
+    private void FollowStarMap()
+    {
+        if (_map is not { IsOpen: true } map)
+            return;
+        bool stays = Me is { } me && !GameOver
+            && (_mapFromOrbit ? me.Activity == Activity.Orbit && !me.Wrecked : InFlight && FlightPlace(me) == _mapPlace);
+        if (stays)
+            return;
+        if (Me is { } now)
+            _mapState = MapState(now);
+        map.Close(_mapState);
+        StarMapClosed(aborted: true);
+    }
+
+    // The map has closed: the host told (from orbit with an autopilot set, it leaves orbit, rule 10); from the
+    // hyperspace or system menu the menu closes with it, back to flight (hyper.c:1664-1666, solarsys.c:1940-1948),
+    // the keys held then not the ship's until let go; from orbit the orbit menu is back (planets.c:430-433).
+    private void StarMapClosed(bool aborted)
+    {
+        CloseStarMap();
+        Log(aborted ? "The star map closed: the ship left where it was opened" : "The star map closed");
+        if (_mapFromOrbit)
+            return;
+        if (FlightMenu is not null)
+        {
+            FlightMenu = null;
+            FlightMessage = "";
+            _deviceAsked = false;
+            Log("Back to flight");
+        }
+        _waitForRelease = true;
+    }
 
     /// <summary>
     /// The player's star map opens: the host is told (outside QuasiSpace it

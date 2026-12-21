@@ -25,6 +25,9 @@ public enum MarkerKind
 
     /// <summary>A leaver's container.</summary>
     Container,
+
+    /// <summary>A battle's marker (the star map's others, stage 6b item 7; the views draw their own markers for battles).</summary>
+    Battle,
 }
 
 /// <summary>
@@ -285,7 +288,7 @@ public static class EdgeMarkers
         s.Wrecked ? (MarkerKind.Wreck, $"{s.Name} (wreck)") : (MarkerKind.Player, s.Name);
 
     /// <summary>A container's words.</summary>
-    public static string ContainerName(ContainerSnapshot c) => $"{c.OwnerName}'s container";
+    public static string ContainerName(ContainerSnapshot c) => StarMapTargets.ContainerName(c);
 
     // Ships the hyperspace (or QuasiSpace) view draws: flying there, or in a battle there.
     private static bool DrawnInHyperspace(ShipSnapshot s) =>

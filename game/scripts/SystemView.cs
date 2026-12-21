@@ -115,6 +115,15 @@ public static class SisScreen
     public static Color ShipColor(ShipSnapshot s, string me) =>
         s.Id == me ? Colors.Cyan : (s.IsHost ? Colors.Gold : Colors.LightGreen);
 
+    /// <summary>An edge marker's colour by what it points at (a battle's on the star map: stage 6b item 7).</summary>
+    public static Color MarkerColor(MarkerKind kind) => kind switch
+    {
+        MarkerKind.Wreck => SystemView.WreckTint,
+        MarkerKind.Container => ContainerColor,
+        MarkerKind.Battle => new Color(1f, 0.25f, 0.2f),
+        _ => Colors.LightGreen,
+    };
+
     /// <summary>A leaver's container's colour (stage 3c item 5).</summary>
     public static readonly Color ContainerColor = new(1f, 0.6f, 0.2f);
 
@@ -139,12 +148,7 @@ public static class SisScreen
         {
             if (Crateris.Presentation.EdgeMarkers.Place(t, IpGeometry.ScreenWidth, IpGeometry.ScreenHeight, 4) is not { } m)
                 continue;
-            var color = m.Kind switch
-            {
-                MarkerKind.Wreck => SystemView.WreckTint,
-                MarkerKind.Container => ContainerColor,
-                _ => Colors.LightGreen,
-            };
+            var color = MarkerColor(m.Kind);
             var at = new Vector2((float)m.X, (float)m.Y) * Scale;
             float width = font.GetStringSize(m.Label, HorizontalAlignment.Left, -1, 12).X;
             if (!m.AtEdge)

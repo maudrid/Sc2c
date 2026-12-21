@@ -70,6 +70,8 @@ public partial class Main : Node2D
     private SystemView _systemView = null!;
     private OrbitView _orbitView = null!;
     private PlanetsideView _planetsideView = null!;
+    private StarMapView _starMapView = null!;   // the star map over the space window (stage 6b item 7)
+    private Func<string, bool>? _mapMessageFits;   // the map's message box's width check (StarMapText.MessageFits), headless too
     private ReportView _reportView = null!;
     // Whether the report up was started on the system screen (Procyon's starbase's): only such a one shows there.
     private bool _reportOnSystem;
@@ -165,6 +167,9 @@ public partial class Main : Node2D
         AddChild(_orbitView);
         _planetsideView = new PlanetsideView(_systems) { Position = systemScreenAt, Visible = false };
         AddChild(_planetsideView);
+        // The star map over the space window (stage 6b item 7), under the menus and the boxes.
+        _starMapView = new StarMapView { Position = systemScreenAt, Visible = false, Player = () => _player };
+        AddChild(_starMapView);
         // The hyperspace and system menus, over those views (stage 3c item 8).
         _flightMenuView = new FlightMenuView { Position = systemScreenAt, Visible = false };
         AddChild(_flightMenuView);
@@ -195,7 +200,12 @@ public partial class Main : Node2D
             - new Vector2(OrbitScreenText.MenuAreaX - 1, OrbitScreenText.MenuAreaY) * SisScreen.Scale;
         (_systemScreenAt, _statusOrigin) = (systemScreenAt, statusOrigin);
         // The SIS boxes above the system screen and in the status area, in hyperspace, systems and orbit (stage 6b item 6).
-        _sisBoxesView = new SisBoxesView(_systems.Map, systemScreenAt, statusOrigin) { Visible = false };
+        _sisBoxesView = new SisBoxesView(_systems.Map, systemScreenAt, statusOrigin)
+        {
+            Visible = false,
+            // The star map's readout while the player's map is open (stage 6b item 7).
+            MapReadout = () => _player?.StarMapReadout is { } r ? new StarMapReadout(r.Title, r.Message, r.Status, r.Flashing) : null,
+        };
         AddChild(_sisBoxesView);
         _sellingView = new SellingView
         {
@@ -445,6 +455,7 @@ public partial class Main : Node2D
             _menuView.UseContent(content, sheets);   // the title and the main menu (stage 6a item 5; drawing nothing headless)
             _names = Names.Load(content);
             _nameText = OrbitScreenText.Load(content);   // the Settings' names measured in UQM's fonts, headless too (stage 6a item 8)
+            _mapMessageFits = StarMapText.MessageFits(UqmFont.Load(content, "font.tiny"));   // the map's search, headless too (6b item 7)
             _shapes = ContactShapes.Load(sheets);
             // The battle's shapes, for every ship a battle can have and every planet, headless too.
             var planetTypes = _systems.Generator.Types;
@@ -491,6 +502,7 @@ public partial class Main : Node2D
                     race => _systems.StoryRules?.RaceIndex(race) ?? -1);
                 _rescueView.UseContent(content);
                 _sisBoxesView.UseContent(content, _names);
+                _starMapView.UseContent(content, sheets, _systems.StoryRules, _ships, _systems.Map);
             }
         }
         catch (ContentPackageException e)
@@ -557,6 +569,8 @@ public partial class Main : Node2D
             SiteStart = fromMenu ? null : _options.StartSite,   // a testing option: the command line's game's alone
             NameFits = _nameText is { } nameText ? nameText.NameFits : null,   // the Settings' names' boxes (stage 6a item 8)
             Joystick = _saveView.Joystick,
+            StarMapMessageFits = _mapMessageFits,   // the star map's search (stage 6b item 7)
+            BattleRaceName = ship => _battleView.RaceLook(ship)?.Name ?? ship,
         };
         _player.Logged += Log;
         _player.TradeClosed += TradeClosed;
@@ -1768,6 +1782,7 @@ public partial class Main : Node2D
         if (e is InputEventKey { Pressed: false } up)
         {
             _taken.Up((long)up.Keycode);
+            _player?.StarMapKeyUp(MenuKeyBindings.Of(UqmKeyName(up) ?? ""));   // the star map's keys (stage 6b item 7)
             SaveScreenKeyUp(up.Keycode);
             _nameKeys.Up(SaveInput(up.Keycode));
             MainMenuKeyUp(up.Keycode);
@@ -1909,6 +1924,26 @@ public partial class Main : Node2D
             GetViewport().SetInputAsHandled();
             return;
         }
+        // The star map (stage 6b item 7) takes the keys while it's open, by UQM's menu.key (a key's first press; the text
+        // typed, its repeats too, for the search), but P or Pause outside the search, the host's pause. Under the host's
+        // pause it takes none (it waits, as the flight menus do), and keys go on to what's over it (a talk shown, the
+        // giving or rescue screen).
+        bool mapPause = k.Keycode is Key.P or Key.Pause && _host != null && _player.StarMap?.Screen.Searching != true;
+        if (_player.StarMapHasKeys && !mapPause)
+        {
+            if (!k.Echo)
+                _player.StarMapKeyDown(MenuKeyBindings.Of(UqmKeyName(k) ?? ""));
+            if (k.Unicode >= 32 && k.Unicode != 127)
+                _player.StarMapType(char.ConvertFromUtf32((int)k.Unicode));
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (_player.StarMapOpen && _player.HostPaused && !_player.StoryPaused && !mapPause && _player.Rescue is null
+                && _player.Trade is null)
+        {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         // P or Pause: the host pauses the game, or lifts the pause (stage 4a item 10); a guest's does nothing.
         if (k.Keycode is Key.P or Key.Pause && !k.Echo && _host != null)
         {
@@ -1944,6 +1979,37 @@ public partial class Main : Node2D
                 _taken.Take((long)k.Keycode);   // the key that chose Change Captain or Ship: held on, it types nothing
         }
     }
+
+    // A key's name as UQM's keyboard names it (libs/input/sdl/keynames.c), for menu.key's bindings
+    // (MenuKeyBindings: the star map's keys, stage 6b item 7); null for a key menu.key doesn't bind.
+    private static string? UqmKeyName(InputEventKey k) => k.Keycode switch
+    {
+        Key.Up => "Up",
+        Key.Down => "Down",
+        Key.Left => "Left",
+        Key.Right => "Right",
+        Key.Pageup => "PageUp",
+        Key.Pagedown => "PageDown",
+        Key.Home => "Home",
+        Key.End => "End",
+        Key.Enter => "Return",
+        Key.KpEnter => "Keypad-Enter",
+        Key.Ctrl when k.Location == KeyLocation.Right => "RightControl",
+        Key.Shift when k.Location == KeyLocation.Right => "RightShift",
+        Key.Alt => k.Location == KeyLocation.Right ? "RightAlt" : "LeftAlt",
+        Key.Space => "Space",
+        Key.Escape => "Escape",
+        Key.Delete => "Delete",
+        Key.Backspace => "Backspace",
+        Key.Slash => "/",
+        Key.F6 => "F6",
+        Key.Tab => "Tab",
+        >= Key.Kp0 and <= Key.Kp9 => $"Keypad-{(int)(k.Keycode - Key.Kp0)}",
+        Key.KpAdd => "Keypad-+",
+        Key.KpSubtract => "Keypad--",
+        Key.KpPeriod => "Keypad-.",
+        _ => null,
+    };
 
     // The menu key a key on the keyboard is (the port's menus' keys).
     private static MenuKey? MenuKeyOf(Key key) => key switch
@@ -2163,6 +2229,8 @@ public partial class Main : Node2D
         bool flight = screen is PlayerScreen.Hyperspace or PlayerScreen.System && player.FlightMenu is not null;
         _flightMenuView.MenuCovered = _givingView.Visible || _rescueView.Visible || player.GameMenu is not null;
         _flightMenuView.Visible = !Headless && _flightMenuView.Show(player, _systems.StoryRules) && flight;
+        // The star map over the space window while it's open (stage 6b item 7), in flight and orbit.
+        _starMapView.Visible = !Headless && player.StarMapOpen && screen is PlayerScreen.Hyperspace or PlayerScreen.System or PlayerScreen.Orbit;
         // The Manifest's Devices list, while it's open in orbit or from those menus. One that can't be drawn is closed.
         _devicesView.Visible = !Headless && !_rescueView.Visible && (screen == PlayerScreen.Orbit || flight) && _devicesView.Show(player);
         // The title, message and status boxes (stage 6b item 6), drawn from this player's ship; the status message
@@ -2252,6 +2320,7 @@ public partial class Main : Node2D
         {
             _reportView?.LetGo();   // the keys held come up elsewhere
             _sellingView?.LetGo();
+            _player?.StarMapLetGo();
             _down.Clear();
             _taken.Clear();
         }

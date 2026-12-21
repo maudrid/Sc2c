@@ -125,7 +125,7 @@ public class SpheresTests
     }
 
     [ContentFact]
-    public void AGuestsMapOpeningUpdatesTheirCopyOutsideQuasiSpaceOnlyAndNotWhenRefused()
+    public void AGuestsMapOpeningUpdatesTheirCopyOutsideQuasiSpaceOnlyAndNotTillAPauseLifts()
     {
         var host = NewHost();
         var world = host.World;
@@ -134,20 +134,24 @@ public class SpheresTests
         story.StartSphereTracking("ILWRATH_SHIP");
         story.SetFleet("ILWRATH_SHIP", story.Fleet("ILWRATH_SHIP") with { LocX = 300, LocY = 1500 });
         var started = new KnownSphere(1, 48, 1700);
-        // Refused (the host's pause): nothing updated.
+        // Held (the host's pause; reading (hz)): nothing updated meanwhile; taken as it lifts, then updated.
         world.SetHostPause(true);
-        Assert.Equal(StarMapRefusal.HostPaused, Opened(host));
+        Assert.Equal(StarMapRefusal.Held, Opened(host));
         Assert.Equal(started, story.KnownSphere("guest", "ILWRATH_SHIP"));
         world.SetHostPause(false);
+        host.Step(ShipInput.None);
+        var first = new KnownSphere(story.Fleet("ILWRATH_SHIP").ActualStrength, 300, 1500);
+        Assert.Equal(first, story.KnownSphere("guest", "ILWRATH_SHIP"));
+        story.SetFleet("ILWRATH_SHIP", story.Fleet("ILWRATH_SHIP") with { LocX = 400, LocY = 1400 });
         // In QuasiSpace: taken, nothing updated (pstarmap.c:1598).
         world.PutInQuasiSpace("guest", 6134, 5860);
         Assert.Equal(StarMapRefusal.None, Opened(host));
-        Assert.Equal(started, story.KnownSphere("guest", "ILWRATH_SHIP"));
+        Assert.Equal(first, story.KnownSphere("guest", "ILWRATH_SHIP"));
         // Back in hyperspace: updated, the host's copy left.
         ToHyperspace(host, "guest");
         long before = story.SpheresVersion;
         Assert.Equal(StarMapRefusal.None, Opened(host));
-        var now = new KnownSphere(story.Fleet("ILWRATH_SHIP").ActualStrength, 300, 1500);
+        var now = new KnownSphere(story.Fleet("ILWRATH_SHIP").ActualStrength, 400, 1400);
         Assert.Equal(now, story.KnownSphere("guest", "ILWRATH_SHIP"));
         Assert.Equal(started, story.KnownSphere("host", "ILWRATH_SHIP"));
         Assert.True(story.SpheresVersion > before);
