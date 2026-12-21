@@ -322,7 +322,9 @@ public sealed class ContentPackage : IDisposable
     /// the music if it's preferred, then the voices if speech is on, each
     /// only if its package is there. Speech is used only with the voices
     /// loaded (UQM's <c>usingSpeech</c>). Both are opened (and checked)
-    /// before either is loaded, so one that's refused leaves neither loaded.
+    /// before either is loaded, and neither may be loaded already, so one
+    /// that's refused (or already loaded) leaves neither newly loaded; both
+    /// are disposed then.
     /// </summary>
     public AddonsLoaded LoadAddons(AddonOptions options)
     {
