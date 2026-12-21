@@ -15,6 +15,19 @@ using Crateris.Core.World;
 
 namespace Crateris.Core.Session;
 
+/// <summary>Where a key going down goes while the star map is open (<see cref="PlayerSession.StarMapKeyFor"/>).</summary>
+public enum StarMapKey
+{
+    /// <summary>The game's, as with the map closed (the host's pause, or what's over the map).</summary>
+    Game,
+
+    /// <summary>The map's (<see cref="PlayerSession.StarMapKeyDown"/>, <see cref="PlayerSession.StarMapType"/>).</summary>
+    Map,
+
+    /// <summary>Nowhere: the map waits under the host's pause, and nothing under it gets the key.</summary>
+    Nowhere,
+}
+
 /// <summary>
 /// The autopilot on the client (stage 6b item 2): the star map's messages
 /// to the host (the map's opening and closing, the autopilot set or
@@ -72,11 +85,44 @@ public sealed partial class PlayerSession
             _map!.Screen.Input.KeyDown(bound);
     }
 
-    /// <summary>A key comes up (taken whenever the map is open, so a key let go under a pause isn't left held).</summary>
+    /// <summary>
+    /// A key comes up: taken whether the map is open or not (UQM's input
+    /// sees every key come up), so a key let go under a pause, or the one
+    /// that closed the map let go after it, isn't left held for the next
+    /// opening (QuasiSpace's map doesn't flush the keys as it opens: review
+    /// round 1).
+    /// </summary>
     public void StarMapKeyUp(MenuKeys bound)
     {
-        if (StarMapOpen && bound != MenuKeys.None)
-            _map!.Screen.Input.KeyUp(bound);
+        if (_map is { } map && bound != MenuKeys.None)
+            map.Screen.Input.KeyUp(bound);
+    }
+
+    /// <summary>
+    /// What the open map does with a key going down in the game (stage 6b
+    /// item 7; review round 1 moved it here from the view to test it):
+    /// <paramref name="pauseKey"/> is P or Pause, <paramref name="host"/>
+    /// whether this is the host's game. P or Pause is the host's pause
+    /// (<see cref="StarMapKey.Game"/>) outside the search, and always while
+    /// the host's pause is on (so it can always be lifted, the search open
+    /// or not); otherwise the map takes the key while it has the keys
+    /// (<see cref="StarMapHasKeys"/>), and under the host's pause alone
+    /// (nothing over the map: no story pause, talk, giving or rescue screen)
+    /// the key goes nowhere (<see cref="StarMapKey.Nowhere"/>: the map
+    /// waits, as the flight menus do, and the menu or ship under it get
+    /// none); else it's the game's (what's over the map takes it).
+    /// </summary>
+    public StarMapKey StarMapKeyFor(bool pauseKey, bool host)
+    {
+        if (!StarMapOpen)
+            return StarMapKey.Game;
+        if (pauseKey && host && (HostPaused || _map!.Screen.Searching != true))
+            return StarMapKey.Game;
+        if (StarMapHasKeys)
+            return StarMapKey.Map;
+        if (HostPaused && !StoryPaused && !TalkShown && Rescue is null && Trade is null)
+            return StarMapKey.Nowhere;
+        return StarMapKey.Game;
     }
 
     /// <summary>Text typed on the map (the search's).</summary>
@@ -86,12 +132,8 @@ public sealed partial class PlayerSession
             _map!.Screen.Input.Type(text);
     }
 
-    /// <summary>The keys held come up elsewhere (the window losing the focus): none is left held on the map.</summary>
-    public void StarMapLetGo()
-    {
-        if (StarMapOpen)
-            _map!.Screen.Input.Flush();
-    }
+    /// <summary>The keys held come up elsewhere (the window losing the focus): none is left held on the map, open or not.</summary>
+    public void StarMapLetGo() => _map?.Screen.Input.Flush();
 
     // The menus' Starmap (planets.c's, hyper.c's and solarsys.c's STARMAP): the map opens over the menu, the host told
     // (OpenStarMap: the spheres' walk made), the model opened on the ship's place, autopilot, space and portal.

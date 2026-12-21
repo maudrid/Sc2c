@@ -205,8 +205,7 @@ public class AutopilotOrderTests
         Assert.Empty(world.HeldStarMap);
         Assert.Contains("guest's star map, held through the pause, taken: the star map closed", log);
 
-        // Under a story pause: a closing with none held isn't taken out of turn either, and a message held after a
-        // pause lifts can't overtake those held: each waits for the one before it.
+        // Under a story pause the same, taken as it ends (review round 1).
         world.PutInOrbit("guest", Sol, Earth, Luna);
         Assert.Equal(StarMapRefusal.None, Send(host, StarMapMessage.Clear));
         Assert.Equal(StarMapRefusal.None, Send(host, StarMapMessage.Opened));
@@ -214,9 +213,35 @@ public class AutopilotOrderTests
         Assert.Equal(StarMapRefusal.Held, Send(host, StarMapMessage.Set(ToX, ToY)));
         Assert.Equal(StarMapRefusal.Held, Send(host, StarMapMessage.Closed));
         Assert.Equal(2, world.HeldStarMap.Count);
+        host.Step(ShipInput.None);
         Assert.Equal(Activity.Orbit, ship.Activity);
+        Assert.Null(ship.Flight.Autopilot);
+        for (int i = 0; i < TimeSkip.FadeFrames + 50 && world.Pause is not null; ++i)
+            host.Step(ShipInput.None);
+        Assert.Null(world.Pause);
+        host.Step(ShipInput.None);
+        Assert.Empty(world.HeldStarMap);
+        Assert.Equal((ToX, ToY), ship.Flight.Autopilot);
+        Assert.Equal(Activity.InnerSystem, ship.Activity);
+
+        // One that comes as the pause has lifted but before the held ones are taken waits its turn behind them.
+        world.PutInOrbit("guest", Sol, Earth, Luna);
+        Assert.Equal(StarMapRefusal.None, Send(host, StarMapMessage.Clear));
+        Assert.True(world.SetHostPause(true));
+        Assert.Equal(StarMapRefusal.Held, Send(host, StarMapMessage.Opened));
+        Assert.Equal(StarMapRefusal.Held, Send(host, StarMapMessage.Set(ToX, ToY)));
+        world.SetHostPause(false);
+        Assert.Equal(StarMapRefusal.Held, Send(host, StarMapMessage.Closed));
+        Assert.Equal(Activity.Orbit, ship.Activity);
+        host.Step(ShipInput.None);
+        Assert.Empty(world.HeldStarMap);
+        Assert.Equal(Activity.InnerSystem, ship.Activity);
 
         // A player who leaves: theirs dropped, never taken.
+        world.PutInOrbit("guest", Sol, Earth, Luna);
+        Assert.True(world.SetHostPause(true));
+        Assert.Equal(StarMapRefusal.Held, Send(host, StarMapMessage.Opened));
+        Assert.Single(world.HeldStarMap);
         world.Leave("guest");
         Assert.Empty(world.HeldStarMap);
     }

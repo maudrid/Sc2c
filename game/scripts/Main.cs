@@ -1877,6 +1877,10 @@ public partial class Main : Node2D
         // Held since it went down into the about screen or the report (its Esc mustn't leave orbit).
         if (!_taken.Pass((long)k.Keycode, k.Echo))
         {
+            // A key the star map took, held: its repeats still type in the map's search (the text typed as the
+            // system gives it), and do nothing once the map has closed (review round 1).
+            if (_player?.StarMapHasKeys == true && k.Unicode >= 32 && k.Unicode != 127)
+                _player.StarMapType(char.ConvertFromUtf32((int)k.Unicode));
             GetViewport().SetInputAsHandled();
             return;
         }
@@ -1925,24 +1929,26 @@ public partial class Main : Node2D
             return;
         }
         // The star map (stage 6b item 7) takes the keys while it's open, by UQM's menu.key (a key's first press; the text
-        // typed, its repeats too, for the search), but P or Pause outside the search, the host's pause. Under the host's
-        // pause it takes none (it waits, as the flight menus do), and keys go on to what's over it (a talk shown, the
-        // giving or rescue screen).
-        bool mapPause = k.Keycode is Key.P or Key.Pause && _host != null && _player.StarMap?.Screen.Searching != true;
-        if (_player.StarMapHasKeys && !mapPause)
+        // typed, its repeats too, for the search), but P or Pause outside the search or under the host's pause (the
+        // host's pause). Under the host's pause it takes none (it waits, as the flight menus do), and keys go on to
+        // what's over it (a talk shown, the giving or rescue screen). A key it takes is taken from the game till it
+        // comes up, so its repeats don't reach what's under the map once it closes (review round 1: Space closing a
+        // map opened from orbit, then repeating into the orbit menu's Starmap).
+        switch (_player.StarMapKeyFor(k.Keycode is Key.P or Key.Pause, _host != null))
         {
-            if (!k.Echo)
-                _player.StarMapKeyDown(MenuKeyBindings.Of(UqmKeyName(k) ?? ""));
-            if (k.Unicode >= 32 && k.Unicode != 127)
-                _player.StarMapType(char.ConvertFromUtf32((int)k.Unicode));
-            GetViewport().SetInputAsHandled();
-            return;
-        }
-        if (_player.StarMapOpen && _player.HostPaused && !_player.StoryPaused && !mapPause && _player.Rescue is null
-                && _player.Trade is null)
-        {
-            GetViewport().SetInputAsHandled();
-            return;
+            case StarMapKey.Map:
+                if (!k.Echo)
+                {
+                    _player.StarMapKeyDown(MenuKeyBindings.Of(UqmKeyName(k) ?? ""));
+                    _taken.Take((long)k.Keycode);
+                }
+                if (k.Unicode >= 32 && k.Unicode != 127)
+                    _player.StarMapType(char.ConvertFromUtf32((int)k.Unicode));
+                GetViewport().SetInputAsHandled();
+                return;
+            case StarMapKey.Nowhere:
+                GetViewport().SetInputAsHandled();
+                return;
         }
         // P or Pause: the host pauses the game, or lifts the pause (stage 4a item 10); a guest's does nothing.
         if (k.Keycode is Key.P or Key.Pause && !k.Echo && _host != null)

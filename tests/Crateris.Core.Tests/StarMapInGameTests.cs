@@ -512,6 +512,120 @@ public class StarMapInGameTests
         Assert.True(me.StarMapOpen);
     }
 
+    [ContentFact]
+    public void AKeyLetGoAfterTheMapClosedIsntLeftHeldForAQuasiSpaceOpening()
+    {
+        // Review round 1: the Escape that closes the map comes up after it has closed; QuasiSpace's map doesn't flush
+        // the keys as it opens (UpdateMap isn't run), so a key-up dropped would leave Cancel held, closing the next
+        // map; a movement key held through an abort, the cursor drifting.
+        var world = GuestInHyperspace();
+        var me = Session(world, "guest");
+        me.PressMenu(MenuKey.Cancel);
+        me.PressMenu(MenuKey.Select);
+        for (int i = 0; i < 200 && me.StarMap!.Walking; ++i)
+            Run(world, me);
+        me.StarMapKeyDown(Key("Escape"));
+        Run(world, me);
+        Assert.False(me.StarMapOpen);
+        me.StarMapKeyUp(Key("Escape"));
+        Run(world, me, 3);
+        world.PutInQuasiSpace("guest", 5000, 5100);
+        Run(world, me, 3);
+        me.PressMenu(MenuKey.Cancel);
+        me.PressMenu(MenuKey.Select);
+        Assert.True(me.StarMapOpen);
+        Assert.False(me.StarMap!.Walking);
+        Run(world, me, 48);   // two seconds: past the repeat's every wait
+        Assert.True(me.StarMapOpen);
+        // A key held as the ship leaves (the abort), let go after: the next QuasiSpace map's cursor stays put.
+        me.StarMapKeyDown(Key("Right"));
+        Run(world, me);
+        world.PutInSystem("guest", SolStar);
+        Run(world, me);
+        Assert.False(me.StarMapOpen);
+        me.StarMapKeyUp(Key("Right"));
+        world.PutInHyperspace("guest");
+        Run(world, me, 100);
+        world.PutInQuasiSpace("guest", 5000, 5100);
+        Run(world, me, 3);
+        me.PressMenu(MenuKey.Cancel);
+        me.PressMenu(MenuKey.Select);
+        Assert.True(me.StarMapOpen);
+        Run(world, me);
+        var at = me.StarMap!.Screen.Cursor;   // the first turn's (snapped to the star there)
+        Run(world, me, 24);
+        Assert.True(me.StarMapOpen);
+        Assert.Equal(at, me.StarMap!.Screen.Cursor);
+    }
+
+    [ContentFact]
+    public void PAndPauseAreTheHostsPauseOutsideTheSearchAndAlwaysUnderThePauseAndKeysGoNowhereUnderIt()
+    {
+        var world = GuestInHyperspace();
+        var me = Session(world, "guest");
+        Assert.Equal(StarMapKey.Game, me.StarMapKeyFor(pauseKey: true, host: true));   // no map
+        me.PressMenu(MenuKey.Cancel);
+        me.PressMenu(MenuKey.Select);
+        for (int i = 0; i < 200 && me.StarMap!.Walking; ++i)
+            Run(world, me);
+        Run(world, me);
+        Assert.Equal(StarMapKey.Map, me.StarMapKeyFor(pauseKey: false, host: true));
+        Assert.Equal(StarMapKey.Game, me.StarMapKeyFor(pauseKey: true, host: true));    // the host's pause
+        Assert.Equal(StarMapKey.Map, me.StarMapKeyFor(pauseKey: true, host: false));    // a guest's P: the map's
+        // In the search, P is typed.
+        Tap(world, me, "/");
+        Assert.True(me.StarMap!.Screen.Searching);
+        Assert.Equal(StarMapKey.Map, me.StarMapKeyFor(pauseKey: true, host: true));
+        // Under the host's pause: P or Pause lifts it, search or not (review round 1: else nothing could), and the
+        // other keys go nowhere.
+        Assert.True(world.SetHostPause(true));
+        Run(world, me);
+        Assert.Equal(StarMapKey.Game, me.StarMapKeyFor(pauseKey: true, host: true));
+        Assert.Equal(StarMapKey.Nowhere, me.StarMapKeyFor(pauseKey: false, host: true));
+        Assert.Equal(StarMapKey.Nowhere, me.StarMapKeyFor(pauseKey: true, host: false));
+        // Under a story pause: what's over the map has them.
+        world.SetHostPause(false);
+        Assert.NotNull(world.StartStoryPause(world.Host, "a test's skip", 1));
+        Run(world, me);
+        Assert.Equal(StarMapKey.Game, me.StarMapKeyFor(pauseKey: false, host: true));
+    }
+
+    [ContentFact]
+    public void ContainersAndBattlesAreOnTheMapAtTheirPlacesBattlesOnlyOutsideQuasiSpace()
+    {
+        var names = Loaded.Value.Names;
+        var sol = Stars.Value.Stars[SolStar];
+        var snap = new WorldSnapshot(1, 2155, 2, 17, Array.Empty<ShipSnapshot>(),
+            Containers: new[]
+            {
+                new ContainerSnapshot(1, "Ann", null, null, 40000, 50000, 2),
+                new ContainerSnapshot(2, "Bob", SolStar, 2, 100, 200, 1),
+                new ContainerSnapshot(3, "Cid", null, null, 40000, 50000, 0, Quasi: true),
+            },
+            Markers: new[]
+            {
+                new BattleMarkerSnapshot(7, null, null, 30000, 20000, "ilwrath"),
+                new BattleMarkerSnapshot(8, SolStar, null, 10, 20, "spathi"),
+            });
+        string Race(string ship) => ship == "ilwrath" ? "Ilwrath" : "Spathi";
+        var hyper = StarMapTargets.Of(snap, "me", false, Stars.Value, names.Cluster, Race);
+        Assert.Equal(new[] { "container:1", "container:2", "battle:7", "battle:8" }, hyper.Select(t => t.Key));
+        Assert.Equal(new StarMapTarget("container:1", StarMapTargetKind.Container, "Ann's container", null,
+            Uqm.Units.LogXToUniverse(40000), Uqm.Units.LogYToUniverse(50000)), hyper[0]);
+        Assert.Equal(new StarMapTarget("container:2", StarMapTargetKind.Container, $"Bob's container: {names.Cluster(sol)}", null,
+            sol.X, sol.Y), hyper[1]);
+        Assert.Equal(new StarMapTarget("battle:7", StarMapTargetKind.Battle, "battle: Ilwrath", null,
+            Uqm.Units.LogXToUniverse(30000), Uqm.Units.LogYToUniverse(20000)), hyper[2]);
+        Assert.Equal(new StarMapTarget("battle:8", StarMapTargetKind.Battle, $"battle: Spathi: {names.Cluster(sol)}", null,
+            sol.X, sol.Y), hyper[3]);
+        // Without the race names: the ship's id.
+        Assert.Equal("battle: ilwrath", StarMapTargets.Of(snap, "me", false, Stars.Value, names.Cluster)[2].Label);
+        // QuasiSpace's map: its own container alone, no battles.
+        var quasi = StarMapTargets.Of(snap, "me", true, Stars.Value, names.Cluster, Race);
+        var only = Assert.Single(quasi);
+        Assert.Equal(("container:3", "Cid's container"), (only.Key, only.Label));
+    }
+
     // ------------------------------------------------------------ the script
 
     [Fact]
