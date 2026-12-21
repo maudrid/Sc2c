@@ -288,6 +288,15 @@ public class AddonPackageTests
                 Assert.Empty(p.Addons);
                 Assert.Equal("base/nav/orbit.mod", p.Resource("music.orbit3").Value);
             }
+            // The voices already loaded: LoadAddons refuses before loading the music, so nothing new is loaded.
+            using (var p = ContentPackage.Open(basePath, null))
+            {
+                p.Load(AddonPackage.Open(voice, "3dovoice", null));
+                Assert.Contains("already loaded", Assert.Throws<ContentPackageException>(
+                    () => p.LoadAddons(new AddonOptions(music, true, voice, true, CheckOfficial: false))).Message);
+                Assert.Equal(new[] { "3dovoice" }, p.Addons.Select(a => a.Name));
+                Assert.False(p.Resources.ContainsKey("music.credits"));
+            }
             // The voices there but speech off.
             using (var p = Open(new AddonOptions(music, true, voice, false), out var loaded))
             {

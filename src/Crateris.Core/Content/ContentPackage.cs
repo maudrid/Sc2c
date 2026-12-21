@@ -333,6 +333,12 @@ public sealed class ContentPackage : IDisposable
                 music = AddonPackage.Open(m, OfficialPackages.Music, options.CheckOfficial);
             if (options.Speech && options.VoicePackage is { } v && File.Exists(v))
                 voice = AddonPackage.Open(v, OfficialPackages.Voice, options.CheckOfficial);
+            // As Load refuses one already loaded: checked for both before either is.
+            foreach (var addon in new[] { music, voice })
+            {
+                if (addon is not null && _addons.Any(a => a.Name == addon.Name))
+                    throw new ContentPackageException($"the add-on {addon.Name} is already loaded");
+            }
         }
         catch
         {
