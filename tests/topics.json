@@ -67,6 +67,9 @@
     },
     "fleet": {
       "weight": 1
+    },
+    "audio": {
+      "weight": 3
     }
   }
 }

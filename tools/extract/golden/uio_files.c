@@ -64,14 +64,18 @@ LengthResFile (uio_Stream *fp)
 	return (size_t) length;
 }
 
-/* No timestamp files: the base content has none. */
+/* No timestamp files (the base content has none), unless a program asks
+ * for them (strings.c's voiced conversations): then _GetConversationData's
+ * timestamp file is opened by its path. */
+int uio_files_open_timestamps = 0;
+
 uio_Stream *
 uio_fopen (uio_DirHandle *dir, const char *path, const char *mode)
 {
 	(void) dir;
-	(void) path;
-	(void) mode;
-	return NULL;
+	if (!uio_files_open_timestamps)
+		return NULL;
+	return (uio_Stream *) fopen (path, mode);
 }
 
 int

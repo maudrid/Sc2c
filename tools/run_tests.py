@@ -27,7 +27,8 @@ runs each topic as a test run of its own, several at a time (-j), the
 heaviest first, and the "alone" topics after them, one by one.
 
 --changed picks topics with tests/topic-map.json, which --map makes (with
-CRATERIS_CONTENT set, and only if every test runs and passes): for each
+CRATERIS_CONTENT, CRATERIS_VOICE and CRATERIS_MUSIC set, and only if every
+test runs and passes): for each
 topic, the source files its tests ran (measured with coverage), the
 files declaring the types its tests and that code name, the files
 declaring the enum values and constants that code uses (compiled in, so
@@ -43,8 +44,9 @@ as changed: an old map runs more topics, never too few, and
 --map brings it back to the fewest. TopicTests always runs. Every topic
 is the check before calling work done.
 
-Tests that need the UQM content read it from CRATERIS_CONTENT, as with
-dotnet test. Exits non-zero if any test fails, printing what failed.
+Tests that need the UQM content read it from CRATERIS_CONTENT, and the
+3DO add-ons from CRATERIS_VOICE and CRATERIS_MUSIC, as with dotnet test.
+Exits non-zero if any test fails, printing what failed.
 """
 
 import argparse
@@ -209,8 +211,10 @@ def coverage_files(topic, out_dir):
 
 
 def make_map(topics, fingerprints):
-    if not os.environ.get("CRATERIS_CONTENT"):
-        sys.exit("set CRATERIS_CONTENT: without the content its tests are skipped and the map would miss what they run")
+    for variable, what in (("CRATERIS_CONTENT", "the content"), ("CRATERIS_VOICE", "the voice add-on"),
+                           ("CRATERIS_MUSIC", "the music add-on")):
+        if not os.environ.get(variable):
+            sys.exit(f"set {variable}: without {what} its tests are skipped and the map would miss what they run")
     declares, names, inlined = source_index()
     golden = {os.path.basename(p)[:-5] for p in glob.glob(os.path.join(REPO, "tests", "golden", "*.json"))}
     by_topic = {}

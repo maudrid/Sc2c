@@ -1366,6 +1366,147 @@ def record_conversations(uqm, exe, package):
     return data
 
 
+# Voiced conversations written for this test (not UQM content): a text, the
+# voice folder its resource names (None: none; "" an empty one, as in
+# FILE::TIMESTAMPS), and its timestamp file (None: none named; MISSING: one
+# named that isn't there). Every case has at least as many timestamp
+# lines as headers that start entries, as UQM reads an uninitialised
+# buffer when the file runs out (the port drops the timestamps then), and
+# none has a name whose line ends before the character after it (UQM
+# reads past the line then; the port takes none).
+MISSING = object()
+VOICE_CASES = [
+    ("voiced", b"#(A) a-000.ogg\nalpha\n#(B) a-001.ogg\nbeta\n#(C) a-002.ogg\ngamma\n",
+     "addons/v/a/", b"#(A) 100,200\n#(B) \n#(C) 300\n"),
+    ("crlf", b"#(A) a.ogg\r\nalpha\r\n#(B) b.ogg\r\nbeta\r\n", "v/", b"#(A) 1,2\r\n#(B) 3\r\n"),
+    ("spaces_and_tabs_after_the_name", b"#(A) a.ogg\na\n", "v/", b"#(A) \t  \t5,6 \n"),
+    ("a_line_for_another_name_drops_them_all", b"#(A) a.ogg\na\n#(B) b.ogg\nb\n#(C) c.ogg\nc\n",
+     "v/", b"#(A) 1\n#(X) 2\n#(C) 3\n"),
+    ("a_line_without_a_hash_drops_them_all", b"#(A)\na\n#(B)\nb\n", "v/", b"#(A) 1\n(B) 2\n"),
+    ("the_name_found_inside_another", b"#(A)\na\n#(B)\nb\n", "v/", b"#(BA) 7\n#(BB) 8,9\n"),
+    ("the_name_found_before_its_parenthesis", b"#(A)\na\n", "v/", b"#(AB) 7\n"),
+    # (A '#' line that ends at its newline is an entry named "\n", whose
+    # timestamps UQM reads from past the line's end, so none is here.)
+    ("lines_without_a_header_take_no_line", b"before\n#(A)\na\n#(B)\nb\n#()", "v/",
+     b"#(A) 1\n#(B) 2\n"),
+    ("a_long_line_is_read_in_pieces", b"#(A)\na\n#(B)\nb\n", "v/",
+     b"#(A) " + b"1," * 600 + b"2\n#(B) 3\n"),
+    ("more_lines_than_headers", b"#(A)\na\n", "v/", b"#(A) 4\n#(B) 5\n#(C) 6\n"),
+    ("no_voice_folder", b"#(A) a.ogg\na\n", "", b"#(A) 9\n"),
+    ("a_voice_folder_without_timestamps", b"#(A) a.ogg\na\n#(B)\nb\n", "addons/v/", None),
+    ("a_missing_timestamp_file", b"#(A) a.ogg\na\n", "v/", MISSING),
+    ("only_empty_timestamps", b"#(A)\na\n#(B)\nb\n", "v/", b"#(A)\n#(B)   \n"),
+    ("a_nul_ends_a_line", b"#(A)\na\n#(B)\nb\n", "v/", b"#(A) 1\x002\n#(B\x00) 3\n"),
+    ("the_last_line_without_a_newline", b"#(A)\na\n#(B)\nb", "v/", b"#(A) 1\n#(B) 2"),
+    ("odd_fields", b"#(A)\na\n#(B)\nb\n#(C)\nc\n", "v/",
+     b"#(A) ,5,,6\n#(B) x,-3,+4, 7 ,0,4294967297\n#(C) 12abc,99999999999999999999999\n"),
+]
+
+
+def record_voice_cases(uqm, exe):
+    with tempfile.TemporaryDirectory() as tmp:
+        args = []
+        for i, (_, text, folder, stamps) in enumerate(VOICE_CASES):
+            local = os.path.join(tmp, f"{i}.txt")
+            with open(local, "wb") as f:
+                f.write(text)
+            value = local
+            if folder is not None:
+                value += ":" + folder
+            if stamps is MISSING:
+                value += ":" + os.path.join(tmp, f"{i}-missing.ts")
+            elif stamps is not None:
+                ts = os.path.join(tmp, f"{i}.ts")
+                with open(ts, "wb") as f:
+                    f.write(stamps)
+                value += ":" + ts
+            args.append(value)
+        out = subprocess.run([exe, "voiced", *args], capture_output=True, text=True, check=True).stdout
+        tables = json.loads(out)
+    data = header(uqm, ["tools/extract/golden/strings.c", "tools/extract/golden/uio_files.c",
+                        "src/libs/strings/getstr.c"], [
+        "Voiced conversations written for this test (VOICE_CASES in "
+        "tools/extract/golden_uqm.py, not UQM content), as UQM's own "
+        "_GetConversationData reads a CONVERSATION resource's value, "
+        "FILE[:VOICE FOLDER[:TIMESTAMP FILE]]. text and timestamps are the "
+        "files in hex (timestamps null: none named; \"missing\": a file "
+        "named that isn't there), folder the voice folder (null: none). "
+        "has_clips and has_timestamps are the table's HAS_SOUND_CLIPS and "
+        "HAS_TIMESTAMP; each entry is [name, clip path or null, timestamps "
+        "or null] in hex, as GetStringSoundClip and GetStringTimeStamp "
+        "give them.",
+    ])
+    data["cases"] = [
+        {"name": name, "text": text.hex(), "folder": folder,
+         "timestamps": "missing" if stamps is MISSING else None if stamps is None else stamps.hex(),
+         "has_clips": table[0], "has_timestamps": table[1], "entries": table[2]}
+        for (name, text, folder, stamps), table in zip(VOICE_CASES, tables)]
+    return data
+
+
+VOICE_SHA256 = "9edbf51d77d8b533399c5f3afb549314a8210d7aab71ca2c51b4f24832337a45"
+
+
+def record_voiced_conversations(uqm, exe, package, voice):
+    """Every CONVERSATION resource of the official voice add-on's index, as
+    UQM's own _GetConversationData reads it with the add-on loaded (its
+    text, voice folder and timestamps; the text from wherever the
+    resource names it): per conversation its flags, entry count and
+    hashes of its names, clip paths and timestamps (the timestamps are
+    content; the names and clips are ids, kept as hashes for size)."""
+    import hashlib
+    import zipfile
+    for path, sha in ((package, CONTENT_SHA256), (voice, VOICE_SHA256)):
+        with open(path, "rb") as f:
+            if hashlib.sha256(f.read()).hexdigest() != sha:
+                sys.exit(f"{path} isn't the official UQM 0.8.0 package it should be")
+    with zipfile.ZipFile(package) as base, zipfile.ZipFile(voice) as addon, \
+            tempfile.TemporaryDirectory() as tmp:
+        # The files where UQM sees them: the base's at their paths, the
+        # add-on's under addons/ (where UQM mounts the add-ons' zips).
+        for name in base.namelist():
+            if name.startswith("base/comm/") and name.endswith(".txt"):
+                base.extract(name, tmp)
+        addon.extractall(os.path.join(tmp, "addons"))
+        index_file = os.path.join(tmp, "3dovoice.rmp")
+        with open(index_file, "wb") as f:
+            f.write(addon.read("3dovoice/3dovoice.rmp"))
+        entries = [(key, value) for key, (kind, value)
+                   in read_resource_index(exe, index_file).items() if kind == "CONVERSATION"]
+        out = subprocess.run([exe, "voiced", *[v for _, v in entries]], capture_output=True,
+                             text=True, check=True, cwd=tmp).stdout
+        tables = json.loads(out)
+
+    def digest(values):
+        return hashlib.sha256("\n".join("" if v is None else bytes.fromhex(v).decode("utf-8")
+                                         for v in values).encode("utf-8")).hexdigest()
+
+    result = {}
+    for (key, value), (has_clips, has_stamps, table) in zip(entries, tables):
+        result[key] = {
+            "value": value, "has_clips": has_clips, "has_timestamps": has_stamps,
+            "entries": len(table),
+            "clips": sum(1 for e in table if e[1] is not None),
+            "timestamped": sum(1 for e in table if e[2] is not None),
+            "names_sha256": digest(e[0] for e in table),
+            "clips_sha256": digest(e[1] for e in table),
+            "timestamps_sha256": digest(e[2] for e in table)}
+    data = header(uqm, ["tools/extract/golden/strings.c", "tools/extract/golden/uio_files.c",
+                        "src/libs/strings/getstr.c"], [
+        "Every conversation (CONVERSATION resource) of the official UQM "
+        f"0.8.0 voice add-on's index (SHA-256 {VOICE_SHA256}), over the "
+        f"official content (SHA-256 {CONTENT_SHA256}), as UQM's own "
+        "_GetConversationData reads it with the add-on loaded. Per "
+        "resource: its value, HAS_SOUND_CLIPS and HAS_TIMESTAMP, the "
+        "entries, how many have a clip and timestamps, and the SHA-256 of "
+        "its names, clip paths and timestamps, each joined by newlines "
+        "(an empty line for none). The timestamps are content (CC BY-NC-SA "
+        "2.5), so only hashes are here.",
+    ])
+    data["conversations"] = result
+    return data
+
+
 def read_string_tables(exe, package, keep=lambda key: True):
     """The STRTAB resources of the official content package whose ids
     pass keep, as UQM's own _GetStringData reads them: {id: (path,
@@ -13304,6 +13445,9 @@ def main():
     ap.add_argument("--content", help="the official uqm-0.8.0-content.uqm; "
                     "with it, also record what UQM reads from the content "
                     "(as hashes)")
+    ap.add_argument("--voice", help="the official uqm-0.8.0-voice.uqm; with "
+                    "--content, also record the voiced conversations (as "
+                    "hashes)")
     ap.add_argument("--only", help="record only these, comma-separated: "
                     "a file's name without .json (planet-surfaces, "
                     "planetside and contact for the files those write)")
@@ -13432,6 +13576,7 @@ def main():
                 ("clock-events", lambda: record_clock(uqm, clock)),
                 ("string-numbering", lambda: record_string_numbering(uqm, strings)),
                 ("conversation-cases", lambda: record_conversation_cases(uqm, strings)),
+                ("conversation-voice-cases", lambda: record_voice_cases(uqm, strings)),
                 ("string-table-cases", lambda: record_string_table_cases(uqm, strings)),
                 ("resource-index-cases", lambda: record_resource_index_cases(uqm, strings))]
         if args.content:
@@ -13473,6 +13618,9 @@ def main():
                      ("lander-creatures", lambda: record_lander_creatures(uqm, lander, strings, images, args.content)),
                      ("lander-hazards", lambda: record_lander_hazards(uqm, lander, strings, images, args.content)),
                      ("lander-drawing", lambda: record_lander_drawing(uqm, lander, strings, images, args.content))]
+        if args.content and args.voice:
+            jobs += [("conversations-voiced", lambda: record_voiced_conversations(uqm, strings, args.content,
+                                                                                  args.voice))]
         only = set(args.only.split(",")) if args.only else None
         if only and only - {name for name, _ in jobs}:
             sys.exit(f"no such recording: {', '.join(sorted(only - {name for name, _ in jobs}))}")

@@ -32,6 +32,13 @@
  *                          voice clip's name (null without one), each in
  *                          hex. Linked with stringhashtable.c for its name
  *                          index; its file calls go to the C library.
+ *   strings voiced RESOURCE...
+ *                          each conversation as _GetConversationData reads
+ *                          a CONVERSATION resource's value, FILE[:CLIPS
+ *                          [:TIMESTAMPS]], with its timestamp file opened:
+ *                          [has clips, has timestamps, entries], each entry
+ *                          [name, clip path or null, timestamps or null],
+ *                          each in hex.
  */
 
 #include "libs/strings/strintrn.h"
@@ -87,6 +94,55 @@ print_conversations (int argc, char *argv[])
 			printf ("]");
 		}
 		printf ("]");
+	}
+	printf ("]\n");
+	return 0;
+}
+
+extern int uio_files_open_timestamps;
+
+static void
+print_entry_string (STRING_TABLE table, int flag, int index)
+{
+	if ((table->flags & flag) && table->strings[index].length > 0)
+		print_hex (table->strings[index].data, table->strings[index].length - 1);
+	else
+		printf ("null");
+}
+
+static int
+print_voiced (int argc, char *argv[])
+{
+	int a;
+	uio_files_open_timestamps = 1;
+	printf ("[");
+	for (a = 2; a < argc; ++a)
+	{
+		RESOURCE_DATA res;
+		STRING_TABLE table;
+		int i, n, clips;
+
+		res.ptr = NULL;
+		_GetConversationData (argv[a], &res);
+		table = (STRING_TABLE) res.ptr;
+		n = table ? table->size : 0;
+		printf ("%s[%s, %s, [", a > 2 ? ",\n" : "",
+				table && (table->flags & HAS_SOUND_CLIPS) ? "true" : "false",
+				table && (table->flags & HAS_TIMESTAMP) ? "true" : "false");
+		/* size entries each: texts, names, then clips (with any), then timestamps (with any). */
+		clips = table && (table->flags & HAS_SOUND_CLIPS) ? 1 : 0;
+		for (i = 0; i < n; ++i)
+		{
+			STRING_TABLE_ENTRY_DESC *name = &table->strings[n + i];
+			printf ("%s[", i ? ", " : "");
+			print_hex (name->data, name->length > 0 ? name->length - 1 : 0);
+			printf (", ");
+			print_entry_string (table, HAS_SOUND_CLIPS, 2 * n + i);
+			printf (", ");
+			print_entry_string (table, HAS_TIMESTAMP, (2 + clips) * n + i);
+			printf ("]");
+		}
+		printf ("]]");
 	}
 	printf ("]\n");
 	return 0;
@@ -197,6 +253,8 @@ main (int argc, char *argv[])
 		return print_index (argv[2]);
 	if (argc > 1 && strcmp (argv[1], "conversation") == 0)
 		return print_conversations (argc, argv);
+	if (argc > 1 && strcmp (argv[1], "voiced") == 0)
+		return print_voiced (argc, argv);
 	if (argc > 1 && strcmp (argv[1], "bintab") == 0)
 	{	/* binary tables (BINTAB), as _GetBinaryTableData reads them */
 		load = _GetBinaryTableData;

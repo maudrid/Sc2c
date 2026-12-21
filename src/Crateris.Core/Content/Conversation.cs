@@ -1,8 +1,8 @@
 // Attack on Crateris
 // Copyright (C) 2026 Attack on Crateris contributors.
 // Follows The Ur-Quan Masters 0.8.0 (src/libs/strings/getstr.c
-// _GetConversationData), Copyright Paul Reiche, Fred Ford and Toys for
-// Bob, Inc. 1992-2002.
+// _GetConversationData, src/libs/sound/trackplayer.c GetTimeStamps),
+// Copyright Paul Reiche, Fred Ford and Toys for Bob, Inc. 1992-2002.
 //
 // This program is free software; you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -13,16 +13,18 @@ using System.Text;
 
 namespace Crateris.Core.Content;
 
-/// <summary>One entry of a conversation: its name (the script's phrase id), its text, and its voice clip's file name, if any.</summary>
+/// <summary>One entry of a conversation: its name (the script's phrase id), its text, its voice clip's file name, if any, and its timestamps.</summary>
 public sealed class ConversationEntry
 {
     private readonly byte[] _text;
 
-    internal ConversationEntry(string name, byte[] text, string? clip)
+    internal ConversationEntry(string name, byte[] text, string? clip, string? clipPath, string? timeStamps)
     {
         Name = name;
         _text = text;
         Clip = clip;
+        ClipPath = clipPath;
+        TimeStamps = timeStamps;
     }
 
     /// <summary>The name in its <c>#(NAME)</c> header: an alien's line in capitals, a player's phrase in lower case.</summary>
@@ -34,8 +36,23 @@ public sealed class ConversationEntry
     /// <summary>The text (UTF-8, without the NUL).</summary>
     public string Text => _text.Length == 0 ? "" : Encoding.UTF8.GetString(_text, 0, _text.Length - 1);
 
-    /// <summary>The voice clip named after the header (<c>commander-000.ogg</c>); no voices are played yet.</summary>
+    /// <summary>The voice clip named after the header (<c>commander-000.ogg</c>).</summary>
     public string? Clip { get; }
+
+    /// <summary>
+    /// The clip's path as UQM keeps it: the conversation's voice folder
+    /// (<c>addons/3dovoice/commander/</c>, with the voices loaded) and the
+    /// clip's name, or the name alone with no voice folder; null with no clip.
+    /// </summary>
+    public string? ClipPath { get; }
+
+    /// <summary>
+    /// The entry's timestamps as UQM keeps them (<c>"3304,3255\n"</c>: the
+    /// rest of its line in the timestamp file, from the first character
+    /// that isn't a space, tab or line end); null with none, as
+    /// <c>GetStringTimeStamp</c> gives it. <see cref="Conversation.ParseTimeStamps"/> reads them.
+    /// </summary>
+    public string? TimeStamps { get; }
 }
 
 /// <summary>
@@ -66,6 +83,16 @@ public sealed class Conversation
 
     public int Count => _entries.Length;
 
+    /// <summary>The voice clips' folder (the CONVERSATION resource's second part), or null with none.</summary>
+    public string? VoiceFolder { get; private init; }
+
+    /// <summary>
+    /// Whether it has timestamps (UQM's HAS_TIMESTAMP): a timestamp file
+    /// was read, it matched every header (else UQM drops them all), and
+    /// some entry has some.
+    /// </summary>
+    public bool HasTimeStamps { get; private init; }
+
     public ConversationEntry this[int index] => _entries[index];
 
     public IReadOnlyList<ConversationEntry> Entries => _entries;
@@ -83,12 +110,28 @@ public sealed class Conversation
     /// added to the current entry up to any NUL in them (lines before the
     /// first entry are dropped). Newlines and carriage returns at the end of
     /// each entry are trimmed. Reading stops at <see cref="MaxStrings"/>.
+    ///
+    /// With a <paramref name="voiceFolder"/>, each clip's path is the
+    /// folder and the clip's name. With <paramref name="timeStamps"/> (a
+    /// timestamp file's bytes), each header that starts an entry reads the
+    /// file's next line (as fgets reads it); a line that starts with '#'
+    /// and has the entry's name in it (the first place it's found, as
+    /// strstr finds it, up to any NUL) gives the entry what follows the
+    /// name and one more character (even past a NUL), from the first
+    /// character that isn't a space, tab or line end, up to a NUL or the
+    /// line's end (none if nothing is left, or if that place is past the
+    /// line, where UQM reads past it). Any other line, or none left (where
+    /// UQM reads an uninitialised buffer), drops every timestamp, and no
+    /// more lines are read.
     /// </summary>
-    public static Conversation Parse(ReadOnlySpan<byte> data)
+    public static Conversation Parse(ReadOnlySpan<byte> data, string? voiceFolder = null, byte[]? timeStamps = null)
     {
         var names = new List<string>();
         var clips = new List<string?>();
         var texts = new List<List<byte>?>();
+        var stamps = new List<string?>();
+        bool readingStamps = timeStamps is not null;
+        int stampPos = 0;
         int pos = 0;
         while (pos < data.Length)
         {
@@ -115,6 +158,20 @@ public sealed class Conversation
                     Trim(texts[^1]);
                 names.Add(Encoding.UTF8.GetString(name.Value.Span));
                 texts.Add(null);
+                string? stamp = null;
+                if (readingStamps)
+                {
+                    if (TimeStampOf(timeStamps!, ref stampPos, name.Value.Span, out stamp))
+                    {
+                        stamps.Add(stamp);
+                    }
+                    else
+                    {
+                        // Invalid timestamp data: all of it dropped, none read again.
+                        readingStamps = false;
+                        stamps.Clear();
+                    }
+                }
                 // ts = strtok (NULL, " \t\r\n)");
                 var clip = Token(line, ref at, " \t\r\n)"u8);
                 clips.Add(clip is { } c ? Encoding.UTF8.GetString(c.Span) : null);
@@ -131,8 +188,115 @@ public sealed class Conversation
         }
         if (texts.Count > 0)
             Trim(texts[^1]);
+        // HAS_TIMESTAMP: the stamps were read to the end and some entry has some.
+        bool hasStamps = readingStamps && stamps.Any(t => t is not null);
         return new Conversation(names.Select((n, i) =>
-            new ConversationEntry(n, texts[i]?.ToArray() ?? Array.Empty<byte>(), clips[i])).ToArray());
+            new ConversationEntry(n, texts[i]?.ToArray() ?? Array.Empty<byte>(), clips[i],
+                clips[i] is { } c ? (voiceFolder ?? "") + c : null,
+                hasStamps ? stamps[i] : null)).ToArray())
+        {
+            VoiceFolder = voiceFolder,
+            HasTimeStamps = hasStamps,
+        };
+    }
+
+    // One header's line of the timestamp file (the "now lets check for
+    // timestamp data" block): false if it's invalid or there's none left.
+    private static bool TimeStampOf(byte[] file, ref int pos, ReadOnlySpan<byte> name, out string? stamp)
+    {
+        stamp = null;
+        if (pos >= file.Length)
+            return false;   // UQM reads an uninitialised buffer: taken as invalid
+        // uio_fgets (TimeStampLine, sizeof (TimeStampLine), timestamp_fp):
+        // the buffer holds the piece read, then a NUL.
+        int max = Math.Min(LineBuffer - 1, file.Length - pos);
+        int nl = Array.IndexOf(file, (byte)'\n', pos, max);
+        int take = nl >= 0 ? nl - pos + 1 : max;
+        ReadOnlySpan<byte> buffer = file.AsSpan(pos, take);
+        pos += take;
+        if (buffer[0] != '#')
+            return false;
+        // tsptr = strstr (TimeStampLine, name), over the C string (to a NUL).
+        int nul = buffer.IndexOf((byte)0);
+        int at = (nul >= 0 ? buffer[..nul] : buffer).IndexOf(name);
+        if (at < 0)
+            return false;
+        // tsptr += strlen (name) + 1: it may pass a NUL in the line, and
+        // reads on in the buffer; at the buffer's end it's the NUL fgets
+        // put there (past it UQM reads what the buffer held before: taken
+        // as nothing).
+        int p = at + name.Length + 1;
+        if (p >= buffer.Length)
+            return true;
+        // Past spaces, tabs and line ends; then to the next NUL.
+        while (p < buffer.Length && buffer[p] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
+            ++p;
+        var rest = buffer[p..];
+        int end = rest.IndexOf((byte)0);
+        if (end >= 0)
+            rest = rest[..end];
+        if (rest.Length > 0)
+            stamp = Encoding.UTF8.GetString(rest);
+        return true;
+    }
+
+    /// <summary>
+    /// An entry's timestamps as numbers, as <c>GetTimeStamps</c>
+    /// (<c>trackplayer.c</c>) reads them: fields between commas and line
+    /// ends, each read as strtoul reads it (leading spaces, a sign, the
+    /// digits; anything else ends it) and kept as a 32-bit value unless 0.
+    /// A string that starts with a comma or line end has none.
+    /// </summary>
+    public static int[] ParseTimeStamps(string? timeStamps)
+    {
+        if (timeStamps is null)
+            return Array.Empty<int>();
+        var values = new List<int>();
+        int i = 0, n = timeStamps.Length;
+        static bool Delimiter(char c) => c is ',' or '\r' or '\n';
+        while (i < n && !Delimiter(timeStamps[i]))
+        {
+            int end = i;
+            while (end < n && !Delimiter(timeStamps[end]))
+                ++end;
+            uint value = StrToUl(timeStamps.AsSpan(i, end - i));
+            if (value != 0)
+                values.Add(unchecked((int)value));
+            i = end;
+            while (i < n && Delimiter(timeStamps[i]))
+                ++i;
+        }
+        return values.ToArray();
+    }
+
+    // strtoul (s, NULL, 10) into a uint32: spaces, a sign, digits (saturating
+    // at the unsigned long's top), negated if '-'; the low 32 bits.
+    private static uint StrToUl(ReadOnlySpan<char> s)
+    {
+        int i = 0;
+        while (i < s.Length && s[i] is ' ' or '\t' or '\n' or '\v' or '\f' or '\r')
+            ++i;
+        bool negative = false;
+        if (i < s.Length && s[i] is '+' or '-')
+        {
+            negative = s[i] == '-';
+            ++i;
+        }
+        ulong value = 0;
+        bool overflow = false;
+        for (; i < s.Length && s[i] is >= '0' and <= '9'; ++i)
+        {
+            ulong digit = (ulong)(s[i] - '0');
+            if (value > (ulong.MaxValue - digit) / 10)
+                overflow = true;
+            else
+                value = value * 10 + digit;
+        }
+        if (overflow)
+            return uint.MaxValue;   // ULONG_MAX, its low 32 bits (the sign isn't applied)
+        if (negative)
+            value = unchecked(0 - value);
+        return unchecked((uint)value);
     }
 
     /// <summary>
@@ -163,14 +327,27 @@ public sealed class Conversation
             s.RemoveAt(s.Count - 2);
     }
 
-    /// <summary>Reads a CONVERSATION resource from the content package (the base content's, which names no voice folder).</summary>
+    /// <summary>
+    /// Reads a CONVERSATION resource (<c>file[:voice folder[:timestamps]]</c>,
+    /// split at its first two ':'s as <c>_GetConversationData</c> splits it).
+    /// The text is always the base content's (stage 6 question 28: the
+    /// voice add-on's own text for six races, reworded to match their
+    /// recordings, isn't shown); the voice folder and the timestamps are
+    /// the resource's as the add-ons leave it (with the voices loaded, the
+    /// voice add-on's). A timestamp file that isn't there gives none, as
+    /// UQM's <c>uio_fopen</c> failing does.
+    /// </summary>
     public static Conversation Load(ContentPackage package, string resourceId)
     {
         var entry = package.Resource(resourceId);
         if (entry.Type != "CONVERSATION")
             throw new ContentPackageException($"{resourceId} is {entry.Type}, not a conversation");
-        // CONVERSATION:file[:voice folder[:timestamps]]; the base content gives only the file.
-        string file = entry.Value.Split(':')[0];
-        return Parse(package.ReadFile(file));
+        string[] parts = entry.Value.Split(':', 3);
+        string file = package.BaseResources.TryGetValue(resourceId, out var baseEntry) && baseEntry.Type == "CONVERSATION"
+            ? baseEntry.Value.Split(':')[0]
+            : parts[0];
+        string? folder = parts.Length > 1 ? parts[1] : null;
+        byte[]? stamps = parts.Length > 2 && package.HasFile(parts[2]) ? package.ReadFile(parts[2]) : null;
+        return Parse(package.ReadFile(file), folder, stamps);
     }
 }

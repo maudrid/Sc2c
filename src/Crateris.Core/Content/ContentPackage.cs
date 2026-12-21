@@ -112,13 +112,112 @@ public sealed class ContentPackageException : Exception
 }
 
 /// <summary>
+/// A package file opened for reading: one zip, kept open, its files by
+/// path. Opening it checks its SHA-256 when one is expected, with one
+/// open file for both the check and the reading, so what is read is what
+/// was checked. Its files can be read from any thread (they take turns).
+/// </summary>
+internal sealed class PackageZip : IDisposable
+{
+    private readonly ZipArchive _zip;
+    private readonly Dictionary<string, ZipArchiveEntry> _files;
+
+    private PackageZip(string path, ZipArchive zip)
+    {
+        Path = path;
+        _zip = zip;
+        _files = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
+        foreach (var e in zip.Entries)
+        {
+            if (!e.FullName.EndsWith('/'))
+                _files[e.FullName] = e;
+        }
+    }
+
+    public string Path { get; }
+
+    public IEnumerable<string> Files => _files.Keys;
+
+    /// <summary>
+    /// Opens a package file; with <paramref name="expectedSha256"/> it must
+    /// match it, else it isn't <paramref name="what"/> ("the official UQM
+    /// 0.8.0 content").
+    /// </summary>
+    public static PackageZip Open(string path, string? expectedSha256, string what)
+    {
+        if (!File.Exists(path))
+            throw new ContentPackageException($"{path} doesn't exist");
+        FileStream stream;
+        try
+        {
+            stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Not readable (its permissions, a disk error): said as any other bad package (audit finding F40).
+            throw new ContentPackageException($"{path} can't be read: {e.Message}", e);
+        }
+        try
+        {
+            if (expectedSha256 is not null)
+            {
+                string actual = Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+                if (!string.Equals(actual, expectedSha256, StringComparison.OrdinalIgnoreCase))
+                    throw new ContentPackageException(
+                        $"{path} isn't {what} (SHA-256 {actual}, expected {expectedSha256})");
+                stream.Position = 0;
+            }
+            return new PackageZip(path, new ZipArchive(stream, ZipArchiveMode.Read));
+        }
+        catch (InvalidDataException e)
+        {
+            stream.Dispose();
+            throw new ContentPackageException($"{path} isn't a zip file: {e.Message}", e);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            stream.Dispose();
+            throw new ContentPackageException($"{path} can't be read: {e.Message}", e);
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
+    }
+
+    public bool HasFile(string path) => _files.ContainsKey(path);
+
+    /// <summary>A file's bytes; null if there's none at that path.</summary>
+    public byte[]? TryRead(string path)
+    {
+        if (!_files.TryGetValue(path, out var entry))
+            return null;
+        // The package is one open file, so reads take turns.
+        lock (_zip)
+        {
+            using var s = entry.Open();
+            using var m = new MemoryStream((int)entry.Length);
+            s.CopyTo(m);
+            return m.ToArray();
+        }
+    }
+
+    public void Dispose() => _zip.Dispose();
+}
+
+/// <summary>
 /// The UQM 0.8.0 content package (<c>uqm-0.8.0-content.uqm</c>, a zip),
 /// read in place as UQM reads it, never unpacked or changed. Opening it
 /// checks its SHA-256 against the official release's, so the engine only
 /// uses the official content (<c>docs/design.md</c>, "First-run content
 /// download"). Files are named by their path in the package
 /// (<c>base/gamestrings.txt</c>) or found through the resource index
-/// (<c>uqm.rmp</c>). Not thread-safe.
+/// (<c>uqm.rmp</c>). Add-ons (<see cref="AddonPackage"/>: the 3DO music and
+/// voices) can be loaded on top, as UQM's <c>loadAddon</c> loads them: their
+/// index entries replace the base's with the same id, and their files are
+/// read at <c>addons/NAME/...</c>, where UQM mounts them. Not thread-safe
+/// (but files can be read from any thread).
 ///
 /// The file stays open while the package is in use; it can be renamed or
 /// deleted meanwhile but not written to. Code that replaces the package
@@ -141,33 +240,37 @@ public sealed class ContentPackage : IDisposable
     /// <summary>The resource index inside the package.</summary>
     public const string IndexFile = "uqm.rmp";
 
-    private readonly ZipArchive _zip;
-    private readonly Dictionary<string, ZipArchiveEntry> _files;
+    private readonly PackageZip _zip;
+    private readonly Dictionary<string, ResourceEntry> _resources;
+    private readonly List<AddonPackage> _addons = new();
 
-    private ContentPackage(string path, ZipArchive zip)
+    private ContentPackage(PackageZip zip)
     {
-        Path = path;
         _zip = zip;
-        _files = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
-        foreach (var e in zip.Entries)
-        {
-            if (!e.FullName.EndsWith('/'))
-                _files[e.FullName] = e;
-        }
-        if (!_files.TryGetValue(IndexFile, out var index))
-            throw new ContentPackageException($"{path} has no {IndexFile}: not a UQM content package");
-        using var reader = new StreamReader(index.Open());
-        Resources = ResourceIndex.Parse(reader.ReadToEnd());
+        var index = zip.TryRead(IndexFile)
+            ?? throw new ContentPackageException($"{zip.Path} has no {IndexFile}: not a UQM content package");
+        using var reader = new StreamReader(new MemoryStream(index));
+        BaseResources = ResourceIndex.Parse(reader.ReadToEnd());
+        _resources = new Dictionary<string, ResourceEntry>(BaseResources, StringComparer.Ordinal);
     }
 
     /// <summary>Where the package file is.</summary>
-    public string Path { get; }
+    public string Path => _zip.Path;
 
-    /// <summary>The package's resource index (<c>uqm.rmp</c>), by id.</summary>
-    public IReadOnlyDictionary<string, ResourceEntry> Resources { get; }
+    /// <summary>
+    /// The resource index, by id: the package's (<c>uqm.rmp</c>) with the
+    /// loaded add-ons' entries over it.
+    /// </summary>
+    public IReadOnlyDictionary<string, ResourceEntry> Resources => _resources;
 
-    /// <summary>The paths of the files in the package.</summary>
-    public IEnumerable<string> Files => _files.Keys;
+    /// <summary>The package's own resource index (<c>uqm.rmp</c>), without the add-ons'.</summary>
+    public IReadOnlyDictionary<string, ResourceEntry> BaseResources { get; }
+
+    /// <summary>The add-ons loaded, in the order they were.</summary>
+    public IReadOnlyList<AddonPackage> Addons => _addons;
+
+    /// <summary>The paths of the files in the package (not the add-ons': <see cref="AddonPackage.Files"/>).</summary>
+    public IEnumerable<string> Files => _zip.Files;
 
     /// <summary>
     /// Opens a package. With <paramref name="expectedSha256"/> (the official
@@ -176,45 +279,14 @@ public sealed class ContentPackage : IDisposable
     /// </summary>
     public static ContentPackage Open(string path, string? expectedSha256 = OfficialSha256)
     {
-        if (!File.Exists(path))
-            throw new ContentPackageException($"{path} doesn't exist");
-        // One open file for both the check and the reading, so what is read
-        // is what was checked.
-        FileStream stream;
+        var zip = PackageZip.Open(path, expectedSha256, "the official UQM 0.8.0 content");
         try
         {
-            stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // Not readable (its permissions, a disk error): said as any other bad package (audit finding F40).
-            throw new ContentPackageException($"{path} can't be read: {e.Message}", e);
-        }
-        try
-        {
-            if (expectedSha256 is not null)
-            {
-                string actual = Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
-                if (!string.Equals(actual, expectedSha256, StringComparison.OrdinalIgnoreCase))
-                    throw new ContentPackageException(
-                        $"{path} isn't the official UQM 0.8.0 content (SHA-256 {actual}, expected {expectedSha256})");
-                stream.Position = 0;
-            }
-            return new ContentPackage(path, new ZipArchive(stream, ZipArchiveMode.Read));
-        }
-        catch (InvalidDataException e)
-        {
-            stream.Dispose();
-            throw new ContentPackageException($"{path} isn't a zip file: {e.Message}", e);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            stream.Dispose();
-            throw new ContentPackageException($"{path} can't be read: {e.Message}", e);
+            return new ContentPackage(zip);
         }
         catch
         {
-            stream.Dispose();
+            zip.Dispose();
             throw;
         }
     }
@@ -226,22 +298,67 @@ public sealed class ContentPackage : IDisposable
         return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
     }
 
-    /// <summary>Whether the package holds a file at this path.</summary>
-    public bool HasFile(string path) => _files.ContainsKey(path);
+    /// <summary>
+    /// Loads an add-on as UQM's <c>loadAddon</c> does: its index entries
+    /// replace any with the same id (the base's, or an add-on's loaded
+    /// before), and its files are read at <c>addons/NAME/...</c>. The
+    /// package owns it from then on and disposes it with itself. An add-on
+    /// of a name already loaded is refused.
+    /// </summary>
+    public void Load(AddonPackage addon)
+    {
+        if (_addons.Any(a => a.Name == addon.Name))
+            throw new ContentPackageException($"the add-on {addon.Name} is already loaded");
+        _addons.Add(addon);
+        foreach (var (id, entry) in addon.Resources)
+            _resources[id] = entry;
+    }
 
-    /// <summary>A file's bytes, by its path in the package; safe from any thread. A missing file is a <see cref="ContentPackageException"/>.</summary>
+    /// <summary>
+    /// Loads the 3DO add-ons as UQM's <c>LoadKernel</c> does (<c>setup.c</c>):
+    /// the music if it's preferred, then the voices if speech is on, each
+    /// only if its package is there. Speech is used only with the voices
+    /// loaded (UQM's <c>usingSpeech</c>).
+    /// </summary>
+    public AddonsLoaded LoadAddons(AddonOptions options)
+    {
+        bool music = false, speech = false;
+        if (options.Prefer3doMusic && options.MusicPackage is { } m && File.Exists(m))
+        {
+            Load(AddonPackage.Open(m, OfficialPackages.Music, options.CheckOfficial));
+            music = true;
+        }
+        if (options.Speech && options.VoicePackage is { } v && File.Exists(v))
+        {
+            Load(AddonPackage.Open(v, OfficialPackages.Voice, options.CheckOfficial));
+            speech = true;
+        }
+        return new AddonsLoaded(music, speech);
+    }
+
+    /// <summary>Whether the package (or a loaded add-on, at <c>addons/NAME/...</c>) holds a file at this path.</summary>
+    public bool HasFile(string path) =>
+        AddonOf(path) is { } addon ? addon.HasFile(path) : _zip.HasFile(path);
+
+    /// <summary>A file's bytes, by its path (an add-on's at <c>addons/NAME/...</c>); safe from any thread. A missing file is a <see cref="ContentPackageException"/>.</summary>
     public byte[] ReadFile(string path)
     {
-        if (!_files.TryGetValue(path, out var entry))
-            throw new ContentPackageException($"{Path} has no file {path}");
-        // The package is one open file, so reads take turns.
-        lock (_zip)
+        var bytes = AddonOf(path) is { } addon ? addon.TryRead(path) : _zip.TryRead(path);
+        return bytes ?? throw new ContentPackageException($"{Path} has no file {path}");
+    }
+
+    // UQM mounts each add-on's zip at addons/, so a path under addons/NAME/
+    // is the add-on NAME's (when it's loaded).
+    private AddonPackage? AddonOf(string path)
+    {
+        if (!path.StartsWith(AddonPackage.MountFolder, StringComparison.Ordinal))
+            return null;
+        foreach (var a in _addons)
         {
-            using var s = entry.Open();
-            using var m = new MemoryStream((int)entry.Length);
-            s.CopyTo(m);
-            return m.ToArray();
+            if (path.Length > a.Prefix.Length && path.StartsWith(a.Prefix, StringComparison.Ordinal))
+                return a;
         }
+        return null;
     }
 
     /// <summary>A resource's entry, by id. A missing resource is a <see cref="ContentPackageException"/>.</summary>
@@ -251,5 +368,23 @@ public sealed class ContentPackage : IDisposable
     /// <summary>The bytes of a resource that names a file (STRTAB, BINTAB, GFXRES's list and so on).</summary>
     public byte[] ReadResource(string id) => ReadFile(Resource(id).Value);
 
-    public void Dispose() => _zip.Dispose();
+    public void Dispose()
+    {
+        foreach (var a in _addons)
+            a.Dispose();
+        _zip.Dispose();
+    }
 }
+
+/// <summary>
+/// Which of the 3DO add-ons to load (<see cref="ContentPackage.LoadAddons"/>):
+/// their package files (null or missing: not there) and the player's
+/// options, the 3DO music preference (UQM's <c>opt3doMusic</c>, on by
+/// default) and speech (<c>optSpeech</c>). <see cref="CheckOfficial"/> off
+/// only for packages tests make themselves.
+/// </summary>
+public sealed record AddonOptions(string? MusicPackage, bool Prefer3doMusic, string? VoicePackage, bool Speech,
+    bool CheckOfficial = true);
+
+/// <summary>What <see cref="ContentPackage.LoadAddons"/> loaded: the 3DO music, and the voices (speech is used).</summary>
+public readonly record struct AddonsLoaded(bool Music, bool Speech);
