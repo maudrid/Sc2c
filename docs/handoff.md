@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-12-21. 6b item 8 (the radar) is built, on the owner's go-ahead for item 8 alone (`a4362ea` and the commit after it); review round 1's four findings are fixed (the encounters kept through a star's entry spin, two stale docs, the portals' span tested), round 2's two test gaps filled (`2f826b2`: crossings sent no hyperspace group, the spin's groups pinned to the touch), and round 3 is next. Its Progress row in `docs/plans/stage-6.md` has what was built, readings (ih)-(ij), the recording, the hand mutations and the checks. One decision waits on the owner (the port's menu keys, below). Item 7 (the map in the game) is done and reported.
+**Last updated:** 2026-12-21. 6b item 8 (the radar) is done and reported, on the owner's go-ahead for item 8 alone: reviewed in three rounds (round 1's four findings fixed, one bug: the encounters dropped through a star's entry spin; round 2's two test gaps filled; round 3 finding nothing). Item 9 (the docs) waits on the owner's word, and one decision waits on the owner (the port's menu keys, below). Its Progress row in `docs/plans/stage-6.md` has what was built, readings (ih)-(ij), the recording, the hand mutations, the checks and the rounds.
 
 ## Where things are
 
@@ -43,7 +43,7 @@ The owner's order (2026-12-19): the fixes, then 6b item 2, then 6b item 3.
 
 Done (2026-12-19): endgame item 9's round-5 findings (`5ba0cb9`, reviewed once: nothing held up) and the flaky reload check (`b940072`, `abdddcb`, `b3e32fb`: the reload loads the save without its encounters; a bad `--join` address checked to end within 48 frames of saying so), reviewed in three rounds, the third finding nothing.
 
-**Next: 6b item 8's review round 3** (on round 2's tests), then more rounds until one finds nothing, then report it; item 9 (the docs) on the owner's word only; and the owner's answer on the port's menu keys (*Decisions waiting*). Items 6 and 7 are done and reported.
+**Next: 6b item 9** (the docs), on the owner's word only; and the owner's answer on the port's menu keys (*Decisions waiting*). Items 6, 7 and 8 are done and reported (item 8: `a4362ea` and the commits after it, to `58ae743`).
 
 6a is complete (items 1-9, each reviewed until a round found nothing, and reported; their Progress rows have the rounds and readings). 6b item 1 (the autopilot on the host) is done (`8409bfc`, `e7e2979`, save version 21), reviewed in four rounds and reported. The endgame plan's eleven items are built and reported. Stage 6 (`docs/plans/stage-6.md`: the menus, the star map and radar, audio, Super Melee) is named in `docs/design.md`'s build order; the visual-fidelity pass stays after it (don't start a plan unasked).
 
