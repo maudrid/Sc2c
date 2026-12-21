@@ -62,7 +62,7 @@ public enum JoinResult
 /// made with, as drawn, <see cref="SpawnedPortal.Shown"/>; 0 for none; its
 /// place in hyperspace, universe units). Autopilot: the ship's autopilot's
 /// point (stage 6b item 2, protocol 53: <see cref="Hyperspace.HyperFlight.Autopilot"/>),
-/// or none, for its player's AUTO-PILOT words and later their map.
+/// or none, for its player's AUTO-PILOT words and their star map (stage 6b item 7).
 /// Clients generate systems themselves from the star number.
 /// </summary>
 public sealed record ShipSnapshot(
