@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-12-22. 6c item 1 (the add-ons and the sound data, M) is built, on the owner's go-ahead of 2026-12-21 for the rest of stage 6, and its review round 1's findings are fixed (`cb51594`: the Ogg end granule, `DecodeAll`'s buffer, an empty music file, `LoadAddons` all or nothing, five test gaps, the `--map` docs); round 2 is next. Its Progress row in `docs/plans/stage-6.md` has what was built, readings (ik)-(iq), the tests, the checks, the mutations and round 1. One decision waits on the owner (the port's menu keys, below).
+**Last updated:** 2026-12-22. 6c item 1 (the add-ons and the sound data, M) is built, on the owner's go-ahead of 2026-12-21 for the rest of stage 6, and its review round 1's findings are fixed (`cb51594`: the Ogg end granule, `DecodeAll`'s buffer, an empty music file, `LoadAddons` all or nothing, five test gaps, the `--map` docs), round 2's (`4ebfe17`: a test count in round 1's note, `LoadAddons` refusing an add-on already loaded before loading either), and round 3 found only these two handoff lines stale (fixed in the commit after `55edc5c`); round 4 and the full set are next. Its Progress row in `docs/plans/stage-6.md` has what was built, readings (ik)-(iq), the tests, the checks, the mutations and rounds 1-3. One decision waits on the owner (the port's menu keys, below).
 
 ## Where things are
 
@@ -39,7 +39,7 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Next step
 
-**Next: 6c item 1's review round 2** (the add-ons and the sound data, M; built at `6c03fbc`, round 1's fixes `cb51594`): review rounds until one finds nothing, the full set after its fixes as an M item's, then report it and go on to 6c item 2 (the MOD decoder, L) and the rest of stage 6 in order, on the owner's go-ahead of 2026-12-21 (*Working agreements*). 6b is complete (items 1-9, each reviewed and reported). The owner's answer on the port's menu keys is still waiting (*Decisions waiting*).
+**Next: 6c item 1's review round 4** (the add-ons and the sound data, M; built at `6c03fbc`, round 1's fixes `cb51594`, round 2's `4ebfe17`, round 3's the handoff): review rounds until one finds nothing, the full set after its fixes as an M item's, then report it and go on to 6c item 2 (the MOD decoder, L) and the rest of stage 6 in order, on the owner's go-ahead of 2026-12-21 (*Working agreements*). 6b is complete (items 1-9, each reviewed and reported). The owner's answer on the port's menu keys is still waiting (*Decisions waiting*).
 
 6a (items 1-9) and 6b items 1-8 are done, each reviewed until a round found nothing (or five rounds) and reported; their Progress rows have the rounds and readings. Stage 6 (`docs/plans/stage-6.md`: the menus, the star map and radar, audio, Super Melee) is named in `docs/design.md`'s build order; the visual-fidelity pass stays after it (don't start a plan unasked).
 
