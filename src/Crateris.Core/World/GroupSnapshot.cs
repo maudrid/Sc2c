@@ -64,7 +64,8 @@ public sealed record GroupSnapshot(int Id, int? Star, int Race, int View, int X,
     /// <see cref="HyperEncounters.SpanY"/> universe units: ProcessEncounter
     /// draws each on the radar, and on the screen those within a screen of
     /// the ship, <see cref="HyperEncounters.ScreenX"/> and
-    /// <see cref="HyperEncounters.ScreenY"/>, not hidden); flying in a
+    /// <see cref="HyperEncounters.ScreenY"/>, not hidden), and while its
+    /// entry into a star plays, from where it touched the star; flying in a
     /// system, the groups in their view (the outer system or the inner
     /// system they're in); anywhere else (orbit, a talk, a battle, the
     /// starbase) none, as UQM draws none there. Empty for a player not in
@@ -93,14 +94,25 @@ public sealed record GroupSnapshot(int Id, int? Star, int Race, int View, int X,
         return seen is null ? Array.Empty<GroupSnapshot>() : seen;
     }
 
+    private static bool InSpan(GroupSnapshot g, int universeX, int universeY) =>
+        Math.Abs(Units.LogXToUniverse(g.X) - universeX) <= HyperEncounters.SpanX
+        && Math.Abs(Units.LogYToUniverse(g.Y) - universeY) <= HyperEncounters.SpanY;
+
     /// <summary>Whether a ship sees a group (<see cref="SeenBy"/>).</summary>
     public static bool Sees(ShipSnapshot me, GroupSnapshot g)
     {
         // Hyperspace's groups: not seen from QuasiSpace (stage 3c item 9), whose coordinates overlap hyperspace's.
         if (g.Star is null)
+        {
+            // A ship spinning into a star is in its system already (its place the star's), but still in hyperspace
+            // for the encounters (GameWorld.InHyperspace: UQM's flagship leaves on the spin's last frame), its
+            // screen and radar at the place it touched the star (stage 6b item 8's review round 1): it sees them
+            // from there.
+            if (me.Entry is { Crossing: false } entry)
+                return InSpan(g, Units.LogXToUniverse(entry.LogX), Units.LogYToUniverse(entry.LogY));
             return me.Activity == Activity.Hyperspace && me.SystemStar is null && !me.InQuasiSpace
-                   && Math.Abs(Units.LogXToUniverse(g.X) - me.UniverseX) <= HyperEncounters.SpanX
-                   && Math.Abs(Units.LogYToUniverse(g.Y) - me.UniverseY) <= HyperEncounters.SpanY;
+                   && InSpan(g, me.UniverseX, me.UniverseY);
+        }
         return me.Activity is Activity.OuterSystem or Activity.InnerSystem && me.SystemStar == g.Star
                && g.View == (me.InnerPlanet is int p ? p + 1 : 0);
     }

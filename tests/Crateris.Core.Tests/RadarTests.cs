@@ -243,4 +243,27 @@ public class RadarTests
         Assert.Equal(2, portals.Count);
         Assert.True(portals[0].X > portals[1].X);   // the Arilou's (x 438) first, right of the spawner's (x 410)
     }
+
+    /// <summary>
+    /// A portal is drawn only within SeedUniverse's span (hyper.c's
+    /// <c>sx &lt; 0 || sy &lt; 0 || sx &gt;= XOFFS &lt;&lt; 1 || sy &gt;= YOFFS &lt;&lt; 1</c>):
+    /// from XOFFS and YOFFS left of and above the ship, up to one short of
+    /// them right of and below it.
+    /// </summary>
+    [Fact]
+    public void APortalIsDrawnOnlyWithinTheSpan()
+    {
+        const short X = 5000, Y = 5000;
+        const int sx = Radar.SpanX, sy = Radar.SpanY;
+        var drawn = new (short, short)[] { (X - sx, Y), (X + sx - 1, Y), (X, Y - sy), (X, Y + sy - 1) };
+        var outside = new (short, short)[] { (X - sx - 1, Y), (X + sx, Y), (X, Y - sy - 1), (X, Y + sy), (X + 600, Y + 600) };
+        foreach (var p in drawn.Concat(outside))
+        {
+            var canvas = NewCanvas();
+            new Radar(Stars.Value).Draw(canvas, new RadarScene((X, Y), false, new[] { p },
+                Array.Empty<(short, short)>(), Array.Empty<RadarBlip>()));
+            var portals = canvas.Drawn.Where(d => d.Kind == UqmDrawKind.Stamp && d.Frame == Radar.PortalFrame).ToList();
+            Assert.True(portals.Count == (drawn.Contains(p) ? 1 : 0), $"the portal at {p}: {portals.Count} drawn");
+        }
+    }
 }

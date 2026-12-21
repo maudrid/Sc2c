@@ -9,6 +9,7 @@
 using System.Text.Json;
 using Crateris.Core.Data;
 using Crateris.Core.Hyperspace;
+using Crateris.Core.Net;
 using Crateris.Core.Story;
 using Crateris.Core.Systems;
 using Crateris.Core.World;
@@ -800,6 +801,44 @@ public class HyperEncounterTests
         Assert.False(GameWorld.InHyperspace(host));
         Assert.Equal(spunTo, e.KeptFor["h"]);
         Assert.Contains(e, world.Encounters!.List);
+    }
+
+    [ContentFact]
+    public void AShipSpinningIntoAStarIsSentTheGroupsRoundWhereItTouchedItAndHasThemOnItsRadar()
+    {
+        // Stage 6b item 8's review round 1: the ship is in its system's
+        // place from the contact on, but UQM draws the encounters on its
+        // radar (and screen) until the spin's last frame; the snapshot sent
+        // to it keeps them, seen from where it touched the star, as its
+        // screen and radar are.
+        var (world, e) = IntoAStar();
+        var map = Systems.Value.Map;
+        int frames = 0;
+        while (true)
+        {
+            var w = new WireWriter(16);
+            SnapshotCodec.Encode(w, world.Snapshot(), null, "h");
+            var sent = SnapshotCodec.Decode(w.Written.ToArray());
+            var me = sent.Ships.Single(s => s.Id == "h");
+            if (me.Entry is not { } entry)
+            {
+                // The spin over: in the system, no hyperspace group seen.
+                Assert.DoesNotContain(GroupSnapshot.SeenBy(sent, "h"), g => g.Star is null);
+                break;
+            }
+            Assert.NotNull(me.SystemStar);
+            Assert.True(GroupSnapshot.SeenBy(sent, "h").Any(g => g.Star is null && g.Id == e.SnapshotId),
+                $"frame {frames} of the spin: {sent.Groups?.Count ?? 0} groups sent, the group at {e.LogX}:{e.LogY}, touched at {entry.LogX}:{entry.LogY}");
+            var scene = Presentation.Radar.SceneOf(sent, "h", entry.LogX, entry.LogY, false, map, 0);
+            Assert.Equal(new[] { (Uqm.Units.LogXToUniverse(e.LogX), Uqm.Units.LogYToUniverse(e.LogY)) }, scene.Encounters);
+            // The guest, far off in hyperspace, isn't sent it.
+            Assert.DoesNotContain(GroupSnapshot.SeenBy(world.Snapshot(), "g"), g => g.Id == e.SnapshotId);
+            ++frames;
+            world.SubmitInput("h", world.Frame + 1, ShipInput.None);
+            world.SubmitInput("g", world.Frame + 1, ShipInput.None);
+            world.Step();
+        }
+        Assert.True(frames >= 18, $"{frames} frames of the spin");
     }
 
     [ContentFact]
