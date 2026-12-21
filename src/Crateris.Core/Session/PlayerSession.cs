@@ -2090,28 +2090,6 @@ public sealed partial class PlayerSession
             : Array.Empty<int>();
 
     /// <summary>
-    /// The status panel's fleet line (stage 3c item 3; the plan's question
-    /// 8: no star map in 3c; until 6b item 7 puts the map in the game): the
-    /// spheres tracked in this player's copy (<see cref="KnownSpheres"/>,
-    /// co-op rule 12) as their star map would show them once opened, at
-    /// their actual strength and centre (<see cref="Story.StorySnapshot.Spheres"/>),
-    /// in hyperspace's coordinates, as the ships' places are given
-    /// ("Spheres: Thraddash 150 at 253.5 : 835.8; ..."); one shrunk to
-    /// nothing left out; null with none, or no story yet.
-    /// </summary>
-    public string? FleetLine()
-    {
-        if (_systems.StoryRules is not { } rules || Snapshot?.Story is not { } story || KnownSpheres is not { } known)
-            return null;
-        var shown = known.Known.Where(k => k.Race < rules.Races.Count).Select(k => (k.Race, Actual: story.ActualOf(k.Race)))
-            .Where(x => x.Actual.Strength != 0).ToList();
-        if (shown.Count == 0)
-            return null;
-        return "Spheres: " + string.Join("; ", shown.Select(x =>
-            $"{World.Meeting.RaceName(rules.Races[x.Race])} {x.Actual.Strength} at {x.Actual.X / 10.0:0.0} : {x.Actual.Y / 10.0:0.0}"));
-    }
-
-    /// <summary>
     /// This player's known spheres as the host last sent them (co-op rule
     /// 12, stage 6b item 4: their own, sent only to them): the races tracked
     /// in their copy, each at the strength and centre their map last
@@ -2175,8 +2153,6 @@ public sealed partial class PlayerSession
                 foreach (var c in containers)
                     lines.Add($"  {c.OwnerName}'s container ({c.Devices} device{(c.Devices == 1 ? "" : "s")})  {Where(c)}");
             }
-            if (FleetLine() is { } fleets)
-                lines.Add(fleets);
         }
         if (Undocking)
         {

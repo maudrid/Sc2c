@@ -309,8 +309,14 @@ public class FleetMissionsTests
         }
     }
 
+    /// <summary>
+    /// The spheres known (stage 3c item 3's status panel line until 6b item
+    /// 7 put the map in the game, which retired it: the plan's question 25):
+    /// the map's walk goes to the actual spheres of the races tracked in
+    /// this player's copy, the story's, and the status panel lists none.
+    /// </summary>
     [Fact]
-    public void TheStatusPanelListsTheSpheresKnown()
+    public void TheMapsWalkGoesToTheSpheresKnownAndTheStatusPanelListsNone()
     {
         var (story, clock) = NewStory();
         story.AddPlayerSpheres("g1");
@@ -320,20 +326,24 @@ public class FleetMissionsTests
             Spheres: new[] { new PlayerSpheres("g1", story.KnownSpheres("g1").Select((k, i) => new RaceSphere(i, k.Strength, k.X, k.Y))
                 .Where(k => k.Strength != 0)) });
         me.Observe(Now(1));
-        Assert.Null(me.FleetLine());
-        Assert.DoesNotContain(me.StatusLines(), l => l.StartsWith("Spheres", StringComparison.Ordinal));
+        Assert.All(me.NewSphereWalk()!.Known, k => Assert.Equal(0, k.Strength));
         story.StartSphereTracking("THRADDASH_SHIP");
         story.StartSphereTracking("ARILOU_SHIP");
         AtOnce(story, clock, "ADVANCE_THRADD_MISSION");
         Days(story, clock, 7);
         me.Observe(Now(2));
-        // The races tracked in this player's copy, at their actual spheres (the story's).
+        // The races tracked in this player's copy, walked to their actual spheres (the story's).
         var t = story.Fleet("THRADDASH_SHIP");
-        string line = $"Spheres: Arilou 44 at 43.8 : 637.2; Thraddash 150 at {t.LocX / 10.0:0.0} : {t.LocY / 10.0:0.0}";
-        Assert.Equal(line, me.FleetLine());
-        Assert.Contains(line, me.StatusLines());
-        // Another player's copy isn't this one's: none of theirs listed.
+        var walk = me.NewSphereWalk()!;
+        while (walk.Frame(false) is not null)
+        {
+        }
+        Assert.Equal(new KnownSphere(150, t.LocX, t.LocY), walk.Known[Rules.RaceIndex("THRADDASH_SHIP")]);
+        Assert.Equal(new KnownSphere(44, 438, 6372), walk.Known[Rules.RaceIndex("ARILOU_SHIP")]);
+        Assert.Equal(2, walk.Known.Count(k => k.Strength != 0));
+        Assert.DoesNotContain(me.StatusLines(), l => l.StartsWith("Spheres", StringComparison.Ordinal));
+        // Another player's copy isn't this one's: none of theirs walked.
         me.Observe(Now(3) with { Spheres = new[] { new PlayerSpheres("g2", new[] { new RaceSphere(Rules.RaceIndex("ARILOU_SHIP"), 1, 1, 1) }) } });
-        Assert.Null(me.FleetLine());
+        Assert.All(me.NewSphereWalk()!.Known, k => Assert.Equal(0, k.Strength));
     }
 }
