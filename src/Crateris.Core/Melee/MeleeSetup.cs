@@ -32,7 +32,51 @@ public enum MeleeControl
 }
 
 /// <summary>One side of a melee's setup: who has it, and its team.</summary>
-public sealed record MeleeSide(MeleeControl Control, MeleeTeam Team);
+public sealed record MeleeSide(MeleeControl Control, MeleeTeam Team)
+{
+    /// <summary>A computer has it (PSYTRON_CONTROL).</summary>
+    public bool IsComputer => Control is MeleeControl.Standard or MeleeControl.Good or MeleeControl.Awesome;
+}
+
+/// <summary>A side by its place on the setup screen, numbered as UQM's setup numbers the teams (pMS->side), not as the battle numbers the players.</summary>
+public enum MeleePlace { Top, Bottom }
+
+/// <summary>
+/// One change to a melee's setup, as the setup screen makes them (UQM's
+/// Melee_LocalChange_*, and its netmelee's messages): what it changes and
+/// what to, so it can be sent, checked and done elsewhere.
+/// </summary>
+public abstract record MeleeEdit(MeleePlace Side)
+{
+    /// <summary>The setup with the change made (an equal one if it changes nothing).</summary>
+    public MeleeSetup Of(MeleeSetup setup) => setup.With(Side, Of(setup[Side]));
+
+    private protected abstract MeleeSide Of(MeleeSide side);
+
+    /// <summary>A slot's ship (<see cref="MeleeShip.None"/>: emptied).</summary>
+    public sealed record Ship(MeleePlace Side, int Slot, MeleeShip To) : MeleeEdit(Side)
+    {
+        private protected override MeleeSide Of(MeleeSide side) => side with { Team = side.Team.With(Slot, To) };
+    }
+
+    /// <summary>The team's name.</summary>
+    public sealed record Name(MeleePlace Side, string To) : MeleeEdit(Side)
+    {
+        private protected override MeleeSide Of(MeleeSide side) => side with { Team = side.Team.Named(To) };
+    }
+
+    /// <summary>The whole team: one loaded.</summary>
+    public sealed record Team(MeleePlace Side, MeleeTeam To) : MeleeEdit(Side)
+    {
+        private protected override MeleeSide Of(MeleeSide side) => side with { Team = To };
+    }
+
+    /// <summary>Who has the side.</summary>
+    public sealed record Control(MeleePlace Side, MeleeControl To) : MeleeEdit(Side)
+    {
+        private protected override MeleeSide Of(MeleeSide side) => side with { Control = To };
+    }
+}
 
 /// <summary>
 /// The setup screen's two sides (MeleeSetup and PlayerControl), by their
@@ -43,6 +87,10 @@ public sealed record MeleeSide(MeleeControl Control, MeleeTeam Team);
 /// </summary>
 public sealed record MeleeSetup(MeleeSide Top, MeleeSide Bottom)
 {
+    public MeleeSide this[MeleePlace place] => place == MeleePlace.Top ? Top : Bottom;
+
+    public MeleeSetup With(MeleePlace place, MeleeSide side) => place == MeleePlace.Top ? this with { Top = side } : this with { Bottom = side };
+
     /// <summary>
     /// The setup with none kept (Melee): the computer at Standard at the
     /// top with the first prebuilt team, a player at the bottom with the second.

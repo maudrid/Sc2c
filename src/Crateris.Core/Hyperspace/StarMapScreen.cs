@@ -904,17 +904,7 @@ public sealed class StarMapScreen
     {
         if (_abort)
             return false;
-        var typed = new StringBuilder();
-        while (Input.NextCharacter() is char c)
-            typed.Append(c);
-        var keys = TextKeys.None;
-        var pulsed = Input.Pulsed;
-        foreach (var (menu, text) in TextKeyMap)
-        {
-            if ((pulsed & menu) != 0)
-                keys |= text;
-        }
-        var step = search.Entry.Step(typed.ToString(), keys);
+        var step = Input.StepText(search.Entry);
         for (int i = 0; i < search.Entry.Refusals; ++i)
             _sounds.Add(MenuSound.Failure);   // one for each refusal, as DoTextEntry plays them
         if ((step & TextEntryStep.Done) != 0)
@@ -944,14 +934,6 @@ public sealed class StarMapScreen
         _clock += SearchFramePause;
         return true;
     }
-
-    private static readonly (MenuKeys Menu, TextKeys Text)[] TextKeyMap =
-    {
-        (MenuKeys.Up, TextKeys.Up), (MenuKeys.Down, TextKeys.Down), (MenuKeys.Left, TextKeys.Left),
-        (MenuKeys.Right, TextKeys.Right), (MenuKeys.PageUp, TextKeys.PageUp), (MenuKeys.PageDown, TextKeys.PageDown),
-        (MenuKeys.Home, TextKeys.Home), (MenuKeys.End, TextKeys.End), (MenuKeys.Delete, TextKeys.Delete),
-        (MenuKeys.Backspace, TextKeys.Backspace), (MenuKeys.Select, TextKeys.Select), (MenuKeys.EditCancel, TextKeys.Cancel),
-    };
 
     private bool OnStarNameChange(Search search, TextEntry entry)
     {

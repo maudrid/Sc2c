@@ -12480,8 +12480,8 @@ def starmap_bindings(uqm):
     return masks
 
 
-def starmap_steps(spec):
-    """A scenario's steps from its spec, a token a step (STARMAP_FRAME
+def starmap_steps(spec, frame=STARMAP_FRAME):
+    """A scenario's steps from its spec, a token a step (frame
     ticks after the last, or N with a leading ~N:): "open" the map opens;
     "abort" CHECK_ABORT; "." a frame with no keys; "wN" N of them; else a
     frame's events, comma-separated: +Key a key goes down, -Key it comes
@@ -12491,12 +12491,12 @@ def starmap_steps(spec):
     times). Keys by UQM's names (menu.key's)."""
     steps, t = [], 0
 
-    def add(kind, events, dt=STARMAP_FRAME):
+    def add(kind, events, dt=frame):
         nonlocal t
         t += dt
         steps.append({"kind": kind, "t": t, "events": events})
     for tok in spec.split():
-        dt = STARMAP_FRAME
+        dt = frame
         if tok.startswith("~"):
             n, tok = tok[1:].split(":", 1)
             dt = int(n)
@@ -14739,9 +14739,10 @@ def melee_cases():
     return cases
 
 
-def run_melee(exe, names, files, config, steps):
-    """golden/melee.c in a folder of its own: what it printed, then the
-    team files and melee.cfg as it left them."""
+def run_melee(exe, names, files, config, steps=(), stdin=None):
+    """golden/melee.c (or meleemenu.c, its steps in stdin) in a folder of
+    its own: what it printed, then the team files and melee.cfg as it left
+    them."""
     with tempfile.TemporaryDirectory(prefix="crateris-melee-") as tmp:
         teams = os.path.join(os.fsencode(tmp), b"config", b"teams")
         os.makedirs(teams)
@@ -14757,9 +14758,10 @@ def run_melee(exe, names, files, config, steps):
         names_file = os.path.join(tmp, "names")
         with open(names_file, "w") as f:
             f.writelines(name.hex() + "\n" for name in names)
-        out = subprocess.run([exe, os.path.join(tmp, "config"), names_file, *steps], capture_output=True, text=True)
+        out = subprocess.run([exe, os.path.join(tmp, "config"), names_file, *steps], input=stdin,
+                             capture_output=True, text=True)
         if out.returncode:
-            raise RuntimeError(f"golden/melee.c failed ({out.returncode}): {out.stderr}")
+            raise RuntimeError(f"{os.path.basename(exe)} failed ({out.returncode}): {out.stderr}")
         after = {}
         for name in sorted(os.listdir(teams)):
             path = os.path.join(teams, name)
@@ -14767,13 +14769,13 @@ def run_melee(exe, names, files, config, steps):
                 with open(path, "rb") as f:
                     after[name] = f.read()
         with open(cfg, "rb") as f:
-            return json.loads(out.stdout), after, f.read()
+            return [json.loads(line) for line in out.stdout.splitlines()], after, f.read()
 
 
-def record_melee_teams(uqm, exe, strings_exe, package):
-    """Super Melee's ships, prebuilt teams, team files and last setup
-    (golden/melee.c: UQM's own Melee () from its start to its end)."""
-    import hashlib
+def melee_strings(strings_exe, package):
+    """The content's names the melee programs read: the first five prebuilt
+    teams', then the ships' (each race's third string) in SPECIES_ID's
+    order; and the species' names by their numbers."""
     with open(os.path.join(REPO, "data", "ships.json")) as f:
         data = json.load(f)
     species = {number: name for name, number in data["species_ids"].items()}
@@ -14784,11 +14786,17 @@ def record_melee_teams(uqm, exe, strings_exe, package):
     def text(table, index):
         return bytes.fromhex(tables[table][1][index][1]).rstrip(b"\0")
 
-    ships = [text(texts[s], 2) for s in order]
     bases = json.loads(subprocess.run([strings_exe, "bases"], capture_output=True, text=True, check=True).stdout)
     melee_base = next(base for name, base, _ in bases["ranges"] if name == "MELEE_STRING_BASE")
-    first = [text("text.starcon", melee_base + i) for i in range(4, 9)]
-    run, _, _ = run_melee(exe, first + ships, {}, None, [])
+    return [text("text.starcon", melee_base + i) for i in range(4, 9)], [text(texts[s], 2) for s in order], species
+
+
+def record_melee_teams(uqm, exe, strings_exe, package):
+    """Super Melee's ships, prebuilt teams, team files and last setup
+    (golden/melee.c: UQM's own Melee () from its start to its end)."""
+    import hashlib
+    first, ships, species = melee_strings(strings_exe, package)
+    (run,), _, _ = run_melee(exe, first + ships, {}, None)
     out = header(uqm, ["tools/extract/golden/melee.c", "src/uqm/supermelee/melee.c", "src/uqm/supermelee/loadmele.c",
                        "src/uqm/supermelee/meleesetup.c", "src/uqm/supermelee/meleeship.h", "src/uqm/master.c",
                        "src/uqm/ships/*/*.c", "src/libs/resource/direct.c"], [
@@ -14814,7 +14822,7 @@ def record_melee_teams(uqm, exe, strings_exe, package):
     out["stand_ins"] = [name.hex() for name in MELEE_STAND_INS]
     out["cases"] = []
     for name, files, config, steps in melee_cases():
-        run, after, config_after = run_melee(exe, MELEE_STAND_INS + ships, files, config, steps)
+        (run,), after, config_after = run_melee(exe, MELEE_STAND_INS + ships, files, config, steps)
         for f, data in files.items():
             if b"/" not in f and f not in after:
                 raise RuntimeError(f"golden/melee.c lost {f}")
@@ -14827,6 +14835,262 @@ def record_melee_teams(uqm, exe, strings_exe, package):
             "config_after": config_after.hex(),
         })
     return out
+
+
+MELEE_MENU_PROGRAM = os.path.join(HERE, "golden", "meleemenu.c")
+# melee's, with the keys' repeat, the text entry and the wait for a key.
+MELEE_MENU_LINK = MELEE_LINK + ["uqm/gameinp.c", "uqm/getchar.c", "uqm/util.c", "libs/strings/unicode.c"]
+# A turn of the setup screen's loop, in UQM's ticks (ONE_SECOND / 30).
+MELEE_FRAME = 28
+MELEE_MENU_OPTIONS = ["controls-top", "save-top", "load-top", "battle", "load-bottom", "save-bottom", "controls-bottom",
+                      "quit"]
+MELEE_MENU_KEYS = ["Up", "Down", "Left", "Right", "Return", "Space", "Escape", "LeftAlt", "PageUp", "PageDown", "Home",
+                   "End", "Delete", "Backspace"]
+
+
+def melee_menu_walk(seed, count):
+    """A long random walk over the setup screen, seeded: keys tapped, held
+    and let go, several at once, texts typed, the time between turns
+    mostly a turn's. It never says where it is; what a key does there is
+    UQM's to say. Texts have no '/' or '.' (row 137's files)."""
+    import random
+    rng = random.Random(seed)
+    # Up, Down, Left and Right by far the most, then what picks.
+    keys = (["Up", "Down", "Left", "Right"] * 6 + ["Return"] * 9 + ["Space"] * 3 + ["Escape"] * 3 + ["Delete"] * 2
+            + ["Backspace", "PageUp", "PageDown", "PageUp", "PageDown", "Home", "End", "LeftAlt", "Tab"])
+    held, steps, t = [], [], 0
+    for _ in range(count):
+        t += rng.choice([14, 28, 28, 28, 28, 35, 70, 300]) if rng.random() < 0.995 else 9000
+        events = []
+        if held and rng.random() < 0.2:
+            events.append("-" + held.pop(rng.randrange(len(held))))
+        roll = rng.random()
+        if roll < 0.55:
+            events.append("=" + rng.choice(keys))
+        elif roll < 0.62:
+            events += ["=" + k for k in rng.sample(sorted(set(keys)), 2)]
+        elif roll < 0.68 and len(held) < 2:
+            key = rng.choice(keys)
+            if key not in held:
+                held.append(key)
+                events.append("+" + key)
+        elif roll < 0.76:
+            events.append("t:" + "".join(rng.choice("abcXYZWW 09-\u00e9") for _ in range(rng.randint(1, 4))))
+        steps.append({"kind": "turn", "t": t, "events": events})
+    # Out of wherever it is: everything let go, then the screen aborted (F10).
+    steps.append({"kind": "turn", "t": t + 28, "events": ["-" + k for k in held]})
+    steps.append({"kind": "abort", "t": t + 56, "events": []})
+    return steps
+
+
+def melee_menu_steps(spec):
+    """starmap_steps' steps, a turn of MELEE_FRAME ticks each, with a turn
+    without keys between two taps of one key: a key let go and pressed
+    again from one turn to the next is one held, to UQM."""
+    steps, shift, last = [], 0, set()
+    for s in starmap_steps(spec, MELEE_FRAME):
+        taps = {"cancel" if ev in ("=Space", "=Escape") else ev for ev in s["events"] if ev[0] in "=+"}
+        if taps & last:
+            steps.append({"kind": "turn", "t": s["t"] + shift, "events": []})
+            shift += MELEE_FRAME
+        last = {ev for ev in taps if ev[0] != "+"}
+        steps.append(s | {"t": s["t"] + shift})
+    return steps
+
+
+def melee_menu_cases():
+    """[name, the team files, melee.cfg or None, the steps] of golden/
+    meleemenu.c's runs (melee_menu_steps); keys by UQM's names: Return selects, Space cancels, Escape does
+    and ends a text entry, LeftAlt is the special key."""
+    human, standard, good, awesome = 0x11, 0x16, 0x26, 0x46
+    default = None
+
+    def setup(top, top_team, bottom, bottom_team):
+        return bytes([bottom]) + top_team + bytes([top]) + bottom_team
+
+    full = melee_team(range(14), b"Fourteen, first to last")
+    few = melee_team([255, 24, 255, 255, 20, 20, 255, 0, 255, 255, 255, 255, 255, 23], b"Gaps")
+    nobody = melee_team([], b"Nobody")
+    e = "\u00e9".encode()
+    # Load's list: 15 prebuilt teams, then these: 20 in all, or 23.
+    five = {name + b".mle": melee_team([i], name) for i, name in enumerate([b"Alpha", b"Beta", b"Gamma", b"delta", b"eps"])}
+    eight = five | {name + b".mle": melee_team([i, i], name) for i, name in enumerate([b"x1", b"x2", b"x3"])}
+
+    out = ". abort"   # F10, wherever the keys have led
+    walk_grid = " ".join(["Up"] * 7 + ["Down"] * 7 + ["Left"] * 8 + ["Right"] * 5)
+    cases = [
+        ["the menu's entries and ends", {}, default,
+         ". " + "Up " * 5 + "Down " * 9 + "Up Home End PageUp PageDown Delete Backspace Tab LeftAlt Right "
+         "Up,Down Down Down Down,Up Up Down Down Down Down Down Return"],
+        ["a key as it opens does nothing", {}, default, "Down Down " + "Down " * 4 + "Return"],
+        ["quit from the ends", {}, default, "Return " + "Down " * 4 + "Return"],
+        ["the controls", {}, default,
+         ". Up Up Up " + "Return . " * 5 + "Down " * 6 + "Return " * 6 + ". Return,Up Return,Down Down Return"],
+        ["into the grid and out", {}, default,
+         ". Space . Space Left . Right Escape . Escape Left Right Space Down Down Right . Right Up Up Left . "
+         "Down Down Return,Space Escape Down,Left Escape Up,Escape Escape " + out],
+        ["the grid's edges", {}, setup(human, few, human, full),
+         ". Space " + walk_grid + " " + walk_grid + " Down Down Down " + walk_grid + " Up,Left Up,Left Down,Right "
+         "Down,Right Up,Down Left,Right Up,Right Down,Left " + "Right " * 9 + out],
+        ["the grid's column under a team's name", {}, setup(human, few, human, full),
+         ". Left Down Left Left Left Up Down Left Down Down Down Down Left Left Left Left Left Up Down Right " + out],
+        ["ships deleted", {}, setup(human, full, human, few),
+         ". Space " + "Delete " * 16 + "Up Left Delete Delete,Down Down Delete Down Delete,Right Backspace Return,Delete Space "
+         "LeftAlt LeftAlt,Down Delete,LeftAlt Space,Delete Up Up Return " + out],
+        ["ships picked", {}, setup(human, nobody, human, few),
+         ". Space Return . " + "Right " * 6 + "Down " * 6 + "Up " * 2 + "Left " * 6 + "Return Return "
+         "Up,Left Return . Return Down,Right Space Return Down,Right Escape Return Up,Down Left,Right Return,Space "
+         "Return LeftAlt LeftAlt,Down Down Return Return Delete Delete PageUp Home Down Return Delete . "
+         "Down Right Right Right Right Right Right Return Right Return Return Up Return Return Left Return Escape Return " + out],
+        ["a ship picked for each slot", {}, setup(human, nobody, human, nobody),
+         ". Space " + "Return Right Return " * 15 + "Escape Space Down Down Down " + "Return Down Return " * 15
+         + "Escape Return Return " + out],
+        ["the team's name typed", {}, setup(human, few, human, full),
+         ". Space Down Down Return T:My_ End T:_team Left Left Backspace Home Delete Right t:abc Return . "
+         "Return t:gone Escape . Return Return Return Space Delete Return Return,Escape . Left Escape "
+         "Space Down Down Down Down Down Return t:x,Return Return t:y,Escape Return End Backspace,Left Backspace Up . Return " + out],
+        ["a name too long, or too wide", {}, setup(human, few, human, melee_team([1], e * 15)),
+         ". Space Down Down Return " + "t:abcdefghij " * 2 + "t:klmnopqrstuv t:z Left t:z Return "
+         "Down Down Down Return t:a End t:a Backspace Backspace t:a t:b t:c t:\u00e9 Return "
+         # W is twice as wide: 17 of them and two i's are a pixel less than too much, 17 and an i and an a just too much.
+         "Return " + "Delete " * 15 + "t:WWWWWWWWWWWWWWWWW t:W t:a t:b t:c Backspace t:W End Backspace t:i t:a t:i Up t:WW,Return "
+         "Return t:a Delete Delete t:a Return Right " + out],
+        ["a name by the joystick's alphabet", {}, setup(human, few, human, full),
+         ". Space Down Down Return Up Down Down PageUp Down PageDown Right Up Up End Up Right Down PageUp Right Up Left,Up "
+         "Up,Down PageUp,Down Home,Up Return Return End " + "Up Right " * 28 + "Up PageUp Up Escape Escape " + out],
+        ["keys held into a name and out", {}, setup(human, few, human, full),
+         ". Space Down Down +Return w25 -Return +Return w20 -Return +Right w40 -Right +Backspace w30 -Backspace +Escape w20 "
+         "-Escape +Space w20 " + "-Space " + out],
+        ["the prebuilt teams listed", {}, default,
+         ". Up Return . " + "Up " + "Down " * 16 + "Up " * 16 + "PageDown " * 4 + "PageUp " * 4 + "Down Down PageDown PageUp "
+         "Left Right Home Down,Up PageUp,PageDown Down,PageDown Delete Return Return . Down Space Return Up Escape "
+         "Return Down Return,Space Down Down Return Down Return Down Down Down Return"],
+        ["the files listed", five, setup(human, few, human, full),
+         ". Up Return PageDown PageDown PageDown PageDown Up Up Up Up Up Up Down Down Down PageUp PageDown Return Return "
+         "Down Down Down Down Down Down Return Down Down Return . Up Up Up Up Up Up PageDown PageUp PageUp PageUp Return "
+         "Down Down Down Down Down Return"],
+        ["eight files listed", eight, default,
+         ". Up Return " + "Down " * 24 + "Up " * 24 + "PageDown Down PageDown Down PageDown Down PageDown PageDown PageUp Up "
+         "PageUp Up PageUp Up PageUp PageUp Down Down Down PageDown PageDown PageDown PageDown PageUp Return Down Down Down "
+         "Down Down Return"],
+        ["a team saved", five, setup(human, few, human, full),
+         # Under its own name, the list then on it; renamed as one that's there but for its capitals, which is taken for it.
+         ". Up Up Return . Down Return . Up Down Escape Down Down Down Return Up Return . Down PageUp Space "
+         "Left Down Return End " + "Backspace " * 4 + "t:alpha Return Space Up Up Return Down Return . Return " + out],
+        ["teams saved that aren't listed", five, setup(human, melee_team([3], b""), human, melee_team([4], b".dot")),
+         ". Up Up Return Down Return . Space Down Down Down Return Up Return Down Down Return Up Return . Escape " + out],
+        ["a team with no ships isn't saved, nor fought with", {}, setup(human, nobody, awesome, few),
+         ". Return Up Up Return Down Down Return . Down Down Return . Up,Return Up Return Down " + "Down " * 4 + "Return"],
+        ["a save that fails", five, setup(human, melee_team([3], b"a/b"), human, melee_team([4], b"c/d")),
+         # Until a key pressed after those held are let go; it does nothing else.
+         ". Up Up Return . . Down . Down Return . PageDown Escape +Down +Return . . -Return . -Down . +Down . . w20 -Down "
+         "Up Up Up Up Up +Return w30 -Return . t:text . Up Down Down Up Return +Space w20 -Space " + "Down Return "
+         "Tab Escape Return . +Down w25 -Down Escape " + out],
+        ["each key after a save that fails", {}, setup(human, melee_team([3], b"a/b"), human, few),
+         ". Up Up " + " ".join(f"Return . {key} ." for key in MELEE_MENU_KEYS) + " " + out],
+        ["battles", {}, default,
+         ". Return . . Return Space . Return Escape . Return Up . Down Return Down . Up Return Left . Escape Return Return . . "
+         "Return Right . Return Return,Space . Up Return Escape Return +Return w40 -Return . Return,Up . . Down Down Return . "
+         "Down " + out],
+        ["the attract start", {}, setup(good, few, standard, full),
+         # Ten seconds are 8,400 ticks from the last move; it starts when they're past.
+         ". ~8400:. ~1:. . . ~8390:. ~28:. . . ~8000:Up ~8400:. ~1:Down ~8400:. ~1:. Space . Escape ~8400:Return ~28:. "
+         "~8401:Right . . ~8401:Up . ~8401:Up,Return . ~8000:. ~401:. Up . Up Return ~9000:. Space ~8400:. ~28:. Left . . " + out],
+        ["no attract start with a player", {}, setup(good, few, human, full),
+         ". ~9000:. . ~9000:. Down Down Down Return . . Return . Return . Return Return . ~9000:. Down Return " + out],
+        ["the attract start as the controls change", {}, setup(human, few, good, full),
+         ". Up Up Up ~9000:. Return . . . Return Return " + out],
+        ["the attract start with no ships", {}, setup(awesome, nobody, awesome, full),
+         ". Up ~8401:. . . . Up . . " + "~8401:. . Down . " + "Down " * 4 + "Return"],
+        ["the attract start waits elsewhere", {}, setup(good, few, standard, full),
+         ". Space ~9000:. Escape . ~8400:. . . . Up Return ~9000:. Space ~8400:. . . Up Up Return ~8401:. . . Down Down "
+         "Down Down Down Return " + out],
+        ["keys held", {}, setup(human, few, human, full),
+         ". +Down w60 -Down +Up w60 -Up Space +Right w30 -Right Space +Down w60 +Left w40 -Left -Down +Up,+Left w60 -Up,-Left "
+         "+Return w40 -Return +Down w50 -Down +Right w50 -Right +Return w40 -Return . Return +Delete w60 -Delete Escape "
+         "Up +Return w20 -Return +Down w60 -Down +PageUp w40 -PageUp +PageDown w40 -PageDown +Up w20 +Down w20 -Up w20 -Down "
+         "+Space w40 -Space Escape " + out],
+        ["keys within a turn", {}, default,
+         ". ~7:Down ~7:+Up ~7:-Up ~1:+Down,-Down +Down,Down . -Down +Down ~419:. ~1:. ~349:. ~1:. ~280:. ~210:. ~140:. ~70:. "
+         "~70:. ~69:. ~1:. -Down +Up,+Keypad-8 . -Up w20 -Keypad-8 " + "Down " * 7 + "Return"],
+        ["aborted in the menu", {}, default, ". Up abort"],
+        ["aborted in the grid", {}, default, ". Space Right abort"],
+        ["aborted in the pick", {}, default, ". Space Right Return Down abort"],
+        ["aborted in a name", {}, default, ". Space Down Down Return t:x abort"],
+        ["aborted in Load", five, default, ". Up Return Down abort"],
+        ["aborted in a save that failed", five, setup(human, melee_team([3], b"a/b"), human, few), ". Up Up Return . abort"],
+    ]
+    cases = [[name, files, config, melee_menu_steps(spec)] for name, files, config, spec in cases]
+    for i, (files, config) in enumerate([({}, default), (five, setup(human, few, human, full)), (eight, default),
+                                         ({}, setup(good, few, awesome, full)), (five, setup(standard, nobody, human, melee_team([1, 2], b"a/b"))),
+                                         (eight, setup(awesome, full, good, few))]):
+        cases.append([f"walk {i + 1}", files, config, melee_menu_walk(7300 + i, 1500)])
+    return cases
+
+
+def record_melee_menu(uqm, exe, strings_exe, package):
+    """Super Melee's setup screen driven by keys (golden/meleemenu.c)."""
+    _, ships, _ = melee_strings(strings_exe, package)
+    masks = starmap_bindings(uqm)
+    masks |= {c: 0 for c in "abcdefghijklmnopqrstuvwxyzM_"}   # a letter's key, typed: bound to no menu key
+
+    def c_events(events):
+        return " ".join(c for ev in events for c in ([f"c:{ord(x):x}" for x in ev[2:]] if ev.startswith("t:")
+                                                     else [ev[0] + str(masks[ev[1:]])]))
+    data = header(uqm, ["tools/extract/golden/meleemenu.c", "tools/extract/golden/melee.c", "src/uqm/supermelee/melee.c",
+                        "src/uqm/supermelee/buildpick.c", "src/uqm/supermelee/loadmele.c",
+                        "src/uqm/supermelee/meleesetup.c", "src/uqm/gameinp.c", "src/uqm/getchar.c", "src/uqm/util.c",
+                        "content/menu.key"], [
+        "Super Melee's setup screen driven by keys, in UQM 0.8.0's own Melee () (built without its network melee), "
+        "its drawing left out (tools/extract/golden/meleemenu.c). Every text is the recorder's own: the first five "
+        "prebuilt teams' names (stand_ins), the joystick alphabet (joystick: the characters, then the upper case's and "
+        "the lower's), and a font whose characters are 6 pixels wide, 'W' 12 and 'i' 5, the last's spacing (1) not counted.",
+        "cases: files: the teams folder's files before; config: melee.cfg before (null: none); each as melee-teams.json's. "
+        "steps: [ticks since the last, events, \"abort\" (CHECK_ABORT set: F10) if it is], a turn of the screen's loop each: +KEY goes down, "
+        "-KEY comes up, =KEY pressed and let go (UQM's key names), t:TEXT typed. files_after and config_after: as "
+        "melee-teams.json's.",
+        "opened: how things stand before the first step; after: after each step, only what changed from the step before "
+        "(sounds and events: only if any). state: menu, edit (the fleets' grid), name (a team's being typed), pick (a ship's), load, "
+        "problem (a save failed, waiting for a key), confirm (Battle! taken, the battle at the next turn unless "
+        "taken back) or closed; option: the menu's entry, 0 to 7 (" + ", ".join(MELEE_MENU_OPTIONS) + "), 8 in the "
+        "grid, 9 in the pick; at: [side (0 the top's), row (2 the name's), column]; ship: currentShip, 255 none; "
+        "panel: what the ship's panel shows: null as the screen is first drawn, slot (\"Empty Slot\"), name (\"Team "
+        "Name\") or a ship; load: Load's [top, cursor]; setup: as melee-teams.json's; entry: the name typed, [text, "
+        "cursor, JoystickMode] or null; sounds: the menu sounds; events: saving (\"Saving . . .\" put up) and battle (a "
+        "battle fought: the next turn opens the screen again).",
+    ])
+    data["stand_ins"] = [name.hex() for name in MELEE_STAND_INS]
+    data["joystick"] = [" ABCDEFGHIJKLMNOPQRSTUVWXYZ-", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"]
+    data["cases"] = []
+    seen = set()
+    for name, files, config, steps in melee_menu_cases():
+        lines = [f"{s['kind']} {s['t']} {c_events(s['events'])}".rstrip() for s in steps]
+        try:
+            rows, after, config_after = run_melee(exe, MELEE_STAND_INS + ships, files, config,
+                                                  stdin="\n".join(lines) + "\n")
+        except RuntimeError as err:
+            raise RuntimeError(f"melee-menu {name}: {err}") from None
+        if len(rows) != len(steps) + 1 or rows[-1]["state"] != "closed":
+            raise RuntimeError(f"melee-menu {name}: {len(rows)} records for {len(steps)} steps")
+        seen |= {(row["state"], key) for row, s in zip(rows, steps) for ev in s["events"] if ev[0] in "+=" for key in [ev[1:]]}
+        times = [0] + [s["t"] for s in steps]
+        data["cases"].append({
+            "name": name, "files": {f.hex(): d.hex() for f, d in files.items()},
+            "config": None if config is None else config.hex(),
+            "steps": [[t - before, s["events"], *([s["kind"]] if s["kind"] != "turn" else [])]
+                      for s, t, before in zip(steps, times[1:], times)],
+            "opened": rows[0],
+            "after": [{k: v for k, v in row.items() if (v if k in ("sounds", "events") else v != last[k])}
+                      for last, row in zip(rows, rows[1:])],
+            "files_after": {f.hex(): d.hex() for f, d in after.items() if files.get(f) != d},
+            "config_after": config_after.hex(),
+        })
+    # Every key in every state.
+    missing = sorted((s, k) for s in ("menu", "edit", "name", "pick", "load", "confirm", "problem")
+                     for k in MELEE_MENU_KEYS if (s, k) not in seen)
+    if missing:
+        raise RuntimeError(f"melee-menu: no {missing}")
+    return data
 
 
 def main():
@@ -14916,6 +15180,11 @@ def main():
         melee = os.path.join(build_dir, "melee")
         if args.content:
             build(uqm, MELEE_PROGRAM, MELEE_LINK, melee, extra=[MELEE_STUBS], libs=["-lm"])
+        melee_menu = os.path.join(build_dir, "meleemenu")
+        if args.content:
+            build(uqm, MELEE_MENU_PROGRAM, MELEE_MENU_LINK, melee_menu, extra=[MELEE_STUBS],
+                  libs=["-lm", "-Wl,--wrap=DoInput", "-Wl,--wrap=AnyButtonPress"],
+                  includes=[os.path.join(HERE, "golden")], defines=["MELEE_MENU"])
         cmap = os.path.join(build_dir, "cmap")
         build(uqm, CMAP_PROGRAM, [], cmap)
         clock = os.path.join(build_dir, "clock")
@@ -15004,6 +15273,7 @@ def main():
                      ("sis-boxes", lambda: record_sisboxes(uqm, sisboxes, fonts, strings, args.content)),
                      ("starmap", lambda: record_starmap(uqm, starmap, starmap_draw, fonts, strings, args.content)),
                      ("melee-teams", lambda: record_melee_teams(uqm, melee, strings, args.content)),
+                     ("melee-menu", lambda: record_melee_menu(uqm, melee_menu, strings, args.content)),
                      ("presentation", lambda: record_presentation(uqm, presentation, strings, args.content)),
                      ("credits", lambda: record_credits(uqm, credits, strings, fonts, args.content)),
                      ("report", lambda: record_report(uqm, report, strings, args.content)),

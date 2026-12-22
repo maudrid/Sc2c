@@ -136,10 +136,11 @@ public sealed class TextEntry
 {
     private List<Rune> _text;
 
-    /// <param name="text">The text to start from, the cursor at its end.</param>
+    /// <param name="text">The text to start from.</param>
     /// <param name="maxSize">tes.MaxSize: the buffer's bytes; the text stays under it.</param>
     /// <param name="joystick">The joystick alphabet (none: Up, Down, PageUp and PageDown do nothing).</param>
-    public TextEntry(string text, int maxSize, JoystickAlphabet? joystick)
+    /// <param name="cursor">tes.CursorPos: where the cursor starts, in characters (none: at the text's end).</param>
+    public TextEntry(string text, int maxSize, JoystickAlphabet? joystick, int? cursor = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         if (maxSize < 1)
@@ -149,7 +150,9 @@ public sealed class TextEntry
         _text = text.EnumerateRunes().ToList();
         if (Bytes(_text) >= maxSize)
             throw new ArgumentException($"\"{text}\" doesn't fit {maxSize} bytes with its NUL", nameof(text));
-        Cursor = _text.Count;
+        if (cursor is int at && (at < 0 || at > _text.Count))
+            throw new ArgumentOutOfRangeException(nameof(cursor), at, "in the text, or at its end");
+        Cursor = cursor ?? _text.Count;
     }
 
     public int MaxSize { get; }

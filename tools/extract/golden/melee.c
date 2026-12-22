@@ -27,6 +27,10 @@
  * when a file is too short, and FillFileView goes on using it (UQM's
  * bug), so what follows would be undefined.
  *
+ * Built with MELEE_MENU it's the first part of golden/meleemenu.c, which
+ * drives the setup screen by its keys (6d item 3): this DoInput, the steps
+ * and main are left out.
+ *
  * Usage: melee DIR STRINGS STEP...
  *   DIR      the configuration folder: "teams" in it, and melee.cfg if any.
  *   STRINGS  a file of names in hex, a line each: the game strings
@@ -228,6 +232,25 @@ print_setup (const MELEE_STATE *pMS)
 	printf ("]");
 }
 
+/* options.c's prepareConfigDir and prepareMeleeDir, over a folder of ours. */
+static int
+open_config (const char *dir)
+{
+	static uio_AutoMount *autoMount[] = { NULL };
+	uio_Repository *repository;
+
+	uio_init ();
+	repository = uio_openRepository (0);
+	if (!uio_mountDir (repository, "/", uio_FSTYPE_STDIO, NULL, NULL, dir,
+			autoMount, uio_MOUNT_TOP, NULL))
+		return 0;
+	configDir = uio_openDir (repository, "/", 0);
+	meleeDir = uio_openDirRelative (configDir, "teams", 0);
+	return configDir && meleeDir;
+}
+
+#ifndef MELEE_MENU
+
 /* A team of Load's list, 0 if it has no such entry. Asked for twice: when
  * GetFleetByIndex skips files that aren't teams, it takes them off the list
  * but goes on counting them, so the entry after them near the list's end is
@@ -340,27 +363,17 @@ DoInput (void *pInputState, BOOLEAN resetInput)
 int
 main (int argc, char *argv[])
 {
-	static uio_AutoMount *autoMount[] = { NULL };
-	uio_Repository *repository;
-
 	if (argc < 3)
 		return 1;
 	read_names (argv[2]);
 	steps = argv + 3;
 	num_steps = argc - 3;
-
-	/* options.c's prepareConfigDir and prepareMeleeDir. */
-	uio_init ();
-	repository = uio_openRepository (0);
-	if (!uio_mountDir (repository, "/", uio_FSTYPE_STDIO, NULL, NULL, argv[1],
-			autoMount, uio_MOUNT_TOP, NULL))
-		return 1;
-	configDir = uio_openDir (repository, "/", 0);
-	meleeDir = uio_openDirRelative (configDir, "teams", 0);
-	if (!configDir || !meleeDir)
+	if (!open_config (argv[1]))
 		return 1;
 
 	LoadMasterShipList (NULL);
 	Melee ();
 	return 0;
 }
+
+#endif  /* MELEE_MENU */

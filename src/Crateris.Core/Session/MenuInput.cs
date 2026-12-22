@@ -13,6 +13,9 @@
 // the Free Software Foundation; either version 2 of the License, or
 // (at your option) any later version.
 
+using System.Text;
+using Crateris.Core.World;
+
 namespace Crateris.Core.Session;
 
 /// <summary>
@@ -160,6 +163,34 @@ public sealed class MenuInput
 
     /// <summary>GetNextCharacter: the next character typed, or null.</summary>
     public char? NextCharacter() => _chars.Count > 0 ? _chars.Dequeue() : null;
+
+    private static readonly (MenuKeys Menu, TextKeys Text)[] TextKeyMap =
+    {
+        (MenuKeys.Up, TextKeys.Up), (MenuKeys.Down, TextKeys.Down), (MenuKeys.Left, TextKeys.Left),
+        (MenuKeys.Right, TextKeys.Right), (MenuKeys.PageUp, TextKeys.PageUp), (MenuKeys.PageDown, TextKeys.PageDown),
+        (MenuKeys.Home, TextKeys.Home), (MenuKeys.End, TextKeys.End), (MenuKeys.Delete, TextKeys.Delete),
+        (MenuKeys.Backspace, TextKeys.Backspace), (MenuKeys.Select, TextKeys.Select), (MenuKeys.EditCancel, TextKeys.Cancel),
+    };
+
+    /// <summary>
+    /// A frame of a text entry (DoTextEntry), after <see cref="Update"/>:
+    /// the characters typed since the last, and the keys pulsing now. Its
+    /// <see cref="TextEntry.Refusals"/> are failure sounds to play.
+    /// </summary>
+    public TextEntryStep StepText(TextEntry entry)
+    {
+        var typed = new StringBuilder();
+        while (NextCharacter() is char c)
+            typed.Append(c);
+        var keys = TextKeys.None;
+        var pulsed = Pulsed;
+        foreach (var (menu, text) in TextKeyMap)
+        {
+            if ((pulsed & menu) != 0)
+                keys |= text;
+        }
+        return entry.Step(typed.ToString(), keys);
+    }
 
     /// <summary>The keys held or pressed since the last frame (ImmediateInputState).</summary>
     public MenuKeys Held => Flags(_immediate);
@@ -319,6 +350,9 @@ public sealed class MenuInput
     {
         _sounds = new MenuPair(move, success);
     }
+
+    /// <summary>SetMenuSounds with one of the screens' pairs.</summary>
+    public void SetMenuSounds(MenuPair pair) => _sounds = pair;
 
     /// <summary>DoInput's sound for the frame's pulsing keys (after <see cref="Update"/>), by the pair set (<see cref="MenuPair.Of(MenuKeys)"/>).</summary>
     public MenuSound? FrameSound() => _sounds.Of(Pulsed);

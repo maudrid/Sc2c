@@ -55,6 +55,12 @@ public readonly record struct MenuPair(MenuKeys Move, MenuKeys Success)
     /// <summary>"Really Quit?" (confirm.c, which plays its own): left and right move, select answers.</summary>
     public static readonly MenuPair Confirm = new(MenuKeys.Left | MenuKeys.Right, MenuKeys.Select);
 
+    /// <summary>The melee's fleets' grid (melee.c DoEdit), and a team's name typed in it: Delete, which empties a slot, sounds as select does.</summary>
+    public static readonly MenuPair MeleeGrid = new(Arrows, MenuKeys.Select | MenuKeys.Delete);
+
+    /// <summary>The melee's list of teams (loadmele.c DoLoadTeam).</summary>
+    public static readonly MenuPair MeleeLoad = new(MenuKeys.Up | MenuKeys.Down | Pages, MenuKeys.Select);
+
     /// <summary>
     /// DoInput's sound for the keys pulsing: "success" if one of the success
     /// keys does, else "move" if one of the move keys does, else none. The
