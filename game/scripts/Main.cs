@@ -82,6 +82,7 @@ public partial class Main : Node2D
     private DevicesView _devicesView = null!;
     private FlightMenuView _flightMenuView = null!;   // the hyperspace and system menus (stage 3c item 8)
     private SisBoxesView _sisBoxesView = null!;   // the title, message and status boxes in flight (stage 6b item 6)
+    private OscilloscopeView _scopeView = null!;   // the oscilloscope in the radar's box, in a talk (stage 6c item 8)
     private RadarView _radarView = null!;   // the radar in the status area, in hyperspace and QuasiSpace (stage 6b item 8)
     private GameMenuView _gameMenuView = null!;   // the game menu and "Really Quit?" (stage 6a item 3)
     private OrbitScreenText? _nameText;   // UQM's menus' words and fonts, the Settings' names measured in them (stage 6a item 8)
@@ -216,6 +217,13 @@ public partial class Main : Node2D
             Visible = false,
         };
         AddChild(_radarView);
+        // The oscilloscope in the same box during a talk (stage 6c item 8).
+        _scopeView = new OscilloscopeView
+        {
+            Position = _radarView.Position,
+            Visible = false,
+        };
+        AddChild(_scopeView);
         _sellingView = new SellingView
         {
             Position = statusOrigin + new Vector2(MineralSelling.Area.X - UqmCanvas.SpaceWidth, MineralSelling.Area.Y) * SisScreen.Scale,
@@ -507,6 +515,7 @@ public partial class Main : Node2D
                 _sisBoxesView.UseContent(content, _names);
                 _starMapView.UseContent(content, sheets, _systems.StoryRules, _ships, _systems.Map);
                 _radarView.UseContent(content, sheets);
+                _scopeView.UseContent(content, sheets);
             }
         }
         catch (ContentPackageException e)
@@ -2106,6 +2115,7 @@ public partial class Main : Node2D
         _reportView.Visible = PlayerSession.ShowsReports(screen)
                               || (screen == PlayerScreen.System && _reportOnSystem && _reportView.Active);
         _commView.Visible = screen == PlayerScreen.Comm;
+        _commView.Paused = player.HostPaused;
         if (_commView.Visible)
         {
             // The player's own reply sold their minerals: counted down before the commander's lines (SellMinerals).
@@ -2280,6 +2290,8 @@ public partial class Main : Node2D
         _sisBoxesView.Visible = !Headless && _sisBoxesView.Show(player);
         // The radar (stage 6b item 8) while the flight menu's closed, not under the giving or rescue screens.
         _radarView.Visible = !Headless && !_givingView.Visible && !_rescueView.Visible && _radarView.Show(player);
+        _scopeView.Visible = !Headless && _commView.Visible && !_givingView.Visible && !_rescueView.Visible;
+        _scopeView.Paused = player.HostPaused;
         if (_devicesView.Broken && player.OpenMenu?.DeviceList is not null)
         {
             player.CloseDevices();   // not a key: in a story pause the keys are the talk's

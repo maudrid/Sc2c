@@ -12,6 +12,7 @@ using System.Linq;
 using Crateris.Core.Audio;
 using Crateris.Core.Content;
 using Crateris.Core.Session;
+using Crateris.Presentation;
 using Godot;
 
 namespace Crateris.Game;
@@ -31,6 +32,7 @@ public partial class Main
     private AddonsLoaded _addons;
     // A headless run's talk lines taken as spoken once, on the frame they're first shown (no screen plays them).
     private string? _spokenLines;
+    private VoiceClips? _voices;   // the voice add-on's clips (stage 6c item 8), null without it
 
     /// <summary>The audio's clock: UQM's ticks (840 a second), as the slide shows', credits' and talks' screens count them.</summary>
     private static long AudioNow => (long)(Time.GetTicksMsec() * (ulong)MusicDirector.OneSecond / 1000);
@@ -79,6 +81,10 @@ public partial class Main
             Positional = _options.PositionalSound,
         };
         _audio.Music.Speech = _addons.Speech;
+        _commView.Voices = _voices = _addons.Speech ? new VoiceClips(content) : null;
+        if (_audioBackend is { } backend)
+            _commView.SpeechAt = () => backend.SpeechAt;
+        _scopeView.Source = Scope;
         _audio.Music.OutTakeSong = _creditsView.OutTakeSong;
         _introView.Called = _endingView.Called = (time, name, arg) => _audio.Music.Slide(time, name, arg);
         _creditsView.Called = (time, name, arg) => _audio.Music.CreditsCall(time, name, arg);
@@ -133,10 +139,14 @@ public partial class Main
             scene = player.MusicScene(Speaking(player), SaveScreenUp, _endingView.Over);
         else
             scene = MusicScene.Silence;
+        _audio.Speak(now, !Headless && _menu is null && _commView.Visible ? _commView.Speech : null, _commView.Paused);
         _audio.Frame(now, scene, _audio.Positional ? _battleView.ElementPlace : null);
         if (_player is { } p)
             FollowHold(p, now);
     }
+
+    // The oscilloscope's samples (stage 6c item 8): the talk's speech or its music, as they play.
+    private bool Scope(Span<int> samples) => _audioBackend?.Scope(samples, _voices is not null, _commView.Talking) == true;
 
     /// <summary>
     /// The red alert's hold as the views are shown (from <c>ShowViews</c>,
@@ -178,6 +188,8 @@ public partial class Main
             if (talk.LinesKey == _spokenLines)
                 return false;
             _spokenLines = talk.LinesKey;
+            if (_voices is not null && SpeechTrack.Of(talk.Lines.Select(l => System.Text.Encoding.UTF8.GetBytes(l)).ToList(), talk.Parts, _voices).Speech is { } said)
+                _audio?.SpeakAtOnce(AudioNow, said);
             return true;
         }
         return _commView.Visible && (_commView.Talking
@@ -200,6 +212,10 @@ public partial class Main
         ["menu_sounds"] = new Dictionary<string, int>(a.Log.MenuSounds),
         ["lander_sounds"] = new Dictionary<string, int>(a.Log.LanderSounds),
         ["report_clicks"] = a.Log.ReportClicks,
+        ["speech_clips"] = a.Log.SpeechClips.ToList(),
+        ["speech_starts"] = a.Log.SpeechStarts,
+        ["speech_stops"] = a.Log.SpeechStops,
+        ["speech_pages"] = _commView.PagesTurned,
         ["moves"] = a.Log.Moves,
         ["stops"] = a.Log.Stops,
         ["lines"] = a.Log.Lines.TakeLast(80).ToList(),

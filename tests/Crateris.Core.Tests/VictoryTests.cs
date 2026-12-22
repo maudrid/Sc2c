@@ -324,7 +324,7 @@ public class VictoryTests
         badDrive.Drives![0] = ShipModules.CrewPod;
         Assert.Throws<InvalidDataException>(() => BattleNotice.Decode(BattleNotice.Victory(badDrive).Encode()));
         Assert.Throws<InvalidDataException>(() => BattleNotice.Decode(victory.Encode().Append((byte)0).ToArray()));
-        Assert.Equal(55, Protocol.Version);   // 45 the victory's notice; 46 the intro (item 9); 47 the raw handshake; 48 the lines' round; 49 a ship's arrival; 50 the starbase's Save/Loads (stage 6a item 3); 51 loading in a session (item 4); 52 the in-game Settings' renames (item 8); 53 the star map's messages and the autopilot (stage 6b item 2); 54 the spheres, each player's own (stage 6b item 4); 55 the sounds on the wire (stage 6c item 4)
+        Assert.Equal(56, Protocol.Version);   // 45 the victory's notice; 46 the intro (item 9); 47 the raw handshake; 48 the lines' round; 49 a ship's arrival; 50 the starbase's Save/Loads (stage 6a item 3); 51 loading in a session (item 4); 52 the in-game Settings' renames (item 8); 53 the star map's messages and the autopilot (stage 6b item 2); 54 the spheres, each player's own (stage 6b item 4); 55 the sounds on the wire (stage 6c item 4); 56 the lines' parts (stage 6c item 8)
         Assert.Equal(Protocol.VictoryRefusal, Protocol.Describe(JoinResult.GameOver, won: true));
         Assert.Equal("The game is over: the flagship was lost.", Protocol.Describe(JoinResult.GameOver));
     }

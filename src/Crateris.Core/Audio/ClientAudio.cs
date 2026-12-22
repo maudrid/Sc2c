@@ -48,6 +48,19 @@ public interface IAudioOutput
     void MoveEffect(int channel, EffectMix mix);
 
     void StopEffect(int channel);
+
+    /// <summary>
+    /// The speech from <paramref name="at"/> ticks into the lines (stage 6c
+    /// item 8), in place of what it played: the stream's clips, each at its
+    /// time. <paramref name="run"/> names this playing of it (<see cref="SpeechNow.Run"/>).
+    /// </summary>
+    void PlaySpeech(SpeechStream speech, int run, long at);
+
+    void StopSpeech();
+
+    void PauseSpeech();
+
+    void ResumeSpeech();
 }
 
 /// <summary>
@@ -77,6 +90,8 @@ public interface IEffectBanks
 /// isn't there (RemoveSoundsForObject: gone, or not in the player's view).
 /// The player's lander's sounds and their report's clicks go on the game's
 /// channels too, not placed; their menu sounds on the menus' own (stage 6c item 7).
+/// A talk's lines' voices play on the speech stream (stage 6c item 8:
+/// <see cref="Speak"/>), as the communication screen has them.
 /// Everything played is told to the output (if any) and the
 /// <see cref="Log"/>. Each frame: <see cref="Hear"/> the cues taken, then
 /// <see cref="Frame"/>.
@@ -174,13 +189,14 @@ public sealed class ClientAudio
 
     /// <summary>
     /// A game over for this client (its end, or a load in the session):
-    /// every effect stopped, the music director's game forgotten
+    /// every effect and the speech stopped, the music director's game forgotten
     /// (<see cref="MusicDirector.NewGame"/>), its cues played.
     /// </summary>
     public void NewGame(long now)
     {
         Log.Now = now;
         StopEffects();
+        Speak(now, null);
         Music.NewGame(now);
         PlayMusicCues(now);
     }
@@ -272,6 +288,76 @@ public sealed class ClientAudio
         }
     }
 
+    // ------------------------------------------------------------ speech
+
+    private SpeechNow? _speech;
+    private int _spoken;   // the stream's clips started
+    private bool _speechPaused;
+
+    /// <summary>
+    /// How far a stream may be when it's first heard and still be played
+    /// from its start (a tenth of a second): the screen that started it is
+    /// a frame ahead of the sound, and a clip's first word isn't to be cut.
+    /// </summary>
+    public const int JustStarted = 84;
+
+    /// <summary>
+    /// The speech this frame (stage 6c item 8), as the communication
+    /// screen has it (<see cref="SpeechNow"/>; null for none): one starting,
+    /// or starting again, played from its start (or, first heard further on
+    /// than <see cref="JustStarted"/>, from there); one gone before its end
+    /// (skipped, its lines replaced, the talk left) stopped; one at its end
+    /// left to play out. While the host pauses the game it's paused
+    /// (PauseTrack; rule 17).
+    /// </summary>
+    public void Speak(long now, SpeechNow? speech, bool paused = false)
+    {
+        Log.Now = now;
+        bool same = speech is { } s && _speech is { } p && ReferenceEquals(s.Stream, p.Stream) && s.Run == p.Run;
+        if (!same)
+        {
+            if (_speech is { } old && old.At < old.Stream.Ticks)
+            {
+                Log.SpeechStopped();
+                _output?.StopSpeech();
+            }
+            _speechPaused = false;
+            if (speech is { } started && started.At < started.Stream.Ticks)
+            {
+                _spoken = started.Stream.Pieces.TakeWhile(c => c.End <= started.At).Count();
+                Log.SpeechStarted();
+                _output?.PlaySpeech(started.Stream, started.Run, started.At <= JustStarted ? 0 : started.At);
+            }
+            else if (speech is { } over)
+                _spoken = over.Stream.Pieces.Count;
+        }
+        _speech = speech;
+        if (speech is not { } playing)
+            return;
+        for (; _spoken < playing.Stream.Pieces.Count && playing.Stream.Pieces[_spoken].Start <= playing.At; ++_spoken)
+            Log.Spoken(playing.Stream.Pieces[_spoken].Clip.Name);
+        if (paused == _speechPaused)
+            return;
+        _speechPaused = paused;
+        Log.Note(paused ? "speech pause" : "speech resume");
+        if (paused)
+            _output?.PauseSpeech();
+        else
+            _output?.ResumeSpeech();
+    }
+
+    /// <summary>
+    /// A talk's lines said at once (a headless run, which has no screen to
+    /// play them): each of its clips logged, in order.
+    /// </summary>
+    public void SpeakAtOnce(long now, SpeechStream speech)
+    {
+        Log.Now = now;
+        Log.SpeechStarted();
+        foreach (var piece in speech.Pieces)
+            Log.Spoken(piece.Clip.Name);
+    }
+
     // ------------------------------------------------------------ music
 
     private void PlayMusicCues(long now)
@@ -327,7 +413,7 @@ public sealed class AudioLog
     public const int MostKept = 400;
 
     private readonly List<string> _lines = new();
-    private readonly List<string> _music = new(), _ditties = new();
+    private readonly List<string> _music = new(), _ditties = new(), _speech = new();
 
     /// <summary>The clock as the last thing was played (ticks).</summary>
     public long Now { get; set; }
@@ -361,6 +447,15 @@ public sealed class AudioLog
 
     /// <summary>The lander reports' clicks played (stage 6c item 7).</summary>
     public int ReportClicks { get; private set; }
+
+    /// <summary>The voice clips played, in order (stage 6c item 8).</summary>
+    public IReadOnlyList<string> SpeechClips => _speech;
+
+    /// <summary>The times a talk's lines' speech started, or started again.</summary>
+    public int SpeechStarts { get; private set; }
+
+    /// <summary>The times it was stopped before its end (skipped, replaced, the talk left).</summary>
+    public int SpeechStops { get; private set; }
 
     /// <summary>The music's cues played, by kind and voice (<c>Music play</c>, <c>Ditty fade</c>).</summary>
     public Dictionary<string, int> MusicCues { get; } = new();
@@ -404,6 +499,24 @@ public sealed class AudioLog
     {
         Stops++;
         Line($"{Now} effects stop");
+    }
+
+    public void SpeechStarted()
+    {
+        SpeechStarts++;
+        Line($"{Now} speech start");
+    }
+
+    public void SpeechStopped()
+    {
+        SpeechStops++;
+        Line($"{Now} speech stop");
+    }
+
+    public void Spoken(string clip)
+    {
+        Keep(_speech, clip);
+        Line($"{Now} speech play {clip}");
     }
 
     public void Note(string note) => Line($"{Now} {note}");

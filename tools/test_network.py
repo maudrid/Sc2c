@@ -824,6 +824,17 @@ def scenario_talk(t):
         a = r.get("audio") or {}
         check(a.get("backend") == "log" and "comm.commander.music" in (a.get("music") or []),
               f"{name} played the commander's talk's song (logged: {a.get('music')})")
+    # Stage 6c item 8: each client's own voices, if it has the voice add-on: the clips of the lines its screen showed, in
+    # order: the host's hail, then those after its reply; G's those after it, and what it saw of the hail before it.
+    last = [c for line in (talk or {}).get("Parts") or [] for part in line for c in part["Clips"]]
+    heard = {name: (r.get("audio") or {}).get("speech_clips") or [] for name, r in (("host", h7), ("G", rg))}
+    if all((r.get("audio") or {}).get("speech") for r in (h7, rg)):
+        hail = heard["host"][:-len(last)] if last else []
+        check(len(last) > 0 and len(hail) > 0 and heard["host"][-len(last):] == last,
+              f"the host heard its hail's clips, then the last lines' ({heard['host']}; the last lines' {last})")
+        check(len(last) > 0 and heard["G"] in (last, hail + last), f"G, watching, heard the lines it was shown ({heard['G']})")
+    else:
+        check(heard == {"host": [], "G": []}, "without the voice add-on no clip is played")
 
 
 @scenario("pause", procs=2, seconds=14)

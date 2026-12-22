@@ -279,6 +279,10 @@ public sealed class UqmCanvas
         Drawn.Add(new UqmDraw(UqmDrawKind.FromExtra, screen.X, screen.Y, screen.W, screen.H,
             Clip: new URect(0, 0, ScreenWidth, ScreenHeight)));
 
+    /// <summary>DrawLine: from (<paramref name="x1"/>, <paramref name="y1"/>) to (<paramref name="x2"/>, <paramref name="y2"/>), both ends drawn.</summary>
+    public void Line(int x1, int y1, int x2, int y2) =>
+        Drawn.Add(new UqmDraw(UqmDrawKind.Line, Ox + x1, Oy + y1, Ox + x2, Oy + y2, _cur.Fg, Clip: ClipRect));
+
     public void Stamp(string sheet, int frame, int x, int y) =>
         Drawn.Add(new UqmDraw(UqmDrawKind.Stamp, Ox + x, Oy + y, Sheet: sheet, Frame: Frame(sheet, frame), Clip: ClipRect));
 

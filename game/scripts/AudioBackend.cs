@@ -19,7 +19,7 @@ namespace Crateris.Game;
 /// The Godot audio backend (stage 6c item 6): plays what the client's
 /// <see cref="ClientAudio"/> asks. Three buses under the master, Music,
 /// Effects and Speech (each at full volume until stage 6c item 9's options
-/// set them; speech is stage 6c item 8's); the master at UQM's default
+/// set them); the master at UQM's default
 /// mixer's gain (MIX_GAIN_ADJ, 0.75: the SDL mixer UQM 0.8.0 plays through
 /// by default scales every source by it). Two music voices (UQM's music
 /// stream and the ditty's), each a player on the Music bus: a module
@@ -30,7 +30,10 @@ namespace Crateris.Game;
 /// track (the 3DO music's) by Godot's own decoder. Five effect channels,
 /// each a player on a bus of its own (sent to Effects) with a panner,
 /// playing the content's WAVs (8-bit ones made signed, as Godot wants
-/// them). Not made in headless runs: the <see cref="AudioLog"/> stands in.
+/// them). A talk's speech (stage 6c item 8) is one stream on the Speech bus,
+/// as UQM's is: its clips decoded by Godot a little ahead of what's heard
+/// (<see cref="SpeechVoice"/>) and pushed through a generator, one after
+/// another without a gap. Not made in headless runs: the <see cref="AudioLog"/> stands in.
 /// </summary>
 public partial class AudioBackend : Node, IAudioOutput
 {
@@ -54,6 +57,7 @@ public partial class AudioBackend : Node, IAudioOutput
     private readonly AudioStreamPlayer[] _effects = new AudioStreamPlayer[EffectChannels.Count];
     private readonly AudioEffectPanner[] _panners = new AudioEffectPanner[EffectChannels.Count];
     private readonly Dictionary<SoundRef, AudioStreamWav?> _wavs = new();
+    private SpeechVoice _speech = null!;
 
     /// <summary>Where a track couldn't be played (logged by the game).</summary>
     public event Action<string>? Problem;
@@ -77,6 +81,9 @@ public partial class AudioBackend : Node, IAudioOutput
             AddChild(player);
             _voices[v] = new Voice(player);
         }
+        var speech = new AudioStreamPlayer { Bus = SpeechBus, Name = "Speech" };
+        AddChild(speech);
+        _speech = new SpeechVoice(speech, _content, message => Problem?.Invoke(message));
         for (int c = 0; c < EffectChannels.Count; ++c)
         {
             string name = $"Effect{c}";
@@ -107,6 +114,7 @@ public partial class AudioBackend : Node, IAudioOutput
     {
         foreach (var v in _voices)
             v.Fill();
+        _speech.Fill();
     }
 
     // ------------------------------------------------------------ music
@@ -195,6 +203,38 @@ public partial class AudioBackend : Node, IAudioOutput
         _panners[channel].Pan = mix.Pan;
     }
 
+    // ------------------------------------------------------------ speech
+
+    public void PlaySpeech(SpeechStream speech, int run, long at) => _speech.Play(speech, run, at);
+
+    public void StopSpeech() => _speech.Stop();
+
+    public void PauseSpeech() => _speech.Player.StreamPaused = true;
+
+    public void ResumeSpeech() => _speech.Player.StreamPaused = false;
+
+    /// <summary>The speech playing: which playing of it (<see cref="SpeechNow.Run"/>) and how far it is, ticks from its lines' start; null for none.</summary>
+    public (int Run, long At)? SpeechAt => _speech.At;
+
+    // ------------------------------------------------------------ the oscilloscope
+
+    /// <summary>
+    /// What the oscilloscope draws (GraphForegroundStream's choice): the
+    /// speech while a voiced line plays, or nothing between lines, with
+    /// speech on; the music with it off, or under a line without a clip
+    /// (UQM's null decoder). <paramref name="samples"/> is filled, a sample
+    /// a column (a stereo source's two channels added, as UQM adds them);
+    /// false with nothing playing.
+    /// </summary>
+    /// <param name="speechOn">The voice add-on is loaded (usingSpeech).</param>
+    /// <param name="talking">Lines are playing.</param>
+    public bool Scope(Span<int> samples, bool speechOn, bool talking)
+    {
+        if (speechOn && (!talking || _speech.Voiced))
+            return talking && _speech.Scope(samples);
+        return _voices[(int)MusicVoice.Music].Scope(samples);
+    }
+
     // The content's WAV as Godot's: 8-bit samples made signed (each less 128), 16-bit as they are.
     private AudioStreamWav? Wav(SoundRef sound)
     {
@@ -250,6 +290,7 @@ public partial class AudioBackend : Node, IAudioOutput
             ["mix_rate"] = AudioServer.GetMixRate(),
             ["buses"] = buses,
             ["voices"] = voices,
+            ["speech"] = _speech.Report(),
             ["effects_started"] = _effectsStarted,
             ["effects_playing"] = Array.FindAll(_effects, e => e.Playing).Length,
         };
@@ -268,6 +309,10 @@ public partial class AudioBackend : Node, IAudioOutput
 
         /// <summary>The module's frames pushed to the generator since the program began.</summary>
         public long FramesPushed { get; private set; }
+
+        // The frames pushed last, both channels added, for the oscilloscope, and this track's count and buffer.
+        private readonly PushedFrames _pushed = new();
+        private int _room;
         private readonly short[] _pcm = new short[ModDecoder.BufferFrames * 2];
         private readonly Vector2[] _frames = new Vector2[ModDecoder.BufferFrames];
 
@@ -281,7 +326,18 @@ public partial class AudioBackend : Node, IAudioOutput
             Player.StreamPaused = false;
             Player.Play();
             _playback = Player.GetStreamPlayback() as AudioStreamGeneratorPlayback;
+            _room = _playback?.GetFramesAvailable() ?? 0;
+            _pushed.Clear();
             Fill();
+        }
+
+        /// <summary>The module's samples as heard now, for the oscilloscope (an Ogg track's, played by Godot itself, aren't to hand: none of the talks' songs is one).</summary>
+        public bool Scope(Span<int> samples)
+        {
+            if (_decoder is null || _playback is null || _ended || Player.StreamPaused)
+                return false;
+            _pushed.Read(samples, _pushed.Count - (_room - _playback.GetFramesAvailable()), Oscilloscope.Step(ModDecoder.Frequency, speech: false));
+            return true;
         }
 
         public void PlayStream(AudioStream stream)
@@ -314,7 +370,10 @@ public partial class AudioBackend : Node, IAudioOutput
                 }
                 var frames = n == _frames.Length ? _frames : new Vector2[n];
                 for (int i = 0; i < n; ++i)
+                {
                     frames[i] = new Vector2(_pcm[2 * i] / 32768f, _pcm[2 * i + 1] / 32768f);
+                    _pushed.Add(_pcm[2 * i] + _pcm[2 * i + 1]);
+                }
                 _playback.PushBuffer(frames);
                 FramesPushed += n;
             }

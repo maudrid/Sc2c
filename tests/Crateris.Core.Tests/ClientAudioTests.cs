@@ -213,6 +213,10 @@ public class ClientAudioTests
         public void PlayEffect(int channel, SoundRef sound, EffectMix mix) => Calls.Add($"effect {channel} {sound} {mix.Gain:0.###} {mix.Pan:0.###}");
         public void MoveEffect(int channel, EffectMix mix) => Calls.Add($"move {channel} {mix.Gain:0.###} {mix.Pan:0.###}");
         public void StopEffect(int channel) => Calls.Add($"stop {channel}");
+        public void PlaySpeech(SpeechStream speech, int run, long at) => Calls.Add($"speech play {string.Join(",", speech.Pieces.Select(p => p.Clip.Name))} run {run} at {at}");
+        public void StopSpeech() => Calls.Add("speech stop");
+        public void PauseSpeech() => Calls.Add("speech pause");
+        public void ResumeSpeech() => Calls.Add("speech resume");
 
         public List<string> Take()
         {

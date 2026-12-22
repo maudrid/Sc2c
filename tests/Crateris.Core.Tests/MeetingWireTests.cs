@@ -561,25 +561,39 @@ public class MeetingWireTests
         var view = new TalkView(VisitStep.Meeting, "comandr", new[] { "One", "Two" }, new[] { "Bye" }, 3, "g1", "", Screen: screen);
         var sent = TalkView.Decode(view.Encode())!;
         Assert.True(view.Same(sent));
-        // Protocol 55 (stage 6c item 4): the talk's song and each line's clips.
-        var sounded = view with { Song = "comm.commander.music", Clips = new[] { new[] { "comandr001.ogg" }, new[] { "comandr002.ogg", "comandr003.ogg" } } };
+        // Protocol 55 (stage 6c item 4): the talk's song; 56 (item 8): each line's parts ("Two": a track, "w" spliced on, "o" appended).
+        LinePart Part(string text, params string[] clips) => new(clips, text.Length);
+        var one = new[] { Part("One", "comandr001.ogg") };
+        var two = new[] { Part("T", "comandr002.ogg"), LinePart.SplicedOn(new[] { "comandr003.ogg", "comandr004.ogg" }, "w"), Part("o") };
+        var sounded = view with { Song = "comm.commander.music", Parts = new[] { one, two } };
         var back = TalkView.Decode(sounded.Encode())!;
         Assert.True(sounded.Same(back));
-        Assert.Equal(("comm.commander.music", "comandr001.ogg|comandr002.ogg,comandr003.ogg"),
-            (back.Song, string.Join("|", back.Clips!.Select(c => string.Join(",", c)))));
+        Assert.Equal("comm.commander.music", back.Song);
+        Assert.Equal(two, back.Parts![1]);
         Assert.False(sounded.Same(view));
         Assert.False(sounded.Same(sounded with { Song = "comm.spathi.music" }));
-        Assert.False(sounded.Same(sounded with { Clips = new[] { new[] { "comandr001.ogg" }, new[] { "comandr002.ogg" } } }));
-        Assert.Throws<InvalidOperationException>(() => (sounded with { Clips = new[] { new[] { "comandr001.ogg" } } }).Encode());
-        Assert.Throws<InvalidDataException>(() => TalkView.Decode((sounded with { Song = "" }).Encode()));
-        Assert.Throws<InvalidDataException>(() => TalkView.Decode((sounded with { Clips = new[] { new[] { "" }, new string[0] } }).Encode()));
-        Assert.Null(TalkView.Decode(view.Encode())!.Clips);
-        // A line's clips within their bound (review round 1), a name's too.
+        // Another clip, another split of the text, a part spliced or not: each another view.
+        Assert.False(sounded.Same(sounded with { Parts = new[] { one, new[] { two[0], LinePart.SplicedOn(new[] { "comandr003.ogg" }, "w"), two[2] } } }));
+        Assert.False(sounded.Same(sounded with { Parts = new[] { one, new[] { Part("Tw", "comandr002.ogg"), Part("o") } } }));
+        Assert.False(two[0].Equals(two[0] with { Spliced = true }));
+        Assert.Throws<InvalidOperationException>(() => (sounded with { Parts = new[] { one } }).Encode());
+        void Refused(TalkView bad) => Assert.Throws<InvalidDataException>(() => TalkView.Decode(bad.Encode()));
+        Refused(sounded with { Song = "" });
+        Refused(sounded with { Parts = new[] { new[] { Part("One", "") }, two } });
+        Assert.Null(TalkView.Decode(view.Encode())!.Parts);
+        // The parts' lengths make up the line; a track has one clip.
+        Refused(sounded with { Parts = new[] { one, two.Take(2).ToArray() } });
+        Refused(sounded with { Parts = new[] { one, two.Append(Part("x")).ToArray() } });
+        Refused(sounded with { Parts = new[] { new[] { Part("One", "a.ogg", "b.ogg") }, two } });
+        // A part's clips within their bound (review round 1), a line's parts, and a name's length too.
         var many = Enumerable.Range(0, TalkView.MostLineClips).Select(k => $"comandr{k:000}.ogg").ToArray();
-        var full = sounded with { Clips = new[] { many, new[] { new string('x', TalkView.MostSoundName) } } };
+        var full = sounded with { Parts = new[] { new[] { LinePart.SplicedOn(many, "One") }, new[] { Part("Two", new string('x', TalkView.MostSoundName)) } } };
         Assert.True(full.Same(TalkView.Decode(full.Encode())!));
-        Assert.Throws<InvalidDataException>(() => TalkView.Decode((sounded with { Clips = new[] { many.Append("one.ogg").ToArray(), new string[0] } }).Encode()));
-        Assert.Throws<InvalidDataException>(() => TalkView.Decode((sounded with { Song = new string('x', TalkView.MostSoundName + 1) }).Encode()));
+        Refused(sounded with { Parts = new[] { new[] { LinePart.SplicedOn(many.Append("one.ogg").ToArray(), "One") }, two } });
+        var pieces = Enumerable.Repeat(Part(""), TalkView.MostLineParts - 1).Append(one[0]).ToArray();
+        Assert.True((sounded with { Parts = new[] { pieces, two } }).Same(TalkView.Decode((sounded with { Parts = new[] { pieces, two } }).Encode())!));
+        Refused(sounded with { Parts = new[] { pieces.Append(Part("")).ToArray(), two } });
+        Refused(sounded with { Song = new string('x', TalkView.MostSoundName + 1) });
         Assert.Equal((1, true), (sent.Screen!.ColorMap, sent.Screen.Talking));
         Assert.Equal(flags, sent.Screen.Ambient);
         Assert.Equal(screen.Changes, sent.Screen.Changes);
@@ -609,12 +623,12 @@ public class MeetingWireTests
         {
             var bare = new TalkView(VisitStep.Meeting, "comandr", Enumerable.Repeat("x", lines).ToArray(), Array.Empty<string>()).Encode();
             var w = new Net.WireWriter();
-            foreach (byte b in bare[..^3])   // all but its "no screen", "no song" and "no clips"
+            foreach (byte b in bare[..^3])   // all but its "no screen", "no song" and "no parts"
                 w.Byte(b);
             w.Byte(1);
             write(w);
             w.Byte(0);   // no song
-            w.Byte(0);   // no clips (protocol 55)
+            w.Byte(0);   // no parts (protocol 56)
             return w.Written.ToArray();
         }
         void Screen(Net.WireWriter w, ulong map = 0, ulong ambient = 1, byte talking = 1, ulong changes = 0)
@@ -686,7 +700,7 @@ public class MeetingWireTests
         {
             var bare = new TalkView(VisitStep.Story, "comandr", Array.Empty<string>(), Array.Empty<string>()).Encode();
             var w = new Net.WireWriter();
-            foreach (byte b in bare[..^3])   // all but its "no screen", "no song" and "no clips"
+            foreach (byte b in bare[..^3])   // all but its "no screen", "no song" and "no parts"
                 w.Byte(b);
             w.Byte(1);
             intro(w);
@@ -695,7 +709,7 @@ public class MeetingWireTests
             w.Byte(1);
             w.UInt(0);   // no changes
             w.Byte(0);   // no song
-            w.Byte(0);   // no clips (protocol 55)
+            w.Byte(0);   // no parts (protocol 56)
             return w.Written.ToArray();
         }
         Assert.Equal(new CommIntro(CommIntroMode.CrossfadeScreen, TalkScreen.MostTime), TalkView.Decode(Hostile(w =>
@@ -745,8 +759,9 @@ public class MeetingWireTests
         // with the load's number, and the starbase's FlagshipName drawn in either place (stage 6a item 8), 53 the
         // star map's messages and each ship's autopilot in the snapshot (stage 6b item 2), 54 the story's actual
         // spheres and each player's own known ones in the snapshot (stage 6b item 4), 55 the sounds: the battle's
-        // elements' numbers and its last frames' sounds, the lander's, a talk's song and clips (stage 6c item 4).
-        Assert.Equal(55, Protocol.Version);
+        // elements' numbers and its last frames' sounds, the lander's, a talk's song and clips (stage 6c item 4), 56 how a talk's
+        // lines were put together, each part with its clips (stage 6c item 8).
+        Assert.Equal(56, Protocol.Version);
         var game = NewGame(guests: 0);
         var refused = game.Host.Hello(9, "old", "Old", 45);
         Assert.False(Protocol.Accepted(refused.Result));

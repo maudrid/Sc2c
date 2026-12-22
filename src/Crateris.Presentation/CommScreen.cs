@@ -9,10 +9,11 @@
 // Ported from The Ur-Quan Masters 0.8.0 (src/uqm/comm.c: AlienTalkSegue,
 // DoTalkSegue, PlayerResponseInput, FeedbackPlayerPhrase, DoConvSummary,
 // UpdateAnimations; oscill.c: the slider; trackplayer.c: the subtitles'
-// times), Copyright Paul Reiche, Fred Ford and Toys for Bob, Inc.
+// times and the speech), Copyright Paul Reiche, Fred Ford and Toys for Bob, Inc.
 // 1992-2002, and the UQM contributors, under the GNU GPL 2 or later.
 
 using System.Text;
+using Crateris.Core.Audio;
 using Crateris.Core.Comm;
 using Crateris.Core.Data;
 using Crateris.Core.Session;
@@ -51,8 +52,13 @@ public enum CommKeyResult
 /// only the last page with a subtitle (FastReverse_Page); and its Right
 /// (FastForward_Page) goes on a page while they play, which the port
 /// lacks; but the out-takes over the credits page back and on as UQM's
-/// (<see cref="Back"/>, <see cref="Forward"/>). The
-/// alien's voice isn't played yet: the lines take their subtitles' time.
+/// (<see cref="Back"/>, <see cref="Forward"/>).
+/// With the voice add-on (<see cref="IVoiceClips"/>, stage 6c item 8) a
+/// line with a clip is paged by it (<see cref="SpeechTrack"/>), and
+/// <see cref="Speech"/> says what's to be heard, for the client's sound to
+/// follow; the lines then start once the alien's intro into talking is
+/// over (TalkSegue's wait), and keep to the stream as it really plays
+/// (<see cref="FollowStream"/>). Any other line takes its subtitles' time.
 /// The talk's script's changes to the screen (<see cref="TalkView.Screen"/>:
 /// its colour fades, ambient animations turned on or off, a one-shot one
 /// started, the talking stopped or started) are made as the line each is
@@ -97,6 +103,13 @@ public sealed class CommScreen
     private long _start;
     private int _shownPage = -1;
     private bool _talking;
+    // The client's voices, the lines' speech (null: none of them voiced here), which playing of the lines this is, and
+    // whether they wait for the alien's intro into talking, or were skipped.
+    private readonly IVoiceClips? _voices;
+    private SpeechStream? _speech;
+    private static int _runs;   // of every screen, so the last talk's stream is never taken for this one's
+    private int _run;
+    private bool _waiting, _skipped;
     private List<List<CommTextDraw>>? _summary;
     private int _summaryPage;
     private long _now;
@@ -111,9 +124,11 @@ public sealed class CommScreen
     /// the screen opened in it: its colour map, its ambient animations'
     /// flags, its talking; null for the race's description's.
     /// </param>
+    /// <param name="voices">The client's voice clips, or null with no speech: the lines at their text's pace.</param>
     public CommScreen(AlienWindow window, CommDescription race, UqmFont alienFont, UqmFont playerFont, UqmFont tiny, int buttonWidth,
-        CommSpeakers? speakers = null, TalkScreen? screen = null)
+        CommSpeakers? speakers = null, TalkScreen? screen = null, IVoiceClips? voices = null)
     {
+        _voices = voices;
         _speakers = speakers;
         Window = window;
         if (screen is not null)
@@ -138,6 +153,9 @@ public sealed class CommScreen
     /// <summary>The lines are playing: the replies wait.</summary>
     public bool Talking => _talking;
 
+    /// <summary>The page of the lines showing, or -1.</summary>
+    public int PageShown => _talking ? _shownPage : -1;
+
     /// <summary>The summary is open.</summary>
     public bool SummaryOpen => _summary is not null;
 
@@ -157,10 +175,12 @@ public sealed class CommScreen
     /// the view has it (a view this screen never showed, two coming in one
     /// frame, missed none of its changes: its colour map faded to at once,
     /// its ambient animations turned on or off, its talking; only a
-    /// one-shot animation it started isn't flashed after the fact).
+    /// one-shot animation it started isn't flashed after the fact);
+    /// <paramref name="parts"/> how each line was put together, for its
+    /// voice (the view's <see cref="TalkView.Parts"/>).
     /// </summary>
     public void Show(IReadOnlyList<string> lines, string said, IReadOnlyList<string> replies, int round, long now,
-        IReadOnlyList<string>? speakers = null, TalkScreen? screen = null)
+        IReadOnlyList<string>? speakers = null, TalkScreen? screen = null, IReadOnlyList<IReadOnlyList<LinePart>>? parts = null)
     {
         var changes = screen?.Changes;
         _now = now;   // a page followed as it's shown (a replay) plays from now
@@ -185,8 +205,10 @@ public sealed class CommScreen
         _key = key;
         _lines = lines.Select(l => Encoding.UTF8.GetBytes(l)).ToList();
         _said = Encoding.UTF8.GetBytes(said);
-        _pages = _lines.SelectMany((l, i) => CommText.SplitPages(l).Select(p => (p.Page, p.Millis * 840 / 1000,
-            speakers is not null && i < speakers.Count && speakers[i].Length > 0 ? speakers[i] : null, i))).ToList();
+        var track = SpeechTrack.Of(_lines, parts, _voices);
+        _speech = track.Speech;
+        _pages = track.Pages.Select(p => (p.Text, p.Ticks,
+            speakers is not null && p.Line < speakers.Count && speakers[p.Line].Length > 0 ? speakers[p.Line] : null, p.Line)).ToList();
         _summary = null;
         _replayed = false;
         Play(now, segue: true);
@@ -198,8 +220,14 @@ public sealed class CommScreen
     // page's callback running again as UQM's pages do. The replay's start
     // from the first page is the port's (UQM's Left goes back a page, or
     // after the lines plays only the last: docs/differences.md row 77).
+    // With voices, new lines and a replay once they're over wait for the
+    // alien's intro into talking (TalkSegue plays the track only then); a
+    // replay while they play doesn't (UQM's moves the stream).
     private void Play(long now, bool segue = false, bool startTalking = true)
     {
+        _waiting = _speech is not null && startTalking && (segue || !_talking || _waiting);
+        _skipped = false;
+        _run = Interlocked.Increment(ref _runs);
         _start = now;
         _shownPage = -1;
         _talking = _pages.Count > 0;
@@ -221,8 +249,38 @@ public sealed class CommScreen
 
     private int TotalTicks => _pages.Sum(p => p.Ticks);
 
+    /// <summary>
+    /// The lines' speech now, for the client's sound to follow
+    /// (<see cref="ClientAudio.Speak"/>): null while they wait to start,
+    /// with none of them voiced here, and once they've been skipped; at its
+    /// end once they've ended by themselves (what's still sounding of the
+    /// last clip plays out).
+    /// </summary>
+    public SpeechNow? Speech => _speech is null || _waiting || _skipped ? null
+        : new SpeechNow(_speech, _run, _talking ? Math.Clamp(_now - _start, 0, _speech.Ticks) : _speech.Ticks);
+
+    /// <summary>How far the lines may be from the stream before they're put where it is: a tenth of a second.</summary>
+    public const int MostDrift = 84;
+
+    /// <summary>
+    /// The lines kept to the speech as it really plays (UQM's pages turn as
+    /// the stream's buffers finish, OnBufferTag), call before
+    /// <see cref="Update"/>: the stream of playing <paramref name="run"/>
+    /// (<see cref="SpeechNow.Run"/>) is <paramref name="at"/> ticks from the
+    /// lines' start at <paramref name="now"/>. Only a stream that has
+    /// fallen behind (the client stalled longer than what was buffered) or
+    /// ahead by more than <see cref="MostDrift"/> moves them.
+    /// </summary>
+    public void FollowStream(long now, int run, long at)
+    {
+        if (_talking && !_waiting && _speech is not null && run == _run && Math.Abs(now - _start - at) > MostDrift)
+            _start = now - at;
+    }
+
     private void EndLines()
     {
+        _waiting = false;
+        _skipped = true;
         _start = _now - TotalTicks;
         Update(_now);
     }
@@ -232,7 +290,17 @@ public sealed class CommScreen
     {
         _now = now;
         bool changed = false;
-        if (_talking)
+        if (_waiting)
+        {
+            // TalkSegue's waits: the last lines' talking stopping, then the intro into these's; none if the script
+            // has the talking off.
+            var animation = Window.Animation;
+            bool stopping = (animation.TalkFlags & CommAnimationFlags.TalkDone) != 0;
+            bool off = (animation.TalkFlags & CommAnimationFlags.PauseTalking) != 0;
+            _waiting = _talking && (_restartTalking ? stopping || !animation.Running : animation.Running && animation.Intro && !stopping && !off);
+            _start = now;
+        }
+        if (_talking && !_waiting)
         {
             long t = now - _start;
             int page = 0;
@@ -257,7 +325,7 @@ public sealed class CommScreen
             }
         }
         // The script's changes at the lines up to the one playing (all of them once the lines are over).
-        MakeChanges(_talking ? (_shownPage >= 0 ? _pages[_shownPage].Line : -1) : int.MaxValue);
+        MakeChanges(!_talking ? int.MaxValue : _waiting ? _pages[0].Line : _shownPage >= 0 ? _pages[_shownPage].Line : -1);
         // The talking started again (EnableTalkingAnim (TRUE)) at the next segue, once it has stopped.
         if (_restartTalking && (!_talking || !Window.Animation.Running))
         {
@@ -571,7 +639,7 @@ public sealed class CommScreen
             overTexts = _lines;
             overFont = _tiny;
         }
-        else if (_talking && _shownPage >= 0)
+        else if (_talking && _shownPage >= 0 && _pages[_shownPage].Page.Length > 0)
         {
             var page = _pages[_shownPage].Page;
             // The speaker's place and colours where the race's lines switch them (CommData's, as the callbacks set them).

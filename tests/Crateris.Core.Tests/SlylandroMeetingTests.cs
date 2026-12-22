@@ -351,21 +351,36 @@ public class SlylandroMeetingTests
         Assert.True(view.Screen is null || view.Screen.Changes.All(c => c.Line <= view.Lines.Count));
         // Each line's voice clips (stage 6c item 4): its track's, the number's words spliced on, and the track joined
         // to it, in the order they play; the talk's song, its hail's.
-        Assert.Equal(view.Lines.Count, view.Clips!.Count);
+        Assert.Equal(view.Lines.Count, view.Parts!.Count);
         var played = events.Skip(from).SelectMany(e => e switch
         {
             LineQueued { Clip: { } clip } => new[] { clip },
             MultiTrackQueued multi => multi.ClipNames.ToArray(),
             _ => Array.Empty<string>(),
         });
-        Assert.Equal(played, view.Clips.SelectMany(c => c));
+        Assert.Equal(played, view.Parts.SelectMany(l => l.SelectMany(p => p.Clips)));
         int numberLine = view.Lines.ToList().FindIndex(l => l.Contains("956.2"));
-        Assert.True(view.Clips[numberLine].Count > 4, $"{view.Clips[numberLine].Count} clips on the number's line");
+        var number = view.Parts[numberLine];
+        Assert.True(number.Sum(p => p.Clips.Count) > 4, $"{number.Sum(p => p.Clips.Count)} clips on the number's line");
+        // The line in its parts (stage 6c item 8): the track, the number spliced on and the track joined, each with its text.
+        var numberBytes = System.Text.Encoding.UTF8.GetBytes(view.Lines[numberLine]);
+        var pieces = new List<(string Text, LinePart Part)>();
+        foreach (var p in number)
+            pieces.Add((System.Text.Encoding.UTF8.GetString(numberBytes, pieces.Sum(x => x.Part.Length), p.Length), p));
+        Assert.Equal(numberBytes.Length, number.Sum(p => p.Length));
+        Assert.False(number[0].Spliced);
+        // (956, the point and 2 spliced on one after another.)
+        int first = pieces.FindIndex(p => p.Part.Spliced && p.Text.StartsWith("956"));
+        var words = pieces.Skip(first).Take(3).ToList();
+        Assert.Equal("956.2", string.Concat(words.Select(p => p.Text)));
+        Assert.All(words, p => Assert.True(p.Part.Spliced && p.Part.Clips.Count > 0, p.Text));
+        Assert.False(number[^1].Spliced);
+        Assert.Single(number[^1].Clips);
         Assert.Equal(m.Talk.Events.OfType<SongChosen>().Single().Resource, view.Song);
         var sent = TalkView.Decode(view.Encode())!;
         Assert.True(view.Same(sent));
         Assert.Equal(view.Song, sent.Song);
-        Assert.Equal(view.Clips.SelectMany(c => c), sent.Clips!.SelectMany(c => c));
+        Assert.Equal(view.Parts.SelectMany(l => l), sent.Parts!.SelectMany(l => l));
 
         // In hyperspace, the answerer's own place (a guest's).
         var hyper = NewGame("g");

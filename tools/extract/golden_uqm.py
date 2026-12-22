@@ -27,6 +27,7 @@ import datetime
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -1906,6 +1907,267 @@ def record_music(uqm, exe, package):
         "content (CC BY-NC-SA 2.5), so only hashes of its PCM are here.",
     ])
     data["modules"] = modules
+    return data
+
+
+# Stage 6c item 8: the speech. UQM's track player and streams (both
+# included in golden/speech.c, for their statics) and its decoders'
+# front.
+SPEECH_LINK = ["libs/sound/decoders/decoder.c", "libs/memory/w_memlib.c", "libs/strings/unicode.c"]
+SPEECH_FILES = ["tools/extract/golden/speech.c", "src/libs/sound/trackplayer.c", "src/libs/sound/stream.c",
+                "src/libs/sound/decoders/decoder.c"]
+
+# Made-up tracks for the splicing: the clips that are there (their length
+# in seconds, at 11,025 Hz) and, per case, its calls: ("S", clip or None
+# for text appended, callback, timestamps or None, text), ("M", clips,
+# text). "gone.ogg" isn't there.
+SPEECH_CLIPS = {"long.ogg": 12.345, "mid.ogg": 5.0004, "short.ogg": 0.75, "one.ogg": 0.41, "two.ogg": 0.333, "three.ogg": 0.5}
+SPEECH_CASES = [
+    ("one_page", [("S", "short.ogg", 0, None, "Hello.")]),
+    ("pages_by_timestamps", [("S", "long.ogg", 1, "3304,3255\n", "First page\nsecond page.\nThird")]),
+    ("a_fraction_kept", [("S", "long.ogg", 0, "1111,2222,3333\n", "a\nb\nc\nd"), ("S", "mid.ogg", 0, "1001\n", "e\nf")]),
+    ("no_timestamps", [("S", "long.ogg", 1, None, "First page of some length\nsecond\nThird")]),
+    ("no_timestamps_past_the_end", [("S", "short.ogg", 0, None, "First page of some length\nsecond\nThird")]),
+    ("timestamps_past_the_end", [("S", "mid.ogg", 0, "4000,3000,500\n", "a\nb\nc\nd")]),
+    ("fewer_timestamps", [("S", "long.ogg", 0, "2000\n", "a\nb\nc\nd")]),
+    ("more_timestamps", [("S", "long.ogg", 1, "2000,3000,1000\n", "a\nb")]),
+    ("more_timestamps_filled", [("S", "long.ogg", 1, "2000,3000,1000\n", "a\nb "), ("S", None, 0, None, "Zelnick"),
+                                ("S", None, 0, None, ", captain\nof the ship\nand more"), ("S", None, 0, None, "!\nLast")]),
+    ("appended_with_no_timestamps", [("S", "long.ogg", 0, None, "Captain "), ("S", None, 1, None, "Zelnick\nyou are here\nnow")]),
+    ("the_clip_gone", [("S", "gone.ogg", 1, None, "First page of some length\nsecond\nThird"), ("S", None, 0, None, " and\nmore of it")]),
+    ("the_clip_gone_timestamps", [("S", "gone.ogg", 0, "2000,700\n", "a\nb\nc")]),
+    ("a_number", [("S", "mid.ogg", 1, "2000\n", "We have\nsome "), ("M", ["one.ogg", "two.ogg", "gone.ogg"], "123"),
+                  ("S", "long.ogg", 1, "1500,2500\n", " of them\nto sell\nto you"), ("S", "short.ogg", 0, None, "Well?")]),
+    ("a_number_then_text", [("S", "mid.ogg", 0, None, "We have "), ("M", ["three.ogg"], "3"), ("S", None, 0, None, " left\nand no more")]),
+    ("a_number_last", [("S", "mid.ogg", 0, None, "We have "), ("M", ["three.ogg", "three.ogg"], "33")]),
+    ("nothing_to_splice_to", [("M", ["one.ogg"], "1"), ("S", None, 0, None, "text"), ("S", "one.ogg", 0, None, "")]),
+    ("no_words", [("S", "mid.ogg", 0, None, ""), ("S", "mid.ogg", 0, None, "\n"), ("S", None, 0, None, "")]),
+    ("ellipses", [("S", "long.ogg", 0, "1000,1000,1000,1000\n", "one two\nthree,\nfour \n\nfive\nsix")]),
+]
+
+
+def speech_line(call, folder=""):
+    """A call as golden/speech.c reads it."""
+    def hexed(t):
+        return "-" if t is None else (t.encode("utf-8") if isinstance(t, str) else t).hex() or "."
+    if call[0] == "M":
+        return f"M {len(call[1])} {' '.join(folder + c for c in call[1])} {hexed(call[2])}"
+    _, clip, cb, stamps, text = call
+    return f"S {'-' if clip is None else folder + clip} {cb} {hexed(stamps)} {hexed(text)}"
+
+
+def float_bits(f):
+    return struct.unpack("<I", struct.pack("<f", f))[0]
+
+
+def run_speech(exe, clips, queues, folder=""):
+    """golden/speech.c on each queue of calls: its chunks' lines. clips:
+    each that's there, its float length's bits and its rate."""
+    lines = [f"L {path} {length} {rate}" for path, (length, rate) in clips.items()]
+    for calls in queues:
+        lines += ["B", *(speech_line(c, folder) for c in calls), "E"]
+    out = subprocess.run([exe, "splice"], input="\n".join(lines) + "\n", capture_output=True, text=True, check=True).stdout
+    found = split_queues(out)
+    if len(found) != len(queues):
+        raise RuntimeError(f"{len(found)} queues of {len(queues)}")
+    return found
+
+
+def split_queues(out):
+    queue, queues = [], []
+    for line in out.splitlines():
+        if line:
+            queue.append(line)
+        else:
+            queues.append(queue)
+            queue = []
+    return queues
+
+
+SPEECH_CHUNK = ("[the start's float bits, the length's, chunk_end_time (ticks), tag_me, track_num, whether it has a "
+                "callback, is_null, start_sample, its subtitle or null]")
+
+# The oscilloscope's runs: speech or music, rate, channels, bytes a sample, columns, height, drawings.
+SCOPE_RUNS = [("speech", 1, 11025, 1, 2), ("speech_fast", 1, 44100, 1, 2), ("music", 0, 44100, 2, 2), ("music_8_bit", 0, 22050, 1, 1)]
+SCOPE_SIZE, SCOPE_CALLS, SCOPE_KEPT = (54, 51), 400, 16
+
+
+def record_speech_cases(uqm, exe):
+    import hashlib
+    clips = {c: (float_bits(length), 11025) for c, length in SPEECH_CLIPS.items()}
+    cases = []
+    for (name, calls), chunks in zip(SPEECH_CASES, run_speech(exe, clips, [c for _, c in SPEECH_CASES])):
+        kept = []
+        for line in chunks:
+            *numbers, text = line.split(" ")
+            kept.append([int(n) for n in numbers] + [None if text == "-" else bytes.fromhex(text).decode("utf-8")])
+        cases.append({"name": name, "calls": [list(c) for c in calls], "chunks": kept})
+    scopes = []
+    for name, speech, rate, channels, size in SCOPE_RUNS:
+        out = subprocess.run([exe, "scope", *map(str, (speech, rate, channels, size, *SCOPE_SIZE, SCOPE_CALLS))],
+                             capture_output=True, text=True, check=True).stdout
+        curves = out.splitlines()
+        if len(curves) != SCOPE_CALLS:
+            raise RuntimeError(f"scope {name} drew {len(curves)}")
+        scopes.append({"name": name, "speech": bool(speech), "rate": rate, "channels": channels, "bytes": size,
+                       "calls": SCOPE_CALLS, "every": SCOPE_KEPT, "curves": curves[::SCOPE_KEPT],
+                       "sha256": hashlib.sha256(out.encode("ascii")).hexdigest()})
+    data = header(uqm, SPEECH_FILES, [
+        "Made-up tracks (SPEECH_CASES in tools/extract/golden_uqm.py, not UQM content), as UQM's own SpliceTrack and "
+        "SpliceMultiTrack cut them (golden/speech.c). clips: those that are there, their lengths' float bits (at 11,025 "
+        "Hz). Each case: calls ([\"S\", clip or null for text appended, callback, timestamps or null, text], [\"M\", "
+        f"clips, text]) and the chunks queued, each {SPEECH_CHUNK}.",
+        "scopes: what UQM's GraphForegroundStream draws, one drawing after another from the start (its gain control "
+        "going on), of the noise golden/speech.c's sample () makes, from the speech stream or the music's, of that rate, "
+        "channels and bytes a sample, size [columns, height]: every 16th drawing's curve in hex, a byte a column, and "
+        "the SHA-256 of all of them, a line each.",
+    ])
+    data["clips"] = {c: length for c, (length, _) in clips.items()}
+    data["cases"] = cases
+    data["size"] = list(SCOPE_SIZE)
+    data["scopes"] = scopes
+    return data
+
+
+def ogg_lengths(paths):
+    """Each Ogg file's length as UQM's decoder takes it ((float)
+    ov_time_total, its bits) and its rate, by libvorbisfile."""
+    import ctypes
+    import ctypes.util
+    name = ctypes.util.find_library("vorbisfile")
+    if name is None:
+        sys.exit("libvorbisfile is required for the voices' lengths")
+    lib = ctypes.CDLL(name)
+    lib.ov_time_total.restype = ctypes.c_double
+    lib.ov_info.restype = ctypes.POINTER(ctypes.c_long)   # vorbis_info: int version, int channels, long rate
+    found = {}
+    for path in paths:
+        vf = ctypes.create_string_buffer(4096)   # OggVorbis_File
+        if lib.ov_fopen(path.encode(), vf):
+            raise RuntimeError(f"{path} isn't Ogg Vorbis")
+        found[path] = (float_bits(lib.ov_time_total(vf, -1)), lib.ov_info(vf, -1)[1])
+        lib.ov_clear(vf)
+    return found
+
+
+def talk_queues(script):
+    """The tracks a recorded script (talks-NAME.json) queues for each reply,
+    each different queue once, in the order first met: ("track", phrase,
+    clip, callback), ("append", phrase), ("multi", clips)."""
+    with open(os.path.join(REPO, "tests", "golden", f"talks-{script}.json")) as f:
+        starts = json.load(f)["starts"]
+    seen = {}
+    for start in starts:
+        for step in start["steps"]:
+            queue = []
+            for e in step["events"]:
+                if "track" in e:
+                    queue.append(("track", e["track"], e["clip"], int("callback" in e)))
+                elif "append" in e:
+                    queue.append(("append", e["append"]))
+                elif "multi" in e and e["clips"]:
+                    queue.append(("multi", tuple(e["clips"])))
+            if queue:
+                seen.setdefault(tuple(queue), None)
+    return list(seen)
+
+
+def conversation_texts(exe, files):
+    """Each conversation file's entries' texts, as UQM reads them, in hex."""
+    return [[text for _, _, text, _ in table] for table in read_conversations(exe, files)]
+
+
+def record_speech(uqm, exe, strings_exe, package, voice):
+    """The voice add-on's lines as UQM's track player cuts them: every
+    entry with a clip, with the base content's text and with the add-on's
+    own, and every queue of tracks of the recorded talks. The timestamps,
+    lengths and texts are content, so only hashes are kept."""
+    import glob
+    import hashlib
+    import zipfile
+    for path, sha in ((package, CONTENT_SHA256), (voice, VOICE_SHA256)):
+        with open(path, "rb") as f:
+            if hashlib.sha256(f.read()).hexdigest() != sha:
+                sys.exit(f"{path} isn't the official UQM 0.8.0 package it should be")
+    with open(os.path.join(REPO, "data", "conversations.json")) as f:
+        scripts = {s["script"]: s["description"]["phrases"] for s in json.load(f)["scripts"]}
+    with zipfile.ZipFile(package) as base, zipfile.ZipFile(voice) as addon, tempfile.TemporaryDirectory() as tmp:
+        for name in base.namelist():
+            if name == "uqm.rmp" or (name.startswith("base/comm/") and name.endswith(".txt")):
+                base.extract(name, tmp)
+        addon.extractall(os.path.join(tmp, "addons"))
+        index_file = os.path.join(tmp, "addons", "3dovoice", "3dovoice.rmp")
+        base_index = read_resource_index(strings_exe, os.path.join(tmp, "uqm.rmp"))
+        entries = [(key, value) for key, (kind, value)
+                   in read_resource_index(strings_exe, index_file).items() if kind == "CONVERSATION"]
+
+        def tables(values):
+            out = subprocess.run([strings_exe, "voiced", *values], capture_output=True, text=True, check=True, cwd=tmp).stdout
+            return [t[2] for t in json.loads(out)]
+
+        def texts(values):
+            """Each conversation's entries' texts, as UQM reads them."""
+            return conversation_texts(strings_exe, [os.path.join(tmp, v.split(":")[0]) for v in values])
+
+        voiced = tables([v for _, v in entries])
+        own = texts([v for _, v in entries])
+        shown = texts([base_index[k][1] for k, _ in entries])
+        there = sorted(glob.glob("addons/**/*.ogg", root_dir=tmp, recursive=True))
+        here = os.getcwd()
+        os.chdir(tmp)
+        try:
+            clips = ogg_lengths(there)
+        finally:
+            os.chdir(here)
+
+        def digest(queues):
+            h = hashlib.sha256()
+            for q in queues:
+                h.update(("\n".join(q) + "\n\n").encode("ascii"))
+            return {"queues": len(queues), "chunks": sum(len(q) for q in queues), "sha256": h.hexdigest()}
+
+        result = {}
+        for (key, _), table, own_texts, shown_texts in zip(entries, voiced, own, shown):
+            def text(t):
+                return bytes.fromhex(t)[:-1]   # less its NUL
+            rows = [(bytes.fromhex(clip).decode(), None if stamps is None else bytes.fromhex(stamps), text(o), text(s))
+                    if clip is not None else (None, None, text(o), text(s))
+                    for (_, clip, stamps), o, s in zip(table, own_texts, shown_texts)]
+            r = {}
+            for name, which in (("base_text", 3), ("own_text", 2)):
+                # Each entry with a clip, one after another in one queue.
+                r[name] = digest(run_speech(exe, clips, [[("S", row[0], i & 1, row[1], row[which])
+                                                          for i, row in enumerate(rows) if row[0] is not None]]))
+            folder = os.path.dirname(next(row[0] for row in rows if row[0] is not None)) + "/"
+            queues = []
+            for script in sorted(s for s, phrases in scripts.items() if phrases == key):
+                for q in talk_queues(script):
+                    calls = []
+                    for t in q:
+                        if t[0] == "track":
+                            calls.append(("S", folder + t[2], t[3], rows[t[1] - 1][1], rows[t[1] - 1][3]))
+                        elif t[0] == "append":
+                            calls.append(("S", None, 0, None, rows[t[1] - 1][3] if t[1] else "Zelnick"))
+                        else:
+                            calls.append(("M", [folder + c for c in t[1]], "12"))
+                    queues.append(calls)
+            r["talks"] = digest(run_speech(exe, clips, queues))
+            result[key] = r
+    data = header(uqm, SPEECH_FILES + ["src/libs/strings/getstr.c"], [
+        f"The official UQM 0.8.0 voice add-on's lines (SHA-256 {VOICE_SHA256}), over the official content (SHA-256 "
+        f"{CONTENT_SHA256}), as UQM's own SpliceTrack and SpliceMultiTrack cut them (golden/speech.c), the clips' lengths "
+        "libvorbisfile's ((float) ov_time_total). Per conversation: base_text, every entry with a clip, in order, "
+        "spliced one after another with its timestamps and the base content's text (every second entry, from the second, "
+        "with a callback); own_text, the same with the add-on's own text; talks, every different queue of tracks its "
+        "scripts' recordings (talks-NAME.json, in the scripts' names' order) have for one reply, in the order first met: a "
+        "track its phrase's clip, timestamps and base text, a callback where it has one; text appended its phrase's, "
+        "\"Zelnick\" for a name (append 0); a number's clips with the text \"12\". Each is how many queues and chunks, "
+        "and the SHA-256 of the chunks, a line each, an empty line after each queue. A chunk's line: the start's float "
+        "bits, the length's, chunk_end_time (ticks), tag_me, track_num, whether it has a callback, is_null, "
+        "start_sample, and its subtitle in hex (\"-\" for none), a space between. The timestamps, the lengths and the texts are "
+        "content (CC BY-NC-SA 2.5), so only hashes are here.",
+    ])
+    data["conversations"] = result
     return data
 
 
@@ -13975,8 +14237,8 @@ def main():
                     "with it, also record what UQM reads from the content "
                     "(as hashes)")
     ap.add_argument("--voice", help="the official uqm-0.8.0-voice.uqm; with "
-                    "--content, also record the voiced conversations (as "
-                    "hashes)")
+                    "--content, also record the voiced conversations and "
+                    "the speech's cutting (as hashes)")
     ap.add_argument("--only", help="record only these, comma-separated: "
                     "a file's name without .json (planet-surfaces, "
                     "planetside and contact for the files those write)")
@@ -14076,6 +14338,8 @@ def main():
               battle_draw, extra=[BATTLE_STUBS], defines=["RECORD_DRAW"])
         music = os.path.join(build_dir, "music")
         build(uqm, os.path.join(HERE, "golden", "music.c"), MUSIC_LINK, music, libs=["-lm"])
+        speech = os.path.join(build_dir, "speech")
+        build(uqm, os.path.join(HERE, "golden", "speech.c"), SPEECH_LINK, speech)
         strings = os.path.join(build_dir, "strings")
         build(uqm, os.path.join(HERE, "golden", "strings.c"), STRINGS_LINK,
               strings, extra=[UIO_FILES], libs=["-lm"])   # the name index's hash table: ceil, floor
@@ -14110,7 +14374,8 @@ def main():
                 ("conversation-voice-cases", lambda: record_voice_cases(uqm, strings)),
                 ("string-table-cases", lambda: record_string_table_cases(uqm, strings)),
                 ("resource-index-cases", lambda: record_resource_index_cases(uqm, strings)),
-                ("music-cases", lambda: record_music_cases(uqm, music))]
+                ("music-cases", lambda: record_music_cases(uqm, music)),
+                ("speech-cases", lambda: record_speech_cases(uqm, speech))]
         if args.content:
             jobs += [("string-tables", lambda: record_string_tables(uqm, strings, args.content)),
                      ("names", lambda: record_names(uqm, systems, strings, args.content)),
@@ -14153,7 +14418,8 @@ def main():
                      ("lander-drawing", lambda: record_lander_drawing(uqm, lander, strings, images, args.content))]
         if args.content and args.voice:
             jobs += [("conversations-voiced", lambda: record_voiced_conversations(uqm, strings, args.content,
-                                                                                  args.voice))]
+                                                                                  args.voice)),
+                     ("speech", lambda: record_speech(uqm, speech, strings, args.content, args.voice))]
         only = set(args.only.split(",")) if args.only else None
         if only and only - {name for name, _ in jobs}:
             sys.exit(f"no such recording: {', '.join(sorted(only - {name for name, _ in jobs}))}")

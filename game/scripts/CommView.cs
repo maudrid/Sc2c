@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using Crateris.Core.Audio;
 using Crateris.Core.Comm;
 using Crateris.Core.Content;
 using Crateris.Core.Data;
@@ -28,7 +29,11 @@ namespace Crateris.Game;
 /// node keeps the clock (the client's own), the content and the textures.
 /// While the player's minerals are counted down (<see cref="SellingView"/>)
 /// the lines wait, the reply said shown and the alien standing still, as
-/// UQM's SellMinerals runs before the commander speaks.
+/// UQM's SellMinerals runs before the commander speaks. While the host has
+/// the game paused it all stands still (<see cref="Paused"/>, rule 17).
+/// With the voice add-on its lines are paged by their clips, which the
+/// client's sound plays as the screen has them (<see cref="Speech"/>,
+/// stage 6c item 8), the pages keeping to the stream.
 /// </summary>
 public partial class CommView : Node2D
 {
@@ -60,6 +65,30 @@ public partial class CommView : Node2D
     /// did): for the host, for watchers to follow.
     /// </summary>
     public event Action<int, int, TalkPage>? Paged;
+
+    /// <summary>The client's voice clips, or null with no speech (set before a talk is shown).</summary>
+    public IVoiceClips? Voices { get; set; }
+
+    /// <summary>The speech as it really plays (its run, and ticks from its lines' start), or null for none.</summary>
+    public Func<(int Run, long At)?>? SpeechAt { get; set; }
+
+    /// <summary>The host has the game paused: the lines, the speech and the alien stand still, and the keys do nothing.</summary>
+    public bool Paused { get; set; }
+
+    /// <summary>The lines' speech now, for the client's sound (<see cref="CommScreen.Speech"/>); null for none.</summary>
+    public SpeechNow? Speech => _screen?.Speech;
+
+    /// <summary>
+    /// The voiced lines' pages as they turned, the last few (the report's, a
+    /// windowed run's check that they turn with the clips): which playing of
+    /// the lines, the page, its ticks from the lines' start, and the stream's.
+    /// </summary>
+    public IReadOnlyList<string> PagesTurned => _pagesTurned;
+
+    private readonly List<string> _pagesTurned = new();
+    private (int Run, int Page) _pageShown;
+
+    private readonly HeldClock _clock = new();
     private uint _seed = (uint)System.Environment.TickCount;
 
     public CommView() => TextureFilter = TextureFilterEnum.Nearest;
@@ -83,8 +112,8 @@ public partial class CommView : Node2D
         _more = names.GameString(GameStrings.FeedbackBase + 1);
     }
 
-    /// <summary>The client's clock, in UQM's ticks (ONE_SECOND 840).</summary>
-    private static long Now => (long)(Time.GetTicksMsec() * 840 / 1000);
+    /// <summary>The client's clock, in UQM's ticks (ONE_SECOND 840), standing still while the host has the game paused.</summary>
+    private long Now => _clock.At((long)(Time.GetTicksMsec() * 840 / 1000), Paused);
 
     private UqmFont Font(string id)
     {
@@ -115,7 +144,7 @@ public partial class CommView : Node2D
                     var window = new AlienWindow(_sheets!, _content, race, _seed++, Now);
                     // Opened as the talk's script leaves the screen as these lines start (its colour map, ambient animations, talking).
                     _screen = new CommScreen(window, race, Font(race.Font), _player!, _tiny!, _button!.Width,
-                        CommSpeakers.For(talk.Script), talk.Screen);
+                        CommSpeakers.For(talk.Script), talk.Screen, Voices);
                 }
                 catch (Exception e) when (e is KeyNotFoundException or ArgumentException or IndexOutOfRangeException
                     or Crateris.Core.Content.ContentPackageException)
@@ -136,8 +165,9 @@ public partial class CommView : Node2D
             return;
         }
         // The lines play from when the count-down was put away (the first time they're shown after it).
-        _screen?.Show(talk.Lines, talk.Said, talk.Replies, talk.LinesSet, _holding ? Math.Min(linesFrom, Now) : Now, talk.Speakers,
-            talk.Screen);
+        long now = Now;
+        _screen?.Show(talk.Lines, talk.Said, talk.Replies, talk.LinesSet, _holding ? Math.Min(_clock.Of(linesFrom), now) : now, talk.Speakers,
+            talk.Screen, talk.Parts);
         _holding = false;
         _cursor = session.Replying ? session.ReplyCursor : -1;
         // Every screen follows the replier's paging of these lines that it hasn't applied (decision 7);
@@ -160,7 +190,8 @@ public partial class CommView : Node2D
     /// <summary>
     /// A key in the talk (UQM's: skip, replay, summary);
     /// <see cref="CommKeyResult.Replies"/> if the replies' (the session's).
-    /// Watching a story talk, the replier pages it: the keys do nothing.
+    /// Watching a story talk, the replier pages it: the keys do nothing;
+    /// nor while the host has the game paused (UQM's paused game takes none).
     /// <paramref name="sound"/> is the menu sound the key plays here (stage
     /// 6c item 7: <see cref="CommScreen.SoundOf"/>, at the
     /// <paramref name="closing"/> lines or not), null for none.
@@ -170,7 +201,7 @@ public partial class CommView : Node2D
         sound = null;
         if (_screen is null)
             return CommKeyResult.Replies;
-        if (_watching)
+        if (_watching || Paused)
             return CommKeyResult.Used;
         sound = _screen.SoundOf(key, closing);
         var result = _screen.Press(key, out var paged);
@@ -196,7 +227,10 @@ public partial class CommView : Node2D
             return;
         // While SellMinerals counts the hold down nothing runs the alien's animations (UQM's
         // UpdateCommGraphics waits for its input loops): the picture stands still.
-        if ((!_holding && _screen.Update(Now)) || _window is null)
+        long now = Now;
+        if (!Paused && !_holding && SpeechAt?.Invoke() is { } stream)
+            _screen.FollowStream(now, stream.Run, stream.At);
+        if ((!_holding && _screen.Update(now)) || _window is null)
         {
             var w = _screen.Window;
             using var image = Image.CreateFromData(AlienWindow.Width, w.Height, false, Image.Format.Rgba8, w.Pixels);
@@ -204,6 +238,13 @@ public partial class CommView : Node2D
                 _window = ImageTexture.CreateFromImage(image);
             else
                 _window.Update(image);
+        }
+        if (_screen.Speech is { } speech && (speech.Run, _screen.PageShown) != _pageShown)
+        {
+            _pageShown = (speech.Run, _screen.PageShown);
+            if (_pagesTurned.Count >= 200)
+                _pagesTurned.RemoveAt(0);
+            _pagesTurned.Add($"run {speech.Run} page {_screen.PageShown} at {speech.At} stream {SpeechAt?.Invoke()?.At}");
         }
         QueueRedraw();
     }

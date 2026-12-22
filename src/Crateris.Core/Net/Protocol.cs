@@ -296,7 +296,10 @@ public static class Protocol
     /// viewer's lander's sounds (SurfaceSnapshot.Sounds, after its
     /// elements); a talk's view its song and each line's voice clips
     /// (TalkView.Song and Clips, after its screen).
-    public const int Version = 55;
+    /// 56: how a talk's lines were put together (stage 6c item 8): each
+    /// line's parts, their lengths in its text with their voice clips
+    /// (TalkView.Parts), where its clips' names alone were.
+    public const int Version = 56;
     public const int DefaultPort = 24642;
 
     /// <summary>
