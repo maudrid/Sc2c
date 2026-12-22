@@ -1687,7 +1687,6 @@ public partial class Main : Node2D
                     RpcId(1, MethodName.UndockShown);
             }
             FollowIntro(_player);
-            KeepSoundSwitches(_player);
             FollowGameMenu(_player);   // a quit answered Yes ends the game, back to the main menu (stage 6a item 5)
             // The game's views stay hidden while the main menu is up over the game (stage 6a item 6).
             if (_player != null && _menu is null)

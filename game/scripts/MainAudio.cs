@@ -140,6 +140,7 @@ public partial class Main
             return;
         var cues = _player.Heard.Take();
         _soundTally.Count(cues);
+        KeepSoundSwitches(_player);   // before a game's end drops the session, as its cues
         if (_audio is null)
             return;
         long now = AudioNow;
