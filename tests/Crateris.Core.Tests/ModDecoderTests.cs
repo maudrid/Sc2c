@@ -189,6 +189,16 @@ public class ModDecoderTests
         var it = new byte[2000];
         "IMPM"u8.CopyTo(it);
         Assert.Null(ModDecoder.Load(it));
+        // More than 8 channels (libmikmod's New Note Actions, not ported),
+        // up to the 99 a two-digit signature says, with or without patterns.
+        foreach (string signature in new[] { "9CHN", "10CH", "65CH", "99CH", "16CN" })
+        {
+            var header = new byte[1084];
+            header[950] = 1;
+            System.Text.Encoding.ASCII.GetBytes(signature).CopyTo(header, 1080);
+            Assert.Null(ModDecoder.Load(header));
+            Assert.Null(ModDecoder.Load(header.Concat(new byte[64 * 4 * 99 * 2]).ToArray()));
+        }
         // A module cut anywhere loads or doesn't, but never throws.
         byte[] mod = Module("effects");
         for (int length = 0; length < mod.Length; length += 97)

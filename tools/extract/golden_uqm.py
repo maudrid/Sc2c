@@ -1742,7 +1742,45 @@ def music_cases():
                 rows.append((i * 4, ch, 1 + (i + ch) % 4, MOD_PERIODS[(i * 5 + ch * 7) % 36], 0, 0))
         return _cells(*rows)
 
-    cases = [("effects", effects)]
+    # Edges the effects case doesn't reach (review round 1): both period
+    # clamps (a slide up through 0 wrapping the period, a long slide down),
+    # the ramp-down waveforms' negative half for vibrato and tremolo, the
+    # tremolo and the fine volume slides at their clamps, a loop of exactly
+    # 2 words (none), and a tone portamento without a note on a channel
+    # whose voice the loop's restart stopped (KICK_KEYOFF).
+    edge_samples = [
+        (saw, 0, 64, 400, 1600),            # 1: looped
+        (noise, 0, 48, 0, 2),               # 2: one-shot
+        (sine, 0, 64, 0, 32),               # 3: looped
+        (square, 0, 40, 0, 512),            # 4: looped, volume 40
+        (saw[:400], 0, 64, 200, 4),         # 5: a 2-word loop: none
+    ]
+    e0 = _cells(
+        # channel 0: the period clamps
+        (0, 0, 1, "C-3", 1, 0x08), *[(r, 0, 0, None, 1, 0) for r in range(1, 9)],
+        (10, 0, 1, "C-1", 2, 0xFF), *[(r, 0, 0, None, 2, 0) for r in range(11, 31)],
+        (32, 0, 1, "G-2", 0, 0),
+        # channel 1: vibrato and tremolo ramping down, the volume clamps
+        (0, 1, 3, "C-2", 0xE, 0x41), (1, 1, 0, None, 4, 0xF4),
+        *[(r, 1, 0, None, 4, 0) for r in range(2, 9)],
+        (10, 1, 3, "C-2", 0xE, 0x71), (11, 1, 0, None, 7, 0xF8),
+        *[(r, 1, 0, None, 7, 0) for r in range(12, 19)],
+        (20, 1, 4, "C-2", 0xC, 0x3C), (21, 1, 0, None, 0xE, 0xA8), (22, 1, 0, None, 0xE, 0xA2),
+        (23, 1, 0, None, 0xC, 0x04), (24, 1, 0, None, 0xE, 0xB8), (25, 1, 0, None, 0xE, 0xB1),
+        (26, 1, 4, "D-2", 0xE, 0x70), (27, 1, 0, None, 7, 0xC8), (28, 1, 0, None, 7, 0),
+        # channel 2: the 2-word loop, played out
+        (0, 2, 5, "C-2", 0, 0), (20, 2, 5, "G-1", 0, 0), (40, 2, 5, "C-1", 0, 0),
+        # channel 3: a tone portamento without a note at the song's start
+        (0, 3, 1, None, 3, 0x08), (32, 3, 1, "E-2", 0, 0), (36, 3, 0, None, 0xC, 0x20))
+    edges = make_mod(edge_samples, [0], [e0])
+    # A note with no instrument yet plays the first sample, here empty: its
+    # voice is taken but never started (fadevol 0), so a tone portamento
+    # with an instrument and no note restarts it (KICK_KEYOFF).
+    keyoff = make_mod([(b"", 0, 64, 0, 2), (saw, 0, 64, 400, 1600), (sine, 0, 64, 0, 32)], [0], [_cells(
+        (0, 0, 0, "C-2", 0, 0), (4, 0, 2, None, 3, 0x08), (12, 0, 0, None, 3, 0),
+        (0, 1, 3, "G-2", 0, 0), (16, 1, 3, "C-3", 0, 0))])
+
+    cases = [("effects", effects), ("edges", edges), ("tone_portamento_restarts_a_silent_voice", keyoff)]
     cases.append(("jump_past_the_end", make_mod(simple, [0, 0], [
         _cells((0, 0, 1, "C-2", 0, 0), (4, 1, 2, "E-2", 0, 0), (16, 2, 0, None, 0xB, 0x7F))])))
     cases.append(("break_at_the_last_position_never_ends", make_mod(simple, [0, 1], [
@@ -1796,7 +1834,7 @@ def record_music_cases(uqm, exe):
         "content, kept whole as base64), played by UQM's bundled libmikmod as UQM's music "
         "stream plays them (golden/music.c: moda_InitModule at the default medium quality, "
         "44,100 Hz 16-bit stereo, interpolated, pansep 64; moda_Open's Player_LoadGeneric "
-        "(8 voices) and settings; 4,096-byte buffers, looping by moda_Seek). Each case: "
+        "(up to 8 voices, one a channel) and settings; 4,096-byte buffers, looping by moda_Seek). Each case: "
         "loaded (false: libmikmod gives no module); eof, the frames the stream gives not "
         "looping (null: the song never ends within ten minutes) and first_pass_sha256 their "
         "SHA-256; then a looping run of frames frames (30 s past the end, or 240 s of a song "
@@ -1815,7 +1853,7 @@ def check_music_cases(cases):
     for name in ("no_positions", "no_channels", "an_unknown_flt", "not_a_module", "too_short_for_a_signature"):
         if by[name]["loaded"]:
             raise RuntimeError(f"music case {name} loaded")
-    for name in ("effects", "jump_past_the_end", "flt4", "mk_bang", "flt8_dual_patterns",
+    for name in ("effects", "edges", "tone_portamento_restarts_a_silent_voice", "jump_past_the_end", "flt4", "mk_bang", "flt8_dual_patterns",
                  "flt8_with_odd_orders_is_flt4", "six_channels", "orpheus_16_bit_samples", "a_sample_cut_short"):
         c = by[name]
         if not c["loaded"] or c["eof"] is None or len(c["restarts"]) < 1:

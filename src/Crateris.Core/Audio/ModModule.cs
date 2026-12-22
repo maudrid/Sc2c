@@ -133,10 +133,6 @@ internal sealed class ModModule
         if ((mod.Flags & UF_PANNING) == 0)
             for (int t = 0; t < mod.NumChannels; t++)
                 mod.Panning[t] = (ushort)(((t + 1) & 2) != 0 ? PAN_HALFRIGHT : PAN_HALFLEFT);
-        // maxchan 8: fewer channels than that are as many voices; more
-        // would play through the New Note Actions, not ported.
-        if (mod.NumChannels > 8)
-            return null;
         if (!mod.LoadSamples(reader))
             return null;
         return mod;
@@ -231,6 +227,12 @@ internal sealed class ModModule
         InitSpeed = 6;
         InitTempo = 125;
         if (!CheckType(magic2, out NumChannels, out modtype, out trekker))
+            return false;
+        // maxchan 8: fewer channels than that are as many voices; more
+        // would play through the New Note Actions, not ported. (Refused
+        // here, before anything is sized by them: a two-digit "xxCH" says
+        // up to 99, past the 64 channels libmikmod's tables hold.)
+        if (NumChannels > 8)
             return false;
         if (trekker && NumChannels == 8)
             for (int t = 0; t < 128; t++)

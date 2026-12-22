@@ -24,9 +24,12 @@ namespace Crateris.Core.Audio;
 /// sounding on, unchanged), and the next gives nothing, or, with
 /// <see cref="Looping"/>, the song from its start again (libmikmod's
 /// Player_SetPosition (0): the voices stopped, the channels' effect
-/// memories and the mixer's voices and tick kept). Each decoder starts as
-/// a module freshly loaded in UQM does: its voices new and the tempo 125
-/// until the first note sets it.
+/// memories and the mixer's voices and tick kept). Each decoder has its
+/// own player and mixer and starts as UQM's first module in a freshly
+/// started program does: a whole tick, new voices, the tempo 125 until a
+/// note sets it, rand () seeded 1. (In UQM they are the program's, so what
+/// a song starts from depends on the loads and decodes before it:
+/// differences.md row 120.)
 /// </summary>
 public sealed class ModDecoder
 {
