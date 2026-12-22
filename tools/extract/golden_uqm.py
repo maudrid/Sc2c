@@ -12594,6 +12594,13 @@ def run_presentation(exe, tmp, show, ship, keys, pieces, maps):
     return json.loads(out.stdout)
 
 
+def split_music(calls):
+    """A recording's calls and, apart, its music's ("m:..." calls, stage 6c
+    item 5: the name without its "m:")."""
+    music = [[c[0], c[1][2:]] + c[2:] for c in calls if c[1].startswith("m:")]
+    return [c for c in calls if not c[1].startswith("m:")], music
+
+
 def first_time(calls, name, *args, after=0):
     """The time of the first call NAME (with ARGS first) at or after AFTER."""
     for c in calls:
@@ -12909,14 +12916,18 @@ def record_presentation(uqm, exe, strings_exe, package):
                 f.write("".join(f"#(command {i})\n{c}\n" for i, c in enumerate(cmds)))
         ships = presentation_flagships()
 
-        def play(show, ship, keys):
+        def play_all(show, ship, keys):
             file = ending if show == "ending" else f"intro {intro}" if show == "intro" else show
-            return run_presentation(exe, tmp, file, ships[ship], keys, pieces, maps)
+            return split_music(run_presentation(exe, tmp, file, ships[ship], keys, pieces, maps))
+
+        def play(show, ship, keys):
+            return play_all(show, ship, keys)[0]
 
         scenarios = []
         for name, show, ship, keys in presentation_scenarios(play):
+            calls, music = play_all(show, ship, keys)
             scenarios.append({"name": name, "show": show, "flagship": ship, "keys": keys,
-                              "calls": play(show, ship, keys)})
+                              "calls": calls, "music": music})
     check_presentation(scenarios)
     data = header(uqm, ["tools/extract/golden/presentation.c", "src/uqm/intro.c", "src/uqm/fmv.c",
                         "src/libs/graphics/font.c", "src/libs/graphics/filegfx.c", "src/libs/graphics/gfxload.c",
@@ -13005,6 +13016,13 @@ def record_presentation(uqm, exe, strings_exe, package):
         "TransitionAmount it sets, ONE_SECOND / 100 apart, up to 255 (the "
         "swap draws the transition screen over the main one within the "
         "rectangle at 255 minus it).",
+        "music (stage 6c item 5): the music's calls, apart from the rest, "
+        "[time, name, ...]: [\"play\", file, loop] PlayMusic (the file a "
+        "MUSIC command loaded; loop 1 or 0), [\"stop\"] StopMusic, "
+        "[\"fade\", volume, ticks] FadeMusic (sound.c's: a fade from the "
+        "volume then over the ticks; 0 ticks sets it at once), as intro.c "
+        "makes them (a MUSIC command's, each show's end's fade over a "
+        "second, then its stop and its volume back to NORMAL_VOLUME, 160).",
     ])
     data["flagships"] = presentation_flagships()
     data["synthetic"] = PRESENTATION_SYNTHETIC
@@ -13307,7 +13325,7 @@ def record_credits(uqm, exe, strings_exe, fonts_exe, package):
             with open(os.path.join(tmp, f"{name}.txt"), "w", encoding="utf-8", newline="\n") as f:
                 f.write(text)
 
-        def play(with_outtakes, keys, which="credits"):
+        def play_all(with_outtakes, keys, which="credits"):
             lines = ["outtakes" if with_outtakes else "plain", table if which == "credits" else f"{which}.txt",
                      f"{background[0]} {background[1]}",
                      " ".join(str(v) for f in fonts for v in f),
@@ -13317,11 +13335,16 @@ def record_credits(uqm, exe, strings_exe, fonts_exe, package):
                                  timeout=120)
             if res.returncode:
                 raise RuntimeError(f"credits ({res.returncode}): {res.stdout[-300:]}{res.stderr}")
-            return json.loads(res.stdout)
+            return split_music(json.loads(res.stdout))
 
-        scenarios = [{"name": name, "outtakes": w, "keys": keys, "table": (rest or ["credits"])[0],
-                      "calls": play(w, keys, *rest)}
-                     for name, w, keys, *rest in credits_scenarios(play)]
+        def play(with_outtakes, keys, which="credits"):
+            return play_all(with_outtakes, keys, which)[0]
+
+        scenarios = []
+        for name, w, keys, *rest in credits_scenarios(play):
+            calls, music = play_all(w, keys, *rest)
+            scenarios.append({"name": name, "outtakes": w, "keys": keys, "table": (rest or ["credits"])[0],
+                              "calls": calls, "music": music})
     check_credits(scenarios)
     data = header(uqm, ["tools/extract/golden/credits.c", "src/uqm/credits.c", "src/uqm/comm.c",
                         "src/uqm/gameinp.c", "src/libs/graphics/cmap.c", "src/libs/sound/sound.c",
@@ -13389,6 +13412,22 @@ def record_credits(uqm, exe, strings_exe, fonts_exe, package):
         "last page played again, to their end, [\"replayed\"] as their "
         "loop ends, before the time-out is set again); [\"outtakeend\"]; "
         "[\"key\", key], [\"flushed\", key]; [\"over\"] Credits returned.",
+        "music (stage 6c item 5): the music's calls, apart from the rest, "
+        "[time, name, ...]: [\"play\", music, loop] PlayMusic (the credits' "
+        "resource, or \"song\": the out-take's talk's song; loop 1 or 0), "
+        "[\"stop\"] StopMusic, [\"fade\", volume, ticks] FadeMusic (a "
+        "fade from the volume then over the ticks; 0 ticks sets it at "
+        "once), [\"volume\", volume] SetMusicVolume. The credits' are "
+        "credits.c's own (the recorder's LoadMusic always loads the "
+        "resource, as with the 3DO music, which has it); the out-takes' are "
+        "comm.c's as the stand-in runs them, with usingSpeech FALSE "
+        "(BACKGROUND_VOL and FOREGROUND_VOL both NORMAL_VOLUME, 160): the "
+        "song played and set to BACKGROUND_VOL as the lines start "
+        "(AlienTalkSegue's first time), raised to FOREGROUND_VOL over a "
+        "second as they end, then faded out over 3 s by the last replay "
+        "(2 s after a replay, which lowers it to BACKGROUND_VOL over a "
+        "second as it starts: SelectReplay), stopped and set back to "
+        "NORMAL_VOLUME as the talk ends (DoCommunication).",
     ])
     data["fonts"] = fonts
     data["background"] = list(background)

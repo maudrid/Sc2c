@@ -160,6 +160,25 @@ public sealed class MainMenu
 
     public MainMenuPhase Phase { get; private set; }
 
+    /// <summary>
+    /// The menu's screen as the music sees it (stage 6c item 5,
+    /// <see cref="Audio.MusicDirector.Show"/>): restart.c's
+    /// <c>music.mainmenu</c> from DoRestart's first pass (the menu fading
+    /// in) while the menu and its boxes are up, faded out over a second as
+    /// its idle time runs out; the idle credits' own; silence on the title,
+    /// the fades to black, and once the menu has gone.
+    /// </summary>
+    public Audio.MusicScene MusicScene => MusicSceneOf(Phase);
+
+    /// <summary>The <see cref="MusicScene"/> in a phase.</summary>
+    public static Audio.MusicScene MusicSceneOf(MainMenuPhase phase) => phase switch
+    {
+        MainMenuPhase.MenuIn or MainMenuPhase.Menu => new Audio.MusicScene(Audio.MusicPlace.MainMenu),
+        MainMenuPhase.IdleWait => new Audio.MusicScene(Audio.MusicPlace.MainMenuFading),
+        MainMenuPhase.Credits => new Audio.MusicScene(Audio.MusicPlace.Credits),
+        _ => Audio.MusicScene.Silence,
+    };
+
     /// <summary>The entry lit (the cursor).</summary>
     public MainMenuItem Selected { get; private set; } = MainMenuItem.NewGame;
 

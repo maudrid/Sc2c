@@ -118,6 +118,19 @@
  *   [t, "outtakeend"]                 InitCommunication returns
  *   [t, "key", key], [t, "flushed", key]
  *   [t, "over"]                       Credits returns
+ *   [t, "m:play", music, loop], [t, "m:stop"], [t, "m:fade", volume, ticks],
+ *   [t, "m:volume", volume]           the music's calls (stage 6c item 5):
+ *                                     PlayMusic (the credits' resource, or
+ *                                     "song", the out-take's), StopMusic,
+ *                                     FadeMusic (0 ticks sets the volume
+ *                                     at once), SetMusicVolume; the
+ *                                     out-takes' are comm.c's as the
+ *                                     stand-in runs it (its song played as
+ *                                     the lines start, at BACKGROUND_VOL,
+ *                                     raised as they end, lowered again by
+ *                                     a replay, stopped as it ends), with
+ *                                     usingSpeech FALSE; kept apart by the
+ *                                     recorder (the scenario's music)
  */
 
 #include "uqm/credits.c"
@@ -218,24 +231,55 @@ void FlushColorXForms (void) {}
 void FlushGraphics (void) {}
 
 /* sound.c's FadeMusic: a fade of any length is accepted, music or not; a
- * fade of 0 is refused (SetMusicStreamFade) and gives now. */
+ * fade of 0 is refused (SetMusicStreamFade) and gives now. The music's
+ * calls (stage 6c item 5) are recorded as "m:..." calls, which the
+ * recorder keeps apart from the rest: "m:play" (the music: the credits'
+ * resource, or "song" for the out-take's song; whether it loops),
+ * "m:stop", "m:fade" (the volume and the ticks; 0 ticks sets the volume
+ * at once), "m:volume" (SetMusicVolume). */
 DWORD
 FadeMusic (BYTE end_vol, SIZE TimeInterval)
 {
-	(void) end_vol;
 	if (TimeInterval < 0)
 		TimeInterval = 0;
+	call ("\"m:fade\", %d, %d", (int) end_vol, (int) TimeInterval);
 	return TimeInterval ? now + TimeInterval + 1 : now;
 }
+
+void
+SetMusicVolume (COUNT Volume)
+{
+	call ("\"m:volume\", %d", (int) Volume);
+}
+
+/* comm.c's volumes, without the voices (usingSpeech FALSE: the base content). */
+#define FOREGROUND_VOL NORMAL_VOLUME
+#define BACKGROUND_VOL NORMAL_VOLUME
+
+/* The credits' music (its resource) is MUSIC_REF 1; the out-take's song, 2. */
+static char credits_music[256];
+#define SONG_REF ((MUSIC_REF) 2)
 
 MUSIC_REF
 LoadMusicInstance (RESOURCE res)
 {
 	call ("\"music\", %s", jstr (res));
+	snprintf (credits_music, sizeof credits_music, "%s", res);
 	return (MUSIC_REF) 1;
 }
-void PlayMusic (MUSIC_REF m, BOOLEAN c, BYTE p) { (void) m; (void) c; (void) p; call ("\"playmusic\""); }
-void StopMusic (void) {}
+void
+PlayMusic (MUSIC_REF m, BOOLEAN c, BYTE p)
+{
+	(void) p;
+	if (m == SONG_REF)
+		call ("\"m:play\", \"song\", %d", c ? 1 : 0);
+	else
+	{
+		call ("\"playmusic\"");
+		call ("\"m:play\", %s, %d", jstr (credits_music), c ? 1 : 0);
+	}
+}
+void StopMusic (void) { call ("\"m:stop\""); }
 BOOLEAN DestroyMusic (MUSIC_REF m) { (void) m; return TRUE; }
 void SetMenuSounds (MENU_SOUND_FLAGS s0, MENU_SOUND_FLAGS s1) { (void) s0; (void) s1; }
 void SetCommIntroMode (CommIntroMode m, TimeCount t) { (void) m; (void) t; }
@@ -750,11 +794,15 @@ alien_talk_segue (void)
 		a = (now - start) * 255 / (ONE_SECOND * 31 / 60);
 		amount = a > 255 ? 255 : a;
 	}
+	/* AlienTalkSegue's first time: the song, at BACKGROUND_VOL. */
+	PlayMusic (SONG_REF, TRUE, 1);
+	SetMusicVolume (BACKGROUND_VOL);
 	call ("\"lines\"");
 	lines_play ();
 	talk_loop (FALSE);
 	call ("\"talked\"");
 	finished = TRUE;
+	FadeMusic (FOREGROUND_VOL, ONE_SECOND);
 }
 
 /* DoLastReplay: cancel does nothing on WON_LAST_BATTLE; left is
@@ -769,6 +817,7 @@ last_replay (void *p)
 	if (PulsedInputState.menu[KEY_MENU_LEFT])
 	{
 		call ("\"replay\"");
+		FadeMusic (BACKGROUND_VOL, ONE_SECOND);   /* SelectReplay */
 		talk_loop (TRUE);
 		call ("\"replayed\"");
 		s->TimeOut = FadeMusic (0, ONE_SECOND * 2) + ONE_SECOND / 60;
@@ -794,6 +843,7 @@ communication (void *p)
 	replay.InputFunc = last_replay;
 	replay.TimeOut = FadeMusic (0, ONE_SECOND * 3) + ONE_SECOND / 60;
 	DoInput (&replay, FALSE);
+	StopMusic ();
 	SleepThreadUntil (FadeMusic (NORMAL_VOLUME, 0) + ONE_SECOND / 60);
 	return FALSE;
 }

@@ -124,6 +124,12 @@
  *                                     a key given to a pass of the input
  *                                     loop, or forgotten by a flush
  *   [t, "over"]                       Victory (or Introduction) returns
+ *   [t, "m:play", file, loop], [t, "m:stop"], [t, "m:fade", volume, ticks]
+ *                                     the music's calls (stage 6c item 5):
+ *                                     PlayMusic (the file, whether it
+ *                                     loops), StopMusic, FadeMusic (0 ticks
+ *                                     sets the volume at once), kept apart
+ *                                     by the recorder (the scenario's music)
  */
 
 #include "uqm/intro.c"
@@ -132,6 +138,7 @@
 #include "libs/graphics/cmap.h"
 #include "uqm/controls.h"
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -223,24 +230,40 @@ FadeScreen (ScreenFadeType fadeType, SIZE TimeInterval)
 }
 
 /* sound.c's FadeMusic: a fade of any length is accepted (SetMusicStreamFade),
- * playing or not. */
+ * playing or not. The music's calls (stage 6c item 5) are recorded as
+ * "m:..." calls, which the recorder keeps apart from the rest: "m:play"
+ * (the file, whether it loops), "m:stop", "m:fade" (the volume and the
+ * ticks; 0 ticks sets the volume at once). */
 DWORD
 FadeMusic (BYTE end_vol, SIZE TimeInterval)
 {
-	(void) end_vol;
 	if (TimeInterval < 0)
 		TimeInterval = 0;
+	call ("\"m:fade\", %d, %d", (int) end_vol, (int) TimeInterval);
 	return TimeInterval ? now + TimeInterval + 1 : now;
 }
+
+/* Each file loaded, by its MUSIC_REF (its number, from 1). */
+static char *music_files[256];
+static int music_count;
 
 MUSIC_REF
 LoadMusicFile (const char *pStr)
 {
 	call ("\"music\", \"%s\"", pStr);
-	return (MUSIC_REF) 1;
+	if (music_count == 256)
+		exit (3);
+	music_files[music_count] = strdup (pStr);
+	return (MUSIC_REF) (intptr_t) ++music_count;
 }
-void PlayMusic (MUSIC_REF m, BOOLEAN c, BYTE p) { (void) m; (void) c; (void) p; }
-void StopMusic (void) {}
+void
+PlayMusic (MUSIC_REF m, BOOLEAN c, BYTE p)
+{
+	intptr_t i = (intptr_t) m;
+	(void) p;
+	call ("\"m:play\", \"%s\", %d", i >= 1 && i <= music_count ? music_files[i - 1] : "", c ? 1 : 0);
+}
+void StopMusic (void) { call ("\"m:stop\""); }
 BOOLEAN DestroyMusic (MUSIC_REF m) { (void) m; return TRUE; }
 void SetMenuSounds (MENU_SOUND_FLAGS s0, MENU_SOUND_FLAGS s1) { (void) s0; (void) s1; }
 
