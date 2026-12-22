@@ -408,7 +408,7 @@ public sealed class MeleePickScreenTests
         board.Pickers[MeleeBattle.Top] = MeleePicker.Computer;
         screen.Step(screen.Due);
         Assert.Equal(MeleePicker.Computer, screen.PickerOf(MeleeBattle.Top));
-        while (screen.CursorOf(MeleeBattle.Top) is { Done: false } at)
+        while (screen.CursorOf(MeleeBattle.Top) is { Done: false } at && screen.Now <= 2 * (MeleePickScreen.FadeTime + MeleePickScreen.ComputerDelay))
         {
             Assert.Equal((0, 7, false), at);
             Turn(screen);
@@ -468,7 +468,7 @@ public sealed class MeleePickScreenTests
         board.Die(MeleeBattle.Top, 0);
         screen.Step(screen.Due);
         long over = screen.Now;
-        while (screen.State == MeleePickState.Over)
+        while (screen.State == MeleePickState.Over && screen.Now <= over + 2 * MeleePickScreen.OverTime)
             screen.Step(screen.Due + 10);
         Assert.Equal((MeleePickState.Ended, MeleePickOutcome.Finished), (screen.State, screen.Outcome));
         Assert.InRange(screen.Now - over, MeleePickScreen.OverTime, MeleePickScreen.OverTime + 10);
