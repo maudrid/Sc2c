@@ -287,13 +287,13 @@ public partial class Main
         KeepSettings("the join");
     }
 
-    /// <summary>The settings changed outside Setup written, but not over a file that isn't settings (only Setup writes over that).</summary>
-    private void KeepSettings(string what)
+    /// <summary>The settings changed outside Setup written, but not over a file that isn't settings (only Setup writes over that). False if they couldn't be.</summary>
+    private bool KeepSettings(string what)
     {
-        if (_settingsFile.StillBad)
-            Log($"Kept for this run only: {what} (the settings file isn't settings, and isn't written over unasked: Setup writes it).");
-        else
-            SaveSettings(what);
+        if (!_settingsFile.StillBad)
+            return SaveSettings(what);
+        Log($"Kept for this run only: {what} (the settings file isn't settings, and isn't written over unasked: Setup writes it).");
+        return true;
     }
 
     /// <summary>The sound's settings as words, for the log.</summary>

@@ -495,7 +495,7 @@ public partial class Main
         var menuUp = _menu;
         SaveGame();
         _melee?.Close();   // (as UQM leaves it, its setup kept: stage 6d item 6)
-        KeepMeleeSetup();
+        why ??= KeepMeleeSetup();
         _player?.HearTheGameEnd();   // the battle the player was in ends for its sounds (stage 6c item 4)
         TakeSoundCues();
         _lastGameReport = GameReport();

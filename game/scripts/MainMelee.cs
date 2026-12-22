@@ -65,7 +65,7 @@ public partial class Main
         HideGameViews();
         // The player's own teams: in the user folder, or beside a testing run's --settings file.
         string teams = Path.Combine(_options.SettingsPath is { } settings
-            ? Path.GetDirectoryName(Path.GetFullPath(settings))! : ProjectSettings.GlobalizePath("user://"), TeamFiles.FolderName);
+            ? Path.GetDirectoryName(Path.GetFullPath(settings)) ?? "/" : ProjectSettings.GlobalizePath("user://"), TeamFiles.FolderName);
         var screen = new MeleeSetupScreen(setup, PrebuiltTeams.All(_nameText!.Strings), new TeamFiles(teams), _saveView.Joystick,
             MeleeSetupDrawing.NameWidth(_nameText.Micro), 0);
         _melee = new MeleeHost(screen, _battleKit!) { Version = _handshakeVersion };
@@ -108,14 +108,15 @@ public partial class Main
     /// <summary>
     /// The last setup kept in the settings (WriteMeleeConfig), as Super Melee
     /// is left or the program ends in it: only if it has changed, never a
-    /// testing one, and not over a settings file that isn't settings.
+    /// testing one, and not over a settings file that isn't settings. What to
+    /// tell the player if it couldn't be written.
     /// </summary>
-    private void KeepMeleeSetup()
+    private string? KeepMeleeSetup()
     {
         if (_melee is not { SetupChanged: true } melee || _meleeSetupGiven || _settings.Melee == melee.Setup.Setup)
-            return;
+            return null;
         _settings = _settings with { Melee = melee.Setup.Setup };
-        KeepSettings("the melee's setup");
+        return KeepSettings("the melee's setup") ? null : $"The melee's setup couldn't be saved: {_settingsSaveError}";
     }
 
     // ------------------------------------------------------------ the keys
@@ -209,8 +210,8 @@ public partial class Main
         quit_asked = m.Quit is not null,
         setup = m.Setup.Setup.ToJson(),
         setup_state = m.Setup.State.ToString(),
-        setup_kept = _settings.Melee == m.Setup.Setup,
-        script_done = _meleeScript?.Done,
+        setup_kept = _settingsFile.Settings.Melee == m.Setup.Setup,   // the file's, as last read or written
+        script_done = _meleeScript?.Played,
         battles = m.BattlesOver,
         battle = m.Battle is { } b ? new
         {

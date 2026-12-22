@@ -1962,6 +1962,81 @@ def scenario_spheres(t):
           f"(K {spheres_of('guest-k')}, host {spheres_of('host')})")
 
 
+@scenario("melee", procs=2, seconds=15)
+def scenario_melee(t):
+    # Super Melee's session on the host (stage 6d item 6): melee, with a
+    # settings file of its own, changes the top side's control on the setup
+    # screen, fights a little and gives the battle up, and leaves; a guest who
+    # joins meanwhile is told it can't yet. Then the same settings again:
+    # opened as it was left, and left unchanged, not written. Then a file that
+    # isn't settings, and one that can't be written.
+    out, PORT, check = t.out, t.port, t.check
+    leave = "f10,none:3,menuleft,select"
+    change = "up,up,up,select,none:2,"
+    settings = os.path.join(out, "melee-settings.json")
+
+    def lines(r):
+        return [line.split("] ", 1)[1] for line in r["log"]]
+
+    def read(path):
+        with open(path, "rb") as f:
+            return f.read()
+
+    def melee(name, script, path, port):
+        return start(out, name, "--melee", "--melee-script", script, "--settings", path, "--no-upnp", "--port", port,
+                     "--quit-after", "2400")
+
+    first = melee("melee", change + "none:192,down,down,down,select,until:pick,fire,until:battle,thrust:12," + leave
+                  + ",until:setup,none:3," + leave, settings, PORT)
+    wait_for_log(out, "melee", "Super Melee: ")
+    guest = start(out, "melee-guest", "--join", f"127.0.0.1:{PORT}", "--name", "Guest", "--id", "guest-m", "--quit-after", "240")
+    for proc in (guest, first):
+        proc.wait(timeout=60)
+    r, rg = report(out, "melee"), report(out, "melee-guest")
+    m = r["melee"]
+    with open(settings) as f:
+        saved = json.load(f)
+    check(first.returncode == 0 and m["phase"] == "Closed" and m["script_done"] and m["battles"] == 1
+          and m["results"][0]["outcome"] == "GivenUp" and m["results"][0]["frames"] >= 12 and m["results"][0]["winner"] is None,
+          f"melee: a battle begun, given up and Super Melee left ({m['phase']}, {[x['outcome'] for x in m['results']]})")
+    check(m["setup"]["top"]["control"] == "good" and saved["melee"] == m["setup"] and m["setup_kept"] is True
+          and len(m["setup"]["top"]["ships"]) == 14, "melee: the setup it was left with is in the settings file, the top side's control changed")
+    said = "The host is playing Super Melee, which can't be joined yet."
+    check(guest.returncode == 1 and rg["status"] == said and rg["menu"]["popup"] == said
+          and "Guest (guest-m): refused, a melee can't be joined yet" in lines(r),
+          f"melee: a guest was told it can't be joined yet, back at their menu ({rg['status']})")
+
+    before = read(settings)
+    bad = os.path.join(out, "melee-bad.json")
+    with open(bad, "w") as f:
+        f.write("not settings")
+    shut = os.path.join(out, "shut")
+    os.makedirs(shut)
+    os.chmod(shut, 0o555)
+    try:
+        again = melee("melee-again", "none:5," + leave, settings, PORT)
+        damaged = melee("melee-damaged", change + leave, bad, t.relay_port)
+        for proc in (again, damaged):
+            proc.wait(timeout=60)
+        unwritable = melee("melee-shut", change + leave, os.path.join(shut, "settings.json"), PORT)
+        unwritable.wait(timeout=60)
+    finally:
+        os.chmod(shut, 0o755)
+
+    def left(name):
+        r = report(out, name)
+        return r, r["melee"]
+
+    (ra, ma), (rd, md), (rs, ms) = left("melee-again"), left("melee-damaged"), left("melee-shut")
+    check(again.returncode == 0 and ma["setup"] == m["setup"] and read(settings) == before and ra["settings"]["saves"] == 0,
+          "melee: opened again with the setup it was left with; left unchanged, the settings not written")
+    check(damaged.returncode == 0 and md["setup"]["top"]["control"] == "good" and md["setup_kept"] is False
+          and read(bad) == b"not settings", "melee: a file that isn't settings wasn't written over")
+    check(unwritable.returncode == 0 and ms["setup_kept"] is False and rs["settings"]["save_error"] is not None and not os.listdir(shut)
+          and (rs["menu"]["popup"] or "").startswith("The melee's setup couldn't be saved: "),
+          f"melee: a setup that couldn't be written, and the player told ({rs['menu']['popup']})")
+
+
 def memory_available():
     """The memory free for more processes, in MB; None where the system doesn't say (not Linux)."""
     try:

@@ -452,13 +452,72 @@ public sealed class MeleeHostTests
         Until(m, () => m.Phase == MeleePhase.FromBattle, 5);
         Until(m, () => m.Phase == MeleePhase.Setup);
         Assert.Equal(MeleePickOutcome.GivenUp, Assert.Single(m.Results).Outcome);
-        // In the fade back it's forgotten with the battle's keys.
+        // In the fade back: asked on the setup screen.
         Play(m, "select,until:pick,f10,none:4,menuleft,select");
         Until(m, () => m.Phase == MeleePhase.FromBattle, 5);
         m.AskQuit();
-        Until(m, () => m.Phase == MeleePhase.Setup);
-        Run(m, 10);
-        Assert.Null(m.Quit);
+        Until(m, () => m.Quit is not null, 60);
+        Assert.Equal(MeleePhase.Setup, m.Phase);
+        Play(m, "menuleft,select");
+        Until(m, () => m.Phase == MeleePhase.Closed, 5);
+    }
+
+    [Fact]
+    public void BattlesInARowEachHaveTheirOwnSeedFramesAndQuestion()
+    {
+        uint seed = 100;
+        var m = new MeleeHost(new MeleeSetupScreen(Sides(MeleeControl.Standard, MeleeControl.Human), MeleeSetupScreenTests.Prebuilt, null,
+            MeleeSetupScreenTests.Joystick, MeleeSetupScreenTests.Width, 0), WorldBattleTests.Kit(), () => seed++);
+        m.Advance(0);
+        // F10 in the turn Battle! is confirmed: asked in the battle, once.
+        bool asked = false;
+        m.Turned += () =>
+        {
+            if (m.Setup.State != MeleeSetupState.Confirm || asked)
+                return;
+            asked = true;
+            m.AskQuit();
+        };
+        Play(m, "select");
+        Until(m, () => m.Quit is not null, 60);
+        Assert.Equal((true, MeleePhase.Battle), (asked, m.Phase));
+        Play(m, "select,until:pick,fire,until:battle");   // No
+        Run(m, 30);
+        Play(m, "f10,none:3,menuleft,select,until:setup");
+        for (int i = 0; i < 20; ++i)
+        {
+            m.Advance(Frame);
+            Assert.Null(m.Quit);
+        }
+        for (int battle = 1; battle < MeleeHost.MostResults + 2; ++battle)
+            Play(m, "select,until:pick,f10,none:3,menuleft,select,until:setup");
+        Assert.Equal((MeleeHost.MostResults + 2, MeleeHost.MostResults), (m.BattlesOver, m.Results.Count));
+        Assert.Equal(Enumerable.Range(102, MeleeHost.MostResults), m.Results.Select(r => (int)r.Seed));
+        Assert.All(m.Results, r => Assert.Equal((0, MeleePickOutcome.GivenUp), (r.Frames, r.Outcome)));
+    }
+
+    [Fact]
+    public void AKeyHeldAsReallyQuitOpensOnTheSetupScreenDoesntAnswerIt()
+    {
+        var m = Host(Sides(MeleeControl.Standard, MeleeControl.Human));
+        m.Input.KeyDown(MenuKeys.Left);
+        Run(m, 2);
+        m.AskQuit();
+        Until(m, () => m.Quit is not null, 5);
+        Run(m, 60);
+        Assert.False(m.Quit!.Yes);
+    }
+
+    [Fact]
+    public void ASetupChangedInTheFadeIsTheNextBattles()
+    {
+        var m = Host(Sides(MeleeControl.Standard, MeleeControl.Human, Team("One", MeleeShip.Vux)));
+        Play(m, "select");
+        Until(m, () => m.Phase == MeleePhase.ToBattle);
+        Assert.True(m.Setup.Apply(new MeleeEdit.Ship(MeleePlace.Top, 0, MeleeShip.None)));
+        Until(m, () => m.Pick?.State == MeleePickState.Pick);
+        Assert.Equal(MeleeShip.Vux, m.Battle!.Sides[Top].Team[0]);
+        Assert.True(m.Setup.Setup.Top.Team.IsEmpty);
     }
 
     [Fact]
@@ -523,9 +582,44 @@ public sealed class MeleeHostTests
             Assert.Equal(MeleePhase.Closed, m.Phase);
             Assert.Null(m.Quit);
         }
+        // With "Really Quit?" up too.
+        var asked = InPick();
+        Play(asked, "f10,none:3");
+        Assert.NotNull(asked.Quit);
+        asked.Close();
+        Assert.Null(asked.Quit);
     }
 
     // ------------------------------------------------------------ the pause
+
+    [Fact]
+    public void F10BeforeThePauseOrAsItsKeysAreWaitedForIsAskedAfterIt()
+    {
+        foreach (bool pick in new[] { false, true })
+        {
+            foreach (bool before in new[] { true, false })
+            {
+                var m = pick ? InPick() : Host(Sides(MeleeControl.Standard, MeleeControl.Human));
+                if (!pick)
+                {
+                    Play(m, "select");
+                    Until(m, () => m.Phase == MeleePhase.ToBattle);
+                }
+                if (before)
+                    m.AskQuit();
+                Assert.True(m.TogglePause());
+                m.Input.KeyDown(MenuKeys.Down);
+                Run(m, 30);
+                Assert.True(m.TogglePause());
+                Assert.False(m.TogglePause());   // not again until the key is let go, or it's waited long enough
+                m.Advance(7);
+                if (!before)
+                    m.AskQuit();
+                Until(m, () => m.Quit is not null, 60);
+                Assert.Equal(MeleePhase.Battle, m.Phase);
+            }
+        }
+    }
 
     [Fact]
     public void ThePauseHoldsAPickTheBattleAndTheGameOverButNotTheSetupScreenOrReallyQuit()

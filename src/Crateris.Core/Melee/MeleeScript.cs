@@ -65,6 +65,9 @@ public sealed class MeleeScript
     /// <summary>Whether every step has been played.</summary>
     public bool Done => _at >= _steps.Count;
 
+    /// <summary>Whether its last step has at least begun: a tap that leaves Super Melee isn't let go of in it.</summary>
+    public bool Played => Done || _at == _steps.Count - 1 && _frame > 0;
+
     /// <summary>The script a text says; an <see cref="ArgumentException"/> says what's wrong with one that says none.</summary>
     public static MeleeScript Parse(string text)
     {

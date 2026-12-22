@@ -92,9 +92,10 @@ public sealed class MeleeHost : IHosted
     private IReadOnlyList<string> _problems = Array.Empty<string>();
     private long _time, _due;
     private long _resumeBy = -1;   // a pause lifted: its wait for the keys ends by then
-    private bool _exitKey;         // F10 down (KEY_EXIT), on the setup screen or in the fade to the battle
+    private bool _exitKey;         // F10 down (KEY_EXIT), on the setup screen or in a fade
     private bool _exitRequested;   // ExitRequested: "Really Quit?" at the setup screen's next turn
     private readonly MeleeSetup _opened;
+    private MeleeSetup? _confirmed;   // what Battle! was confirmed with: the battle's, whatever is changed in the fade to it
     private uint _battleSeed;
     private int _frames;
 
@@ -141,7 +142,7 @@ public sealed class MeleeHost : IHosted
     public long Now => _time;
 
     /// <summary>"Really Quit?", while it's up: over the setup screen, or the battle.</summary>
-    public QuitConfirm? Quit => _setupQuit ?? Pick?.Quit;
+    public QuitConfirm? Quit => Phase == MeleePhase.Closed ? null : _setupQuit ?? Pick?.Quit;
 
     private QuitConfirm? _setupQuit;
 
@@ -245,6 +246,7 @@ public sealed class MeleeHost : IHosted
         if (Setup.State == MeleeSetupState.Battle)
         {
             Phase = MeleePhase.ToBattle;
+            _confirmed = Setup.Setup;
             _exitRequested = false;   // it's asked in the battle (F10 still down)
             _due = _time + FadeTime;
         }
@@ -265,7 +267,7 @@ public sealed class MeleeHost : IHosted
     {
         _battleSeed = _seed();
         _frames = 0;
-        Battle = MeleeBattle.Start(Setup.Setup, _kit, _battleSeed);
+        Battle = MeleeBattle.Start(_confirmed!, _kit, _battleSeed);
         Pick = new MeleePickScreen(Battle, _time, input: Input) { KeySet = KeySetOf };
         if (_exitKey)
             Pick.AskQuit();
@@ -333,16 +335,17 @@ public sealed class MeleeHost : IHosted
     /// <summary>
     /// F10 (KEY_EXIT): "Really Quit?" at the turn after next, unless it's up.
     /// On the setup screen its Yes leaves Super Melee, as at a game over;
-    /// in a pick or the battle it gives the battle up. Not heard in a pause.
+    /// in a pick or the battle it gives the battle up; pressed in a fade it's
+    /// asked once that's over. Not heard in a pause.
     /// </summary>
     public void AskQuit()
     {
-        if (Paused || _resumeBy >= 0 || _setupQuit is not null)
+        if (Paused || _setupQuit is not null)
             return;
         if (Phase == MeleePhase.Battle)
             Pick!.AskQuit();
-        else if (Phase is MeleePhase.Setup or MeleePhase.ToBattle)
-            _exitKey = true;   // (one in the fade back is flushed with the battle's keys)
+        else if (Phase != MeleePhase.Closed)
+            _exitKey = true;
     }
 
     /// <summary>Super Melee is left, from outside too (the window closed): what was half done on the setup screen given up, <see cref="MeleeSetupScreen.Setup"/> standing to be kept.</summary>
@@ -386,17 +389,17 @@ public sealed class MeleeHost : IHosted
         return Paused = true;
     }
 
-    // A turn of WaitForNoInput, then FlushInput: whether it's over, the game going on.
+    // A turn of WaitForNoInput, then the keys flushed (F10 pressed before the pause or in this wait is still asked): whether it's over, the game going on.
     private bool Resumed()
     {
         Input.Update(_time);
         if (Input.AnyCurrent && _time < _resumeBy)
         {
-            _due = _time + MeleePickScreen.PickSleep;
+            _due = _time + MenuInput.OneSecond / 40;
             return false;
         }
         _resumeBy = -1;
-        FlushInput();
+        Input.Flush();
         return true;
     }
 
