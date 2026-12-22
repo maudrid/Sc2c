@@ -80,6 +80,13 @@
  * BatchGraphics and UnbatchGraphics, which only group them. RESOURCE is a
  * ship's as "icons:I" or "melee:I". A frame whose hot spot UQM sets
  * (SetFrameHot) is recorded where the content's puts it.
+ *
+ * Built with MELEE_PICK too it's the first part of golden/meleepick.c, which
+ * drives the battle's picks (6d item 5): the clock, the keys and the drawing
+ * here; the steps, DoInput, Battle and main are left out. What it draws into
+ * the picks' boxes (BuildPickMeleeFrame's picture of two frames, "box") is
+ * kept with them, and what flash.c draws into its own pictures ("flash") is
+ * only their strength.
  */
 
 #include "melee.c"
@@ -107,8 +114,10 @@ CONTEXT OffScreenContext;
 static TimeCount now;
 
 TimeCount GetTimeCounter (void) { return now; }
+#ifndef MELEE_PICK
 void SleepThread (TimePeriod d) { (void) d; }
 void SleepThreadUntil (TimeCount t) { (void) t; }
+#endif
 void TaskSwitch (void) {}
 
 /* ------------------------------------------------------------ the input layer, as golden/starmap.c's */
@@ -163,6 +172,10 @@ BeginInputFrame (void)
 	int i;
 	for (i = 0; i < NUM_MENU_KEYS; ++i)
 		ImmediateInputState.menu[i] &= COUNT_MASK;
+#ifdef MELEE_PICK
+	for (i = 0; i < NUM_TEMPLATES * NUM_KEYS; ++i)
+		ImmediateInputState.key[i / NUM_KEYS][i % NUM_KEYS] &= COUNT_MASK;
+#endif
 }
 
 void EnterCharacterMode (void) { TFB_ResetControls (); }
@@ -201,6 +214,8 @@ PlayMenuSound (MENU_SOUND_EFFECT S)
 	add (sounds, sizeof sounds, names[S]);
 }
 
+#ifndef MELEE_PICK
+
 bool SetPlayerInputAll (void) { return true; }   /* or StartMelee starts no battle */
 
 BOOLEAN
@@ -212,6 +227,8 @@ Battle (BattleFrameCallback *callback)
 	FlushInput ();
 	return TRUE;
 }
+
+#endif  /* !MELEE_PICK */
 
 /* The ship's panel shows a ship. */
 static void
@@ -285,38 +302,45 @@ void BoxUnion (RECT *a, RECT *b, RECT *u) { (void) b; *u = *a; }
 int optWhichMenu = OPT_PC;
 FRAME StatusFrame;
 
-static char *drawn;
-static size_t drawn_len, drawn_cap;
+struct calls { char *s; size_t len, cap; };
+static struct calls drawn;
+
+#ifdef MELEE_PICK
+static struct calls *drawn_to (void);   /* the screen's, or a box's */
+#else
+static struct calls *drawn_to (void) { return &drawn; }
+#endif
 
 static void
 draw_emit (const char *format, ...)
 {
+	struct calls *to = drawn_to ();
 	va_list args;
 	size_t n;
 	va_start (args, format);
 	n = vsnprintf (NULL, 0, format, args);
 	va_end (args);
-	if (drawn_len + n + 3 > drawn_cap)
+	if (to->len + n + 3 > to->cap)
 	{
-		drawn_cap = (drawn_len + n + 3) * 2;
-		drawn = realloc (drawn, drawn_cap);
+		to->cap = (to->len + n + 3) * 2;
+		to->s = realloc (to->s, to->cap);
 	}
-	if (drawn_len)
+	if (to->len)
 	{
-		drawn[drawn_len++] = ',';
-		drawn[drawn_len++] = ' ';
+		to->s[to->len++] = ',';
+		to->s[to->len++] = ' ';
 	}
 	va_start (args, format);
-	vsnprintf (drawn + drawn_len, n + 1, format, args);
+	vsnprintf (to->s + to->len, n + 1, format, args);
 	va_end (args);
-	drawn_len += n;
+	to->len += n;
 }
 
 struct font_desc { const char *name; };
 static struct font_desc starcon = { "starcon" }, tiny = { "tiny" }, micro = { "micro" };
 FONT StarConFont = &starcon, TinyFont = &tiny, MicroFont = &micro;
 
-struct context_desc { int clipped; RECT clip; POINT origin; Color fg, bg; FONT font; };
+struct context_desc { int clipped; RECT clip; POINT origin; Color fg, bg; FONT font; FRAME to; DrawMode mode; };
 static struct context_desc screen_ctx, space_ctx, offscreen_ctx, status_ctx;
 CONTEXT ScreenContext = &screen_ctx, SpaceContext = &space_ctx, OffScreenContext = &offscreen_ctx,
 		StatusContext = &status_ctx;
@@ -326,7 +350,7 @@ CONTEXT SetContext (CONTEXT c) { CONTEXT old = cur; if (c) cur = c; return old; 
 Color SetContextForeGroundColor (Color c) { Color old = cur->fg; cur->fg = c; return old; }
 Color SetContextBackGroundColor (Color c) { Color old = cur->bg; cur->bg = c; return old; }
 FONT SetContextFont (FONT f) { FONT old = cur->font; cur->font = f; return old; }
-FRAME SetContextFGFrame (FRAME f) { return f; }
+FRAME SetContextFGFrame (FRAME f) { FRAME old = cur->to; cur->to = f; return old; }
 POINT SetContextOrigin (POINT p) { POINT old = cur->origin; cur->origin = p; return old; }
 void FlushGraphics (void) {}
 void BatchGraphics (void) { draw_emit ("[\"{\"]"); }
@@ -378,11 +402,19 @@ rect_call (const char *kind, int x, int y, EXTENT e, Color c)
 void DrawFilledRectangle (RECT *r) { rect_call ("r", ox () + r->corner.x, oy () + r->corner.y, r->extent, cur->fg); }
 void DrawRectangle (RECT *r) { rect_call ("o", ox () + r->corner.x, oy () + r->corner.y, r->extent, cur->fg); }
 
+#ifdef MELEE_PICK
+static struct picture *to_flash (void);   /* flash.c's picture drawn into, or none */
+#endif
+
 /* InitMelee's: the screen drawn afresh, the panel as its picture has it. */
 void
 ClearDrawable (void)
 {
 	RECT r;
+#ifdef MELEE_PICK
+	if (to_flash ())
+		return;
+#endif
 	GetContextClipRect (&r);
 	rect_call ("c", r.corner.x, r.corner.y, r.extent, cur->bg);
 	strcpy (panel, "null");
@@ -410,8 +442,14 @@ font_DrawText (TEXT *t)
 
 /* ------------------------------------------------------------ the pictures: a drawable of so many frames for each */
 
-struct picture { char name[64]; int count, w, h; DRAWABLE_DESC *d; };
-static struct picture pictures[1024];   /* the content's, then the pick's and the ones SaveContextFrame keeps */
+struct picture { char name[64]; int count, w, h, factor; struct owned_drawable *d; };
+struct owned_drawable { DRAWABLE_DESC d; struct picture *of; };
+#ifdef MELEE_PICK
+#define MAX_PICTURES 65536   /* a flash's too, up to ten for each place it's been */
+#else
+#define MAX_PICTURES 1024
+#endif
+static struct picture pictures[MAX_PICTURES];   /* the content's, then the pick's and the ones SaveContextFrame keeps */
 static int num_pictures;
 static struct { const char *name; int index; HOT_SPOT hot, own; EXTENT size; int set; } rects[8];
 static int num_rects;
@@ -421,7 +459,7 @@ new_picture (const char *name, int count, int w, int h)
 {
 	struct picture *p = &pictures[num_pictures++];
 	int i;
-	if (num_pictures > 1023)
+	if (num_pictures > MAX_PICTURES - 1)
 	{
 		fprintf (stderr, "too many pictures\n");
 		exit (3);
@@ -431,23 +469,21 @@ new_picture (const char *name, int count, int w, int h)
 	p->w = w;
 	p->h = h;
 	p->d = calloc (1, sizeof *p->d);
-	p->d->MaxIndex = count - 1;
-	p->d->Frame = calloc (count, sizeof (FRAME_DESC));
+	p->d->of = p;
+	p->d->d.MaxIndex = count - 1;
+	p->d->d.Frame = calloc (count, sizeof (FRAME_DESC));
 	for (i = 0; i < count; ++i)
 	{
-		p->d->Frame[i].Index = i;
-		p->d->Frame[i].parent = p->d;
+		p->d->d.Frame[i].Index = i;
+		p->d->d.Frame[i].parent = &p->d->d;
 	}
-	return p->d;
+	return &p->d->d;
 }
 
 static struct picture *
 picture_of (FRAME f)
 {
-	int i;
-	for (i = 0; i < num_pictures && pictures[i].d != f->parent; ++i)
-		;
-	return &pictures[i];
+	return ((struct owned_drawable *) f->parent)->of;
 }
 
 void *
@@ -456,7 +492,7 @@ LoadGraphicInstance (RESOURCE res)
 	int i;
 	for (i = 0; i < num_pictures; ++i)
 		if (!strcmp (pictures[i].name, res))
-			return pictures[i].d;
+			return &pictures[i].d->d;
 	if (!strcmp (res, MELEE_SCREEN_PMAP_ANIM) || !strcmp (res, STATUS_MASK_PMAP_ANIM))
 	{
 		fprintf (stderr, "no picture %s\n", res);
@@ -465,7 +501,12 @@ LoadGraphicInstance (RESOURCE res)
 	return 0;   /* another screen's (BuildPickMeleeFrame's) */
 }
 
-DRAWABLE CreateDrawable (CREATE_FLAGS f, SIZE w, SIZE h, COUNT n) { (void) f; return new_picture ("pick", n, w, h); }
+#ifdef MELEE_PICK
+static const char *made_name (int frames);   /* the picks' boxes, or a flash's picture */
+#else
+static const char *made_name (int frames) { (void) frames; return "pick"; }
+#endif
+DRAWABLE CreateDrawable (CREATE_FLAGS f, SIZE w, SIZE h, COUNT n) { (void) f; return new_picture (made_name (n), n, w, h); }
 
 DRAWABLE
 CopyContextRect (const RECT *r)
@@ -485,9 +526,10 @@ rect_of (FRAME f)
 	for (i = 0; i < num_rects; ++i)
 		if (!strcmp (rects[i].name, p->name) && rects[i].index == GetFrameIndex (f))
 			return i;
-	if (strcmp (p->name, "pick"))
+	if (strcmp (p->name, "pick") && strcmp (p->name, "box"))
 		return -1;
 	rects[num_rects].name = p->name;
+	rects[num_rects].index = GetFrameIndex (f);
 	rects[num_rects].size.width = p->w;
 	rects[num_rects].size.height = p->h;
 	return num_rects++;
@@ -531,6 +573,10 @@ stamp_at (const STAMP *s)
 	return p;
 }
 
+#ifdef MELEE_PICK
+static int stamp_of_the_picks (const STAMP *s, const struct picture *p, POINT at);   /* a box, or a flash's */
+#endif
+
 void
 DrawStamp (STAMP *s)
 {
@@ -540,6 +586,10 @@ DrawStamp (STAMP *s)
 		return;
 	at = stamp_at (s);
 	p = picture_of (s->frame);
+#ifdef MELEE_PICK
+	if (stamp_of_the_picks (s, p, at))
+		return;
+#endif
 	if (!strcmp (p->name, "saved"))
 		draw_emit ("[\"restore\", %d, %d, %d, %d, %s]", at.x, at.y, p->w, p->h, clip4 ());
 	else if (!strcmp (p->name, "pick"))
@@ -696,6 +746,8 @@ LoadStringTableInstance (RESOURCE res)
 	return table;
 }
 
+#ifndef MELEE_PICK
+
 /* ------------------------------------------------------------ the steps */
 
 struct step { int abort; TimeCount t; char *events; };
@@ -725,8 +777,8 @@ emit (int closed)
 		printf ("null");
 	printf (", \"sounds\": [%s], \"events\": [%s]", sounds, events);
 #ifdef RECORD_DRAW
-	printf (", \"draw\": [%.*s]", (int) drawn_len, drawn_len ? drawn : "");
-	drawn_len = 0;
+	printf (", \"draw\": [%.*s]", (int) drawn.len, drawn.len ? drawn.s : "");
+	drawn.len = 0;
 #endif
 	printf ("}\n");
 	sounds[0] = events[0] = '\0';
@@ -881,3 +933,5 @@ main (int argc, char *argv[])
 	}
 	return 0;
 }
+
+#endif  /* !MELEE_PICK */

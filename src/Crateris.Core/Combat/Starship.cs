@@ -44,6 +44,8 @@ public enum BattleInput : byte
     Special = 1 << 4,
     /// <summary>Retreat (BATTLE_ESCAPE), where allowed.</summary>
     Escape = 1 << 5,
+    /// <summary>BATTLE_DOWN: nothing in the battle itself; Super Melee's picks move down with it (stage 6d item 5).</summary>
+    Down = 1 << 6,
 }
 
 /// <summary>CHARACTERISTIC_STUFF, as a ship flies with it (the flagship's comes from its modules).</summary>

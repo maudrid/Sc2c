@@ -68,9 +68,9 @@ public static class SetupDrawing
     public const char BarMark = '|';
 
     /// <summary>
-    /// What a line of the Sound page does and when it's heard (UQM's
-    /// tooltips, Widget_DrawToolTips; the port's words), or null for a line
-    /// that says enough by itself.
+    /// What a line of the Sound page does and when it's heard, and what the
+    /// Controls page's Down is for (UQM's tooltips, Widget_DrawToolTips; the
+    /// port's words), or null for a line that says enough by itself.
     /// </summary>
     public static string? About(SetupLine line) => line switch
     {
@@ -80,6 +80,7 @@ public static class SetupDrawing
         SetupLine.PositionalSound => "Battle sounds to the left or right, louder near and quieter far, as they are on your screen.\nHeard once Setup is left.",
         SetupLine.Music3do => "The 3DO version's music in place of the original where it has a track. Needs its add-on (F1).\nTakes effect from the game's next start.",
         SetupLine.Speech => "The aliens' lines spoken, as in the 3DO version. Needs the voiceovers' add-on (F1).\nTakes effect from the game's next start.",
+        SetupLine.Down => "Moves down as you pick a ship in Super Melee, where Thrust moves up.\nA ship in flight has no use for it.",
         _ => null,
     };
 

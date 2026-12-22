@@ -3,7 +3,8 @@
  * call, for the melee teams' recording program (golden/melee.c). They draw,
  * sound, wait or start the battle, none of which the recording looks at:
  * each does nothing and gives 0. Built with MELEE_MENU, those golden/meleemenu.c
- * has or links itself are left out, and with RECORD_DRAW too those it records. Declared without UQM's headers (each is
+ * has or links itself are left out, and with RECORD_DRAW too those it records,
+ * and with MELEE_PICK those of the picks (golden/meleepick.c). Declared without UQM's headers (each is
  * called through its own prototype; 0 is a null pointer, FALSE or 0 for all).
  *
  * Copyright (C) 2026 Attack on Crateris contributors.
@@ -16,15 +17,11 @@
 
 #define NOTHING(name) long name (void) { return 0; }
 
-NOTHING (BuildPickMeleeFrame)
 NOTHING (ClearPlayerInputAll)
 NOTHING (DestroyDrawable)
 NOTHING (DestroyMusic)
-NOTHING (DestroyPickMeleeFrame)
 NOTHING (DestroySound)
 NOTHING (FadeMusic)
-NOTHING (FadeScreen)
-NOTHING (FillPickMeleeFrame)
 NOTHING (FlushColorXForms)
 NOTHING (free_gravity_well)
 NOTHING (InitGlobData)
@@ -35,9 +32,16 @@ NOTHING (LoadSoundInstance)
 NOTHING (log_add)
 NOTHING (PlayMusic)
 NOTHING (StopMusic)
-NOTHING (TFB_Random)
 NOTHING (UninitSpace)
 NOTHING (WaitForSoundEnd)
+
+#ifndef MELEE_PICK
+NOTHING (BuildPickMeleeFrame)
+NOTHING (DestroyPickMeleeFrame)
+NOTHING (FadeScreen)
+NOTHING (FillPickMeleeFrame)
+NOTHING (TFB_Random)
+#endif
 
 #ifndef RECORD_DRAW
 NOTHING (BatchGraphics)

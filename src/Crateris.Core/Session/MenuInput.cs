@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Attack on Crateris contributors.
 // Ported from The Ur-Quan Masters 0.8.0 (src/uqm/gameinp.c UpdateInputState,
 // _check_for_pulse, _check_gestalt, SetMenuRepeatDelay, ResetKeyRepeat,
-// FlushInput and DoInput's menu sounds; libs/input/sdl/input.c and
+// PulsedInputToBattleInput, FlushInput and DoInput's menu sounds; libs/input/sdl/input.c and
 // vcontrol.c: the keys' counters and their frame-start bit, the character
 // buffer, character mode, TFB_ResetControls; content/menu.key's keyboard
 // bindings), Copyright Paul Reiche, Fred Ford and Toys for Bob, Inc.
@@ -14,14 +14,16 @@
 // (at your option) any later version.
 
 using System.Text;
+using Crateris.Core.Combat;
 using Crateris.Core.World;
 
 namespace Crateris.Core.Session;
 
 /// <summary>
 /// UQM's menu keys (controls.h, KEY_MENU_UP to KEY_MENU_NEXT), as flags. The
-/// pause, exit, abort, debug and fullscreen keys and the flight templates'
-/// keys aren't here: the game's own keys take them.
+/// pause, exit, abort, debug and fullscreen keys aren't here: the game's own
+/// keys take them. The flight templates' keys are the sides'
+/// (<see cref="MenuInput.BattleKeyDown"/>).
 /// </summary>
 [Flags]
 public enum MenuKeys
@@ -95,7 +97,10 @@ public static class MenuKeyBindings
 /// view sends only the first), and the characters come as typed, the
 /// system's repeat included (SDL2's text input; the SDL1 build's own repeat
 /// of the last character, KEY_MENU_ANY, isn't modelled). Times are UQM's
-/// ticks (<see cref="OneSecond"/> a second).
+/// ticks (<see cref="OneSecond"/> a second). The flight templates' keys pulse
+/// as the menu's do: here a side's battle keys (<see cref="BattleKeyDown"/>,
+/// <see cref="BattlePulsed"/>), which Super Melee's picks go by (stage 6d
+/// item 5).
 /// </summary>
 public sealed class MenuInput
 {
@@ -108,7 +113,8 @@ public sealed class MenuInput
     // vcontrol.h's VCONTROL_STARTBIT and VCONTROL_MASK.
     private const int StartBit = 0x10000, CountMask = 0x0FFFF;
 
-    private const int KeyCount = 18;
+    // The menu's keys, then each side's battle keys (BattleInput's bits), all in one array as they pulse by the same rules.
+    private const int MenuKeyCount = 18, BattleKeyCount = 7, Sides = 2, KeyCount = MenuKeyCount + Sides * BattleKeyCount;
 
     // ImmediateInputState (the keys' counters), CachedInputState, OldInputState, PulsedInputState.
     private readonly int[] _immediate = new int[KeyCount];
@@ -128,22 +134,65 @@ public sealed class MenuInput
     /// <summary>A key bound to <paramref name="bound"/> goes down (a first press, not the system's repeat).</summary>
     public void KeyDown(MenuKeys bound)
     {
-        for (int i = 0; i < KeyCount; ++i)
+        for (int i = 0; i < MenuKeyCount; ++i)
         {
             if (((int)bound & (1 << i)) != 0)
-                _immediate[i] = (_immediate[i] + 1) | StartBit;
+                Press(i);
         }
+    }
+
+    private void Press(int i) => _immediate[i] = (_immediate[i] + 1) | StartBit;
+
+    private void Release(int i)
+    {
+        int v = _immediate[i] & CountMask;
+        if (v > 0)
+            _immediate[i] = (v - 1) | (_immediate[i] & StartBit);
     }
 
     /// <summary>A key bound to <paramref name="bound"/> comes up (a key the last flush caught held counts nothing).</summary>
     public void KeyUp(MenuKeys bound)
     {
-        for (int i = 0; i < KeyCount; ++i)
+        for (int i = 0; i < MenuKeyCount; ++i)
         {
-            int v = _immediate[i] & CountMask;
-            if (((int)bound & (1 << i)) != 0 && v > 0)
-                _immediate[i] = (v - 1) | (_immediate[i] & StartBit);
+            if (((int)bound & (1 << i)) != 0)
+                Release(i);
         }
+    }
+
+    /// <summary>A key bound to a side's battle keys (ImmediateInputState.key, by the side's template) goes down: as <see cref="KeyDown"/>.</summary>
+    public void BattleKeyDown(int side, BattleInput bound)
+    {
+        for (int i = 0; i < BattleKeyCount; ++i)
+        {
+            if (((int)bound & (1 << i)) != 0)
+                Press(BattleKey(side, i));
+        }
+    }
+
+    /// <summary>A key bound to a side's battle keys comes up: as <see cref="KeyUp"/>.</summary>
+    public void BattleKeyUp(int side, BattleInput bound)
+    {
+        for (int i = 0; i < BattleKeyCount; ++i)
+        {
+            if (((int)bound & (1 << i)) != 0)
+                Release(BattleKey(side, i));
+        }
+    }
+
+    private static int BattleKey(int side, int bit) =>
+        side is 0 or 1 ? MenuKeyCount + side * BattleKeyCount + bit : throw new ArgumentOutOfRangeException(nameof(side), side, "a side is 0 or 1");
+
+    /// <summary>PulsedInputToBattleInput: a side's battle keys that act this frame.</summary>
+    public BattleInput BattlePulsed(int side)
+    {
+        var keys = BattleInput.None;
+        for (int i = 0; i < BattleKeyCount; ++i)
+        {
+            if (_pulsed[BattleKey(side, i)] != 0)
+                keys |= (BattleInput)(1 << i);
+        }
+        return keys;
     }
 
     /// <summary>
@@ -210,7 +259,7 @@ public sealed class MenuInput
     private static MenuKeys Flags(int[] state)
     {
         var keys = MenuKeys.None;
-        for (int i = 0; i < KeyCount; ++i)
+        for (int i = 0; i < MenuKeyCount; ++i)
         {
             if (state[i] != 0)
                 keys |= (MenuKeys)(1 << i);

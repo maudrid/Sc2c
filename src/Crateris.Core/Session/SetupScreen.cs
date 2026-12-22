@@ -33,7 +33,7 @@ public enum SetupLine
     // Sound: sliders, then choices.
     MusicVolume, EffectsVolume, SpeechVolume, PositionalSound, Music3do, Speech,
     // Controls: a control entry a flight control, then the defaults' button.
-    Thrust, Left, Right, Weapon, Special, Escape, DefaultKeys,
+    Thrust, Down, Left, Right, Weapon, Special, Escape, DefaultKeys,
     // Player: text entries.
     Name, PlayerId,
     // Network: a text entry and a choice.
@@ -205,7 +205,7 @@ public sealed class SetupScreen
         },
         SetupPage.Controls => new[]
         {
-            SetupLine.Thrust, SetupLine.Left, SetupLine.Right, SetupLine.Weapon, SetupLine.Special, SetupLine.Escape,
+            SetupLine.Thrust, SetupLine.Down, SetupLine.Left, SetupLine.Right, SetupLine.Weapon, SetupLine.Special, SetupLine.Escape,
             SetupLine.DefaultKeys, SetupLine.Done,
         },
         SetupPage.Player => new[] { SetupLine.Name, SetupLine.PlayerId, SetupLine.Done },
@@ -253,6 +253,7 @@ public sealed class SetupScreen
         SetupLine.Music3do => "3DO music",
         SetupLine.Speech => "Speech",
         SetupLine.Thrust => "Thrust",
+        SetupLine.Down => "Down",
         SetupLine.Left => "Turn left",
         SetupLine.Right => "Turn right",
         SetupLine.Weapon => "Weapon",
@@ -333,6 +334,7 @@ public sealed class SetupScreen
     public static FlightControl? ControlOf(SetupLine line) => line switch
     {
         SetupLine.Thrust => FlightControl.Thrust,
+        SetupLine.Down => FlightControl.Down,
         SetupLine.Left => FlightControl.Left,
         SetupLine.Right => FlightControl.Right,
         SetupLine.Weapon => FlightControl.Weapon,

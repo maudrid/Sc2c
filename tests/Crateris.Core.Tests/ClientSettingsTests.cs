@@ -6,6 +6,7 @@
 // the Free Software Foundation; either version 2 of the License, or
 // (at your option) any later version.
 
+using Crateris.Core.Combat;
 using Crateris.Core.Hyperspace;
 using Crateris.Core.Net;
 using Crateris.Core.Session;
@@ -44,6 +45,7 @@ public sealed class ClientSettingsTests : IDisposable
         Assert.Equal((100, 100, 100, false, true, true, true, true),
             (s.MusicVolume, s.EffectsVolume, s.SpeechVolume, s.PositionalSound, s.Music3do, s.Speech, s.SoundOn, s.MusicOn));
         Assert.Equal(new[] { "Up" }, s.Keys[FlightControl.Thrust]);
+        Assert.Equal(new[] { "Down" }, s.Keys[FlightControl.Down]);   // uqm.key's, for Super Melee's picks (stage 6d item 5)
         Assert.Equal(new[] { "Left" }, s.Keys[FlightControl.Left]);
         Assert.Equal(new[] { "Right" }, s.Keys[FlightControl.Right]);
         Assert.Equal(new[] { "Enter", "Space", "Ctrl" }, s.Keys[FlightControl.Weapon]);
@@ -254,7 +256,7 @@ public sealed class ClientSettingsTests : IDisposable
         {
             Assert.Equal(ShipInput.Thrust, Read(d, surface, battle, "Up"));
             Assert.Equal(ShipInput.Left | ShipInput.Right, Read(d, surface, battle, "Left", "Right"));
-            Assert.Equal(ShipInput.None, Read(d, surface, battle, "Down", "W", "Kp 8"));   // no control's
+            Assert.Equal(ShipInput.None, Read(d, surface, battle, "Down", "W", "Kp 8"));   // the picks' alone (Down), or no control's
         }
         // In flight the weapon's keys are the action key; Shift and Escape nothing.
         foreach (var key in new[] { "Enter", "Space", "Ctrl" })
@@ -268,6 +270,39 @@ public sealed class ClientSettingsTests : IDisposable
         // In a battle: fire, the special, the retreat.
         Assert.Equal(ShipInput.Fire | ShipInput.Special | ShipInput.TakeOff | ShipInput.Thrust,
             Read(d, false, true, "Ctrl", "Shift", "Escape", "Up"));
+    }
+
+    [Fact]
+    public void AFileFromBeforeThePicksDownKeyHasItsDefaultUnlessThePlayerGaveThatKeyAway()
+    {
+        // Stage 6d item 5: a file written before "down" was a control names the six others.
+        string Older(string special) => "{ \"keys\": { \"thrust\": [\"W\"], \"left\": [\"A\"], \"right\": [\"D\"], \"weapon\": [\"Space\"], "
+            + $"\"special\": [\"{special}\"], \"escape\": [\"Escape\"] }} }}";
+        var warnings = new List<string>();
+        var s = ClientSettings.Parse(Older("Shift"), KnownKey, warnings);
+        Assert.Equal(new[] { "Down" }, s.Keys[FlightControl.Down]);
+        Assert.Equal(new[] { "W" }, s.Keys[FlightControl.Thrust]);
+        // The player's own binding stays theirs, "down" then without a key, nothing said: nothing in the file is wrong.
+        s = ClientSettings.Parse(Older("down"), KnownKey, warnings);
+        Assert.Equal(new[] { "down" }, s.Keys[FlightControl.Special]);
+        Assert.Empty(s.Keys[FlightControl.Down]);
+        Assert.Empty(warnings);
+        // Written back, it says so: no key taken from the special at the next start.
+        Assert.Equal(s, ClientSettings.Parse(s.ToJson(), KnownKey, warnings));
+        Assert.Contains("\"down\": []", s.ToJson());
+        // A file that gives "down" a key of its own.
+        Assert.Equal(new[] { "S" }, ClientSettings.Parse("{ \"keys\": { \"down\": [\"S\"] } }", KnownKey).Keys[FlightControl.Down]);
+    }
+
+    [Fact]
+    public void EachControlHasItsBattleKeyAndTheControlsAreInTheirOwnOrder()
+    {
+        Assert.Equal(new[]
+        {
+            BattleInput.Thrust, BattleInput.Down, BattleInput.Left, BattleInput.Right, BattleInput.Weapon, BattleInput.Special, BattleInput.Escape,
+        }, FlightKeys.Controls.Select(FlightKeys.BattleKeyOf));
+        // The view keeps the keys in the list's order and finds them by the control's number.
+        Assert.Equal(Enum.GetValues<FlightControl>(), FlightKeys.Controls);
     }
 
     [Fact]
@@ -319,7 +354,7 @@ public sealed class ClientSettingsTests : IDisposable
         // The keys compare by value, case aside.
         Assert.Equal(d, ClientSettings.Parse("{ \"keys\": { \"thrust\": [\"UP\"] } }", KnownKey).Keys);
         Assert.NotEqual(d, d.Without(FlightControl.Thrust, 0));
-        Assert.Equal("thrust Up, left Left, right Right, weapon Enter/Space/Ctrl, special Shift, escape -",
+        Assert.Equal("thrust Up, down Down, left Left, right Right, weapon Enter/Space/Ctrl, special Shift, escape -",
             d.Without(FlightControl.Escape, 0).ToString());
     }
 }

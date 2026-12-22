@@ -11,6 +11,7 @@
 
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Crateris.Core.Combat;
 using Crateris.Core.Hyperspace;
 using Crateris.Core.Melee;
 using Crateris.Core.Net;
@@ -20,10 +21,11 @@ namespace Crateris.Core.Session;
 
 /// <summary>
 /// The flight and battle controls a player can rebind (UQM's flight controls,
-/// uqm.key's up, left, right, weapon, special and escape; "down" comes with
-/// Super Melee's picks, stage 6d).
+/// uqm.key's up, down, left, right, weapon, special and escape). "Down" only
+/// moves the cursor of Super Melee's picks (pickmele.c's BATTLE_DOWN, stage
+/// 6d item 5); a ship has nothing for it, so <see cref="FlightKeys.Read(Func{FlightControl, bool}, bool, bool)"/> leaves it out.
 /// </summary>
-public enum FlightControl { Thrust, Left, Right, Weapon, Special, Escape }
+public enum FlightControl { Thrust, Down, Left, Right, Weapon, Special, Escape }
 
 /// <summary>
 /// The keys of the flight and battle controls (stage 6a item 7): up to
@@ -40,7 +42,11 @@ public sealed class FlightKeys : IEquatable<FlightKeys>
 
     /// <summary>The controls, in the Setup page's order.</summary>
     public static readonly IReadOnlyList<FlightControl> Controls =
-        new[] { FlightControl.Thrust, FlightControl.Left, FlightControl.Right, FlightControl.Weapon, FlightControl.Special, FlightControl.Escape };
+        new[]
+        {
+            FlightControl.Thrust, FlightControl.Down, FlightControl.Left, FlightControl.Right, FlightControl.Weapon,
+            FlightControl.Special, FlightControl.Escape,
+        };
 
     /// <summary>
     /// The keys the port keeps for itself, which no control may have: F1 (the
@@ -53,11 +59,12 @@ public sealed class FlightKeys : IEquatable<FlightKeys>
     /// <summary>
     /// The port's keys as they were before Setup (stage 6a item 7): the
     /// arrows, Enter, Space and Ctrl the weapon (in flight the action key),
-    /// Shift the special and Escape the retreat (a lander's take-off).
+    /// Shift the special and Escape the retreat (a lander's take-off); the
+    /// Down arrow the picks' "down" (stage 6d item 5, as uqm.key's).
     /// </summary>
     public static readonly FlightKeys Defaults = new(new[]
     {
-        new[] { "Up" }, new[] { "Left" }, new[] { "Right" }, new[] { "Enter", "Space", "Ctrl" }, new[] { "Shift" }, new[] { "Escape" },
+        new[] { "Up" }, new[] { "Down" }, new[] { "Left" }, new[] { "Right" }, new[] { "Enter", "Space", "Ctrl" }, new[] { "Shift" }, new[] { "Escape" },
     });
 
     private readonly string[][] _keys;   // by FlightControl; each a list of up to Slots names, no gaps
@@ -154,6 +161,21 @@ public sealed class FlightKeys : IEquatable<FlightKeys>
     /// <summary>The ship's input from the keys held, by name (<see cref="Read(Func{FlightControl, bool}, bool, bool)"/>).</summary>
     public ShipInput Read(Func<string, bool> keyHeld, bool onSurface, bool inBattle) =>
         Read(c => _keys[(int)c].Any(keyHeld), onSurface, inBattle);
+
+    /// <summary>
+    /// A control's battle key (BATTLE_INPUT_STATE's bit): what a side's picks
+    /// and its ship go by in Super Melee (stage 6d item 5).
+    /// </summary>
+    public static BattleInput BattleKeyOf(FlightControl control) => control switch
+    {
+        FlightControl.Thrust => BattleInput.Thrust,
+        FlightControl.Down => BattleInput.Down,
+        FlightControl.Left => BattleInput.Left,
+        FlightControl.Right => BattleInput.Right,
+        FlightControl.Weapon => BattleInput.Weapon,
+        FlightControl.Special => BattleInput.Special,
+        _ => BattleInput.Escape,
+    };
 
     /// <summary>The keys as the settings file has them: each control's name and its keys.</summary>
     public JsonObject ToJson()

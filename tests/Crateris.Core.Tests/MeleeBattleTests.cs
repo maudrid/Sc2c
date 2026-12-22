@@ -48,8 +48,13 @@ internal static class MeleeReplay
         return new MeleeSetup(Top: Side(MeleeBattle.Top), Bottom: Side(MeleeBattle.Bottom));
     }
 
-    /// <summary>A recorded battle replayed to its end, its picks, values and end compared too.</summary>
-    public static MeleeBattle Run(string name, Action<MeleeBattle>? eachFrame = null)
+    /// <summary>
+    /// A recorded battle replayed to its end, its picks, values and end compared too. Its picks are given to the
+    /// battle, or, with <paramref name="byKeys"/>, made by it: called before each frame, with each picking side's
+    /// tries and the ticks UQM's picks took.
+    /// </summary>
+    public static MeleeBattle Run(string name, Action<MeleeBattle>? eachFrame = null,
+        Action<MeleeBattle, IReadOnlyList<(int Side, int[] Tries)>, int>? byKeys = null)
     {
         var recorded = Recorded(name);
         var input = recorded.GetProperty("input");
@@ -71,18 +76,27 @@ internal static class MeleeReplay
         void AnswerPicks(int frame)
         {
             var want = new List<(int Side, int[] Tries, int Slot)>();
+            int ticks = 0;
             for (; made < picks.Count && picks[made][0].GetInt32() == frame; ++made)
             {
                 Assert.Equal(picks[made][2].Ints(), melee.Sides.Select(s => s.Value));
                 // The time to the pick, in UQM's 840ths of a second, where a computer's side picked.
                 if (picks[made][4].EnumerateArray().Any(p => melee.Sides[p[0].GetInt32()].Control is not MeleeControl.Human))
                     Assert.Equal(MeleeBattle.ComputerPickTime, TimeSpan.FromSeconds(picks[made][3].GetInt32() / 840.0));
+                ticks = picks[made][3].GetInt32();
                 want.AddRange(picks[made][4].EnumerateArray().Select(p => (p[0].GetInt32(), p[1].Ints(), p[2].GetInt32())));
             }
             if (frame == 0)
                 want = want.OrderByDescending(p => p.Side).ToList();   // both at once in UQM's, the top's first
             Assert.True(want.Select(p => p.Side).SequenceEqual(melee.Picking),
                 $"{name} frame {frame}: sides [{string.Join(",", melee.Picking)}] pick, UQM's [{string.Join(",", want.Select(p => p.Side))}]");
+            if (byKeys is not null)
+            {
+                byKeys(melee, want.Select(p => (p.Side, p.Tries)).ToList(), ticks);
+                Assert.Empty(melee.Picking);
+                taken.AddRange(want.Select(p => (p.Side, p.Slot)));
+                return;
+            }
             foreach (var (side, tries, slot) in want)
             {
                 foreach (int refused in tries[..^1])

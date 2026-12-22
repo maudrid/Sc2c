@@ -70,13 +70,13 @@ public sealed class MeleeBattleSide
 /// built, the planet drawn, and the battle (<see cref="Combat.Battle"/>,
 /// <see cref="Battle.Melee"/>) with its picks. Whoever runs it, between
 /// frames, answers every side in <see cref="Picking"/> (<see cref="Pick"/>,
-/// <see cref="PickRandom"/>), then steps a frame (<see cref="Step"/>), until
+/// <see cref="PickRandom"/>; <see cref="MeleePickScreen"/> does), then steps a frame (<see cref="Step"/>), until
 /// it's <see cref="Over"/>.
 ///
 /// The sides are numbered as the battle numbers them (playerNr): 0 the
 /// bottom's, 1 the top's.
 /// </summary>
-public sealed class MeleeBattle
+public sealed class MeleeBattle : IMeleePicks
 {
     /// <summary>The setup screen's bottom side, the battle's player 0.</summary>
     public const int Bottom = 0;
@@ -163,6 +163,19 @@ public sealed class MeleeBattle
 
     /// <summary>A side's pick of the pick screen's "?", and the computer's: one of its ships left, at random.</summary>
     public bool PickRandom(int side) => Battle.Pick(side, null);
+
+    // The pick screen's view of it (stage 6d item 5): on the host, a guest's side is picked for elsewhere.
+    MeleePicker IMeleePicks.Picker(int side) => Sides[side].Control switch
+    {
+        MeleeControl.Human => MeleePicker.Here,
+        MeleeControl.Guest => MeleePicker.Elsewhere,
+        _ => MeleePicker.Computer,
+    };
+    MeleeTeam IMeleePicks.Team(int side) => Sides[side].Team;
+    int IMeleePicks.StartingValue(int side) => Sides[side].StartingValue;
+    int IMeleePicks.Value(int side) => Sides[side].Value;
+    bool IMeleePicks.CrossedOut(int side, int slot) => Sides[side][slot] is { CrossedOut: true };
+    bool IMeleePicks.Pick(int side, int? slot) => slot is int s ? Pick(side, s) : PickRandom(side);
 
     /// <summary>
     /// A frame: <paramref name="keys"/> gives a side's keys, asked for the

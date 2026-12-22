@@ -72,6 +72,24 @@ public sealed class ScreenRaster
     // SaveContextFrame's kept rectangles, the last kept on top: each its size and its pixels (RGBA, row by row).
     private readonly Stack<(int W, int H, byte[] Rgba)> _kept = new();
 
+    // A flash's kept rectangles, by where they are.
+    private readonly Dictionary<URect, byte[]> _flashes = new();
+
+    // The screen's pixels in a rectangle as they stand (off the screen: black).
+    private byte[] Pixels(UqmDraw d)
+    {
+        var px = new byte[Math.Max(0, d.Width) * Math.Max(0, d.Height) * 4];
+        for (int y = 0; y < d.Height; ++y)
+            for (int x = 0; x < d.Width; ++x)
+            {
+                int sx = d.X + x, sy = d.Y + y, o = (y * d.Width + x) * 4;
+                px[o + 3] = 255;
+                if (sx >= 0 && sy >= 0 && sx < Width && sy < Height)
+                    Array.Copy(Rgba, (sy * Width + sx) * 4, px, o, 3);
+            }
+        return px;
+    }
+
     // UQM's extra screen (TFB_SCREEN_EXTRA): LoadIntoExtraScreen copies to it, DrawFromExtraScreen back.
     private readonly byte[] _extra = NewScreen();
 
@@ -88,17 +106,12 @@ public sealed class ScreenRaster
     {
         if (d.Kind == UqmDrawKind.Save)
         {
-            // The screen's pixels kept as they stand (off the screen: black).
-            var px = new byte[Math.Max(0, d.Width) * Math.Max(0, d.Height) * 4];
-            for (int y = 0; y < d.Height; ++y)
-                for (int x = 0; x < d.Width; ++x)
-                {
-                    int sx = d.X + x, sy = d.Y + y, o = (y * d.Width + x) * 4;
-                    px[o + 3] = 255;
-                    if (sx >= 0 && sy >= 0 && sx < Width && sy < Height)
-                        Array.Copy(Rgba, (sy * Width + sx) * 4, px, o, 3);
-                }
-            _kept.Push((d.Width, d.Height, px));
+            _kept.Push((d.Width, d.Height, Pixels(d)));
+            return;
+        }
+        if (d.Kind == UqmDrawKind.KeepFlash)
+        {
+            _flashes[new URect(d.X, d.Y, d.Width, d.Height)] = Pixels(d);
             return;
         }
         if (d.Kind == UqmDrawKind.KeepExtra)
@@ -220,6 +233,20 @@ public sealed class ScreenRaster
             }
             case UqmDrawKind.Text:
                 Text(clip, d);
+                break;
+            case UqmDrawKind.Flash:
+                if (!_flashes.TryGetValue(new URect(d.X, d.Y, d.Width, d.Height), out var flash))
+                    break;
+                for (int y = 0, o = 0; y < d.Height; ++y)
+                    for (int x = 0; x < d.Width; ++x, ++o)   // o: the alpha skipped
+                    {
+                        int sx = d.X + x, sy = d.Y + y, to = (sy * Width + sx) * 4;
+                        bool drawn = sx >= cx0 && sx < cx1 && sy >= cy0 && sy < cy1;
+                        // renderpixel_additive onto black: modulated_sum, but for ADDITIVE_FACTOR_1.
+                        for (int c = 0; c < 3; ++c, ++o)
+                            if (drawn)
+                                Rgba[to + c] = d.Count == UqmFlash.Whole ? flash[o] : (byte)Math.Clamp((flash[o] * d.Count) >> 8, 0, 255);
+                    }
                 break;
             case UqmDrawKind.Restore:
                 if (_kept.Count == 0)

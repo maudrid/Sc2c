@@ -15171,6 +15171,257 @@ def record_melee_menu_draw(uqm, exe, menu_exe, strings_exe, package):
     return data
 
 
+MELEE_PICK_PROGRAM = os.path.join(HERE, "golden", "meleepick.c")
+# The setup screen's drawing, with "Really Quit?", its box and the flash.
+MELEE_PICK_LINK = MELEE_DRAW_LINK + ["uqm/confirm.c", "uqm/flash.c", "libs/graphics/widgets.c"]
+
+
+# A side's battle keys, by the port's names: BATTLE_INPUT_STATE's bits (controls.h).
+MELEE_PICK_KEYS = {"Left": 1, "Right": 2, "Thrust": 4, "Weapon": 8, "Special": 16, "Escape": 32, "Down": 64}
+MELEE_PICK_FRAMES = {"graphics.meleemenu": (), "graphics.meleepickship": (), "graphics.status": ()}
+# PlayerControl: by keys, by a computer (the hard one), by a player elsewhere.
+MELEE_PICK_CONTROLS = {"human": 0x11, "computer": 0x44, "network": 0x18}
+
+
+def melee_pick_steps(spec):
+    """A run's turns from its spec, a token a turn: "." one with no keys,
+    "wN" N of them, else its events, comma-separated: P:Key player P's battle
+    key pressed and let go (MELEE_PICK_KEYS), +P:Key it goes down, -P:Key it
+    comes up; Key, +Key, -Key a menu key (UQM's names, menu.key's); F10;
+    die:P:SLOT, from:P:SLOT (golden/meleepick.c's k and n). A leading ~N:
+    makes the turn N ticks later."""
+    steps = []
+    for tok in spec.split():
+        dt = None
+        if tok[0] == "~":
+            dt, tok = tok[1:].split(":", 1)
+            dt = int(dt)
+        if tok[0] == "w" and tok[1:].isdigit():
+            steps += [[dt, []] for _ in range(int(tok[1:]))]
+        else:
+            steps.append([dt, [] if tok == "." else tok.split(",")])
+    return steps
+
+
+def melee_pick_events(uqm):
+    """A turn's events as golden/meleepick.c reads them."""
+    masks = starmap_bindings(uqm)
+
+    def c_event(ev):
+        kind, rest = (ev[0], ev[1:]) if ev[0] in "+-" else ("=", ev)
+        if ev == "F10":
+            return "x"
+        if ev.startswith("die:"):
+            return "k:" + ev[4:]
+        if ev.startswith("from:"):
+            return "n:" + ev[5:]
+        if rest[1:2] == ":":
+            return f"b{kind}{rest[0]}:{MELEE_PICK_KEYS[rest[2:]]}"
+        return f"{kind}{masks[rest]}"
+    return lambda events: " ".join(map(c_event, events))
+
+
+def melee_pick_walk(seed, count):
+    """A long random walk, seeded: both sides' keys tapped, held and let
+    go, several at once, ships dying, menu keys, F10 now and then. It never
+    says where it is; what a key does there is UQM's to say."""
+    import random
+    rng = random.Random(seed)
+    keys = ["Left", "Right", "Thrust", "Down"] * 4 + ["Weapon"] * 5 + ["Special", "Escape"]
+    menu = ["Left", "Right", "Up", "Down", "Return", "Space", "Space"]
+    held, steps = [], []
+    for _ in range(count):
+        events = []
+        if held and rng.random() < 0.12:
+            events.append("-" + held.pop(rng.randrange(len(held))))
+        for side in (0, 1):
+            roll = rng.random()
+            if roll < 0.25:
+                events.append(f"{side}:{rng.choice(keys)}")
+            elif roll < 0.29:
+                events += [f"{side}:{k}" for k in rng.sample(sorted(set(keys)), 2)]
+            elif roll < 0.32 and len(held) < 3:
+                key = f"{side}:{rng.choice(keys)}"
+                if key not in held:
+                    held.append(key)
+                    events.append("+" + key)
+        if rng.random() < 0.2:
+            events.append(rng.choice(menu))
+        if rng.random() < 0.05:
+            events.append(f"die:{rng.randint(0, 1)}:{rng.randint(0, 13)}")
+        if rng.random() < 0.002:
+            events.append("F10")
+        # Now and then a turn comes late.
+        steps.append([rng.choice([1, 5, 40, 200]) if rng.random() < 0.03 else None, events])
+    return steps
+
+
+def melee_pick_cases():
+    """The runs: [name, [each player's [control, team name, ships]], the
+    turns]; player 0 is the bottom side."""
+    def fleet(*ships):
+        return [*ships, *[255] * (14 - len(ships))]
+    full = list(range(14))
+    gaps = [4, 255, 5, 6, 255, 255, 255, 255, 20, 255, 255, 255, 255, 2]
+    few = fleet(1, 24, 13)
+    human = [["human", b"Bottom's", gaps], ["human", b"The top side", full]]
+    small = [["human", b"One", fleet(3)], ["human", b"Two", fleet(8, 0)]]
+    # Out of a pick: "?" for both, a turn between, then each side's ships dead.
+    both = "0:Weapon,1:Weapon"
+    cases = [
+        # Every cell and wrap for each side alone, then a ship picked by each.
+        ["the cursor", human, ". . w12 " + "0:Left . " * 9 + "0:Down . " + "0:Left . " * 9 + "0:Down . 0:Thrust . 0:Thrust . "
+         + "0:Right . " * 9 + "0:Thrust . " + "0:Right . " * 9 + "1:Right . " * 9 + "1:Thrust . " + "1:Right . " * 9 + "1:Down . 1:Down . "
+         + "1:Left . " * 9 + "1:Down . " + "1:Left . " * 9 + "0:Right . 0:Weapon . 0:Left . 1:Weapon w3 F10 . . Left . Return"],
+        # Weapon alone counts with others; left before right, up before down; a row and a column in one turn.
+        ["keys at once", human, ". . 0:Left,0:Right . 0:Thrust,0:Down . 0:Left,0:Down . 0:Right,0:Thrust,1:Left . 0:Special,0:Escape . "
+         "0:Left,0:Special . 0:Left,0:Right,0:Thrust,0:Down . 0:Left,0:Weapon . 1:Down,1:Weapon,1:Left . 1:Weapon,0:Weapon . "
+         "0:Left . 0:Left . 0:Left . 0:Left . 0:Thrust . 0:Weapon,0:Thrust . . F10 . Left . Return"],
+        # The repeat: half a second, then each 1/12 s; a second key held starts its own; two sides' own.
+        ["held keys", human, ". . +0:Left w100 +0:Down w80 -0:Left w70 +1:Right,-0:Down w100 -1:Right,+0:Right,+1:Thrust w30 +1:Left w90 "
+         "-0:Right,-1:Thrust,-1:Left . 0:Thrust . +0:Weapon w80 0:Left . 0:Right . -0:Weapon w3 F10 . Left . Return"],
+        # Held as the pick begins, over its end and into the next pick, whose repeat starts over.
+        ["keys held over the pick", human, "+0:Left w70 0:Right,-0:Left . +0:Weapon . 1:Weapon w20 die:0:13 w100 -0:Weapon . 0:Weapon w3 "
+         "+1:Down w5 die:1:0 w80 -1:Down . 1:Left . 1:Weapon w2 F10 . Left . Return"],
+        # A ship taken after its slot was refused: empty, then crossed out.
+        ["refused slots", human, ". . 0:Right . 0:Right . 0:Weapon . 0:Weapon . 0:Left . 0:Weapon . 1:Left . 1:Left . 1:Weapon w3 die:0:0 "
+         ". . 0:Right . 0:Weapon . 0:Right . 0:Weapon . 0:Right . 0:Weapon w2 die:0:2 . . 0:Left . 0:Left . 0:Left . 0:Left . 0:Left . "
+         "0:Left . 0:Weapon . 0:Down,0:Left . 0:Weapon . 0:Right . 0:Weapon w2 die:1:5 . . 1:Left . 1:Left . 1:Weapon . 1:Down . 1:Weapon . "
+         "die:1:12 w3 1:Weapon w2 F10 . . Right . Return"],
+        # Exit: No by Select (its key's sound), by Cancel, Yes; the answer moved; the sides' keys nothing meanwhile, nor held after.
+        ["Exit", human, ". . w9 0:Down . 0:Weapon . Return w3 0:Weapon,1:Left . Left . Right . 0:Left . 1:Weapon . Space w12 "
+         "1:Down . 1:Weapon,0:Weapon . Up . Down . Left . Left . Return . . +0:Weapon w3 +Left w100 -Left . Return . w90 -0:Weapon . "
+         "0:Thrust . 0:Weapon . 1:Weapon . Right . Return"],
+        ["Exit by the second side with the first's", human, ". . 0:Down,1:Down . 0:Weapon,1:Weapon . Space . Space . 0:Weapon . Left,Space . "
+         "0:Weapon . Left . Return,Space"],
+        ["Exit in a later pick", small, ". . " + both + " w3 die:1:0 . . 1:Down . 1:Weapon . Return w2 1:Weapon . Left . Return"],
+        # F10: in the first turn, in others, with a side done; answered No the turn goes on; Yes gives the melee up.
+        ["F10 in the first pick", human, "F10 . . Return w5 F10,0:Left . . 0:Left . Return . 0:Left . 0:Weapon w3 F10 . Left,1:Left . Return"],
+        ["F10 with a side done", human, ". . 1:Weapon . F10 . Space . 0:Left . F10 . Left . Return"],
+        ["F10 as the first pick begins", human, "F10 . Left . Return"],
+        ["F10 answered as it opens", human, ". . F10 . Left Return"],
+        ["F10 in the battle", small, ". . " + both + " w5 F10 . . Space w4 die:1:0 w3 1:Weapon . . F10 . . Right . Return"],
+        ["F10 in the frame a ship dies", small, ". . " + both + " w3 F10,die:1:1 . . Space . . 1:Weapon . . F10,die:0:0 . . Space . Return"],
+        ["F10 at the end", small, ". . " + both + " w3 die:0:0 w3 F10 . . Space w3 F10 . Return . . F10 . Left . Return"],
+        # The computer's half second, then "?"; its cursor stays; the other side's keys meanwhile.
+        ["a computer below", [["computer", b"By itself", few], human[1]], ". . 0:Left . 1:Left . w70 1:Weapon w5 die:0:1 w70 die:0:0 w70 die:0:2 "
+         "w9 Return"],
+        ["a computer above", [human[0], ["computer", b"By itself", few]], ". . 0:Down . 0:Weapon . w20 Return w30 0:Weapon . Return w9 0:Thrust . "
+         "0:Weapon . w3 die:1:0 w30 F10 . w5 Space w40 die:1:1 w70 die:1:2 w9 Space"],
+        ["two computers", [["computer", b"By itself", few], ["computer", b"Another", fleet(20, 20)]], "w75 die:0:0 w70 die:0:2 w70 die:0:1 w239 . ."],
+        ["two computers dismissed", [["computer", b"By itself", fleet(7)], ["computer", b"Another", fleet(20, 20)]], "w75 die:0:0 w30 0:Weapon w4 "
+         "+Space"],
+        # Elsewhere: its slow flash through a round; its pick heard after a side's own, under "Really Quit?", at random.
+        ["a player elsewhere above", [human[0], ["network", b"Far away", full]], ". . w250 1:Left . 1:Weapon . 0:Right . w40 0:Weapon . w30 from:1:9 "
+         "w4 die:1:9 w40 from:1:65535 w3 die:0:13 . . 0:Down . 0:Weapon w3 Space w5 0:Thrust . 0:Weapon . . die:1:0 . . F10 . from:1:3 . . Return w4 "
+         "F10 . Left . Return"],
+        ["a player elsewhere below", [["network", b"Far away", few], human[1]], ". . 1:Down . 1:Weapon . from:0:65535 w9 Return w4 1:Left . 1:Weapon w3 "
+         "die:0:0 w99 ~100:. ~300:. ~7:. w3 from:0:1 w3 die:0:1 . from:0:2 . die:0:2 w5 Return"],
+        # The game over: Select or Cancel pressed; held from before, let go first; another key nothing; the crosses.
+        ["the end by a key", small, ". . " + both + " w3 die:0:0 w40 0:Weapon,1:Weapon,Left . Return"],
+        ["the end with a key down", small, ". . " + both + " w3 +Return . -Return . die:1:1 . . " + both + " . . +Space,die:1:0 . . . -Space . . Space"],
+        ["the end with a key held long before", small, ". . " + both + " +Return w14 die:0:0 w19"],
+        ["the end as a key repeats", small, ". . " + both + " . ~10:+Return ~400:. ~320:die:0:0 . ~50:. ~240:."],
+        # The first turn still has the setup screen's sounds; the later ones none.
+        ["menu keys", human, "Return Return,Left . Up . " + both + " w3 Return . die:0:0 Down . Up . 0:Weapon w2 F10 . Up . Left . Return"],
+        ["a menu key moving as it begins", human, "Up . Down . F10 . Left . Return"],
+        ["out in the first turn's sleep", human, ". 0:Down 0:Weapon Left . Return"],
+        # Names as long as they come, and values of three digits.
+        ["long names", [["human", b"A team name of thirty letters!", [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]],
+                        ["human", "\u00c4\u00d6 \u00df".encode(), fleet(24)]], ". . " + both + " w2 die:0:13 . . 0:Weapon . . die:0:12 . . 0:Weapon . . "
+         "die:1:0 . . Return"],
+    ]
+    runs = [[name, sides, melee_pick_steps(spec)] for name, sides, spec in cases]
+    walkers = [["human", b"Walking", full], ["human", b"Walker", [255, 3, 3, 255, 9, 11, 255, 20, 255, 7, 6, 5, 4, 255]]]
+    for seed in (602, 618, 621, 625):
+        runs.append([f"walk {seed}", walkers, melee_pick_walk(seed, 1500)])
+    runs.append(["walk 612 with a computer", [["computer", b"Walking", full], walkers[1]], melee_pick_walk(612, 1500)])
+    return runs
+
+
+def record_melee_pick(uqm, exe, strings_exe, package):
+    """Super Melee's picks and its game over (golden/meleepick.c): each
+    turn's keys, where it leaves both sides, its sounds, sleeps and
+    drawing."""
+    import zipfile
+    _, ships, _ = melee_strings(strings_exe, package)
+    c_events = melee_pick_events(uqm)
+    lines = []
+    with zipfile.ZipFile(package) as z, tempfile.TemporaryDirectory() as tmp:
+        index_file = os.path.join(tmp, "uqm.rmp")
+        with open(index_file, "wb") as f:
+            f.write(z.read("uqm.rmp"))
+        resources = read_resource_index(strings_exe, index_file)
+        for res in MELEE_PICK_FRAMES:
+            frames = [l for l in z.read(resources[res][1]).decode("latin-1").splitlines() if l.strip()]
+            lines.append(f"{res} {len(frames)}")
+    data = header(uqm, ["tools/extract/golden/meleepick.c", "tools/extract/golden/meleemenu.c", "tools/extract/golden/melee.c",
+                        "src/uqm/supermelee/pickmele.c", "src/uqm/supermelee/melee.c", "src/uqm/flash.c", "src/uqm/confirm.c",
+                        "src/uqm/gameinp.c", "src/uqm/util.c", "src/libs/graphics/widgets.c"], [
+        "Super Melee's picks and its game over, in UQM 0.8.0's own pickmele.c, driven by keys (tools/extract/golden/meleepick.c, "
+        "whose head has the program and its output; the battle between the picks is the program's own: its turns, ships dying as "
+        "the run says). The teams, names and keys are ours; the game's strings are {gs:N}.",
+        "cases: sides: the bottom side's (player 0) then the top's: control (human, computer: PSYTRON_CONTROL, network: a player "
+        "elsewhere, its pick heard as pickmele.c's network build hears one), the team's name, its 14 ships (255 none). rows: a turn "
+        "each: [late, events, state, sides, sounds, slept, draw]. late: how many of UQM's ticks (840 a second) after the last row's "
+        "end it began, its time plus its sleeps (the first's: after the start, at 434, StartMelee's own fade); null for the fade in "
+        "before the first turn, which isn't one. events: P:Key player P's battle key pressed and let go, +P:Key down, -P:Key up; Key, "
+        "+Key, -Key a menu key by UQM's name; F10; die:P:SLOT a ship dies in this turn of the battle (the next battle's turn if this "
+        "is none; one a turn, the bottom's first); from:P:SLOT the pick of a player elsewhere, 65535 at random. state: fade, pick, "
+        "confirm (Really Quit?), battle, over, or as it ended setup or quit. sides: null, or player 0's and 1's [row, col, done, slot] "
+        "(null for a side not picking, slot -1 until done), while a pick lasts and in the turn that ends it. sounds: the menu sounds. "
+        "slept: its sleeps' ticks. draw: places in calls, or -1 less a place in groups (as melee-menu-draw.json's). A number N as a row: "
+        "N turns more as the row before leaves them: no events, not late, no sounds, nothing drawn, the same state, sides and sleep.",
+        "calls: each different drawing call, as the recorder's head has them; a box's own calls as places in boxed.",
+    ])
+    data |= {"boxed": [], "calls": [], "groups": [], "cases": []}
+    index = {}
+
+    def boxed(call):
+        if call[0] != "box":
+            return call
+        out = []
+        for c in call[-1]:
+            key = json.dumps(c)
+            if key not in index:
+                index[key] = len(data["boxed"])
+                data["boxed"].append(c)
+            out.append(index[key])
+        return call[:-1] + [out]
+    with tempfile.TemporaryDirectory() as tmp:
+        frames_file = os.path.join(tmp, "frames")
+        with open(frames_file, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        for name, sides, steps in melee_pick_cases():
+            text = "".join(f"{MELEE_PICK_CONTROLS[c]} {n.hex()} {','.join(map(str, fleet))}\n" for c, n, fleet in sides)
+            text += "".join(f"{'-' if dt is None else dt} {c_events(events)}\n" for dt, events in steps)
+            try:
+                rows, _, _ = run_melee(exe, MELEE_STAND_INS + ships, {}, b"", [frames_file], text)
+            except RuntimeError as err:
+                raise RuntimeError(f"melee-pick {name}: {err}") from None
+            turns = [r for r in rows if r["turn"]]
+            ended = rows[-1]["state"] in ("setup", "quit")
+            if not name.startswith("walk") and (not ended or len(turns) != len(steps)):
+                raise RuntimeError(f"melee-pick {name}: {len(turns)} of {len(steps)} turns, left in {rows[-1]['state']}")
+            out, before, clock, taken = [], None, 434, iter(steps)
+            for row in rows:
+                events = next(taken)[1] if row["turn"] else []
+                late = row["t"] - clock if row["turn"] else None
+                clock = row["t"] + row["slept"]
+                now = [late, events, row["state"], row["sides"], row["sounds"], row["slept"],
+                       melee_draw_lists([boxed(c) for c in row["draw"]], data, index)]
+                if before is not None and now == [0, [], before[2], before[3], [], before[5], []]:
+                    if isinstance(out[-1], int):
+                        out[-1] += 1
+                    else:
+                        out.append(1)
+                else:
+                    out.append(now)
+                before = now
+            data["cases"].append({"name": name, "sides": [[c, n.decode(), fleet] for c, n, fleet in sides], "rows": out})
+    return data
+
+
 def melee_menu_events(uqm):
     """A step's events as golden/meleemenu.c reads them, keys as masks."""
     masks = starmap_bindings(uqm)
@@ -15341,6 +15592,11 @@ def main():
                   libs=["-lm", *(f"-Wl,--wrap={f}" for f in ("DoInput", "AnyButtonPress", "InitShipStatus", "ConfirmSaveLoad",
                                                              "SaveProblem"))],
                   includes=[os.path.join(HERE, "golden")], defines=["MELEE_MENU", "RECORD_DRAW"])
+        melee_pick = os.path.join(build_dir, "meleepick")
+        if args.content:
+            build(uqm, MELEE_PICK_PROGRAM, MELEE_PICK_LINK, melee_pick, extra=[MELEE_STUBS],
+                  libs=["-lm", *(f"-Wl,--wrap={f}" for f in ("DoInput", "UpdateInputState", "DoConfirmExit"))],
+                  includes=[os.path.join(HERE, "golden")], defines=["MELEE_MENU", "RECORD_DRAW", "MELEE_PICK"])
         cmap = os.path.join(build_dir, "cmap")
         build(uqm, CMAP_PROGRAM, [], cmap)
         clock = os.path.join(build_dir, "clock")
@@ -15431,6 +15687,7 @@ def main():
                      ("melee-teams", lambda: record_melee_teams(uqm, melee, strings, args.content)),
                      ("melee-menu", lambda: record_melee_menu(uqm, melee_menu, strings, args.content)),
                      ("melee-menu-draw", lambda: record_melee_menu_draw(uqm, melee_draw, melee_menu, strings, args.content)),
+                     ("melee-pick", lambda: record_melee_pick(uqm, melee_pick, strings, args.content)),
                      ("presentation", lambda: record_presentation(uqm, presentation, strings, args.content)),
                      ("credits", lambda: record_credits(uqm, credits, strings, fonts, args.content)),
                      ("report", lambda: record_report(uqm, report, strings, args.content)),

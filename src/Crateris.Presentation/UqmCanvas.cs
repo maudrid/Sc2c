@@ -78,6 +78,21 @@ public enum UqmDrawKind
     /// rectangle (X, Y, Width, Height) copied back to the screen, not clipped.
     /// </summary>
     FromExtra,
+
+    /// <summary>
+    /// CopyContextRect for a flash (flash.c's Flash_grabOriginal): the
+    /// screen's rectangle (X, Y, Width, Height) kept for the
+    /// <see cref="Flash"/>es of that same rectangle, several at once.
+    /// </summary>
+    KeepFlash,
+
+    /// <summary>
+    /// A flash's rectangle drawn (flash.c's Flash_drawFrame): what was kept
+    /// of it, its colours multiplied by <see cref="UqmDraw.Count"/> over 256
+    /// (DRAW_ADDITIVE on black, each at most 255); by <see cref="UqmFlash.Whole"/>
+    /// (DRAW_FACTOR_1) as it was.
+    /// </summary>
+    Flash,
 }
 
 /// <summary>
@@ -308,6 +323,14 @@ public sealed class UqmCanvas
     /// <summary>The rectangle last kept (<paramref name="kept"/>, as <see cref="SaveRect"/> gave it) put back where it was.</summary>
     public void Restore(URect kept) =>
         Drawn.Add(new UqmDraw(UqmDrawKind.Restore, kept.X, kept.Y, kept.W, kept.H, Clip: ClipRect));
+
+    /// <summary>A flash's rectangle (in the context) kept as the screen has it (<see cref="UqmDrawKind.KeepFlash"/>).</summary>
+    public void KeepFlash(URect r) =>
+        Drawn.Add(new UqmDraw(UqmDrawKind.KeepFlash, Ox + r.X, Oy + r.Y, r.W, r.H, Clip: ClipRect));
+
+    /// <summary>A flash's rectangle, kept before, drawn at a strength (<see cref="UqmDrawKind.Flash"/>).</summary>
+    public void Flash(URect r, int factor) =>
+        Drawn.Add(new UqmDraw(UqmDrawKind.Flash, Ox + r.X, Oy + r.Y, r.W, r.H, Count: factor, Clip: ClipRect));
 
     /// <summary>DrawStarConBox (util.c).</summary>
     public void StarConBox(URect r, int border, Rgb topLeft, Rgb bottomRight, bool fill, Rgb interior)

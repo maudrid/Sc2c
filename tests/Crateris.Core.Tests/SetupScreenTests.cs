@@ -343,7 +343,7 @@ public class SetupScreenTests
         var s = OnPage(SetupLine.Controls);
         Assert.Equal(new[]
         {
-            SetupLine.Thrust, SetupLine.Left, SetupLine.Right, SetupLine.Weapon, SetupLine.Special, SetupLine.Escape,
+            SetupLine.Thrust, SetupLine.Down, SetupLine.Left, SetupLine.Right, SetupLine.Weapon, SetupLine.Special, SetupLine.Escape,
             SetupLine.DefaultKeys, SetupLine.Done,
         }, SetupScreen.Lines(SetupPage.Controls));
         Assert.Equal(0, s.Slot);
@@ -429,6 +429,7 @@ public class SetupScreenTests
         Assert.Equal(new[] { "Enter", "Ctrl" }, s.Settings.Keys[FlightControl.Weapon]);
         s.Press(TextKey.Right);
         Assert.Equal(SetupPress.None, s.Press(TextKey.Delete));   // the third slot is empty now
+        s.Press(TextKey.Up);
         s.Press(TextKey.Up);
         s.Press(TextKey.Up);
         s.Press(TextKey.Up);   // Thrust, its third slot
@@ -546,8 +547,11 @@ public class SetupScreenTests
         s.Press(TextKey.Right);
         var rows = SetupDrawing.Rows(s);
         Assert.Equal("Thrust: Up  [-]  -", rows[0].Text);
-        Assert.Equal("Weapon: Enter  Space  Ctrl", rows[3].Text);
-        Assert.Equal(SetupDefaultKeysAndDone, rows.Skip(6).Select(r => r.Text));
+        Assert.Equal("Down: Down  -  -", rows[1].Text);   // the picks' key (stage 6d item 5), and what it's for
+        Assert.Contains("Super Melee", SetupDrawing.About(SetupLine.Down));
+        Assert.Null(SetupDrawing.About(SetupLine.Thrust));
+        Assert.Equal("Weapon: Enter  Space  Ctrl", rows[4].Text);
+        Assert.Equal(SetupDefaultKeysAndDone, rows.Skip(7).Select(r => r.Text));
         Assert.Equal(SetupDrawing.ControlHelp, SetupDrawing.Help(s));
         s.Press(TextKey.Select);
         Assert.Equal($"{SetupScreen.BindPrompt} Thrust (now none).", SetupDrawing.Popup(s));
@@ -600,7 +604,7 @@ public class SetupScreenTests
         s.Press(TextKey.Right);
         Assert.Equal("Setup: Display: > Display: Windowed [Fullscreen] <  Window scale: 100%  Show FPS: No  Done", s.Describe());
         var c = OnPage(SetupLine.Controls);
-        Assert.StartsWith("Setup: Controls: > Thrust: Up [slot 1] <  Turn left: Left", c.Describe());
+        Assert.StartsWith("Setup: Controls: > Thrust: Up [slot 1] <  Down: Down  Turn left: Left", c.Describe());
     }
 
     private static SetupScreen Screen(string problem) => new(new ClientSettings(), "sysname", null, problem);
