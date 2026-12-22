@@ -254,9 +254,10 @@ public class ClientAudioTests
         audio.Hear(100, new SoundCue(SoundCueKind.Ditty, 1, 5, Ditty: "ship.vux.ditty"));
         audio.Frame(100, InBattle);
         Assert.Equal(new[] { "Ditty play ship.vux.ditty", "Music gain 80" }, output.Take());
-        // The ditty's 3,000 ticks over, the battle music comes back up over a second.
-        audio.Frame(3100, InBattle);
-        Assert.Empty(output.Take());
+        // The ditty's 3,000 ticks over (at 3,100), the battle music comes back up over a second from then, not from the
+        // first frame after it (210 ticks later: a quarter of the way up already).
+        audio.Frame(3100 + 210, InBattle);
+        Assert.Equal(new[] { "Music gain 100" }, output.Take());
         audio.Frame(3100 + 420, InBattle);
         Assert.Equal(new[] { "Music gain 120" }, output.Take());
         Assert.Equal(120, audio.VolumeAt(MusicVoice.Music, 3100 + 420));
