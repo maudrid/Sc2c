@@ -68,7 +68,7 @@ public sealed class MeleeTeam : IEquatable<MeleeTeam>
 
     public MeleeShip this[int slot] => _ships[slot];
 
-    /// <summary>The name, as UQM shows it: up to the first bytes that aren't UTF-8 (getCharFromString's 0 ends a text drawn).</summary>
+    /// <summary>The name, as UQM shows it: up to the first bytes that aren't UTF-8 (getCharFromString's 0 ends a text drawn; it takes surrogates and codes past U+10FFFF, which end it here).</summary>
     public string Name { get; }
 
     /// <summary>The name's bytes, as a file has them (without the NUL).</summary>

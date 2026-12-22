@@ -358,6 +358,18 @@ public sealed record ClientSettings
     /// <param name="knownKey">Whether the keyboard knows a key by that name.</param>
     public static ClientSettings Parse(string text, Func<string, bool> knownKey, ICollection<string>? warnings = null)
     {
+        try
+        {
+            return ParseFields(text, knownKey, warnings);
+        }
+        catch (InvalidOperationException e)
+        {
+            throw new ArgumentException($"a text in it isn't Unicode: {e.Message}");   // half a surrogate pair, escaped
+        }
+    }
+
+    private static ClientSettings ParseFields(string text, Func<string, bool> knownKey, ICollection<string>? warnings)
+    {
         JsonNode? root;
         try
         {
@@ -423,7 +435,7 @@ public sealed record ClientSettings
             {
                 s = s with { Melee = MeleeSetup.FromJson(melee, warnings) };
             }
-            catch (ArgumentException e)
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException)   // (the second as in Parse)
             {
                 warnings?.Add($"the last melee setup isn't one ({e.Message}): the default setup is used");
             }

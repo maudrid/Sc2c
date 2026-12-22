@@ -7,6 +7,7 @@
 // (at your option) any later version.
 
 using System.Security.Cryptography;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -161,7 +162,7 @@ public sealed class MeleeTeamTests : IDisposable
             left[FileName(file.Name)] = file.Value.GetString()!;
         Assert.Equal(left.OrderBy(f => f.Key, StringComparer.Ordinal), Contents().OrderBy(f => f.Key, StringComparer.Ordinal));
         // WriteMeleeConfig's bytes, from the setup as it stands. (UQM keeps what follows a name's NUL in melee.cfg's own
-        // teams, never in a team file: a team taken from one is copied by its name. The port has no melee.cfg to keep it in.)
+        // teams, and in a team file saved from one of those. The port has no melee.cfg to keep it in.)
         const int side = 1 + MeleeTeam.FileSize;
         var config = Bytes(c.GetProperty("config_after"));
         if (name == "invalid ships and long names")
@@ -291,6 +292,46 @@ public sealed class MeleeTeamTests : IDisposable
         Assert.All(why, w => Assert.StartsWith("it couldn't be read (", w));
     }
 
+    [DllImport("libc", SetLastError = true)]
+    private static extern int mkfifo(byte[] path, uint mode);
+
+    [DllImport("libc", SetLastError = true)]
+    private static extern int link(byte[] from, byte[] to);
+
+    [DllImport("libc", SetLastError = true)]
+    private static extern int unlink(byte[] path);
+
+    [Fact]
+    public async Task APipeALinkAndANameThatIsntUtf8()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var files = new TeamFiles(_dir);
+        var team = MeleeTeam.Of("Mine", MeleeShip.Orz);
+        string outside = Path.Combine(Directory.CreateDirectory(Path.Combine(_dir, "elsewhere")).FullName, "team");
+        File.WriteAllBytes(outside, team.ToFile());
+        byte[] In(string latin) => Encoding.UTF8.GetBytes(_dir + "/").Concat(Encoding.Latin1.GetBytes(latin)).Append((byte)0).ToArray();
+        Assert.Equal(0, mkfifo(In("a pipe.mle"), 0x180));
+        Assert.Equal(0, link(Encoding.UTF8.GetBytes(outside + "\0"), In("Caf\u00e9.mle")));   // UQM's file for a team named so
+        File.CreateSymbolicLink(Path.Combine(_dir, "link.mle"), outside);
+        File.CreateSymbolicLink(Path.Combine(_dir, "nowhere.mle"), Path.Combine(_dir, "gone"));
+        // A name that has U+FFFD itself is a file like any other, and names go by their bytes: U+FF21 before U+1F680.
+        foreach (string name in new[] { "a\uFFFD.mle", "\U0001F680.mle", "\uFF21.mle" })
+            File.WriteAllBytes(Path.Combine(_dir, name), team.ToFile());
+        var problems = new List<string>();
+        var listing = Task.Run(() => files.List(problems));
+        bool done = await Task.WhenAny(listing, Task.Delay(TimeSpan.FromSeconds(20))) == listing;
+        Assert.Equal(0, unlink(In("Caf\u00e9.mle")));   // (.NET can't delete it either, with the folder)
+        Assert.True(done, "the pipe was waited for");
+        var list = await listing;
+        Assert.Equal(new[] { "a\uFFFD.mle", "link.mle", "\uFF21.mle", "\U0001F680.mle" }, list.Select(f => f.FileName));
+        Assert.All(list, f => Assert.Equal(team, f.Team));
+        Assert.Equal(3, problems.Count);
+        Assert.Equal("Caf\uFFFD.mle: its file name isn't UTF-8, so it can't be opened: rename it", problems[0]);
+        Assert.Equal("a pipe.mle: it isn't a team (0 bytes, fewer than 69)", problems[1]);
+        Assert.StartsWith("nowhere.mle: it couldn't be read (", problems[2]);
+    }
+
     [Fact]
     public void ATeamIsntSavedOutsideItsFolderNorHalfWritten()
     {
@@ -382,6 +423,28 @@ public sealed class MeleeTeamTests : IDisposable
         var warnings = new List<string>();
         Assert.Equal(new ClientSettings { PlayerId = "me", Port = 25000 }, ClientSettings.Parse(text, _ => true, warnings));
         Assert.Equal(new[] { $"the last melee setup isn't one ({problem}): the default setup is used" }, warnings);
+    }
+
+    [Fact]
+    public void HalfASurrogatePairInTheFileIsSaidAsTheRestIs()
+    {
+        // In the setup: the setup alone is lost.
+        string ships = string.Join(",", Enumerable.Repeat("null", 13));
+        foreach (string melee in new[]
+        {
+            "{ \"\\ud800\": 1 }",
+            "{ \"top\": { \"\\ud800\": 1 } }",
+            "{ \"top\": { \"control\": \"human\", \"name\": \"\", \"ships\": [\"\\ud800\"," + ships + "] } }",
+            "{ \"top\": { \"control\": \"human\", \"name\": \"\", \"ships\": [{ \"a\": \"\\ud800\" }," + ships + "] } }",
+        })
+        {
+            var warnings = new List<string>();
+            Assert.Equal(new ClientSettings { Port = 25000 }, ClientSettings.Parse("{ \"port\": 25000, \"melee\": " + melee + " }", _ => true, warnings));
+            Assert.StartsWith("the last melee setup isn't one (", Assert.Single(warnings));
+        }
+        // Anywhere else: the file isn't settings.
+        foreach (string text in new[] { "{ \"name\": \"\\ud800\" }", "{ \"keys\": { \"thrust\": [\"\\ud800\"] } }", "{ \"\\ud800\": 1 }" })
+            Assert.Throws<ArgumentException>(() => ClientSettings.Parse(text, _ => true));
     }
 
     [Fact]

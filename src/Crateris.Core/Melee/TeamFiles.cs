@@ -44,10 +44,11 @@ public sealed class TeamFiles
 
     /// <summary>
     /// The teams in the folder, in the order of the files' names (by their
-    /// characters' codes: capitals first), as Load lists them after the
+    /// UTF-8 bytes, as strcmp: capitals first), as Load lists them after the
     /// prebuilt ones. A file whose name starts with a dot isn't listed; one
     /// that isn't a team is left out, said in <paramref name="problems"/>,
-    /// as is a slot that has no ship's number.
+    /// as is one whose own name isn't UTF-8 (.NET can't open it) and a slot
+    /// that has no ship's number.
     /// </summary>
     public IReadOnlyList<TeamFile> List(ICollection<string>? problems = null)
     {
@@ -62,10 +63,16 @@ public sealed class TeamFiles
             return Array.Empty<TeamFile>();
         }
         var teams = new List<TeamFile>();
-        foreach (string name in names.Where(n => n.EndsWith(Extension, StringComparison.Ordinal) && n[0] != '.').OrderBy(n => n, StringComparer.Ordinal))
+        foreach (string name in names.Where(n => n.EndsWith(Extension, StringComparison.Ordinal) && n[0] != '.').OrderBy(n => n, ByBytes))
         {
+            string path = Path.Combine(Folder, name);
+            if (name.Contains('\uFFFD') && !File.Exists(path))
+            {
+                problems?.Add($"{name}: its file name isn't UTF-8, so it can't be opened: rename it");
+                continue;
+            }
             var warnings = new List<string>();
-            var team = Read(Path.Combine(Folder, name), warnings);
+            var team = Read(path, warnings);
             foreach (string warning in warnings)
                 problems?.Add($"{name}: {warning}");
             if (team is not null)
@@ -74,6 +81,9 @@ public sealed class TeamFiles
         return teams;
     }
 
+    private static readonly Comparer<string> ByBytes = Comparer<string>.Create((a, b) =>
+        Encoding.UTF8.GetBytes(a).AsSpan().SequenceCompareTo(Encoding.UTF8.GetBytes(b)));
+
     /// <summary>LoadTeamImage: a file's team, or null, with why in <paramref name="warnings"/>, if it can't be read or is too short to be one.</summary>
     public static MeleeTeam? Read(string path, ICollection<string>? warnings = null)
     {
@@ -81,8 +91,14 @@ public sealed class TeamFiles
         int length;
         try
         {
-            using var file = File.OpenRead(path);
-            length = file.ReadAtLeast(data, data.Length, throwOnEndOfStream: false);
+            // Its length first: opening a pipe would wait for its writer (its length is 0). A link's own is its target's name's.
+            var info = File.ResolveLinkTarget(path, returnFinalTarget: true) as FileInfo ?? new FileInfo(path);
+            length = (int)Math.Min(info.Length, data.Length);
+            if (length == data.Length)
+            {
+                using var file = File.OpenRead(path);
+                length = file.ReadAtLeast(data, data.Length, throwOnEndOfStream: false);
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
