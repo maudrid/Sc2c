@@ -151,10 +151,16 @@ public sealed class SaveScreen
 
     private readonly List<MenuSound> _sounds = new();
 
+    // The pair in force: PickGame's, set once as the screen opens (gameopt.c:1217), until a naming ends, given up or
+    // done: NameSaveGame then sets the arrows' and select's (gameopt.c:524), and the page keys are silent till the
+    // screen closes. Select's success is played by what it does either way (UQM's twice at once then: heard as one).
+    private MenuPair _pair = MenuPair.SaveList;
+
     /// <summary>
     /// The menu sounds the last key played, in order (stage 6c item 7):
     /// the list's pair, which stays while a name is typed (the arrows and
-    /// page keys move, <see cref="MenuPair.SaveList"/>); select's own:
+    /// page keys move, <see cref="MenuPair.SaveList"/>; the arrows alone
+    /// once a naming has ended on this screen); select's own:
     /// success on a slot to save in or a save to load, and once the name is
     /// done, failure on an empty slot; and one failure for each character
     /// or change the name refuses. "Unable to save game!" and the waits have none.
@@ -165,7 +171,7 @@ public sealed class SaveScreen
     public SaveScreenResult Press(SaveKey? key, string? typed = null)
     {
         _sounds.Clear();
-        if (State is SaveScreenState.List or SaveScreenState.Naming && MenuPair.SaveList.Of(TextKeyOf(key)) is { } moved)
+        if (State is SaveScreenState.List or SaveScreenState.Naming && _pair.Of(TextKeyOf(key)) is { } moved)
             _sounds.Add(moved);
         switch (State)
         {
@@ -234,6 +240,8 @@ public sealed class SaveScreen
         var step = Name!.Step(typed, TextKeyOf(key));
         for (int i = 0; i < Name.Refusals; ++i)
             _sounds.Add(MenuSound.Failure);
+        if ((step & (TextEntryStep.Done | TextEntryStep.Cancelled)) != 0)
+            _pair = MenuPair.Menu with { Success = MenuKeys.None };
         if ((step & TextEntryStep.Done) != 0)
         {
             _sounds.Add(MenuSound.Success);   // SaveLoadGame, NameSaveGame's name taken

@@ -486,10 +486,74 @@ public class StarbaseTests
         Assert.Equal(new[] { MenuKey.Down, MenuKey.Select }, me.TakeStarbaseKeys());
         Assert.Empty(me.TakeStarbaseKeys());
         Assert.Contains(me.StatusLines(), l => l.Contains("[Talk to the commander]"));
-        me.ShowStarbase(me.Starbase! with { Busy = "Guest" });
+        me.ShowStarbase(me.Starbase! with { Busy = "Guest", Refusals = me.Starbase.Refusals + 1 });
         Assert.Contains("talking with Guest", me.Notice);
-        me.ShowStarbase(me.Starbase! with { Refusals = me.Starbase.Refusals + 1 });
+        me.ShowStarbase(me.Starbase! with { Busy = "", Refusals = me.Starbase.Refusals + 1 });
         Assert.Contains("can't", me.Notice);
+    }
+
+    [ContentTheory]
+    [InlineData("guest", "host", "Host")]
+    [InlineData("host", "guest", "Guest")]
+    public void EveryTalkAskedWhileTheCommanderIsBusyFailsAndSaysSo(string asker, string talker, string named)
+    {
+        // Stage 6c item 7's review round 1: the second Talk with the same player still there was silent, its view
+        // the same as the last. The asker's client is given what the game gives it: the guest its updates, the host
+        // its own view; each Talk in a frame of its own.
+        var host = HostSession.New(new GameSettings(), NewGameData.Load(DataDir, Systems.Map), "host", "Host", Systems, TestContent.Shapes);
+        var world = host.World;
+        world.TalkLibrary = Library.Value;
+        world.DialogueLocks = DialogueLocks.Load(DataDir);
+        host.Hello(1, "guest", "Guest", Protocol.Version);
+        world.UndockShown("guest");
+        foreach (var f in new[] { "STARBASE_AVAILABLE", "RADIOACTIVES_PROVIDED", "MOONBASE_DESTROYED" })
+            world.Story!.Set(f, 1);
+        world.Story!.Set32("STARBASE_BULLETS0", 0xFFFFFFFF);   // no news
+        world.CommanderMet = true;
+        foreach (var id in new[] { "host", "guest" })
+        {
+            world.PutInOrbit(id, Sol, Earth, Luna);
+            world.Find(id)!.Ship.Ip!.ReturnFromOrbit();
+            Docked(world, id);
+        }
+        Keys(world, talker, MenuKey.Select);
+        Assert.Equal(VisitStep.MenuTalk, world.Find(talker)!.Ship.Visit!.Step);
+
+        var me = new PlayerSession(Systems, null, asker, TestContent.Shapes.HyperFlagship.Count);
+        me.Observe(world.Snapshot());
+        void Shown()
+        {
+            if (asker == "host")
+                me.ShowStarbase(host.StarbaseFor("host"));
+            else
+                foreach (var u in host.StarbaseUpdates())
+                    me.ShowStarbase(StarbaseView.Decode(u.Data));
+        }
+        string Pressed(MenuKey key)
+        {
+            me.Notify("nothing");
+            me.PressMenu(key);
+            foreach (var k in me.TakeStarbaseKeys())
+                if (asker == "host")
+                    host.StarbaseKey("host", k);
+                else
+                    host.GuestStarbaseKey(1, (int)k);
+            Shown();
+            Shown();   // and as it stays: said once
+            return string.Join(" ", me.Heard.Take().Select(c => c.Menu)) + ": " + me.Notice;
+        }
+        Shown();
+        Assert.Empty(me.Heard.Take());
+        string busy = $"Success Failure: The commander is talking with {named}.";
+        for (int i = 0; i < 3; ++i)
+            Assert.Equal(busy, Pressed(MenuKey.Select));
+        Assert.Equal("Move: nothing", Pressed(MenuKey.Down));
+        Assert.Equal("Move: nothing", Pressed(MenuKey.Up));
+        Assert.Equal(busy, Pressed(MenuKey.Select));
+        // Once he's free the talk begins, nothing refused.
+        world.ChooseReply(talker, Reply(world, talker, "goodbye_commander"));
+        Assert.Equal("Success: nothing", Pressed(MenuKey.Select));
+        Assert.Equal(StarbaseScreen.Talk, me.Starbase!.Screen);
     }
 
     [ContentFact]

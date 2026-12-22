@@ -1194,7 +1194,7 @@ public sealed partial class PlayerSession
     }
 
     // At the encounter screen the menu keys move over the entries (up and
-    // down, round, as DoMenuChooser) and choose (select): Hail or Attack is
+    // down, left and right, round, as DoMenuChooser) and choose (select): Hail or Attack is
     // one choice a meeting, which the host makes (held through its pause);
     // the host's Game menu opens the game menu over the screen, which stays
     // up under it (stage 6a item 3).
@@ -1260,7 +1260,7 @@ public sealed partial class PlayerSession
             var cursor = EncounterEntries.Contains(EncounterCursor) ? EncounterCursor : EncounterEntry.Hail;
             yield return string.Join(" ", EncounterEntries.Select(e =>
                 e == cursor ? $"> {EntryLabel(e)} <" : $"  {EntryLabel(e)}  ")).TrimEnd();
-            yield return EncounterEntries.Length > 2 ? "Up, down: hail, attack or the game menu; Enter: choose" : "Up, down: hail or attack; Enter: choose";
+            yield return EncounterEntries.Length > 2 ? "Arrows: hail, attack or the game menu; Enter: choose" : "Arrows: hail or attack; Enter: choose";
         }
     }
 
@@ -1273,13 +1273,12 @@ public sealed partial class PlayerSession
     private readonly Queue<MenuKey> _starbaseKeys = new();
     private readonly Queue<(bool Captain, string Name)> _renames = new();
 
-    /// <summary>The host sent this player's starbase screen (null: not docked). A refusal and a busy commander show as notices.</summary>
+    /// <summary>The host sent this player's starbase screen (null: not docked). A refusal, a busy commander's too, shows as a notice, with the failure sound.</summary>
     public void ShowStarbase(StarbaseView? view)
     {
         if (view is not null && view.Refusals > (Starbase?.Refusals ?? int.MaxValue))
-            Refused(view.Screen == StarbaseScreen.Shipyard ? "The shipyard can't do that." : "That can't be done.");
-        if (view is { Busy.Length: > 0 } && view.Busy != Starbase?.Busy)
-            Refused($"The commander is talking with {view.Busy}.");
+            Refused(view.Busy.Length > 0 ? $"The commander is talking with {view.Busy}."   // each Talk asked while he is
+                : view.Screen == StarbaseScreen.Shipyard ? "The shipyard can't do that." : "That can't be done.");
         if (view is null && Starbase is not null)
             _starbaseKeys.Clear();
         bool gameMenu = view is not null && view.GameMenus > (Starbase?.GameMenus ?? int.MaxValue);

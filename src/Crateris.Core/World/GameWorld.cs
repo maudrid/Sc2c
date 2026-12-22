@@ -1396,7 +1396,10 @@ public sealed partial class GameWorld
                     {
                         case Starbase.StarbaseMenu.TalkCommander:
                             if (TalkToCommander(id, out var holder) == CommanderTalk.Busy)
+                            {
                                 m.Busy = holder is null ? "" : Find(holder)?.Name ?? holder;
+                                m.Refusals++;   // each time asked: the client says it by the count
+                            }
                             else if (visit.Step == VisitStep.MenuTalk)
                                 m.Screen = Starbase.StarbaseScreen.Talk;
                             break;

@@ -736,7 +736,7 @@ def scenario_lossy(t):
 
 @scenario("landing", procs=2, seconds=22)
 def scenario_landing(t):
-    out, PORT, check = t.out, t.port, t.check
+    out, PORT, check, say = t.out, t.port, t.check, t.say
     # Stage 2b, item 9: the host and guest F both orbit Luna (F put there as
     # it joins); each opens the scan menu, chooses Dispatch lander and picks
     # the site in the middle of the map; both land on Luna's one surface and
@@ -780,6 +780,16 @@ def scenario_landing(t):
           "the save keeps both ships in orbit round Luna")
     n = rf["snapshots"]
     check(n["bad"] == 0 and n["deltas"] > 10 * n["full"], f"F got deltas with its surface ({n['full']} full, {n['deltas']} deltas)")
+    # Stage 6c item 7: each heard its own lander from the wire, once (a departure, a return, its few shots: the
+    # other's, landed beside it with the same keys, would double them), and its own menu's keys on the menus' channel.
+    for name, r in (("the host", h6), ("F", rf)):
+        a = r.get("audio") or {}
+        lander, menu = a.get("lander_sounds") or {}, a.get("menu_sounds") or {}
+        say(f"     audio: {name}'s lander {lander}, menus {menu}, by channel {a.get('effects_by_channel')}")
+        check(lander.get("Departs") == 1 and lander.get("Returns") == 1 and 2 <= lander.get("Shoots", 0) <= 5,
+              f"{name} heard its own lander's departure, shots and return, not the other's ({lander})")
+        check(menu == {"Success": 3, "Move": 1} and (a.get("effects_by_channel") or [0])[0] == 4,
+              f"{name}'s orbit menu sounded its own four keys on the menus' channel ({menu})")
 
 
 @scenario("talk", procs=2, seconds=20)
@@ -1365,7 +1375,7 @@ for menu_run in MENU_RUNS:
 
 @scenario("menu-guests", procs=3, seconds=11)
 def scenario_menu_guests(t):
-    out, PORT, check = t.out, t.port, t.check
+    out, PORT, check, say = t.out, t.port, t.check, t.say
     # A host and guests G and H: G's refusals, no hold with guests in, G's
     # quit (a disconnect), the host's F10 quit. The host's script waits on
     # its guests (guests:N), not on time: its game menu opens once both have
@@ -1398,6 +1408,12 @@ def scenario_menu_guests(t):
     rh = report(out, "menu-guest-h")
     check("Game menu: Save: Only the host saves the game." in gq and "Game menu: Load: Only the host loads a game." in gq,
           "G's game menu refused its Save and Load in words")
+    # Stage 6c item 7: each refusal of G's sounds for G, and for nobody else (rule 14).
+    menus = {name: (r.get("audio") or {}).get("menu_sounds") for name, r in
+             (("host", report(out, "menu-host")), ("G", rg), ("H", rh))}
+    say(f"     audio: menus {menus}")
+    check((menus["G"] or {}).get("Failure") == 2 and menus["host"] and "Failure" not in menus["host"] and menus["H"] == {},
+          f"G's refused Save and Load sounded their failure to G alone ({menus})")
     check(any(l.startswith("The game menu, from ") for l in hq) and not any(l.startswith("The game waits while the host has") for l in hq),
           "the host's game menu held nothing with guests in")
     menu_autosaves = [f for f in os.listdir(menu_saves) if f.startswith("auto-")] if os.path.isdir(menu_saves) else []
@@ -1553,6 +1569,10 @@ def scenario_main_menu(t):
     audio = rn.get("audio") or {}
     check((audio.get("stops") or 0) >= 1 and silenced_between_songs(audio),
           f"menu-new: the first game's end silenced its sound before the second game ({audio.get('stops')} stops)")
+    # Stage 6c item 7: New Game and Host, twice, and "Really Quit?"'s Left and Enter in each game (the title's key, the
+    # host screen's and the intro's have no sound).
+    check(audio.get("menu_sounds") == {"Success": 6, "Move": 2},
+          f"menu-new: the menus' keys sounded, by each menu's own ({audio.get('menu_sounds')})")
     menu_load = start(out, "menu-load", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host", "--saves", menu_saves,
                       "--menu-script", "key,down,select,down,select,select,up,select", "--save-screen-keys", "cancel,up,select",
                       "--script", QUIT_GAME, "--quit-after", "2400", env=menu_env)

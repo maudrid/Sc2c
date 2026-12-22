@@ -408,7 +408,10 @@ public sealed class StarbaseMenu
     /// <summary>Who's talking to the commander, when Talk was refused for it (decision 8); null otherwise.</summary>
     public string? Busy { get; internal set; }
 
-    /// <summary>How many times a key was refused (MENU_SOUND_FAILURE): the client sounds each new one.</summary>
+    /// <summary>
+    /// How many times a key was refused (MENU_SOUND_FAILURE), a Talk with the
+    /// commander busy (<see cref="Busy"/>) too: the client sounds each new one.
+    /// </summary>
     public int Refusals { get; internal set; }
 
     /// <summary>

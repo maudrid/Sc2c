@@ -471,8 +471,10 @@ public class MenuSoundTests
         Assert.Equal("Failure", ear.Hear(me));
         me.ShowStarbase(view with { Refusals = 1, State = 1 });
         Assert.Equal("", ear.Hear(me));
-        me.ShowStarbase(view with { Refusals = 1, State = 1, Busy = "h" });
-        Assert.Equal("Failure", ear.Hear(me));
+        me.ShowStarbase(view with { Refusals = 2, State = 1, Busy = "h" });
+        Assert.Equal(("Failure", "The commander is talking with h."), (ear.Hear(me), me.Notice));
+        me.ShowStarbase(view with { Refusals = 2, State = 1, Busy = "h", OutfitItem = 5 });
+        Assert.Equal("", ear.Hear(me));
         // A pause of the host's takes no key.
         me.Observe(World(Ship("g", false, Activity.Starbase)) with { HostPaused = true });
         Assert.Equal("-, -", ear.Keys(me, MenuKey.Down, MenuKey.Select));
@@ -666,11 +668,28 @@ public class MenuSoundTests
         Assert.Equal("", Of(saving, null, "b"));
         Assert.Equal("Failure", Of(saving, null, new string('c', SaveScreen.NameSize - 3)));   // "old" with one more than fits
         Assert.Equal("", Of(saving, SaveKey.Escape));
+        // A naming given up or done leaves the arrows and select (gameopt.c:524): the page keys move in silence from
+        // then on, in the next naming too, though they still move the cursor.
+        string Pages() => Of(saving, SaveKey.PageUp) + Of(saving, SaveKey.PageDown) + Of(saving, SaveKey.Down) + Of(saving, SaveKey.Up);
+        Assert.Equal("MoveMove", Pages());
+        Assert.NotEqual(SavePick.Slot(1), saving.Cursor);
         Assert.Equal("Success", Of(saving, SaveKey.Select));
+        Assert.Equal(("", "Move"), (Of(saving, SaveKey.PageUp), Of(saving, SaveKey.Left)));
         Assert.Equal("Success", Of(saving, SaveKey.Select));   // the name taken
+
+        // The same for a first naming whose save fails.
+        saving = new SaveScreen(true, SavePick.Slot(1), slots, null, null);
+        Assert.Equal("MoveMoveMoveMove", Pages());
+        saving.Press(SaveKey.Select);
+        Assert.Equal("Move", Of(saving, SaveKey.PageUp));   // its own naming: the list's pair still
+        Assert.Equal("Success", Of(saving, SaveKey.Select));
         saving.Saved(false);
         Assert.Equal("", Of(saving, SaveKey.Down));   // "Unable to save game!": any key
         Assert.Equal(SaveScreenState.List, saving.State);
+        Assert.Equal("MoveMove", Pages());
+        // A screen opened again starts afresh.
+        saving = new SaveScreen(true, SavePick.Slot(1), slots, null, null);
+        Assert.Equal("Move", Of(saving, SaveKey.PageDown));
     }
 
     // ------------------------------------------------------------ the lander
