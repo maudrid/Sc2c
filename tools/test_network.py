@@ -1962,7 +1962,7 @@ def scenario_spheres(t):
           f"(K {spheres_of('guest-k')}, host {spheres_of('host')})")
 
 
-@scenario("melee", procs=2, seconds=15)
+@scenario("melee", procs=3, seconds=13)
 def scenario_melee(t):
     # Super Melee's session on the host (stage 6d item 6): melee, with a
     # settings file of its own, changes the top side's control on the setup
@@ -2010,18 +2010,14 @@ def scenario_melee(t):
     bad = os.path.join(out, "melee-bad.json")
     with open(bad, "w") as f:
         f.write("not settings")
-    shut = os.path.join(out, "shut")
-    os.makedirs(shut)
-    os.chmod(shut, 0o555)
-    try:
-        again = melee("melee-again", "none:5," + leave, settings, PORT)
-        damaged = melee("melee-damaged", change + leave, bad, t.relay_port)
-        for proc in (again, damaged):
-            proc.wait(timeout=60)
-        unwritable = melee("melee-shut", change + leave, os.path.join(shut, "settings.json"), PORT)
-        unwritable.wait(timeout=60)
-    finally:
-        os.chmod(shut, 0o755)
+    shut = os.path.join(out, "a-file")   # a file where the settings' folder would be: nobody can write there, root neither
+    with open(shut, "w") as f:
+        f.write("a file")
+    again = melee("melee-again", "none:5," + leave, settings, PORT)
+    damaged = melee("melee-damaged", change + leave, bad, t.relay_port)
+    unwritable = melee("melee-shut", change + leave, os.path.join(shut, "settings.json"), t.setup_port)
+    for proc in (again, damaged, unwritable):
+        proc.wait(timeout=60)
 
     def left(name):
         r = report(out, name)
@@ -2032,7 +2028,7 @@ def scenario_melee(t):
           "melee: opened again with the setup it was left with; left unchanged, the settings not written")
     check(damaged.returncode == 0 and md["setup"]["top"]["control"] == "good" and md["setup_kept"] is False
           and read(bad) == b"not settings", "melee: a file that isn't settings wasn't written over")
-    check(unwritable.returncode == 0 and ms["setup_kept"] is False and rs["settings"]["save_error"] is not None and not os.listdir(shut)
+    check(unwritable.returncode == 0 and ms["setup_kept"] is False and rs["settings"]["save_error"] is not None and read(shut) == b"a file"
           and (rs["menu"]["popup"] or "").startswith("The melee's setup couldn't be saved: "),
           f"melee: a setup that couldn't be written, and the player told ({rs['menu']['popup']})")
 
