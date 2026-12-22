@@ -2079,8 +2079,8 @@ def conversation_texts(exe, files):
 
 def record_speech(uqm, exe, strings_exe, package, voice):
     """The voice add-on's lines as UQM's track player cuts them: every
-    entry with a clip, with the base content's text and with the add-on's
-    own, and every queue of tracks of the recorded talks. The timestamps,
+    entry with a clip, with the base content's text, and every queue of
+    tracks of the recorded talks. The timestamps,
     lengths and texts are content, so only hashes are kept."""
     import glob
     import hashlib
@@ -2110,7 +2110,6 @@ def record_speech(uqm, exe, strings_exe, package, voice):
             return conversation_texts(strings_exe, [os.path.join(tmp, v.split(":")[0]) for v in values])
 
         voiced = tables([v for _, v in entries])
-        own = texts([v for _, v in entries])
         shown = texts([base_index[k][1] for k, _ in entries])
         there = sorted(glob.glob("addons/**/*.ogg", root_dir=tmp, recursive=True))
         here = os.getcwd()
@@ -2127,17 +2126,15 @@ def record_speech(uqm, exe, strings_exe, package, voice):
             return {"queues": len(queues), "chunks": sum(len(q) for q in queues), "sha256": h.hexdigest()}
 
         result = {}
-        for (key, _), table, own_texts, shown_texts in zip(entries, voiced, own, shown):
+        for (key, _), table, shown_texts in zip(entries, voiced, shown):
             def text(t):
                 return bytes.fromhex(t)[:-1]   # less its NUL
-            rows = [(bytes.fromhex(clip).decode(), None if stamps is None else bytes.fromhex(stamps), text(o), text(s))
-                    if clip is not None else (None, None, text(o), text(s))
-                    for (_, clip, stamps), o, s in zip(table, own_texts, shown_texts)]
-            r = {}
-            for name, which in (("base_text", 3), ("own_text", 2)):
-                # Each entry with a clip, one after another in one queue.
-                r[name] = digest(run_speech(exe, clips, [[("S", row[0], i & 1, row[1], row[which])
-                                                          for i, row in enumerate(rows) if row[0] is not None]]))
+            rows = [(bytes.fromhex(clip).decode(), None if stamps is None else bytes.fromhex(stamps), text(s))
+                    if clip is not None else (None, None, text(s))
+                    for (_, clip, stamps), s in zip(table, shown_texts)]
+            # Each entry with a clip, one after another in one queue.
+            r = {"base_text": digest(run_speech(exe, clips, [[("S", row[0], i & 1, row[1], row[2])
+                                                              for i, row in enumerate(rows) if row[0] is not None]]))}
             folder = os.path.dirname(next(row[0] for row in rows if row[0] is not None)) + "/"
             queues = []
             for script in sorted(s for s, phrases in scripts.items() if phrases == key):
@@ -2145,9 +2142,9 @@ def record_speech(uqm, exe, strings_exe, package, voice):
                     calls = []
                     for t in q:
                         if t[0] == "track":
-                            calls.append(("S", folder + t[2], t[3], rows[t[1] - 1][1], rows[t[1] - 1][3]))
+                            calls.append(("S", folder + t[2], t[3], rows[t[1] - 1][1], rows[t[1] - 1][2]))
                         elif t[0] == "append":
-                            calls.append(("S", None, 0, None, rows[t[1] - 1][3] if t[1] else "Zelnick"))
+                            calls.append(("S", None, 0, None, rows[t[1] - 1][2] if t[1] else "Zelnick"))
                         else:
                             calls.append(("M", [folder + c for c in t[1]], "12"))
                     queues.append(calls)
@@ -2158,7 +2155,7 @@ def record_speech(uqm, exe, strings_exe, package, voice):
         f"{CONTENT_SHA256}), as UQM's own SpliceTrack and SpliceMultiTrack cut them (golden/speech.c), the clips' lengths "
         "libvorbisfile's ((float) ov_time_total). Per conversation: base_text, every entry with a clip, in order, "
         "spliced one after another with its timestamps and the base content's text (every second entry, from the second, "
-        "with a callback); own_text, the same with the add-on's own text; talks, every different queue of tracks its "
+        "with a callback); talks, every different queue of tracks its "
         "scripts' recordings (talks-NAME.json, in the scripts' names' order) have for one reply, in the order first met: a "
         "track its phrase's clip, timestamps and base text, a callback where it has one; text appended its phrase's, "
         "\"Zelnick\" for a name (append 0); a number's clips with the text \"12\". Each is how many queues and chunks, "

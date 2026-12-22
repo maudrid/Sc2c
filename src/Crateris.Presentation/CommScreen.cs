@@ -254,10 +254,37 @@ public sealed class CommScreen
     /// (<see cref="ClientAudio.Speak"/>): null while they wait to start,
     /// with none of them voiced here, and once they've been skipped; at its
     /// end once they've ended by themselves (what's still sounding of the
-    /// last clip plays out).
+    /// last clip plays out), and never there before.
     /// </summary>
     public SpeechNow? Speech => _speech is null || _waiting || _skipped ? null
-        : new SpeechNow(_speech, _run, _talking ? Math.Clamp(_now - _start, 0, _speech.Ticks) : _speech.Ticks);
+        : new SpeechNow(_speech, _run, _talking ? Math.Clamp(_now - _start, 0, _speech.Ticks - 1) : _speech.Ticks);
+
+    /// <summary>
+    /// What the oscilloscope draws now, as UQM's GraphForegroundStream
+    /// chooses, <paramref name="stream"/> being the speech as it really
+    /// plays (its run, and ticks from its lines' start; null for none). The
+    /// music without the voices. With them the speech while a clip of these
+    /// lines plays; the music inside a line without one, or with none of
+    /// these lines voiced here (UQM's null decoder), once they're over too;
+    /// and nothing otherwise: before the lines start (the alien's intro into
+    /// talking, the speech not playing yet), once a clip has ended them, and
+    /// after a skip (StopStream leaves no sample to choose the music by).
+    /// </summary>
+    public ScopeSource Scope((int Run, long At)? stream)
+    {
+        if (_voices is null)
+            return ScopeSource.Music;
+        if (_waiting || _skipped || _pages.Count == 0)
+            return ScopeSource.Blank;
+        if (_speech is null)
+            return ScopeSource.Music;
+        bool playing = stream is { } s && s.Run == _run && s.At < _speech.Ticks;
+        long at = playing ? stream!.Value.At : Speech!.Value.At;
+        // At the lines' end: the last of them, as UQM's source keeps its decoder.
+        if (!_speech.Voiced(Math.Min(at, _speech.Ticks - 1)))
+            return ScopeSource.Music;
+        return playing ? ScopeSource.Speech : ScopeSource.Blank;
+    }
 
     /// <summary>How far the lines may be from the stream before they're put where it is: a tenth of a second.</summary>
     public const int MostDrift = 84;

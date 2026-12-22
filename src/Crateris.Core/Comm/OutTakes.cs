@@ -37,7 +37,7 @@ public sealed record OutTake(string Conversation, string Script, Talk Talk, Talk
 /// plan's Co-op rules: each init picks peace on WON_LAST_BATTLE and its
 /// Intro says its out-take lines and returns before reading anything else,
 /// so no story is needed; what it writes goes nowhere). Subtitles are
-/// always on here: the port plays no voices.
+/// always on here: the out-takes have no voices.
 /// </summary>
 public static class OutTakes
 {

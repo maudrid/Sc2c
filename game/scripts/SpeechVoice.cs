@@ -124,20 +124,6 @@ internal sealed class SpeechVoice
     public (int Run, long At)? At => _speech is null || _playback is null ? null
         : (_run, Math.Min(Heard * MusicDirector.OneSecond / _rate, _speech.Ticks));
 
-    /// <summary>A clip sounds now, or is about to (none under a line without one).</summary>
-    public bool Voiced
-    {
-        get
-        {
-            if (At is not { } now)
-                return false;
-            foreach (var piece in _speech!.Pieces)
-                if (now.At < piece.End)
-                    return now.At >= piece.Start;
-            return true;   // the last clip's end
-        }
-    }
-
     public bool Scope(Span<int> samples)
     {
         if (_speech is null || _playback is null || Player.StreamPaused)

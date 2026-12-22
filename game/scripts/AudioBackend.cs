@@ -219,21 +219,17 @@ public partial class AudioBackend : Node, IAudioOutput
     // ------------------------------------------------------------ the oscilloscope
 
     /// <summary>
-    /// What the oscilloscope draws (GraphForegroundStream's choice): the
-    /// speech while a voiced line plays, or nothing between lines, with
-    /// speech on; the music with it off, or under a line without a clip
-    /// (UQM's null decoder). <paramref name="samples"/> is filled, a sample
-    /// a column (a stereo source's two channels added, as UQM adds them);
-    /// false with nothing playing.
+    /// What the oscilloscope draws, of <paramref name="source"/>
+    /// (<see cref="Crateris.Presentation.CommScreen.Scope"/>): <paramref name="samples"/> filled, a
+    /// sample a column (a stereo source's two channels added, as UQM adds
+    /// them); false with nothing to draw.
     /// </summary>
-    /// <param name="speechOn">The voice add-on is loaded (usingSpeech).</param>
-    /// <param name="talking">Lines are playing.</param>
-    public bool Scope(Span<int> samples, bool speechOn, bool talking)
+    public bool Scope(Span<int> samples, ScopeSource source) => source switch
     {
-        if (speechOn && (!talking || _speech.Voiced))
-            return talking && _speech.Scope(samples);
-        return _voices[(int)MusicVoice.Music].Scope(samples);
-    }
+        ScopeSource.Speech => _speech.Scope(samples),
+        ScopeSource.Music => _voices[(int)MusicVoice.Music].Scope(samples),
+        _ => false,
+    };
 
     // The content's WAV as Godot's: 8-bit samples made signed (each less 128), 16-bit as they are.
     private AudioStreamWav? Wav(SoundRef sound)

@@ -9,6 +9,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Crateris.Core.Audio;
 using Crateris.Core.Comm;
 using Crateris.Core.Content;
 using Crateris.Core.Data;
@@ -63,6 +64,12 @@ public partial class CreditsView : Node2D
 
     /// <summary>Whether to draw (not on a headless client).</summary>
     public bool Drawing { get; set; } = true;
+
+    /// <summary>
+    /// The client's voice clips, or null with no speech: the out-takes have
+    /// none, but the voice add-on's timestamps for them turn their pages.
+    /// </summary>
+    public IVoiceClips? Voices { get; set; }
 
     /// <summary>Each out-take and the credits' end, for the client's log.</summary>
     public Action<string>? Log { get; set; }
@@ -138,7 +145,7 @@ public partial class CreditsView : Node2D
             if (withOutTakes)
             {
                 var list = Enumerable.Range(0, OutTakes.Count).Select(i => OutTakes.Run(_talks, _rules, i)).ToList();
-                _outTakes = new OutTakePlayer(list, i => Window(i).Height);
+                _outTakes = new OutTakePlayer(list, i => Window(i).Height, Voices);
             }
             if (Drawing)
             {
@@ -264,12 +271,12 @@ public partial class CreditsView : Node2D
                 case "begin":
                     var race = _scripts![o.Script].Description;
                     _comm = new CommScreen(Window(e.Index), race, Font(race.Font), _player!, _tiny!, 0,
-                        CommSpeakers.For(o.Script), o.View.Screen);
+                        CommSpeakers.For(o.Script), o.View.Screen, Voices);
                     _commOver = false;
                     _window = null;
                     break;
                 case "lines":
-                    _comm?.Show(o.View.Lines, "", Array.Empty<string>(), 0, at, o.View.Speakers, o.View.Screen);
+                    _comm?.Show(o.View.Lines, "", Array.Empty<string>(), 0, at, o.View.Speakers, o.View.Screen, o.View.Parts);
                     break;
                 case "skip":
                     _comm?.Update(at);

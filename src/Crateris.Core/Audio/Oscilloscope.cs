@@ -13,6 +13,14 @@
 
 namespace Crateris.Core.Audio;
 
+/// <summary>What the oscilloscope draws (GraphForegroundStream's choice): nothing, the speech as it plays, or the music.</summary>
+public enum ScopeSource
+{
+    Blank,
+    Speech,
+    Music,
+}
+
 /// <summary>
 /// The communication screen's oscilloscope's curve (stage 6c item 8,
 /// question 32), as UQM's GraphForegroundStream works it out: the sound

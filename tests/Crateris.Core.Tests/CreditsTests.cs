@@ -6,8 +6,10 @@
 // the Free Software Foundation; either version 2 of the License, or
 // (at your option) any later version.
 
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Crateris.Core.Audio;
 using Crateris.Core.Comm;
 using Crateris.Core.Content;
 using Crateris.Core.Data;
@@ -232,9 +234,59 @@ public class CreditsTests
         for (int i = 0; i < OutTakes.Count; ++i)
         {
             var o = OutTakes.Run(Library.Value, Rules, i);
-            Assert.True(recorded[i].GetProperty("pages").GetArrayLength() == OutTakePlayer.PageTicks(o.View.Lines).Length,
-                $"{o.Script}: {recorded[i].GetProperty("pages").GetArrayLength()} pages recorded, the port's {OutTakePlayer.PageTicks(o.View.Lines).Length}");
+            Assert.True(recorded[i].GetProperty("pages").GetArrayLength() == OutTakePlayer.PageTicks(o.View).Length,
+                $"{o.Script}: {recorded[i].GetProperty("pages").GetArrayLength()} pages recorded, the port's {OutTakePlayer.PageTicks(o.View).Length}");
         }
+    }
+
+    /// <summary>
+    /// With the voice add-on, which names the out-takes' clips but has no
+    /// files for them, UQM plays them as silence with the pages at the
+    /// add-on's timestamps (the last for its text's length): so do the
+    /// player and the communication screen, silent.
+    /// </summary>
+    [VoiceFact]
+    public void WithTheVoiceAddonTheOutTakesPagesTurnAtItsTimestamps()
+    {
+        var list = Enumerable.Range(0, OutTakes.Count).Select(i => OutTakes.Run(Library.Value, Rules, i)).ToList();
+        var scripts = ConversationScripts.Load(DataDir);
+        TestAddons.WithVoice(package =>
+        {
+            var voices = new VoiceClips(package);
+            var sheets = new AnimationSheets(package);
+            var heights = list.Select(_ => 100).ToList();
+            var player = new OutTakePlayer(list, i => heights[i], voices);
+            for (int i = 0; i < list.Count; ++i)
+            {
+                var o = list[i];
+                var race = scripts[o.Script].Description;
+                // Each line's own timestamps and its text's length past them (its last page's; the Kohr-Ah's, whose
+                // timestamps are one short, its last two's, where UQM drops the last: differences.md row 133).
+                var lines = Conversation.Load(package, race.Phrases).Entries.Where(e => e.Name.StartsWith("OUT_TAKES", StringComparison.Ordinal)).ToList();
+                Assert.Equal(o.View.Lines.Count, lines.Count);
+                long millis = lines.Sum(e => Conversation.ParseTimeStamps(e.TimeStamps).Sum() + CommText.SplitPages(Encoding.UTF8.GetBytes(e.Text)).Skip(Conversation.ParseTimeStamps(e.TimeStamps).Length).Sum(p => p.Millis));
+                long ticks = OutTakePlayer.LinesTicks(o.View, voices);
+                Assert.InRange(ticks, millis * 840 / 1000 - lines.Count, millis * 840 / 1000 + lines.Count);
+                Assert.Equal(OutTakePlayer.PageTicks(o.View).Length, OutTakePlayer.PageTicks(o.View, voices).Length);
+                Assert.True(ticks != OutTakePlayer.LinesTicks(o.View), $"{o.Script}: at its text's pace");
+                player.Begin(i, 0);
+                player.StartLines(0);
+                Assert.True(player.Talking(ticks - 1), $"{o.Script}: over before {ticks}");
+                Assert.False(player.Talking(ticks), $"{o.Script}: still talking at {ticks}");
+                var screen = new CommScreen(new AlienWindow(sheets, package, race, 1, 0), race, UqmFont.Load(package, race.Font), UqmFont.Load(package, "font.player"),
+                    UqmFont.Load(package, "font.tiny"), 0, CommSpeakers.For(o.Script), o.View.Screen, voices);
+                screen.Show(o.View.Lines, "", Array.Empty<string>(), 0, 1000, o.View.Speakers, o.View.Screen, o.View.Parts);
+                Assert.Null(screen.Speech);
+                screen.Update(1000 + ticks - 1);
+                Assert.True(screen.Talking, $"{o.Script}: the screen's over before {ticks}");
+                screen.Update(1000 + ticks);
+                Assert.False(screen.Talking, $"{o.Script}: the screen's still talking at {ticks}");
+            }
+            double Seconds(string script, IVoiceClips? v) => Math.Round(OutTakePlayer.LinesTicks(list.Single(o => o.Script == script).View, v) / 840.0, 1);
+            Assert.Equal((58.2, 49.2), (Seconds("urquan", voices), Seconds("urquan", null)));
+            Assert.Equal((42.4, 37.5), (Seconds("druuge", voices), Seconds("druuge", null)));
+            return 0;
+        });
     }
 
     // Where page k of these pages starts, from the lines' start.
@@ -271,7 +323,7 @@ public class CreditsTests
         var heights = Root.GetProperty("outtakes").EnumerateArray().Select(o => o.GetProperty("height").GetInt32()).ToList();
         var player = new OutTakePlayer(list, i => heights[i]);
         var credits = new Credits(Content.Value, player);
-        var pages = list.Select(o => OutTakePlayer.PageTicks(o.View.Lines)).ToList();
+        var pages = list.Select(o => OutTakePlayer.PageTicks(o.View)).ToList();
         // Runs the credits on till DONE (failing, not hanging, if the out-takes end first).
         void RunTo(Func<bool> done)
         {
@@ -328,7 +380,7 @@ public class CreditsTests
         var sheets = TestContent.With(p => new AnimationSheets(p));
         for (int i = 0; i < lines.Count; ++i)
         {
-            long ticks = OutTakePlayer.LinesTicks(list[i].View.Lines);
+            long ticks = OutTakePlayer.LinesTicks(list[i].View);
             Assert.True(ticks > 0, $"{list[i].Script}: no time");
             long end = i == 0 ? firstEnd : i == 2 ? third + 100 : i == 3 ? fourthEnd : lines[i].Time + ticks;
             // The lines' loop ends on its first pass (ONE_SECOND / 60 apart) at or after the lines' end, its sleep done (a key

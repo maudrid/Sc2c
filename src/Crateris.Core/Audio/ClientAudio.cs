@@ -292,20 +292,17 @@ public sealed class ClientAudio
 
     private SpeechNow? _speech;
     private int _spoken;   // the stream's clips started
+    private int? _heardRun;   // the last playing heard
     private bool _speechPaused;
-
-    /// <summary>
-    /// How far a stream may be when it's first heard and still be played
-    /// from its start (a tenth of a second): the screen that started it is
-    /// a frame ahead of the sound, and a clip's first word isn't to be cut.
-    /// </summary>
-    public const int JustStarted = 84;
 
     /// <summary>
     /// The speech this frame (stage 6c item 8), as the communication
     /// screen has it (<see cref="SpeechNow"/>; null for none): one starting,
-    /// or starting again, played from its start (or, first heard further on
-    /// than <see cref="JustStarted"/>, from there); one gone before its end
+    /// or starting again, played from its start, however far the screen has
+    /// got (it starts the lines a frame before the sound sees them, and that
+    /// frame may be a slow one: no first word is cut, and the screen's pages
+    /// go where the stream is, CommScreen.FollowStream); one heard before,
+    /// its screen hidden meanwhile, from where it is; one gone before its end
     /// (skipped, its lines replaced, the talk left) stopped; one at its end
     /// left to play out. While the host pauses the game it's paused
     /// (PauseTrack; rule 17).
@@ -324,9 +321,12 @@ public sealed class ClientAudio
             _speechPaused = false;
             if (speech is { } started && started.At < started.Stream.Ticks)
             {
-                _spoken = started.Stream.Pieces.TakeWhile(c => c.End <= started.At).Count();
+                long from = started.Run == _heardRun ? started.At : 0;
+                _heardRun = started.Run;
+                _spoken = started.Stream.Pieces.TakeWhile(c => c.End <= from).Count();
                 Log.SpeechStarted();
-                _output?.PlaySpeech(started.Stream, started.Run, started.At <= JustStarted ? 0 : started.At);
+                _output?.PlaySpeech(started.Stream, started.Run, from);
+                LogSpoken(started.Stream, from);
             }
             else if (speech is { } over)
                 _spoken = over.Stream.Pieces.Count;
@@ -334,8 +334,8 @@ public sealed class ClientAudio
         _speech = speech;
         if (speech is not { } playing)
             return;
-        for (; _spoken < playing.Stream.Pieces.Count && playing.Stream.Pieces[_spoken].Start <= playing.At; ++_spoken)
-            Log.Spoken(playing.Stream.Pieces[_spoken].Clip.Name);
+        if (same)
+            LogSpoken(playing.Stream, playing.At);
         if (paused == _speechPaused)
             return;
         _speechPaused = paused;
@@ -344,6 +344,12 @@ public sealed class ClientAudio
             _output?.PauseSpeech();
         else
             _output?.ResumeSpeech();
+    }
+
+    private void LogSpoken(SpeechStream stream, long at)
+    {
+        for (; _spoken < stream.Pieces.Count && stream.Pieces[_spoken].Start <= at; ++_spoken)
+            Log.Spoken(stream.Pieces[_spoken].Clip.Name);
     }
 
     /// <summary>

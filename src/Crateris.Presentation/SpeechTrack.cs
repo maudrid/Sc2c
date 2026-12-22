@@ -203,18 +203,23 @@ public readonly record struct SpeechPage(byte[] Text, int Ticks, int Line);
 /// A line with a clip here is paged by UQM's track player
 /// (<see cref="SpeechSplicer"/>, fed its parts as the script queued them):
 /// each page to its timestamp, the last to the clip's end, a number's
-/// words' clips and a track joined to it in between. A line with none is
-/// paged by its text alone (<see cref="CommText.SplitPages"/>), as every
-/// line is without the voices, silence in the speech meanwhile.
+/// words' clips and a track joined to it in between. A clip the add-on
+/// names without having its file (the Talking Pet's
+/// HELLO_AFTER_COMPEL_URQUAN, the Kohr-Ah's PLEADING_IS_USELESS_3, the
+/// out-takes) is silence, its pages at its timestamps and the last for its
+/// text's length (UQM's null decoder). A line with neither is paged by its
+/// text alone (<see cref="CommText.SplitPages"/>), as every line is without
+/// the voices, silence in the speech meanwhile.
 /// </para>
 /// <para>
-/// The text shown is the base content's (question 28), and eight of its
-/// lines have more pages than their timestamps have (the voice add-on's
-/// own text for them, reworded to its recordings, is cut otherwise), and
-/// three have pages and no timestamps. UQM's track player would drop the
-/// pages past the timestamps and stop the clip short: here the pages the
-/// timestamps don't reach share what's left of the clip, each as much of it
-/// as its text is of theirs.
+/// The text shown is the base content's (question 28), and three voiced
+/// lines have several pages and no timestamps: paged as UQM's, each page at
+/// its text's pace until the clip runs out, any left then not seen. Eight
+/// have timestamps for fewer pages than they have (the voice add-on's own
+/// text for them, reworded to its recordings, is cut otherwise). UQM's track
+/// player drops the pages past the timestamps and stops the clip short: here
+/// they share what's left of the clip, each as much of it as its text is of
+/// theirs, the port's choice (docs/differences.md row 133).
 /// </para>
 /// </summary>
 public sealed class SpeechTrack
@@ -250,12 +255,14 @@ public sealed class SpeechTrack
         return new SpeechTrack(pages, pieces.Count > 0 ? new SpeechStream(pieces, start) : null);
     }
 
-    // A line with a clip here: its pages and clips added, its length returned; null (nothing added) if none is here.
+    // A line with a clip here, or with timestamps for one that isn't: its pages and clips added, its length returned; null (nothing
+    // added) with neither.
     private static long? Voiced(byte[] line, IReadOnlyList<LinePart> parts, IVoiceClips voices, int index, long start,
         List<SpeechPage> pages, List<SpeechPiece> pieces)
     {
         var clips = parts.Select(p => p.Clips.Select(voices.Find).ToList()).ToList();
-        if (!clips.Any(c => c.Any(v => v is not null)) || parts.Sum(p => (long)p.Length) != line.Length)
+        var stamps = parts.Select(p => p.Spliced || p.Clips.Count == 0 ? Array.Empty<int>() : voices.TimeStamps(p.Clips[0])).ToList();
+        if (!(clips.Any(c => c.Any(v => v is not null)) || stamps.Any(s => s.Count > 0)) || parts.Sum(p => (long)p.Length) != line.Length)
             return null;
         var splicer = new SpeechSplicer();
         for (int p = 0, at = 0; p < parts.Count; at += parts[p++].Length)
@@ -271,7 +278,7 @@ public sealed class SpeechTrack
                 int end = at + parts[p].Length;
                 for (int q = p + 1; q < parts.Count && (parts[q].Spliced || parts[q].Clips.Count == 0); ++q)
                     end += parts[q].Length;
-                splicer.SpliceTrack(clips[p][0], text, clips[p][0] is { } clip ? Stamps(clip, line.AsSpan(at, end - at)) : null);
+                splicer.SpliceTrack(clips[p][0], text, Stamps(clips[p][0], stamps[p], line.AsSpan(at, end - at)));
             }
         }
         var chunks = splicer.Chunks;
@@ -302,16 +309,15 @@ public sealed class SpeechTrack
         return from;
     }
 
-    // The clip's timestamps, or, if its text has more pages than they reach, those and the rest of the clip shared
-    // out among the pages past them by their text's length (at least a millisecond each).
-    private static IReadOnlyList<int> Stamps(VoiceClip clip, ReadOnlySpan<byte> text)
+    // The clip's timestamps; or, if there are some but its text has more pages than they reach, those and the rest of the
+    // clip shared out among the pages past them by their text's length (at least a millisecond each), or for a clip that
+    // isn't here, which is as long as its pages, their text's length itself.
+    private static IReadOnlyList<int> Stamps(VoiceClip? clip, IReadOnlyList<int> stamps, ReadOnlySpan<byte> text)
     {
-        var pages = CommText.SplitPages(text);
-        int stamped = clip.TimeStamps.Count;
-        if (pages.Count <= stamped + 1)
-            return clip.TimeStamps;
-        double left = Math.Max(0, clip.Length * 1000.0 - clip.TimeStamps.Sum(t => (double)t));
-        double words = pages.Skip(stamped).Sum(p => (double)p.Millis);
-        return clip.TimeStamps.Concat(pages.Skip(stamped).SkipLast(1).Select(p => Math.Max(1, (int)(left * p.Millis / words)))).ToList();
+        var past = CommText.SplitPages(text).Skip(stamps.Count).ToList();
+        if (stamps.Count == 0 || past.Count <= 1)
+            return stamps;
+        double share = clip is null ? 1 : Math.Max(0, clip.Length * 1000.0 - stamps.Sum(t => (double)t)) / past.Sum(p => (double)p.Millis);
+        return stamps.Concat(past.SkipLast(1).Select(p => Math.Max(1, (int)(share * p.Millis)))).ToList();
     }
 }

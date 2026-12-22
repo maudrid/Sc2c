@@ -7,6 +7,7 @@
 // (at your option) any later version.
 
 using System.Text;
+using Crateris.Core.Audio;
 using Crateris.Core.Comm;
 
 namespace Crateris.Presentation;
@@ -19,7 +20,8 @@ public sealed record OutTakeEvent(string Kind, int Index, long Time);
 /// plan's item 10): each race's talk run on its own against a blank story
 /// (<see cref="OutTakes.Run"/>), its lines lasting as long as the
 /// communication screen's subtitles show them (each page's time, as
-/// <see cref="CommScreen"/> turns them), skipped and paged back and on as
+/// <see cref="CommScreen"/> turns them: silent, but with the voice add-on
+/// at its timestamps for them, as UQM's), skipped and paged back and on as
 /// the credits' loops say. What happened is kept (<see cref="Events"/>) for the
 /// view to show: the race's window and subtitles, drawn by a
 /// <see cref="CommScreen"/> of the talk's view.
@@ -33,19 +35,20 @@ public sealed class OutTakePlayer : IOutTakes
 
     /// <param name="outTakes">The fifteen, run (<see cref="OutTakes.Run"/>), in UQM's order.</param>
     /// <param name="windowHeight">Each one's window's height (its race's picture's first frame's).</param>
-    public OutTakePlayer(IReadOnlyList<OutTake> outTakes, Func<int, int> windowHeight)
+    /// <param name="voices">The client's voice clips, or null with no speech.</param>
+    public OutTakePlayer(IReadOnlyList<OutTake> outTakes, Func<int, int> windowHeight, IVoiceClips? voices = null)
     {
         _outTakes = outTakes;
         _windowHeight = windowHeight;
-        _pages = outTakes.Select(o => PageTicks(o.View.Lines)).ToArray();
+        _pages = outTakes.Select(o => PageTicks(o.View, voices)).ToArray();
     }
 
-    /// <summary>How long each page of lines takes to play on the communication screen, in ticks (<see cref="CommText.SplitPages"/>), as <see cref="CommScreen"/> turns them.</summary>
-    public static long[] PageTicks(IEnumerable<string> lines) =>
-        lines.SelectMany(l => CommText.SplitPages(Encoding.UTF8.GetBytes(l)).Select(p => (long)(p.Millis * 840 / 1000))).ToArray();
+    /// <summary>How long each page of a talk's lines takes to play on the communication screen, in ticks (<see cref="SpeechTrack"/>), as <see cref="CommScreen"/> turns them.</summary>
+    public static long[] PageTicks(TalkView talk, IVoiceClips? voices = null) =>
+        SpeechTrack.Of(talk.Lines.Select(l => Encoding.UTF8.GetBytes(l)).ToList(), talk.Parts, voices).Pages.Select(p => (long)p.Ticks).ToArray();
 
-    /// <summary>How long lines take to play on the communication screen, in ticks: every page's time.</summary>
-    public static long LinesTicks(IEnumerable<string> lines) => PageTicks(lines).Sum();
+    /// <summary>How long a talk's lines take to play on the communication screen, in ticks: every page's time.</summary>
+    public static long LinesTicks(TalkView talk, IVoiceClips? voices = null) => PageTicks(talk, voices).Sum();
 
     public IReadOnlyList<OutTake> List => _outTakes;
 

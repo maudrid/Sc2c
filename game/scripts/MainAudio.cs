@@ -81,7 +81,7 @@ public partial class Main
             Positional = _options.PositionalSound,
         };
         _audio.Music.Speech = _addons.Speech;
-        _commView.Voices = _voices = _addons.Speech ? new VoiceClips(content) : null;
+        _creditsView.Voices = _commView.Voices = _voices = _addons.Speech ? new VoiceClips(content) : null;
         if (_audioBackend is { } backend)
             _commView.SpeechAt = () => backend.SpeechAt;
         _scopeView.Source = Scope;
@@ -146,7 +146,7 @@ public partial class Main
     }
 
     // The oscilloscope's samples (stage 6c item 8): the talk's speech or its music, as they play.
-    private bool Scope(Span<int> samples) => _audioBackend?.Scope(samples, _voices is not null, _commView.Talking) == true;
+    private bool Scope(Span<int> samples) => _audioBackend?.Scope(samples, _commView.Scope()) == true;
 
     /// <summary>
     /// The red alert's hold as the views are shown (from <c>ShowViews</c>,
@@ -216,6 +216,7 @@ public partial class Main
         ["speech_starts"] = a.Log.SpeechStarts,
         ["speech_stops"] = a.Log.SpeechStops,
         ["speech_pages"] = _commView.PagesTurned,
+        ["scope"] = _commView.ScopeShown,
         ["moves"] = a.Log.Moves,
         ["stops"] = a.Log.Stops,
         ["lines"] = a.Log.Lines.TakeLast(80).ToList(),

@@ -85,6 +85,30 @@ public partial class CommView : Node2D
     /// </summary>
     public IReadOnlyList<string> PagesTurned => _pagesTurned;
 
+    /// <summary>
+    /// What the oscilloscope draws now (<see cref="CommScreen.Scope"/>):
+    /// blank with no screen, but the music without the voices.
+    /// </summary>
+    public ScopeSource Scope()
+    {
+        var stream = SpeechAt?.Invoke();
+        var source = _screen?.Scope(stream) ?? (Voices is null ? ScopeSource.Music : ScopeSource.Blank);
+        if (_scopeShown.Count == 0 || source != _scopeSource)
+        {
+            _scopeSource = source;
+            if (_scopeShown.Count >= 200)
+                _scopeShown.RemoveAt(0);
+            _scopeShown.Add($"{source} at {Now} talking {Talking} stream {stream?.At}");
+        }
+        return source;
+    }
+
+    /// <summary>What the oscilloscope drew as it changed, the last few (the report's): what, when on the talk's clock, whether the lines played, the stream's ticks.</summary>
+    public IReadOnlyList<string> ScopeShown => _scopeShown;
+
+    private readonly List<string> _scopeShown = new();
+    private ScopeSource _scopeSource;
+
     private readonly List<string> _pagesTurned = new();
     private (int Run, int Page) _pageShown;
 

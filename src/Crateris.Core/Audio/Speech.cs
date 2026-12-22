@@ -12,18 +12,26 @@ namespace Crateris.Core.Audio;
 
 /// <summary>
 /// A voice clip the client has (stage 6c item 8): its name (as a talk's
-/// view gives it, <see cref="Comm.LinePart.Clips"/>), its content file, its
-/// length in seconds as UQM's decoder takes it (<see cref="OggInfo.Length"/>)
-/// and its line's timestamps in milliseconds (each page's but the last,
-/// <see cref="Conversation.ParseTimeStamps"/>; none for a line of one page).
+/// view gives it, <see cref="Comm.LinePart.Clips"/>), its content file and
+/// its length in seconds as UQM's decoder takes it
+/// (<see cref="OggInfo.Length"/>).
 /// </summary>
-public sealed record VoiceClip(string Name, string Path, float Length, IReadOnlyList<int> TimeStamps);
+public sealed record VoiceClip(string Name, string Path, float Length);
 
 /// <summary>The voice clips a client has: none without the voice add-on.</summary>
 public interface IVoiceClips
 {
     /// <summary>The clip by its name, or null if this client hasn't got it.</summary>
     VoiceClip? Find(string clip);
+
+    /// <summary>
+    /// The clip's line's timestamps in milliseconds, each page's but the
+    /// last (<see cref="Conversation.ParseTimeStamps"/>): the voice add-on
+    /// has them for a clip it names whose file it hasn't got too (UQM plays
+    /// silence for that one, the pages at their timestamps all the same).
+    /// None for a line without any, or a clip the add-on doesn't name.
+    /// </summary>
+    IReadOnlyList<int> TimeStamps(string clip);
 }
 
 /// <summary>A clip in a <see cref="SpeechStream"/>: played from <see cref="From"/> seconds into it, from tick <see cref="Start"/> to <see cref="End"/>.</summary>
@@ -35,7 +43,11 @@ public sealed record SpeechPiece(VoiceClip Clip, long Start, long End, double Fr
 /// start (ticks, 840 a second), silence between them where a line has no
 /// clip; <see cref="Ticks"/> the lines' whole length.
 /// </summary>
-public sealed record SpeechStream(IReadOnlyList<SpeechPiece> Pieces, long Ticks);
+public sealed record SpeechStream(IReadOnlyList<SpeechPiece> Pieces, long Ticks)
+{
+    /// <summary>Whether a clip plays at a tick: false inside a line without one.</summary>
+    public bool Voiced(long at) => Pieces.Any(p => at >= p.Start && at < p.End);
+}
 
 /// <summary>
 /// The speech as the communication screen has it this frame: the lines'
@@ -59,7 +71,7 @@ public readonly record struct SpeechNow(SpeechStream Stream, int Run, long At);
 public sealed class VoiceClips : IVoiceClips
 {
     private readonly ContentPackage _package;
-    private readonly Task<Dictionary<string, (string Path, string? TimeStamps)>> _index;
+    private readonly Task<Dictionary<string, (string? Path, IReadOnlyList<int> TimeStamps)>> _index;
     private readonly Dictionary<string, VoiceClip?> _known = new(StringComparer.Ordinal);
 
     public VoiceClips(ContentPackage package)
@@ -69,11 +81,11 @@ public sealed class VoiceClips : IVoiceClips
     }
 
     /// <summary>How many clips the conversations name whose files are there.</summary>
-    public int Count => _index.Result.Count;
+    public int Count => _index.Result.Values.Count(c => c.Path is not null);
 
-    private Dictionary<string, (string Path, string? TimeStamps)> ReadIndex()
+    private Dictionary<string, (string? Path, IReadOnlyList<int> TimeStamps)> ReadIndex()
     {
-        var index = new Dictionary<string, (string, string?)>(StringComparer.Ordinal);
+        var index = new Dictionary<string, (string? Path, IReadOnlyList<int> TimeStamps)>(StringComparer.Ordinal);
         foreach (string id in _package.Resources.Where(r => r.Value.Type == "CONVERSATION").Select(r => r.Key).OrderBy(k => k, StringComparer.Ordinal))
         {
             Conversation conversation;
@@ -86,23 +98,30 @@ public sealed class VoiceClips : IVoiceClips
                 continue;   // a conversation that doesn't read has no voices (its talk says so itself)
             }
             foreach (var e in conversation.Entries)
-                if (e.Clip is { } clip && e.ClipPath is { } path && _package.HasFile(path))
-                    index.TryAdd(clip, (path, e.TimeStamps));
+            {
+                if (e.Clip is not { } clip || (index.TryGetValue(clip, out var known) && known.Path is not null))
+                    continue;
+                string? path = e.ClipPath is { } p && _package.HasFile(p) ? p : null;
+                if (path is not null || known.TimeStamps is null)
+                    index[clip] = (path, Conversation.ParseTimeStamps(e.TimeStamps));
+            }
         }
         return index;
     }
+
+    public IReadOnlyList<int> TimeStamps(string clip) => _index.Result.TryGetValue(clip, out var entry) ? entry.TimeStamps : Array.Empty<int>();
 
     public VoiceClip? Find(string clip)
     {
         if (_known.TryGetValue(clip, out var known))
             return known;
         VoiceClip? found = null;
-        if (_index.Result.TryGetValue(clip, out var entry))
+        if (_index.Result.TryGetValue(clip, out var entry) && entry.Path is { } path)
         {
             try
             {
-                if (OggVorbis.ReadInfo(_package.ReadFile(entry.Path)) is { } info)
-                    found = new VoiceClip(clip, entry.Path, info.Length, Conversation.ParseTimeStamps(entry.TimeStamps));
+                if (OggVorbis.ReadInfo(_package.ReadFile(path)) is { } info)
+                    found = new VoiceClip(clip, path, info.Length);
             }
             catch (ContentPackageException)
             {
