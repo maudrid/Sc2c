@@ -25,9 +25,11 @@ namespace Crateris.Core.Session;
 /// The host's own player plays through the same input path, with the same
 /// delay (<see cref="Step"/>).
 /// </summary>
-public sealed class HostSession
+public sealed class HostSession : IHosted
 {
-    private readonly Dictionary<long, string> _peers = new();
+    // The connections, shared with the melee's host (stage 6d item 6), and the guests in the game by their peer.
+    private readonly HostConnections _connections;
+    private Dictionary<long, string> _peers => _connections.Players;
     // The guests watching the intro before their first join (the endgame plan's item 9), by peer: no ship yet, so
     // sent no snapshot or view, only the notices of the game's end (GameWorld.WatchingIntro).
     private readonly Dictionary<long, string> _watching = new();
@@ -35,45 +37,28 @@ public sealed class HostSession
     // The connections told of a load in the session (stage 6a item 4), by peer, with the load's number they were told:
     // out of the game until they say hello again with that number, which rejoins them through the join path.
     private readonly Dictionary<long, int> _rejoining = new();
-    // The connections not yet in the game, by when they connected (seconds by Clock), and when each connection last
-    // sent input; the connections to close (audit findings F10 and F11: TakePeersToDrop).
-    private readonly Dictionary<long, double> _connected = new();
-    private readonly Dictionary<long, double> _heard = new();
-    private readonly List<long> _toDrop = new();
 
-    /// <summary>
-    /// How long a connection may go without a hello that puts it in the
-    /// game (joined, or watching the intro) before it's closed: a client
-    /// that stalls, one too old to send a raw hello (before protocol 47) or
-    /// anything else that connects and says nothing holds one of the
-    /// game's connection slots only that long (audit finding F10).
-    /// </summary>
-    public const double HelloSeconds = 10;
+    /// <summary><see cref="HostConnections.HelloSeconds"/>.</summary>
+    public const double HelloSeconds = HostConnections.HelloSeconds;
 
-    /// <summary>
-    /// How long a guest's connection must have sent no input for a hello
-    /// of the same player from a new connection to replace it: a client
-    /// sends its input every frame it has a snapshot, so a connection
-    /// silent that long is one that died without closing (a crash, a
-    /// dropped network), which ENet would only time out later; a live one
-    /// keeps its player (audit finding F11).
-    /// </summary>
-    public const double SilentSeconds = 1;
+    /// <summary><see cref="HostConnections.SilentSeconds"/>.</summary>
+    public const double SilentSeconds = HostConnections.SilentSeconds;
 
-    /// <summary>
-    /// How long a guest's connection may send no input before the host
-    /// lets it go on its own (its player leaves, as at a disconnect: out of
-    /// a battle, its ship waiting): a live client sends every frame, so it's
-    /// a connection that died without closing, let go well before ENet's
-    /// own timeout (up to 30 s), freeing its slot for the player's rejoin in
-    /// a full game (audit finding F11).
-    /// </summary>
-    public const double DeadSeconds = 5;
+    /// <summary><see cref="HostConnections.DeadSeconds"/>.</summary>
+    public const double DeadSeconds = HostConnections.DeadSeconds;
 
     /// <summary>The time in seconds the connections' limits are measured in (tests set their own).</summary>
-    public Func<double> Clock { get; set; } = () => Environment.TickCount64 / 1000.0;
+    public Func<double> Clock
+    {
+        get => _connections.Clock;
+        set => _connections.Clock = value;
+    }
 
-    private HostSession(GameWorld world) => World = world;
+    private HostSession(GameWorld world)
+    {
+        World = world;
+        _connections = new HostConnections(this, text => Logged?.Invoke(text));
+    }
 
     /// <summary>A host session over a world made otherwise (tests: a world set up as the endgame's helpers make it).</summary>
     internal static HostSession Over(GameWorld world) => new(world);
@@ -227,12 +212,11 @@ public sealed class HostSession
         _toJoinBattle.Clear();
         _peers.Clear();
         _watching.Clear();
-        double now = Clock();
         foreach (var peer in told)
         {
             _rejoining[peer] = Game;
-            _connected[peer] = now;   // its hello awaited, as a new connection's
-            _heard.Remove(peer);
+            _connections.Await(peer);   // its hello, as a new connection's
+            _connections.Unheard(peer);
         }
         Logged?.Invoke($"Loaded a saved game into the session (load {Game}, game {world.GameId}): "
             + (told.Count == 0 ? "no guests to tell" : $"{told.Count} guest{(told.Count == 1 ? "" : "s")} told, each to rejoin it"));
@@ -856,19 +840,15 @@ public sealed class HostSession
         // A rejoin's hello answering an earlier load than the last one it was told of (stage 6a item 4): dropped,
         // its connection kept, as the hello answering the last load is on its way.
         if (_rejoining.TryGetValue(peer, out int told) && Protocol.HandshakeVersion(packet) == Version
-            && TryReadHello(packet) is { } stale && stale.Game != told)
+            && _connections.TryReadHello(packet) is { } stale && stale.Game != told)
         {
             Logged?.Invoke($"Peer {peer}: a hello for load {stale.Game}, not the last one it was told of ({told}): dropped");
             return null;
         }
         if (HelloOf(peer, packet) is { } welcome)
             return welcome;
-        // Not a hello, from a connection not in the game: closed (audit finding F10), not left holding a slot.
         if (!InGame(peer))
-        {
-            Logged?.Invoke($"Peer {peer}: not a hello, closed");
-            Drop(peer);
-        }
+            _connections.NotAHello(peer);
         return null;
     }
 
@@ -880,31 +860,14 @@ public sealed class HostSession
         // hello's version, as before protocol 47: its body read only if it's this version's, for the log.
         if (InGame(peer))
         {
-            var again = version == Version ? TryReadHello(packet) : null;
+            var again = version == Version ? _connections.TryReadHello(packet) : null;
             return Hello(peer, again?.PlayerId ?? "?", again?.Name ?? "?", version);
         }
         if (version != Version)
-        {
-            string mismatch = Protocol.VersionMismatch(Version, version);
-            Logged?.Invoke($"Peer {peer}: refused, protocol {version} ({mismatch})");
-            return new Protocol.Welcome(JoinResult.Full, "", World.Settings.InputDelayFrames, mismatch, Game);
-        }
-        if (TryReadHello(packet) is not { PlayerId: not null, Name: not null } hello)
+            return _connections.RefuseVersion(peer, version, World.Settings.InputDelayFrames, Game);
+        if (_connections.TryReadHello(packet) is not { PlayerId: not null, Name: not null } hello)
             return null;
         return Hello(peer, hello.PlayerId, hello.Name, version, hello.Intro);
-    }
-
-    // This version's hello's body, or null for a malformed one.
-    private Protocol.Hello? TryReadHello(byte[] packet)
-    {
-        try
-        {
-            return Protocol.DecodeHandshake<Protocol.Hello>(packet, Version);
-        }
-        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidDataException)
-        {
-            return null;
-        }
     }
 
     /// <summary>
@@ -925,18 +888,16 @@ public sealed class HostSession
     public Protocol.Welcome Hello(long peer, string playerId, string name, int version, bool intro = false)
     {
         // An id or name no player may have is refused as a mismatch is, neither echoed nor logged (audit finding F62).
-        if (!InGame(peer) && version == Version && Protocol.PlayerProblem(playerId, name) is { } problem)
-        {
-            Logged?.Invoke($"Peer {peer}: refused ({problem})");
-            return new Protocol.Welcome(JoinResult.Full, "", World.Settings.InputDelayFrames, problem, Game);
-        }
-        if (!InGame(peer) && version == Version && SilentPeerOf(playerId, peer) is { } dead)
+        if (!InGame(peer) && version == Version
+            && _connections.RefusePlayer(peer, playerId, name, World.Settings.InputDelayFrames, Game) is { } refused)
+            return refused;
+        if (!InGame(peer) && version == Version && _connections.SilentPeerOf(playerId, peer) is { } dead)
         {
             // The player's old connection died without closing (it has sent no input for SilentSeconds): it's
             // let go now, as if it had closed, and the player joins again on the new one (audit finding F11).
             Logged?.Invoke($"{playerId}: peer {dead} silent, let go for the new connection");
             GuestLeft(dead);
-            Drop(dead);
+            _connections.Drop(dead);
         }
         // A connection told of a load in the session saying hello again (stage 6a item 4): its rejoin, through the
         // join path as any hello.
@@ -970,7 +931,7 @@ public sealed class HostSession
         if (result == JoinResult.Intro)
         {
             _watching[peer] = playerId;
-            _connected.Remove(peer);
+            _connections.Welcomed(peer);
         }
         else if (Protocol.Accepted(result))
             Admit(peer, playerId, result);
@@ -984,9 +945,7 @@ public sealed class HostSession
             World.PutInOrbit(playerId, w.Star, w.Planet, w.Moon);
         if (result == JoinResult.Joined && GuestsJoinBattle && World.LetIntoBattle(playerId))
             _toJoinBattle.Add(playerId);
-        _peers[peer] = playerId;
-        _heard[peer] = Clock();   // in the game: no longer waiting for its hello, and heard from as it joins
-        _connected.Remove(peer);
+        _connections.Admit(peer, playerId);
         _snapshots.Forget(peer);   // a new guest starts from a full snapshot
     }
 
@@ -1026,7 +985,7 @@ public sealed class HostSession
     {
         if (game != Game || !_peers.TryGetValue(peer, out var id))
             return;
-        _heard[peer] = Clock();   // alive (F11: SilentPeerOf)
+        _connections.Heard(peer);
         World.SubmitInput(id, frame, (ShipInput)(input & 127));   // Special (64) too: the battle's
         _snapshots.Acknowledge(peer, has);
     }
@@ -1546,9 +1505,7 @@ public sealed class HostSession
     {
         _rejoining.Remove(peer);
         _snapshots.Forget(peer);
-        _connected.Remove(peer);
-        _heard.Remove(peer);
-        _toDrop.Remove(peer);   // closed already (a drop for it is added after this when it's let go)
+        _connections.Forget(peer);
         if (_watching.Remove(peer, out var watcher))
         {
             // Gone mid-intro (the endgame plan's item 9): no ship was made; their next join is a first one again.
@@ -1570,74 +1527,13 @@ public sealed class HostSession
     /// A connection opened (ENet's peer connected): it has <see cref="HelloSeconds"/>
     /// to say a hello that puts it in the game, or it's closed (<see cref="TakePeersToDrop"/>).
     /// </summary>
-    public void Connected(long peer) => _connected[peer] = Clock();
+    public void Connected(long peer) => _connections.Await(peer);
 
-    /// <summary>
-    /// The host's own game was held up <paramref name="seconds"/> (a
-    /// stall: a slow disk, a debugger), reading nothing meanwhile: the
-    /// stall's time is left out of the connections' silences and hello
-    /// waits, so input still unread isn't taken for a dead guest (review of
-    /// audit finding F11).
-    /// </summary>
-    public void HeldUp(double seconds)
-    {
-        foreach (var peer in _heard.Keys.ToList())
-            _heard[peer] += seconds;
-        foreach (var peer in _connected.Keys.ToList())
-            _connected[peer] += seconds;
-    }
+    /// <summary><see cref="HostConnections.HeldUp"/>.</summary>
+    public void HeldUp(double seconds) => _connections.HeldUp(seconds);
 
-    /// <summary>
-    /// The connections to close now (each once): those that said something
-    /// that isn't a hello, or no hello that put them in the game within
-    /// <see cref="HelloSeconds"/> (audit finding F10), a player's old
-    /// connection a new one replaced, and a guest's that has sent no input
-    /// for <see cref="DeadSeconds"/> (F11). Their players, if any, have
-    /// already left; their closing (ENet's peer disconnected) finds nothing more to do.
-    /// </summary>
-    public IReadOnlyList<long> TakePeersToDrop()
-    {
-        double now = Clock();
-        foreach (var (peer, id) in _peers.ToList())
-        {
-            if (now - _heard.GetValueOrDefault(peer, double.NegativeInfinity) >= DeadSeconds)
-            {
-                Logged?.Invoke($"{id}: peer {peer} silent {DeadSeconds} s, let go");
-                GuestLeft(peer);
-                Drop(peer);
-            }
-        }
-        foreach (var (peer, since) in _connected.ToList())
-        {
-            if (InGame(peer))
-                _connected.Remove(peer);
-            else if (now - since >= HelloSeconds)
-            {
-                Logged?.Invoke($"Peer {peer}: no hello in {HelloSeconds} s, closed");
-                Drop(peer);
-            }
-        }
-        var drop = _toDrop.ToList();
-        _toDrop.Clear();
-        return drop;
-    }
-
-    private void Drop(long peer)
-    {
-        _connected.Remove(peer);
-        if (!_toDrop.Contains(peer))
-            _toDrop.Add(peer);
-    }
-
-    // The connection of a player in the game, other than this one, that has sent no input for SilentSeconds.
-    private long? SilentPeerOf(string playerId, long peer)
-    {
-        double now = Clock();
-        foreach (var (other, id) in _peers)
-            if (other != peer && id == playerId && now - _heard.GetValueOrDefault(other, double.NegativeInfinity) >= SilentSeconds)
-                return other;
-        return null;
-    }
+    /// <summary><see cref="HostConnections.TakePeersToDrop"/>.</summary>
+    public IReadOnlyList<long> TakePeersToDrop() => _connections.TakePeersToDrop();
 
     private bool _gameOverLogged;
 

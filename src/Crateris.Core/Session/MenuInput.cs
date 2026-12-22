@@ -184,12 +184,17 @@ public sealed class MenuInput
         side is 0 or 1 ? MenuKeyCount + side * BattleKeyCount + bit : throw new ArgumentOutOfRangeException(nameof(side), side, "a side is 0 or 1");
 
     /// <summary>PulsedInputToBattleInput: a side's battle keys that act this frame.</summary>
-    public BattleInput BattlePulsed(int side)
+    public BattleInput BattlePulsed(int side) => BattleFlags(_pulsed, side);
+
+    /// <summary>CurrentInputToBattleInput: a side's battle keys held this frame, or pressed and let go since the last: what its ship flies by.</summary>
+    public BattleInput BattleCurrent(int side) => BattleFlags(_cached, side);
+
+    private static BattleInput BattleFlags(int[] state, int side)
     {
         var keys = BattleInput.None;
         for (int i = 0; i < BattleKeyCount; ++i)
         {
-            if (_pulsed[BattleKey(side, i)] != 0)
+            if (state[BattleKey(side, i)] != 0)
                 keys |= (BattleInput)(1 << i);
         }
         return keys;
@@ -250,6 +255,9 @@ public sealed class MenuInput
     /// answer: any of them; the spheres' walk, stage 6b item 7).
     /// </summary>
     public MenuKeys Current => Flags(_cached);
+
+    /// <summary>AnyButtonPress's answer after <see cref="Update"/>: any key held this frame, the menus' or a side's.</summary>
+    public bool AnyCurrent => _cached.Any(v => v != 0);
 
     /// <summary>PulsedInputState: the keys that act this frame.</summary>
     public MenuKeys Pulsed => Flags(_pulsed);

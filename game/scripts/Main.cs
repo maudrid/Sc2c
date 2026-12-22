@@ -788,19 +788,11 @@ public partial class Main : Node2D
         _host.Version = _handshakeVersion;
         _inputDelay = _host.World.Settings.InputDelayFrames;
 
-        var peer = new ENetMultiplayerPeer();
+        int port = HostPort;   // --port's, else the settings' (stage 6a item 7)
         // One connection more than the guests a game seats: a newcomer to a full game connects, is told the game
         // is full (JoinResult.Full) and let go, not refused by ENet unseen ("Could not reach host": audit
         // finding F35). The spare also takes a guest's rejoin while its old connection is still timing out.
-        int port = HostPort;   // --port's, else the settings' (stage 6a item 7)
-        var err = peer.CreateServer(port, _host.World.Settings.MaxPlayers);
-        if (err != Error.Ok)
-            SetStatus($"Could not open port {port} ({err}). Playing solo.");
-        else
-        {
-            Multiplayer.MultiplayerPeer = peer;   // its signals connected once (ConnectNetworkSignals)
-            SetStatus($"Hosting on port {port}.");
-        }
+        var err = OpenServer(port, _host.World.Settings.MaxPlayers);
         // A game the main menu hosts shows the host screen first (stage 6a item 6): the port, the addresses to share and
         // what the router says, which it's given as it comes.
         if (_menu is { Phase: MainMenuPhase.Host } menu)
@@ -826,6 +818,21 @@ public partial class Main : Node2D
                 _introView.StartIntro();
             }
         }
+    }
+
+    /// <summary>The port opened for the guests of what's hosted, a story game or a melee, as many at once as given; said if it can't be, the host then alone.</summary>
+    private Error OpenServer(int port, int connections)
+    {
+        var peer = new ENetMultiplayerPeer();
+        var err = peer.CreateServer(port, connections);
+        if (err != Error.Ok)
+            SetStatus($"Could not open port {port} ({err}). Playing solo.");
+        else
+        {
+            Multiplayer.MultiplayerPeer = peer;   // its signals connected once (ConnectNetworkSignals)
+            SetStatus($"Hosting on port {port}.");
+        }
+        return err;
     }
 
     /// <summary>--start-at, --start-orbit and the other --start options (testing): a notice says if they can't be done.</summary>
@@ -992,8 +999,8 @@ public partial class Main : Node2D
     // answer the client. The hello comes to the host, every welcome to a guest (from the host alone).
     private void OnPeerPacket(long from, byte[] packet)
     {
-        if (_host != null)
-            HostHello(from, packet);
+        if (Hosting is { } hosted)
+            HostHello(hosted, from, packet);
         else if (from == 1 && _player != null)
             Welcomed(packet);
     }
@@ -1015,15 +1022,15 @@ public partial class Main : Node2D
 
     private void OnPeerConnected(long peerId)
     {
-        if (_host is null)
+        if (Hosting is not { } hosted)
             return;
-        _host.Connected(peerId);   // its hello awaited (audit finding F10)
+        hosted.Connected(peerId);   // its hello awaited (audit finding F10)
         // A connection that stops acknowledging is let go within GuestTimeoutMs, not ENet's 30 s: a guest whose game or
         // network died frees its slot for its own rejoin even in a full game (audit finding F11).
         (Multiplayer.MultiplayerPeer as ENetMultiplayerPeer)?.GetPeer((int)peerId)?.SetTimeout(32, GuestTimeoutMs, GuestTimeoutMs);
     }
 
-    private void OnPeerDisconnected(long peerId) => _host?.GuestLeft(peerId);
+    private void OnPeerDisconnected(long peerId) => Hosting?.GuestLeft(peerId);
 
     // A guest's game: the hello, a raw packet led by this client's version (protocol 47), says whether this client plays
     // the intro at a first join (the endgame plan's item 9).
@@ -1071,13 +1078,13 @@ public partial class Main : Node2D
     private void SendWelcome(long peer, Protocol.Welcome welcome) =>
         ((SceneMultiplayer)Multiplayer).SendBytes(Protocol.EncodeHandshake(welcome, _handshakeVersion), (int)peer, MultiplayerPeer.TransferModeEnum.Reliable);
 
-    private void HostHello(long peer, byte[] packet)
+    private void HostHello(IHosted hosted, long peer, byte[] packet)
     {
-        if (_host!.Hello(peer, packet) is not { } welcome)
+        if (hosted.Hello(peer, packet) is not { } welcome)
             return;
         SendWelcome(peer, welcome);
         // A refused newcomer is let go; a player already on this connection stays.
-        if (!Protocol.Accepted(welcome.Result) && !_host.InGame(peer))
+        if (!Protocol.Accepted(welcome.Result) && !hosted.InGame(peer))
         {
             int game = _gameNumber;   // (not a peer of a later game's server: stage 6a item 5)
             GetTree().CreateTimer(0.5).Timeout += () =>
@@ -1531,6 +1538,8 @@ public partial class Main : Node2D
         _frames++;
         if (_menu is not null)
             FollowMainMenu();   // the title, the main menu and its Load screen, the idle credits (stage 6a item 5)
+        if (_melee is not null)
+            FollowMelee(_melee);   // Super Melee (stage 6d item 6)
         if (_player != null)
         {
             // A guest's script starts once it is in the game, so a slow join
@@ -1599,22 +1608,9 @@ public partial class Main : Node2D
                 _player.ShowStarbase(_host.StarbaseFor(_host.HostId));
                 // Each guest gets its own: a delta from what it has, or in
                 // full; nothing once it has the latest (after the game over).
-                if (Multiplayer.MultiplayerPeer is ENetMultiplayerPeer enet)
+                if (Multiplayer.MultiplayerPeer is ENetMultiplayerPeer)
                 {
-                    // Connections with no hello in time, or not a hello, and a player's dead old connection a new
-                    // one replaced, are closed (audit findings F10 and F11).
-                    // Each still connected closed as usual (its slot freed as ENet lets it go: GuestTimeoutMs).
-                    // A frame long after the last (the host's game held up) read no input meanwhile: the stall is
-                    // left out of the guests' silences. (A host whose every frame takes that long excuses every gap:
-                    // only ENet's GuestTimeoutMs lets a dead guest go then.)
-                    ulong ticks = Time.GetTicksMsec();
-                    if (_lastHostFrameMs != 0 && ticks - _lastHostFrameMs > HeldUpMs)
-                        _host.HeldUp((ticks - _lastHostFrameMs) / 1000.0);
-                    _lastHostFrameMs = ticks;
-                    var connected = Multiplayer.GetPeers();
-                    foreach (long peer in _host.TakePeersToDrop())
-                        if (Array.IndexOf(connected, (int)peer) >= 0)
-                            enet.DisconnectPeer((int)peer);
+                    DropConnections(_host);
                     foreach (long peer in _host.GuestPeers)
                         if (_host.SnapshotFor(peer) is { } message)   // none once it has the latest
                             RpcId(peer, MethodName.ReceiveSnapshot, message, _host.Game);
@@ -1703,7 +1699,30 @@ public partial class Main : Node2D
         bool quitAfterJoin = _firstJoinFrame >= 0 && _frames >= _firstJoinFrame + _options.QuitAfterJoinFrames;
         // At the frame limit between games, the exit code is the last game's (1 if it ended in a failure: item 5).
         if (!_failing && ((_options.QuitAfterFrames > 0 && _frames >= _options.QuitAfterFrames) || quitAfterJoin))
-            Finish(_host is null && _player is null ? _menuExitCode : 0);
+            Finish(Hosting is null && _player is null ? _menuExitCode : 0);
+    }
+
+    /// <summary>
+    /// The connections of what's hosted that are to go, each frame: those
+    /// with no hello in time, or not a hello, and a player's dead old
+    /// connection a new one replaced, are closed (audit findings F10 and F11).
+    /// </summary>
+    private void DropConnections(IHosted hosted)
+    {
+        if (Multiplayer.MultiplayerPeer is not ENetMultiplayerPeer enet)
+            return;
+        // Each still connected closed as usual (its slot freed as ENet lets it go: GuestTimeoutMs).
+        // A frame long after the last (the host's game held up) read no input meanwhile: the stall is
+        // left out of the guests' silences. (A host whose every frame takes that long excuses every gap:
+        // only ENet's GuestTimeoutMs lets a dead guest go then.)
+        ulong ticks = Time.GetTicksMsec();
+        if (_lastHostFrameMs != 0 && ticks - _lastHostFrameMs > HeldUpMs)
+            hosted.HeldUp((ticks - _lastHostFrameMs) / 1000.0);
+        _lastHostFrameMs = ticks;
+        var connected = Multiplayer.GetPeers();
+        foreach (long peer in hosted.TakePeersToDrop())
+            if (Array.IndexOf(connected, (int)peer) >= 0)
+                enet.DisconnectPeer((int)peer);
     }
 
     /// <summary>
@@ -1787,7 +1806,10 @@ public partial class Main : Node2D
             if (k.Pressed && _about?.Visible == true)   // none when the game couldn't start (F74)
                 _taken.Take((long)k.Keycode);
             if (!k.Pressed)
+            {
                 _taken.Up((long)k.Keycode);
+                MeleeKeyUp(k.PhysicalKeycode);
+            }
             if (k.Pressed)
                 _down[k.PhysicalKeycode] = k.Keycode;
             else
@@ -1885,6 +1907,14 @@ public partial class Main : Node2D
         {
             if (!_about.Visible)
                 MainMenuKey(k);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        // Super Melee takes the keys while it's on (stage 6d item 6), but one held since another screen had it.
+        if (_melee is not null)
+        {
+            if (!_about.Visible && _taken.Pass((long)k.Keycode, k.Echo))
+                MeleeKey(_melee, k);
             GetViewport().SetInputAsHandled();
             return;
         }
@@ -2343,8 +2373,9 @@ public partial class Main : Node2D
         AboutOnTop();
         if (_player != null)
             _player.Status = _status;
-        _hud.Text = _menu is not null ? MenuStatus() : _player == null ? _status : string.Join("\n", _player.StatusLines());
+        _hud.Text = _menu is not null ? MenuStatus() : _melee is not null ? MeleeStatus(_melee) : _player == null ? _status : string.Join("\n", _player.StatusLines());
         _paused.Visible = _player?.HostPaused == true && _host?.MenuHeld != true && _menu is null && _firstRun == null && _contentError == null && _saveError == null && _player.Screen != PlayerScreen.Intro;
+        _paused.Visible |= _melee?.Paused == true;
         _paused.Text = _player?.HostPaused == true && _host == null ? "PAUSED by the host" : "PAUSED";
         // Those screens stand alone; the cargo display covers the status area, as UQM's does (the
         // Manifest's, and the minerals' count-down's), and the giving screen, laid out after it, and the
@@ -2368,6 +2399,7 @@ public partial class Main : Node2D
         if (what == NotificationWMCloseRequest)
         {
             SaveGame();
+            KeepMeleeSetup();
             ClosePortWithUpnp();
         }
         else if (what == NotificationApplicationFocusOut)
@@ -2375,6 +2407,7 @@ public partial class Main : Node2D
             _reportView?.LetGo();   // the keys held come up elsewhere
             _sellingView?.LetGo();
             _player?.StarMapLetGo();
+            MeleeLetGo();
             _down.Clear();
             _taken.Clear();
         }
@@ -2402,7 +2435,7 @@ public partial class Main : Node2D
     /// </summary>
     private Dictionary<string, object?> GameReport() => new()
     {
-        ["mode"] = _host != null ? "host" : _player != null ? "client" : "none",
+        ["mode"] = _host != null ? "host" : _melee != null ? "melee" : _player != null ? "client" : "none",
         ["player_id"] = _player?.PlayerId ?? _playerId,
         ["welcome"] = _welcome?.Result.ToString(),
         ["notice"] = _player?.Notice ?? "",
@@ -2465,6 +2498,8 @@ public partial class Main : Node2D
         ["intro"] = _introView.Report(),
         // The credits and the out-takes (item 10): over or given up, their clock and speed, each out-take's events.
         ["credits"] = _creditsView.Report(),
+        // Super Melee (stage 6d item 6): where it is, the setup, each battle's result; null in a story game.
+        ["melee"] = MeleeReport(),
         // The host's fleet, on the host (stage 4b item 6; the wire sends it in the host's ship since item 9).
         ["fleet"] = _host?.World.Fleet.Ships.Select(f => new { race = f.Race, crew = f.Crew, captain = f.Captain, slot = f.Slot }).ToList(),
     };
@@ -2475,12 +2510,13 @@ public partial class Main : Node2D
             return;
         _finished = true;
         SaveGame();
+        KeepMeleeSetup();
         if (_options.ScreenshotPath != null && !Headless)
             GetViewport().GetTexture().GetImage().SavePng(_options.ScreenshotPath);
         if (_options.ReportPath != null)
         {
             // The game played (or, at the main menu, the last one as it ended: stage 6a item 5), with the run's own.
-            var report = _host != null || _player != null ? GameReport() : _lastGameReport ?? GameReport();
+            var report = Hosting != null || _player != null ? GameReport() : _lastGameReport ?? GameReport();
             report["frames"] = _frames;
             report["status"] = _status;
             report["log"] = _log;

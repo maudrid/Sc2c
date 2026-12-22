@@ -154,7 +154,8 @@ public sealed class MeleePickScreen
     /// <summary>How long the game over lasts with the computer on both sides, unless a key ends it before.</summary>
     public const int OverTime = 4 * MenuInput.OneSecond;
 
-    private const int PickSleep = MenuInput.OneSecond / 120, ConfirmSleep = MenuInput.OneSecond / 30;
+    /// <summary>What UQM waits after a turn of a pick, and of "Really Quit?", in ticks.</summary>
+    public const int PickSleep = MenuInput.OneSecond / 120, ConfirmSleep = MenuInput.OneSecond / 30;
 
     private sealed class Cursor
     {
@@ -181,9 +182,11 @@ public sealed class MeleePickScreen
     /// <param name="melee">The battle, as its picks see it.</param>
     /// <param name="now">The time, in ticks (<see cref="MenuInput.OneSecond"/> a second), as <see cref="Step"/>'s.</param>
     /// <param name="underway">The battle is on already, its first picks made or being made: the screen isn't cleared and faded in for the first pick seen here.</param>
-    public MeleePickScreen(IMeleePicks melee, long now, bool underway = false)
+    /// <param name="input">The keys, if they're another screen's too (the setup screen's, which the battle came from: UQM has one state of the keys for all), so that one held goes on being held; none: this screen's own.</param>
+    public MeleePickScreen(IMeleePicks melee, long now, bool underway = false, MenuInput? input = null)
     {
         _melee = melee;
+        Input = input ?? new MenuInput();
         _opened = underway;
         Now = now;
         Input.SetDefaultRepeat(now);
@@ -192,7 +195,13 @@ public sealed class MeleePickScreen
     }
 
     /// <summary>The keys: tell it of each as it goes down or comes up, the menus' and both sides' battle keys (<see cref="MenuInput.BattleKeyDown"/>).</summary>
-    public MenuInput Input { get; } = new();
+    public MenuInput Input { get; }
+
+    /// <summary>
+    /// Which of <see cref="Input"/>'s two sets of battle keys a side picks with; without it, each side its own (UQM's
+    /// templates: the first player's is the bottom's, the second's the top's).
+    /// </summary>
+    public Func<int, int>? KeySet { get; init; }
 
     public MeleePickState State => Quit is not null ? MeleePickState.Confirm : _state;
 
@@ -337,18 +346,14 @@ public sealed class MeleePickScreen
             Input.Update(Now);
             if (_abort)
                 answer = QuitOutcome.Yes;   // something else ended it
-            else if (Input.IsPulsed(MenuKeys.Select))
+            else
             {
-                answer = Quit.Press(MenuKey.Select);
-                _sounds.Add(MenuSound.Success);
-            }
-            else if (Input.IsPulsed(MenuKeys.Cancel))
-                answer = Quit.Press(MenuKey.Cancel);
-            else if ((Input.Pulsed & (MenuKeys.Left | MenuKeys.Right)) != 0)
-            {
-                Quit.Press(MenuKey.Left);
-                Drawing?.Invoke(MeleePickDraw.ConfirmAnswer, -1);
-                _sounds.Add(MenuSound.Move);
+                answer = AnswerQuit(Quit, Input, _sounds);
+                if (answer is QuitOutcome.Moved)
+                {
+                    answer = QuitOutcome.None;
+                    Drawing?.Invoke(MeleePickDraw.ConfirmAnswer, -1);
+                }
             }
             Now += ConfirmSleep;
         }
@@ -358,6 +363,25 @@ public sealed class MeleePickScreen
         FlushInput();
         _exitRequested = false;
         Input.SetDefaultRepeat(Now);
+    }
+
+    /// <summary>
+    /// A turn of DoConfirmExit's loop, its keys updated: what they answer (<see cref="QuitOutcome.Moved"/>: the other
+    /// answer lit), its sound added. The setup screen's "Really Quit?" goes by it too (<see cref="MeleeHost"/>).
+    /// </summary>
+    internal static QuitOutcome AnswerQuit(QuitConfirm quit, MenuInput input, ICollection<MenuSound> sounds)
+    {
+        if (input.IsPulsed(MenuKeys.Select))
+        {
+            sounds.Add(MenuSound.Success);
+            return quit.Press(MenuKey.Select);
+        }
+        if (input.IsPulsed(MenuKeys.Cancel))
+            return quit.Press(MenuKey.Cancel);
+        if ((input.Pulsed & (MenuKeys.Left | MenuKeys.Right)) == 0)
+            return QuitOutcome.None;
+        sounds.Add(MenuSound.Move);
+        return quit.Press(MenuKey.Left);
     }
 
     private void FlushInput()
@@ -441,7 +465,7 @@ public sealed class MeleePickScreen
                     continue;
                 var keys = s.Picker switch
                 {
-                    MeleePicker.Here => Input.BattlePulsed(side),
+                    MeleePicker.Here => Input.BattlePulsed(KeySet?.Invoke(side) ?? side),
                     MeleePicker.Computer when Now >= s.Since + ComputerDelay => BattleInput.Weapon,   // always at "?"
                     _ => BattleInput.None,
                 };

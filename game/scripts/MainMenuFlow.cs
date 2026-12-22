@@ -76,6 +76,8 @@ public partial class Main
             // A bad settings file said once the menu shows (stage 6a item 7); Setup says why.
             OpenMainMenu(MainMenu.AtStart(_settingsFile.Bad ? SettingsNotTaken : null));
         }
+        else if (_options.Melee)
+            StartMelee();
         else
             StartGame();
     }
@@ -486,19 +488,24 @@ public partial class Main
     /// </summary>
     private void EndGame(string? why, int code)
     {
-        if (_host is null && _player is null)
+        if (Hosting is null && _player is null)
             return;
         // A game ending under the main menu (stage 6a item 6: the join screen's, refused, failed or given up) leaves the
         // menu as it is, the join screen saying why.
         var menuUp = _menu;
         SaveGame();
+        _melee?.Close();   // (as UQM leaves it, its setup kept: stage 6d item 6)
+        KeepMeleeSetup();
         _player?.HearTheGameEnd();   // the battle the player was in ends for its sounds (stage 6c item 4)
         TakeSoundCues();
         _lastGameReport = GameReport();
         ResetViews();
         ++_gameNumber;
-        bool wasHost = _host != null;
+        string game = _host != null ? "The host's game" : _melee != null ? "Super Melee" : "The game";
         _host = null;
+        _melee = null;
+        _meleeScript = null;
+        _meleeKeys.Clear();
         _player = null;   // (nothing of the old game acts from here: every handler asks for the game running)
         if (Multiplayer.MultiplayerPeer is ENetMultiplayerPeer enet)
             enet.Close();
@@ -524,7 +531,7 @@ public partial class Main
         HideGameViews();
         _taken.TakeHeld(_down.Select(d => ((long)d.Key, (long)d.Value)), shut: true, except: (long)Key.F1);
         _menuExitCode = code;
-        Log($"{(wasHost ? "The host's game" : "The game")} is over: the main menu{(why is not null ? $" ({why})" : "")}");
+        Log($"{game} is over: the main menu{(why is not null ? $" ({why})" : "")}");
         if (menuUp is null)
             OpenMainMenu(MainMenu.AfterGame(why));
         else

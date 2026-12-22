@@ -74,6 +74,9 @@ public sealed class OrbitScreenText
         Micro = micro;
     }
 
+    /// <summary>The game's strings.</summary>
+    public GameStrings Strings => _strings;
+
     /// <summary>StarConFont (the menus), TinyFont (the report), MicroFont (the title).</summary>
     public UqmFont StarCon { get; }
     public UqmFont Tiny { get; }
