@@ -465,6 +465,13 @@ public sealed class MeleePickScreenTests
         Assert.Equal(new[] { (MeleePickDraw.Box, MeleeBattle.Top), (MeleePickDraw.FlashStart, MeleeBattle.Top) }, drawn);
         Assert.Empty(screen.Sounds);   // the setup screen's sounds are the first pick's alone
         Assert.Equal((MeleePickState.Pick, null), (screen.State, screen.CursorOf(MeleeBattle.Bottom)));
+        // One seen from the middle of a pick, the first: no fade, no setup screen's sounds either.
+        board.Ask(MeleeBattle.Top, MeleeBattle.Bottom);
+        screen = new MeleePickScreen(board, 0, underway: true);
+        PickReplay.Send(screen.Input, "Up");
+        screen.Step(0);
+        Assert.Equal(MeleePickState.Pick, screen.State);
+        Assert.Empty(screen.Sounds);
     }
 
     [Fact]
@@ -502,11 +509,24 @@ public sealed class MeleePickScreenTests
             Assert.Equal((where, MeleePickState.Ended, MeleePickOutcome.GivenUp), (where, screen.State, screen.Outcome));
             Assert.Null(screen.Quit);
         }
-        var last = new PickBoard(Three, MeleeTeam.Of("One", (MeleeShip)5));
-        var over = Open(last);
-        Turn(over, "0:Weapon", "1:Weapon");
-        over.Step(over.Due + 35);
-        last.Die(MeleeBattle.Top, 0);
+        MeleePickScreen AtItsEnd(List<(MeleePickDraw, int)>? drawn = null)
+        {
+            var last = new PickBoard(Three, MeleeTeam.Of("One", (MeleeShip)5));
+            var over = Open(last, drawn);
+            Turn(over, "0:Weapon", "1:Weapon");
+            over.Step(over.Due + 35);
+            last.Die(MeleeBattle.Top, 0);
+            return over;
+        }
+        // As its last ship dies: no game over.
+        var drawn = new List<(MeleePickDraw, int)>();
+        var ending = AtItsEnd(drawn);
+        drawn.Clear();
+        ending.GiveUp();
+        Turn(ending);
+        Assert.Equal((MeleePickState.Ended, MeleePickOutcome.GivenUp), (ending.State, ending.Outcome));
+        Assert.Empty(drawn);
+        var over = AtItsEnd();
         over.Step(over.Due);
         Assert.Equal(MeleePickState.Over, over.State);
         over.GiveUp();
@@ -587,6 +607,8 @@ public sealed class MeleePickScreenTests
             Assert.All(want, w => Assert.True(screen.PickerOf(w.Side) == MeleePicker.Computer || tried[w.Side] == w.Tries.Length));
         });
         Assert.True(picked > 2);
+        Assert.All(new[] { 0, 1 }, side => Assert.Equal(melee.Sides[side].Fleet.Where(f => f.CrossedOut).Select(f => f.Slot),
+            Enumerable.Range(0, MeleeTeam.Slots).Where(slot => screen!.CrossedOut(side, slot))));
         screen!.Step(screen.Due + 35);
         Assert.Equal(melee.Over ? MeleePickState.Over : MeleePickState.Battle, screen.State);
         if (!melee.Over)

@@ -310,8 +310,7 @@ public sealed class MeleePickScreen
                 yield return true;
         }
         Input.Update(Now);
-        _exitRequested = _exitKey;
-        _exitKey = false;
+        _exitRequested = _exitKey;   // down until "Really Quit?" flushes it
     }
 
     // ConfirmExit and DoConfirmExit: _abort for Yes.

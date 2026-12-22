@@ -15299,6 +15299,7 @@ def melee_pick_cases():
         ["F10 in the first pick", human, "F10 . . Return w5 F10,0:Left . . 0:Left . Return . 0:Left . 0:Weapon w3 F10 . Left,1:Left . Return"],
         ["F10 with a side done", human, ". . 1:Weapon . F10 . Space . 0:Left . F10 . Left . Return"],
         ["F10 as the first pick begins", human, "F10 . Left . Return"],
+        ["F10 with a menu key held", human, ". . +Return . F10 . w20 -Return . Left . Return"],
         ["F10 answered as it opens", human, ". . F10 . Left Return"],
         ["F10 in the battle", small, ". . " + both + " w5 F10 . . Space w4 die:1:0 w3 1:Weapon . . F10 . . Right . Return"],
         ["F10 in the frame a ship dies", small, ". . " + both + " w3 F10,die:1:1 . . Space . . 1:Weapon . . F10,die:0:0 . . Space . Return"],
@@ -15322,6 +15323,9 @@ def melee_pick_cases():
         ["the end with a key down", small, ". . " + both + " w3 +Return . -Return . die:1:1 . . " + both + " . . +Space,die:1:0 . . . -Space . . Space"],
         ["the end with a key held long before", small, ". . " + both + " +Return w14 die:0:0 w19"],
         ["the end as a key repeats", small, ". . " + both + " . ~10:+Return ~400:. ~320:die:0:0 . ~50:. ~240:."],
+        ["the end with one key after another", small, ". . " + both + " w3 Return,die:0:0 Space Return . . Space"],
+        # Its 4 s only with the computer on both sides.
+        ["the end with one computer", [["computer", b"By itself", fleet(3)], small[1]], ". . 1:Weapon w65 die:0:0 w3 ~3400:. w9 Return"],
         # The first turn still has the setup screen's sounds; the later ones none.
         ["menu keys", human, "Return Return,Left . Up . " + both + " w3 Return . die:0:0 Down . Up . 0:Weapon w2 F10 . Up . Left . Return"],
         ["a menu key moving as it begins", human, "Up . Down . F10 . Left . Return"],
