@@ -218,7 +218,11 @@ public sealed partial class Battle
     {
         var dead = deadShip.Parent!;
         if (deadShip.MassPoints <= MaxShipMass)
+        {
             Uncount(dead);   // a ship running away was counted when it ran
+            if (Melee)
+                dead.Available = false;   // MeleeShipDeath: crossed out as it dies
+        }
     }
 
     // StartShipExplosion: still, without energy, blowing up for 36 frames (the

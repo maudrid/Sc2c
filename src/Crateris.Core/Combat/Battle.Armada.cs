@@ -118,6 +118,7 @@ public sealed partial class Battle
             throw new InvalidOperationException("an armada joins between frames");
         if (!InBattle)
             throw new InvalidOperationException("the battle is over");
+        RefuseInMelee("joins");
         if (_fleets[0].Contains(armada.Ships[0]) || armada.Counted.Count > 0)
             throw new ArgumentException("the armada is already in the battle");
         if (armada.Ships.Any(s => !s.Available || s.Ship != null || s.RaceDesc != null))

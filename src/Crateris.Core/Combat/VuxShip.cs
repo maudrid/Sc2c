@@ -23,8 +23,8 @@ namespace Crateris.Core.Combat;
 /// friendly fire), slowing its turning and thrust for the rest of the
 /// battle and leaving a mark on its captain's window
 /// (<see cref="Battle.ModifySilhouette"/>, whose place is drawn at random).
-/// In an encounter it warps in as any ship (vux_preprocess warps it in
-/// near the enemy only in Super Melee).
+/// In Super Melee it warps in close to the enemy ship, facing it, if there
+/// is one (vux_preprocess); in an encounter it warps in as any ship.
 /// <para>
 /// Its AI pursues the enemy ship, avoids its shots (but chases crew), and
 /// drops a limpet while turning with the enemy within 12 frames and half
@@ -69,7 +69,8 @@ public sealed class VuxShip : IShipCode
             PreprocessFunc = e => LimpetPreprocess(battle, e, f), BlastOffs = 0,
         };
         int laserRange = d.Define("LASER_RANGE"), offset = d.Define("VUX_OFFSET");
-        rd.Preprocess = e => Preprocess(e);
+        int entryX = d.Define("MAXX_ENTRY_DIST"), entryY = d.Define("MAXY_ENTRY_DIST");
+        rd.Preprocess = e => Preprocess(battle, e, entryX, entryY);
         rd.InitWeapon = e => InitializeHorrificLaser(battle, e, laserRange, offset);
         rd.Postprocess = e => Postprocess(battle, e, f, limpet);
         rd.Intelligence = (ship, concerns, count) => Intelligence(battle, ship, concerns, count);
@@ -205,12 +206,37 @@ public sealed class VuxShip : IShipCode
         }
     }
 
-    // vux_preprocess: in Super Melee the VUX warps in close to the enemy;
-    // every battle here is an encounter (IN_ENCOUNTER), where it warps in
-    // as any ship, so its first step only stops its own steps.
-    private static void Preprocess(Element e)
+    // vux_preprocess: in Super Melee, with an enemy ship to find
+    // (TrackShip), the VUX warps in at a random place in the box of
+    // MAXX_ENTRY_DIST by MAXY_ENTRY_DIST about it, facing it; in an encounter it warps in as any ship. Either way its
+    // first step stops its own steps.
+    private static void Preprocess(Battle battle, Element e, int entryX, int entryY)
     {
-        if ((e.StateFlags & ElementFlags.Appearing) != 0)
-            e.Parent!.RaceDesc!.Preprocess = null;
+        if ((e.StateFlags & ElementFlags.Appearing) == 0)
+            return;
+        var starShip = e.Parent!;
+        ushort facing = starShip.ShipFacing;
+        if (battle.Melee && battle.TrackShip(e, ref facing) >= 0)
+        {
+            var other = e.Target!;
+            do
+            {
+                e.Current.X = (short)(other.Current.X - (entryX >> 1) + (ushort)battle.Random.Next("vux_preprocess") % entryX);
+                e.Current.Y = (short)(other.Current.Y - (entryY >> 1) + (ushort)battle.Random.Next("vux_preprocess") % entryY);
+                short dx = (short)(other.Current.X - e.Current.X), dy = (short)(other.Current.Y - e.Current.Y);
+                facing = UqmMath.NormalizeFacing(UqmMath.AngleToFacing(UqmMath.ArcTan(dx, dy)));
+                e.Current.Frame = e.Current.Frame.SetAbs(facing);
+                e.Current.X = (short)battle.WrapX(Battle.DisplayAlign(e.Current.X));
+                e.Current.Y = (short)battle.WrapY(Battle.DisplayAlign(e.Current.Y));
+            } while (battle.CalculateGravity(e) || battle.TimeSpaceMatterConflict(e));
+
+            e.Target = null;
+            e.Next = e.Current;
+            Battle.InitIntersectStartPoint(e);
+            Battle.InitIntersectEndPoint(e);
+            Battle.InitIntersectFrame(e);
+            starShip.ShipFacing = facing;
+        }
+        starShip.RaceDesc!.Preprocess = null;
     }
 }

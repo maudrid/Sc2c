@@ -20,7 +20,8 @@ namespace Crateris.Core.Tests;
 /// Replays a battle UQM's own engine recorded (tools/extract/golden/battle.c:
 /// tests/golden/battle.json, battle-ships.json, battle-ai.json; stage 4b's
 /// race ships' battle-races-1.json to 3.json, once their code is ported;
-/// endgame item 3's last battle, battle-samatra.json) from its
+/// endgame item 3's last battle, battle-samatra.json; stage 6d item 2's
+/// Super Melee battles, battle-melee.json) from its
 /// seed and keys (or its AI), comparing every frame's random generator,
 /// camera, ships, elements (as the netplay checksum takes them) and random
 /// draws, and where recorded each side's input; and every frame's sounds
@@ -84,14 +85,29 @@ internal static class BattleReplay
     {
         var recorded = Recorded(reference, name);
         var input = recorded.GetProperty("input");
-        var sheetNumbers = reference.GetProperty("sheets").EnumerateArray()
-            .Select((s, i) => (s.GetString()!, i)).ToDictionary(x => x.Item1, x => x.i);
         string planet = input.GetProperty("planet").GetString()!;
         var arena = Sheets.Value.Arena(new[] { $"{planet}.large", $"{planet}.medium", $"{planet}.small" });
         var places = new List<string>();
         var zoom = input.TryGetProperty("zoom", out var z) && z.GetString() == "step" ? BattleZoom.Step : BattleZoom.Smooth;
         var battle = new Battle(arena, fleets, input.GetProperty("seed").GetUInt32(), zoom, runAwayAllowed, places,
             lastBattle: lastBattle);
+        return Frames(reference, name, battle, places, colours, ai, eachFrame);
+    }
+
+    /// <summary>
+    /// The frames of a battle made from the recording's input compared with
+    /// UQM's, the first before any is stepped (<paramref name="places"/>
+    /// has the draws made so far). <paramref name="beforeFrame"/>, if given,
+    /// is told each frame's number just before it's stepped (a melee's
+    /// picks: stage 6d item 2).
+    /// </summary>
+    public static Battle Frames(JsonElement reference, string name, Battle battle, List<string> places, bool colours,
+        IReadOnlyList<CyborgRating?>? ai = null, Action<Battle>? eachFrame = null, Action<int>? beforeFrame = null)
+    {
+        var recorded = Recorded(reference, name);
+        var input = recorded.GetProperty("input");
+        var sheetNumbers = reference.GetProperty("sheets").EnumerateArray()
+            .Select((s, i) => (s.GetString()!, i)).ToDictionary(x => x.Item1, x => x.i);
 
         // InitGalaxy's stars.
         Assert.Equal(recorded.GetProperty("stars").EnumerateArray().Select(p => (p[0].GetInt32(), p[1].GetInt32())),
@@ -118,6 +134,7 @@ internal static class BattleReplay
                 places.Clear();
                 foreach (var e in events.Where(e => e[0] == frame))
                     battle.AbandonShip(InBattle(battle, e[1]), InBattle(battle, e[2]), e[3]);
+                beforeFrame?.Invoke(frame + 1);
                 Array.Fill(inputs, -1);
                 var before = battle.Camera;
                 battle.Step(ship =>

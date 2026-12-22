@@ -256,6 +256,13 @@ public sealed partial class Battle
         BattleZoom zoom = BattleZoom.Smooth, bool runAwayAllowed = false, List<string>? randomPlaces = null,
         ArenaSize? size = null, int maxElements = DisplayList.MaxDisplayElements, bool infiniteEnemy = false,
         bool lastBattle = false)
+        : this(arena, fleets, new BattleRandom(seed) { Places = randomPlaces }, zoom, runAwayAllowed, size, maxElements,
+            infiniteEnemy, lastBattle, melee: false)
+    {
+    }
+
+    private Battle(BattleArena arena, IReadOnlyList<IReadOnlyList<Starship>> fleets, BattleRandom random, BattleZoom zoom,
+        bool runAwayAllowed, ArenaSize? size, int maxElements, bool infiniteEnemy, bool lastBattle, bool melee)
     {
         if (fleets.Count != NumSides)
             throw new ArgumentException("a battle has two sides");
@@ -277,7 +284,8 @@ public sealed partial class Battle
         if (!lastBattle && _fleets[1].Any(s => s.Code is SaMatraShip))
             throw new ArgumentException("the Sa-Matra fights only in the last battle");
         LastBattle = lastBattle;
-        Random = new BattleRandom(seed) { Places = randomPlaces };
+        Melee = melee;
+        Random = random;
 
         // Side 0 may be one armada (stage 4b item 8): its player picks its first ship.
         var armada = _fleets[0].Count > 0 ? _fleets[0][0].Armada : null;
@@ -295,6 +303,11 @@ public sealed partial class Battle
         {
             BattleCounter[0] = 0;
             AddArmada(armada);
+        }
+        if (melee)
+        {
+            StartPicks();
+            return;
         }
         // GetInitialStarShips outside Super Melee: the last side first (an
         // armada's player picks its first after, between frames: GetArmadaStarShip).
@@ -429,6 +442,8 @@ public sealed partial class Battle
             throw new InvalidOperationException("the battle is over");
         if (_stepping)
             throw new InvalidOperationException("a frame is being stepped");
+        if (_picking.Count > 0)
+            throw new InvalidOperationException($"side {_picking[0].Side} hasn't picked its ship");
         _stepping = true;
         ClearFrameSounds();
         try
@@ -442,6 +457,8 @@ public sealed partial class Battle
         }
         if (!InBattle)
             StopSound();   // the battle's end: Battle's StopSound after its last frame
+        else if (Melee)
+            FindPicks();
         // Ships that left with the list full: their side's next ones come in now, the leavers' elements freed.
         for (int side = 0; side < NumSides; ++side)
             while (_spawnAfterFrame[side] > 0 && InBattle && !List.Full)
@@ -484,6 +501,7 @@ public sealed partial class Battle
             throw new InvalidOperationException("the battle is over");
         if (ship.PlayerNr is < 0 or >= NumSides)
             throw new ArgumentException($"a ship of side {ship.PlayerNr} can't join");
+        RefuseInMelee("joins");
         if (LastBattle && ship.PlayerNr == 1)
             throw new ArgumentException("the last battle's side 1 is the Sa-Matra alone");
         if (_fleets.Any(f => f.Contains(ship)))
@@ -544,6 +562,7 @@ public sealed partial class Battle
             throw new InvalidOperationException("a ship leaves between frames");
         if (!InBattle)
             throw new InvalidOperationException("the battle is over");
+        RefuseInMelee("leaves");
         if (ship.PlayerNr is < 0 or >= NumSides || !_fleets[ship.PlayerNr].Contains(ship))
             throw new ArgumentException("the ship isn't in the battle");
         if (ship.Armada != null)
@@ -627,6 +646,7 @@ public sealed partial class Battle
     {
         if (_stepping)
             throw new InvalidOperationException("the ships are freed between frames");
+        _picking.Clear();
         int crewRetrieved = List.Elements.Count(e => (e.StateFlags & ElementFlags.CrewObject) != 0);
 
         // Every ship still in the battle, in the list's order, as UQM goes through them.
@@ -810,7 +830,9 @@ public sealed partial class Battle
     private bool GetNextStarShip(Starship? last, int side)
     {
         Starship? next;
-        if (side == 1 && InfiniteEnemy)
+        if (Melee)
+            next = GetMeleeStarShip(side);
+        else if (side == 1 && InfiniteEnemy)
         {
             next = _fleets[side][0];
             if (last != null)

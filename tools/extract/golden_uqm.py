@@ -3230,10 +3230,14 @@ class BattleProgram:
         i = bisect.bisect_right([a for a, _ in self.symbols], address) - 1
         return self.symbols[i][1]
 
+    def line(self, scenario):
+        """The scenario as the program reads it."""
+        return battle_line(scenario, self.numbers)
+
     def run(self, scenarios, colours=False):
         """The battles, their elements without their colour (item 2's
         traces don't keep it) unless colours."""
-        lines = [battle_line(s, self.numbers) for s in scenarios]
+        lines = [self.line(s) for s in scenarios]
         res = subprocess.run([self.exe, self.sheets_file, self.masks, *self.args], input="\n".join(lines) + "\n",
                              capture_output=True, text=True)
         if res.returncode < 0:
@@ -4923,6 +4927,413 @@ def record_battle_races(uqm, battle_exe, strings_exe, images_exe, package):
         data["battles"] = out
         files[f"battle-races-{n}"] = data
     return files
+
+
+# ---- Super Melee's battles (stage 6d item 2) ----
+
+BATTLE_MELEE_PROGRAM = os.path.join(HERE, "golden", "battle_melee.c")
+# UQM's code the melee battle program runs besides the battle program's:
+# golden/battle_melee.c includes pickmele.c, melee.c (StartMelee) and
+# ship.c, for the default build's player order.
+BATTLE_MELEE_LINK = ["uqm/supermelee/meleesetup.c", "uqm/build.c", "uqm/master.c", "uqm/pickship.c",
+                     "uqm/cons_res.c"]
+BATTLE_MELEE_INCLUDED = ["uqm/supermelee/pickmele.c", "uqm/supermelee/melee.c", "uqm/ship.c"]
+
+# The melee's ships in UQM's order (meleeship.h), by data/ships.json's id.
+MELEE_SHIPS = ["androsyn", "arilou", "chenjesu", "chmmr", "druuge", "human", "ilwrath", "blackurq", "melnorme",
+               "mmrnmhrm", "mycon", "orz", "pkunk", "shofixti", "slylandr", "spathi", "supox", "syreen", "thradd",
+               "umgah", "urquan", "utwig", "vux", "yehat", "zoqfot"]
+MELEE_SLOTS, MELEE_EMPTY = 14, 255
+# A pick's try: a slot, or the "?".
+RANDOM_SHIP = -1
+
+
+def melee_battle_line(scenario):
+    """A melee battle as the melee battle program reads it (battle.c)."""
+    parts = [scenario["name"], scenario["seed"], 1 if scenario.get("zoom", "smooth") == "smooth" else 0]
+    parts += [AI_RATINGS.index(c) if c else 0 for c in scenario["control"]]
+    for fleet in scenario["fleets"]:
+        if len(fleet) > MELEE_SLOTS:
+            raise RuntimeError(f"{scenario['name']}: a fleet of {len(fleet)} slots")
+        slots = [MELEE_SHIPS.index(ship) if ship else MELEE_EMPTY for ship in fleet]
+        parts += slots + [MELEE_EMPTY] * (MELEE_SLOTS - len(slots))
+    for picks in scenario.get("picks", [[], []]):
+        parts.append(len(picks))
+        for tries in picks:
+            parts += [len(tries), *tries]
+    parts.append(len(scenario["steps"]))
+    for step in scenario["steps"]:
+        parts += list(step)
+    return " ".join(str(p) for p in parts)
+
+
+class MeleeBattleProgram(BattleProgram):
+    """The melee battle program (battle.c built with RECORD_MELEE)."""
+
+    def line(self, scenario):
+        return melee_battle_line(scenario)
+
+
+def melee_battle_sheets():
+    """The sheets the melee battle program loads, numbered: every race
+    ship's as race_program_sheets has them, then every planet type's."""
+    ids = [i for i in race_program_sheets(MELEE_SHIPS) if i not in OLD_SCOUT + [OLD_CAPTAIN]
+           and not i.startswith("planet.")]
+    with open(os.path.join(REPO, "data", "planet-types.json")) as f:
+        for t in json.load(f)["planet_types"]:
+            ids += t["battle_sprites"]
+    return list(dict.fromkeys(ids))
+
+
+# How many of a melee battle's first frames are kept whole, and the most
+# frames each battle that must end may take.
+MELEE_FULL, MELEE_FRAMES = 20, 20000
+# How many seeds a melee battle may try (melee_first), and how many of those
+# that show what it's for are weighed for the shortest.
+MELEE_SEEDS, MELEE_CHOICE = 1000, 6
+# The seed each battle was found at (melee_first's search takes minutes): it's
+# looked for from there, and taken if the battle still shows what it's for.
+# Without an entry the search is made afresh.
+MELEE_FOUND = {
+    "standard-1": 20013, "standard-2": 21001, "standard-3": 22007, "standard-4": 23018, "standard-5": 24009,
+    "good-1": 25008, "good-2": 26039, "good-3": 27009, "good-4": 28000, "good-5": 29009, "awesome-1": 30015,
+    "awesome-2": 31021, "awesome-3": 32016, "awesome-4": 33001, "awesome-5": 34009, "pkunk-standard": 40003,
+    "pkunk-good": 40005, "slylandro": 41004, "both-die-vux-first": 42013, "both-die-vux-second": 43009,
+    "draw": 44492, "fourteen": 45005, "picks-bottom": 46002, "picks-top": 47005, "picks-both": 48000,
+}
+# How long the battles in which two ships die together run.
+MELEE_BOTH_FRAMES = 1200
+# The frames a ship is in the battle for at least, to have fought.
+MELEE_FOUGHT_FRAMES = 60
+
+
+def melee_run(program, scenario):
+    """The battle (a program run of its own), or None where UQM's own code
+    crashes: a dead ship's shot, met by an enemy in the very frame its ship's
+    element is cleaned up (cleanup_dead_ship takes its collision_func while
+    ProcessCollisions, which found the two touching, is stepping the elements
+    after it: a call of address 0). melee_crash keeps one."""
+    try:
+        return program.run([scenario], colours=True)[0]
+    except RuntimeError as e:
+        if "crashed" in str(e):
+            return None
+        raise
+
+
+def melee_turns(battle):
+    """Each side's ships as they flew: [[slot, first frame, last frame]...]
+    a side, from its picks."""
+    turns = [[], []]
+    for frame, _, _, _, sides in battle["picks"]:
+        for side, _, slot in sides:
+            if turns[side]:
+                turns[side][-1][2] = frame - 1
+            turns[side].append([slot, frame, len(battle["frames"]) - 1])
+    return turns
+
+
+def melee_fleet_slots(scenario):
+    return [{i for i, ship in enumerate(fleet) if ship} for fleet in scenario["fleets"]]
+
+
+def melee_all_fought(scenario, battle):
+    """Whether the battle ended with every ship of both fleets having flown
+    some while and pressed its weapon."""
+    if not battle["ended"]:
+        return False
+    for side, turns in enumerate(melee_turns(battle)):
+        if {t[0] for t in turns} != melee_fleet_slots(scenario)[side]:
+            return False
+        for _, first, last in turns:
+            keys = [i[side] for i in battle["inputs"][first + 1:last + 1]]
+            if last - first < MELEE_FOUGHT_FRAMES or not any(k > 0 and k & B_WEAPON for k in keys):
+                return False
+    return True
+
+
+def melee_first(program, scenario, seed, wanted, choice=1):
+    """The scenario (or scenario(seed), if it's a function) at the first seed
+    from seed on whose battle is wanted (scenario, battle), or at the
+    shortest of the first choice such."""
+    name = (scenario(seed) if callable(scenario) else scenario)["name"]
+    if name in MELEE_FOUND:
+        seed, choice = MELEE_FOUND[name], 1
+    found = []
+    for k in range(MELEE_SEEDS):
+        s = dict(scenario(seed + k) if callable(scenario) else scenario, seed=seed + k)
+        battle = melee_run(program, s)
+        if battle and wanted(s, battle):
+            found.append((len(battle["frames"]), k, s))
+            if len(found) == choice:
+                break
+    if not found:
+        raise RuntimeError(f"melee battle {name}: no seed of {MELEE_SEEDS} shows what it's for")
+    return min(found, key=lambda f: f[:2])[2]
+
+
+def melee_same_frame(battle):
+    """The frames in which both sides picked, after the start: [[frame, the
+    first side's slot, the second's]...], the sides in the order they picked."""
+    out = []
+    for a, b in zip(battle["picks"], battle["picks"][1:]):
+        if a[0] == b[0] and a[0] > 0:
+            out.append([a[0], a[4][0], b[4][0]])
+    return out
+
+
+def melee_scenarios(program):
+    """The melee battles, each a UQM Super Melee battle from a seed."""
+    import random
+    out = []
+    ended = [(MELEE_FRAMES, 0, 0)]
+    # Every race ship at each rating, fleet against fleet, five battles of
+    # five ships each: three against two (which three changing with each seed
+    # tried), the fleets' slots with gaps.
+    for r, rating in enumerate(AI_RATINGS[1:]):
+        ships = list(MELEE_SHIPS)
+        random.Random(6200 + r).shuffle(ships)
+        for n in range(5):
+            def fives(seed, n=n, ships=ships, rating=rating):
+                five = ships[5 * n + seed % 5:5 * n + 5] + ships[5 * n:5 * n + seed % 5]
+                fleets = [[five[0], None, five[1], five[2]], [None, five[3]] + [None] * 5 + [five[4]]]
+                return dict(name=f"{rating}-{n + 1}", control=[rating, rating],
+                            fleets=fleets[::-1] if n % 2 else fleets, steps=ended, full=MELEE_FULL)
+            out.append(melee_first(program, fives, 20000 + 1000 * (5 * r + n), melee_all_fought, MELEE_CHOICE))
+    # Pkunks at each rating: at Standard the AI lets go of the phoenix
+    # (pkunk_intelligence), so none is reborn, whatever it drew; at Good one
+    # reborn stays in the battle, not crossed out, and its side doesn't pick.
+    for rating, again in (("standard", False), ("good", True)):
+        out.append(melee_first(program, dict(name=f"pkunk-{rating}", control=[rating, rating],
+                                             fleets=[["pkunk", "pkunk", "pkunk"], ["yehat", "spathi"]],
+                                             steps=ended, full=MELEE_FULL),
+                               40000, lambda s, b, again=again: b["ended"] and len(melee_turns(b)[0]) == 3
+                               and any("new_pkunk" in f[F_DRAWS] for f in b["frames"]) == again, MELEE_CHOICE))
+    # The Slylandro's dodging (slylandro_intelligence leaves it the shots to
+    # dodge outside an encounter), against ships that shoot from afar.
+    out.append(melee_first(program, dict(name="slylandro", control=["awesome", "awesome"],
+                                         fleets=[["slylandr", "slylandr"], ["human", "mycon", "druuge"]],
+                                         steps=ended, full=MELEE_FULL),
+                           41000, lambda s, b: b["ended"] and len(melee_turns(b)[1]) == 3, MELEE_CHOICE))
+    # Two ships dying together, both sides picking in one frame (two VUXes
+    # burning each other: a Shofixti's explosion has a winner, whose side
+    # picks later), always the bottom's first (its element is the first in
+    # the list): a VUX picked first finds no enemy to warp in beside, one
+    # picked second does (vux_preprocess, TrackShip).
+    for k, (name, want) in enumerate((("both-die-vux-first", ("vux", "human")),
+                                      ("both-die-vux-second", ("human", "vux")))):
+        def picked(s, b, want=want):
+            return any((s["fleets"][a[0]][a[2]], s["fleets"][c[0]][c[2]]) == want for _, a, c in melee_same_frame(b))
+        out.append(melee_first(program, dict(name=name, control=["awesome", "awesome"],
+                                             fleets=[["vux", "vux", "vux", "human"]] * 2,
+                                             steps=[(MELEE_BOTH_FRAMES, 0, 0)], full=MELEE_FULL),
+                               42000 + 1000 * k, picked))
+    # Both sides' last ships dying: no ship left on either.
+    out.append(melee_first(program, dict(name="draw", control=["good", "good"],
+                                         fleets=[["shofixti", "umgah"], ["shofixti"]], steps=ended, full=MELEE_FULL),
+                           44000, lambda s, b: b["ended"] and not b["over"][0][1] and not b["over"][1][1],
+                           MELEE_CHOICE))
+    # A fleet of fourteen played out, against fourteen.
+    out.append(melee_first(program, dict(name="fourteen", control=["awesome", "awesome"], fleets=[
+        ["shofixti", "umgah", "zoqfot", "thradd", "arilou", "syreen", "vux", "pkunk", "supox", "ilwrath", "spathi",
+         "human", "slylandr", "melnorme"],
+        ["androsyn", "chenjesu", "chmmr", "druuge", "blackurq", "mmrnmhrm", "mycon", "orz", "urquan", "utwig",
+         "yehat", "syreen", "vux", "human"]], steps=ended, full=MELEE_FULL),
+        45000, lambda s, b: b["ended"] and len(melee_turns(b)[0]) == MELEE_SLOTS, MELEE_CHOICE))
+    # Sides flown by keys at random, picking by their players' tries: an
+    # empty slot refused, then a ship; a crossed-out ship refused, then
+    # another, or the "?"; a random ship.
+    fleet = ["human", None, "syreen", "vux", "spathi", None, None, "ilwrath"]
+    picks = [[1, 0], [0, 3], [RANDOM_SHIP], [0, 3, 13, RANDOM_SHIP]]
+    out.append(melee_first(program, dict(name="picks-bottom", control=[None, "awesome"],
+                                         fleets=[fleet, ["arilou", "orz", "yehat"]], picks=[picks, []],
+                                         steps=random_steps(6201, 4000), full=MELEE_FULL),
+                           46000, lambda s, b: len(melee_turns(b)[0]) >= 4, MELEE_CHOICE))
+    out.append(melee_first(program, dict(name="picks-top", control=["good", None],
+                                         fleets=[["chmmr", "mmrnmhrm", "mycon"], fleet], picks=[[], picks],
+                                         steps=random_steps(6202, 4000), full=MELEE_FULL),
+                           47000, lambda s, b: len(melee_turns(b)[1]) >= 4, MELEE_CHOICE))
+    # Both sides by keys, at the step zoom.
+    out.append(melee_first(program, dict(name="picks-both", control=[None, None], zoom="step",
+                                         fleets=[["shofixti", "shofixti", "thradd", "vux"],
+                                                 ["shofixti", "shofixti", "slylandr", "zoqfot"]],
+                                         picks=[[[0], [0, 3], [RANDOM_SHIP]], [[RANDOM_SHIP], [2, 1, 0]]],
+                                         steps=random_steps(6203, 4000), full=MELEE_FULL),
+                           48000, lambda s, b: len(b["picks"]) >= 3, 3))
+    return out
+
+
+def melee_crash(program):
+    """The battle UQM's own code crashes in (melee_run), up to the frame
+    before it: a battle of Shofixti and others at Good, found by its seed."""
+    ships = MELEE_SHIPS[3::5]
+    for k in range(MELEE_SEEDS):
+        s = dict(name="gone-shot", seed=7000 + k, control=["good", "good"], fleets=[ships[:2], ships[2:]],
+                 steps=[(MELEE_FRAMES, 0, 0)], full=MELEE_FULL)
+        if melee_run(program, s):
+            continue
+        low, high = 1, MELEE_FRAMES   # it runs low frames, and crashes in high
+        while high - low > 1:
+            half = (low + high) // 2
+            if melee_run(program, dict(s, steps=[(half, 0, 0)])):
+                low = half
+            else:
+                high = half
+        return dict(s, steps=[(low, 0, 0)])
+    raise RuntimeError("no melee battle crashes UQM")
+
+
+def melee_warp_ins(battle):
+    """The VUXes' warp-ins drawn (vux_preprocess): how many frames draw them."""
+    return sum("vux_preprocess" in f[F_DRAWS] for f in battle["frames"])
+
+
+def check_melee_battles(scenarios, battles):
+    """That each battle shows what it's for (melee_scenarios)."""
+    by = dict(zip((s["name"] for s in scenarios), zip(scenarios, battles)))
+
+    def need(ok, name, what):
+        if not ok:
+            raise RuntimeError(f"battle-melee {name}: {what}")
+
+    fought = {rating: set() for rating in AI_RATINGS[1:]}
+    for name, (scenario, battle) in by.items():
+        costs = [{f[0]: f[2] for f in fleet} for fleet in battle["fleets"]]
+        need([set(c) for c in costs] == melee_fleet_slots(scenario), name, "a fleet isn't its slots' ships")
+        for fleet in battle["fleets"]:
+            named = [(f[1], f[3]) for f in fleet]
+            need(len(named) == len(set(named)), name, "two ships of a race with one captain's name")
+        flown = [[], []]
+        for i, (frame, draws, _, _, sides) in enumerate(battle["picks"]):
+            need(i > 0 or sorted(s[0] for s in sides) == [0, 1], name, "not both sides at the start")
+            for side, tries, taken in sides:
+                # Every ship it has flown is dead by the time it picks.
+                left = set(costs[side]) - set(flown[side])
+                need(taken in left, name, "a ship crossed out picked")
+                need(draws[side] < len(left), name, "a draw past the ships left")
+                need(taken == (sorted(left)[draws[side]] if tries[-1] == RANDOM_SHIP else tries[-1]), name,
+                     "another ship than the one picked")
+                need(RANDOM_SHIP not in tries[:-1] and not left & set(tries[:-1]), name,
+                     "a pick refused that could be made")
+            for side, _, taken in sides:
+                flown[side].append(taken)
+        by_side = melee_turns(battle)
+        need(battle["ended"] == any(not left for _, left in battle["over"]), name, "its end isn't a side's last ship's")
+        for side, (value, left) in enumerate(battle["over"]):
+            need(value == sum(costs[side][k] for k in left), name, "a side's value isn't its ships' left")
+        rating = name.split("-")[0]
+        if name.count("-") == 1 and rating in fought and scenario["control"] == [rating, rating]:
+            need(melee_all_fought(scenario, battle), name, "a ship didn't fight")
+            fought[rating] |= {ship for fleet in scenario["fleets"] for ship in fleet if ship}
+        for turns, fleet in zip(by_side, scenario["fleets"]):
+            for slot, first, _ in turns:
+                if fleet[slot] == "syreen":
+                    side = 0 if turns is by_side[0] else 1
+                    crew = [s for s in battle["frames"][first][F_SHIPS][side] if s][0][0]
+                    need(crew == 12, name, f"a Syreen with {crew} crew")
+    for rating, ships in fought.items():
+        need(ships == set(MELEE_SHIPS), rating, f"no {sorted(set(MELEE_SHIPS) - ships)} fought")
+
+    def reborn(name):
+        return any("new_pkunk" in f[F_DRAWS] for f in by[name][1]["frames"])
+    need(not reborn("pkunk-standard"), "pkunk-standard", "a Pkunk was reborn at Standard")
+    need(reborn("pkunk-good"), "pkunk-good", "no Pkunk was reborn at Good")
+    for name, warps in (("both-die-vux-first", False), ("both-die-vux-second", True)):
+        frame = [f for f, *_ in melee_same_frame(by[name][1])]
+        need(frame, name, "no two ships cleared away in one frame")
+        need(any(("vux_preprocess" in by[name][1]["frames"][f][F_DRAWS]) == warps for f in frame), name, "the VUX's warp-in")
+    need(melee_warp_ins(by["both-die-vux-second"][1]) > 0, "both-die-vux-second", "no VUX warped in")
+    need([o for o in by["draw"][1]["over"]] == [[0, []], [0, []]], "draw", "a side has ships left")
+    need(len(melee_turns(by["fourteen"][1])[0]) == MELEE_SLOTS, "fourteen", "the fleet wasn't played out")
+    tries = [t for name in ("picks-bottom", "picks-top") for p in by[name][1]["picks"] for s in p[4]
+             for t in [(s[0], s[1])] if by[name][0]["control"][s[0]] is None]
+    need(any(1 in t for _, t in tries), "picks", "no empty slot refused")
+    need(any(0 in t and len(t) > 1 and t.index(0) < len(t) - 1 for _, t in tries), "picks", "no ship crossed out refused")
+    need(any(t == [RANDOM_SHIP] for _, t in tries), "picks", "no random ship asked for")
+
+
+def record_battle_melee(uqm, melee_exe, strings_exe, images_exe, package):
+    """Super Melee's battles (stage 6d item 2) in UQM's own battle engine and
+    melee (battle.c with battle_melee.c: StartMelee, pickmele.c)."""
+    ids = melee_battle_sheets()
+    with tempfile.TemporaryDirectory() as tmp:
+        masks, hashes = write_masks(strings_exe, images_exe, package, tmp, list(enumerate(ids)))
+        sheets_file = os.path.join(tmp, "sheets.txt")
+        with open(sheets_file, "w") as f:
+            for i, key in enumerate(ids):
+                f.write(f"{i} {key} {len(hashes[key])}\n")
+        program = MeleeBattleProgram(melee_exe, sheets_file, masks, ids=ids,
+                                     sounds=pkunk_sound_count(strings_exe, package))
+        scenarios = melee_scenarios(program)
+        battles = run_race_battles(program, scenarios)
+        if run_race_battles(program, scenarios) != battles:
+            raise RuntimeError("battle-melee: recorded twice, they differ")
+        check_melee_battles(scenarios, battles)
+        crash = melee_crash(program)
+        battles += run_race_battles(program, [crash])
+        scenarios.append(crash)
+    out = []
+    for scenario, battle in zip(scenarios, battles):
+        full = scenario["full"]
+        frames = [f if i <= full else f[:F_SHIPS] + [len(f[F_ELEMENTS]), battle_frame_hash(f)]
+                  for i, f in enumerate(battle["frames"])]
+        inputs = {k: v for k, v in scenario.items() if k not in ("name", "full")}
+        out.append({"name": scenario["name"], "input": inputs, "full": full, "ended": battle["ended"],
+                    "planet": battle["planet"], "fleets": battle["fleets"], "picks": battle["picks"],
+                    "stars": battle["stars"], "inputs": battle["inputs"], "frames": frames,
+                    "crew_floating": battle["crew_floating"], "over": battle["over"],
+                    "sounds": battle["sounds"], "ditties": battle["ditties"], "stops": battle["stops"]})
+    data = header(uqm, ["tools/extract/golden/battle.c", "tools/extract/golden/battle_stubs.c",
+                        "tools/extract/golden/battle_melee.c", "tools/extract/golden/battle_melee.h"]
+                  + [f"src/{f}" for f in sorted(set(BATTLE_LINK + BATTLE_MELEE_LINK + BATTLE_MELEE_INCLUDED
+                                                    + BATTLE_SOUND_LINK))]
+                  + ["src/uqm/battle.c", "src/uqm/galaxy.c", "src/libs/math/random.c"], [
+        "Super Melee's battles (stage 6d item 2) in UQM 0.8.0's own code: "
+        "melee.c's StartMelee builds both fleets (pickmele.c's "
+        "FillPickMeleeFrame, build.c's Build and NameCaptain), draws the "
+        "planet and runs battle.c's Battle with SUPER_MELEE, pickmele.c "
+        "asking for each ship (GetInitialMeleeStarShips, GetNextMeleeStarShip), "
+        "in the battle engine battle-races-*.json are recorded with "
+        "(tools/extract/golden/battle.c built with RECORD_MELEE; see their "
+        "notes for the engine, the sheets, the masks and the frames). The "
+        "default build's player order (NETPLAY, no network side: "
+        "GetPlayerOrder), the top side, player 1, first. Side 0 is the setup "
+        "screen's bottom side, side 1 its top.",
+        "Every ship at each rating (standard-N, good-N, awesome-N, five ships "
+        "a battle, both sides the computer's, each played until a side has "
+        "none left with every ship having fought); pkunk-standard, whose "
+        "AI lets its phoenix go, and pkunk-good, reborn; slylandro; two VUXes "
+        "dying together, both sides picking in one frame (both-die-vux-first, "
+        "a VUX picked before the other side has a ship, both-die-vux-second, "
+        "after); draw, neither side with a ship left; fourteen, a fleet of 14 "
+        "played out; picks-*, sides flown by keys whose picks are scripted, "
+        "with an empty slot and a ship crossed out refused and the \"?\"; "
+        "gone-shot, up to the frame before the one UQM's own code crashes in "
+        "(process.c's ProcessCollisions calls the collision_func of a dead "
+        "ship's shot cleanup_dead_ship has just cleared). Recorded twice, "
+        "they're the same, and check_melee_battles refuses one that doesn't "
+        "show what it's for.",
+        "input: seed (TFB_SeedRandom's, before StartMelee: a battle's every "
+        "draw is from it), control (each side's: null the steps' keys, or the "
+        "computer's rating), fleets (each side's slots, a ship's id in "
+        "data/ships.json or null; the rest of the 14 empty), picks (each "
+        "keys' side's tries for each of its picks: a slot, or -1, the \"?\"; "
+        "with none left, the \"?\"), steps ([frames, side 0's keys, side "
+        "1's]), zoom (smooth unless said).",
+        "planet: the planet's type. fleets: each side's ships, [slot, "
+        "SpeciesID, cost, captains_name_index]. picks: [the frame it's made "
+        "in (0 before the first), [each side's random ship, of those it has "
+        "left], [each side's fleet's value], UQM's ticks (840 a second) it "
+        "took, [[side, its tries, the slot it took]...]]. over: each side's "
+        "value and slots not crossed out, at the end. frames (their ships in "
+        "the fleet's order), inputs and crew_floating: as battle-ai.json's, "
+        "the first full frames whole, the rest hashed (battle_frame_hash); "
+        "frame 0's draws are StartMelee's too. sounds, ditties and stops: as "
+        "battle.json's (the pick screen's own sounds aren't kept).",
+    ])
+    data["sheets"] = ids
+    data["battles"] = out
+    return data
 
 
 # ---- The Sa-Matra (endgame item 3) ----
@@ -14530,6 +14941,12 @@ def main():
         battle_draw = os.path.join(build_dir, "battledraw")
         build(uqm, os.path.join(HERE, "golden", "battle.c"), BATTLE_LINK + SAMATRA_LINK + BATTLE_SOUND_LINK,
               battle_draw, extra=[BATTLE_STUBS], defines=["RECORD_DRAW"])
+        battle_melee = os.path.join(build_dir, "battlemelee")
+        if args.content:
+            build(uqm, os.path.join(HERE, "golden", "battle.c"),
+                  [f for f in BATTLE_LINK if f not in BATTLE_MELEE_INCLUDED] + SAMATRA_LINK + BATTLE_SOUND_LINK
+                  + BATTLE_MELEE_LINK, battle_melee, extra=[BATTLE_STUBS, BATTLE_MELEE_PROGRAM],
+                  libs=["-Wl,--wrap=load_gravity_well"], defines=["RECORD_MELEE"])
         music = os.path.join(build_dir, "music")
         build(uqm, os.path.join(HERE, "golden", "music.c"), MUSIC_LINK, music, libs=["-lm"])
         speech = os.path.join(build_dir, "speech")
@@ -14607,6 +15024,7 @@ def main():
                      ("battle-races-draw", lambda: record_battle_races_draw(uqm, battle_draw, strings, images,
                                                                             args.content)),
                      ("battle-samatra", lambda: record_battle_samatra(uqm, battle, strings, images, args.content)),
+                     ("battle-melee", lambda: record_battle_melee(uqm, battle_melee, strings, images, args.content)),
                      ("lander-pickups", lambda: record_lander_pickups(uqm, lander, strings, images, args.content)),
                      ("lander-creatures", lambda: record_lander_creatures(uqm, lander, strings, images, args.content)),
                      ("lander-hazards", lambda: record_lander_hazards(uqm, lander, strings, images, args.content)),

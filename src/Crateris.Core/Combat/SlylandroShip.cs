@@ -23,8 +23,8 @@ namespace Crateris.Core.Combat;
 /// (<see cref="Battle.TrackShip"/>) for half its wait; its special
 /// harvests the asteroids near it into energy, its only energy.
 /// <para>
-/// Its AI never dodges shots (the encounter's rule), fires at a ship
-/// within 14 frames, and harvests an asteroid as near.
+/// Its AI dodges shots only in Super Melee, never in an encounter; it fires
+/// at a ship within 14 frames, and harvests an asteroid as near.
 /// </para>
 /// </summary>
 public sealed class SlylandroShip : IShipCode
@@ -158,15 +158,16 @@ public sealed class SlylandroShip : IShipCode
         return laser;
     }
 
-    // slylandro_intelligence: no dodging shots (in an encounter, as every
-    // battle here is); out of energy and with its special ready, and no
+    // slylandro_intelligence: no dodging shots in an encounter (only in
+    // Super Melee); out of energy and with its special ready, and no
     // planet near, it looks only at the enemy ship and the first empty
     // concern (asteroids). An enemy ship pursued within 6 frames is
     // enticed instead. It fires at an enemy ship within 14 frames, and,
     // short of energy, harvests an asteroid within 14.
     private static void Intelligence(Battle battle, Element ship, EvaluateDesc[] concerns, int concernCounter)
     {
-        concerns[Battle.EnemyWeaponIndex].Object = null;   // no dodging in the role-playing game
+        if (!battle.Melee)
+            concerns[Battle.EnemyWeaponIndex].Object = null;   // no dodging in the role-playing game
 
         var starShip = ship.Parent!;
         var rd = starShip.RaceDesc!;

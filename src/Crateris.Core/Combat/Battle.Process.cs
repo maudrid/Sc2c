@@ -495,15 +495,19 @@ public sealed partial class Battle
                     stateFlags = e.StateFlags;
                     testStateFlags = test.StateFlags;
 
+                    // A dead ship's shot has no collision_func if the ship's element was cleaned up
+                    // (cleanup_dead_ship) since the two were found touching, as the elements after them were
+                    // stepped (ProcessCollisions above): UQM calls it all the same, and crashes. Here only
+                    // the other's is called.
                     if ((testStateFlags & ElementFlags.PlayerShip) != 0)
                     {
-                        test.CollisionFunc!(test, testSavePt, e, savePt);
-                        e.CollisionFunc!(e, savePt, test, testSavePt);
+                        test.CollisionFunc?.Invoke(test, testSavePt, e, savePt);
+                        e.CollisionFunc?.Invoke(e, savePt, test, testSavePt);
                     }
                     else
                     {
-                        e.CollisionFunc!(e, savePt, test, testSavePt);
-                        test.CollisionFunc!(test, testSavePt, e, savePt);
+                        e.CollisionFunc?.Invoke(e, savePt, test, testSavePt);
+                        test.CollisionFunc?.Invoke(test, testSavePt, e, savePt);
                     }
 
                     if ((test.StateFlags & ElementFlags.Collision) != 0 && (testStateFlags & ElementFlags.Collision) == 0)

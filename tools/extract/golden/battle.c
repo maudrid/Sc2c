@@ -147,6 +147,35 @@
  * its queue's order, after Battle's UninitShips gave the floating crew to
  * the ships left and recorded each ship's crew (a ship never picked keeps
  * the crew it came with).
+ *
+ * The melee build (-DRECORD_MELEE, stage 6d item 2) records a Super Melee
+ * battle instead (SUPER_MELEE): UQM's own StartMelee (melee.c) builds both
+ * fleets (pickmele.c's FillPickMeleeFrame, build.c), draws the planet's
+ * type (cons_res.c's load_gravity_well) and runs Battle, its ships picked
+ * by pickmele.c (from ship.c's GetInitialStarShips and pickship.c's
+ * GetEncounterStarShip) through UQM's own handlers: selectShipHuman, whose
+ * keys come from the picks given, or selectShipComputer (battle_melee.c,
+ * which sets the default build's player order, the top side first). SHEETS
+ * then has every race ship's sheets and every planet type's. Its input,
+ * a battle a line:
+ *   name seed scale  control0 control1  fleet0 (14 ships) fleet1 (14)
+ *   npicks0 (ntries try...)... npicks1 (ntries try...)...
+ *   nsteps (frames keys0 keys1)...
+ * Side 0 is player 0, the bottom's (the melee setup's team 1), side 1 the
+ * top's (team 0). A ship is its number in meleeship.h's order, 255 an empty
+ * slot. control as above, but the computer's for either side
+ * (COMPUTER_CONTROL at the rating). A pick of a side flown by keys is what
+ * its player tries in turn, each a slot (0 to 13) or -1, the "?" of a
+ * random ship, until UQM takes one (an empty or crossed out slot is
+ * refused); without picks left, "?".
+ * Output: as above, without crew_enlisted, bomb_carrier and freed (a melee
+ * keeps no crew), with "planet", the type's number; "fleets", each
+ * side's STARSHIPs as FillPickMeleeFrame made them, [index, SpeciesID,
+ * ship_cost, captains_name_index]; "picks", each [the frame it's made in (0:
+ * before the first), [each side's randomIndex], [each side's fleet's value
+ * then], the clock's ticks it took, [each side picking, [side, its tries,
+ * the taken ship's index]]]; and "over", each side as MeleeGameOver shows
+ * it, [the value left, [the indices of the ships not crossed out]].
  */
 
 #include "uqm/battle.c"
@@ -190,6 +219,9 @@ CONTEXT SpaceContext = (CONTEXT) space_context;
 CONTEXT ScreenContext = (CONTEXT) screen_context;
 FRAME Screen;
 FONT StarConFont, TinyFont, MicroFont;
+#ifdef RECORD_MELEE
+extern   /* cons_res.c's, linked in the melee build */
+#endif
 FRAME planet[NUM_VIEWS];
 unsigned char _GraphicsStatusFlags = 1 << 2;   /* ContextActive () */
 
@@ -330,6 +362,10 @@ PlaySoundEffect (SOUND S, COUNT Channel, SoundPosition Pos, void *PositionalObje
 {
 	int bank, index;
 	(void) Channel; (void) Priority;
+#ifdef RECORD_MELEE
+	if (S == 0)
+		return;   /* a pick's menu sound (PlayMenuSound), whose bank isn't loaded */
+#endif
 	if (!sound_of (S, &bank, &index))
 	{
 		fprintf (stderr, "a sound played that isn't a bank's\n");
@@ -1000,21 +1036,35 @@ static const struct
 {
 	const char *id;
 	RACE_DESC *(*init) (void);
+	SPECIES_ID species;   /* for the melee build, which asks by it */
 } races[] = {
-	{ "androsyn", init_androsynth }, { "arilou", init_arilou },
-	{ "blackurq", init_black_urquan }, { "chenjesu", init_chenjesu },
-	{ "chmmr", init_chmmr }, { "druuge", init_druuge },
-	{ "human", init_human }, { "ilwrath", init_ilwrath },
-	{ "melnorme", init_melnorme }, { "mmrnmhrm", init_mmrnmhrm },
-	{ "mycon", init_mycon }, { "orz", init_orz }, { "pkunk", init_pkunk },
-	{ "shofixti", init_shofixti }, { "slylandr", init_slylandro },
-	{ "spathi", init_spathi }, { "supox", init_supox },
-	{ "syreen", init_syreen }, { "thradd", init_thraddash },
-	{ "umgah", init_umgah }, { "urquan", init_urquan },
-	{ "utwig", init_utwig }, { "vux", init_vux }, { "yehat", init_yehat },
-	{ "zoqfot", init_zoqfotpik },
+	{ "androsyn", init_androsynth, ANDROSYNTH_ID },
+	{ "arilou", init_arilou, ARILOU_ID },
+	{ "blackurq", init_black_urquan, KOHR_AH_ID },
+	{ "chenjesu", init_chenjesu, CHENJESU_ID },
+	{ "chmmr", init_chmmr, CHMMR_ID },
+	{ "druuge", init_druuge, DRUUGE_ID },
+	{ "human", init_human, EARTHLING_ID },
+	{ "ilwrath", init_ilwrath, ILWRATH_ID },
+	{ "melnorme", init_melnorme, MELNORME_ID },
+	{ "mmrnmhrm", init_mmrnmhrm, MMRNMHRM_ID },
+	{ "mycon", init_mycon, MYCON_ID },
+	{ "orz", init_orz, ORZ_ID },
+	{ "pkunk", init_pkunk, PKUNK_ID },
+	{ "shofixti", init_shofixti, SHOFIXTI_ID },
+	{ "slylandr", init_slylandro, SLYLANDRO_ID },
+	{ "spathi", init_spathi, SPATHI_ID },
+	{ "supox", init_supox, SUPOX_ID },
+	{ "syreen", init_syreen, SYREEN_ID },
+	{ "thradd", init_thraddash, THRADDASH_ID },
+	{ "umgah", init_umgah, UMGAH_ID },
+	{ "urquan", init_urquan, UR_QUAN_ID },
+	{ "utwig", init_utwig, UTWIG_ID },
+	{ "vux", init_vux, VUX_ID },
+	{ "yehat", init_yehat, YEHAT_ID },
+	{ "zoqfot", init_zoqfotpik, ZOQFOTPIK_ID },
 	/* The Sa-Matra (endgame item 3), only in the last battle ("last"). */
-	{ "lastbat", init_samatra },
+	{ "lastbat", init_samatra, SA_MATRA_ID },
 };
 #define NUM_RACES ((int) (sizeof races / sizeof races[0]))
 
@@ -1077,13 +1127,25 @@ RACE_DESC *
 load_ship (SPECIES_ID SpeciesID, BOOLEAN LoadBattleData)
 {
 	int side = SpeciesID == SIS_SHIP_ID ? 0 : 1;
+	int race = ship_race[side];
 	RACE_DESC *rd = malloc (sizeof *rd);
 	(void) LoadBattleData;
+#ifdef RECORD_MELEE
+	/* A fleet of any ships: the one asked for. */
+	for (race = 0; races[race].species != SpeciesID; )
+		if (++race == NUM_RACES)
+		{
+			fprintf (stderr, "no ship of species %d\n", (int) SpeciesID);
+			exit (1);
+		}
+	side = 1;
+	ship_kind[side] = K_RACE;
+#endif
 	if (ship_kind[side] == K_TEST)
 		*rd = test_ships[side].desc;
 	else if (ship_kind[side] == K_RACE)
 	{
-		*rd = *races[ship_race[side]].init ();
+		*rd = *races[race].init ();
 		bind_animation (rd->ship_data.ship, rd->ship_data.ship_rsc);
 		bind_animation (rd->ship_data.weapon, rd->ship_data.weapon_rsc);
 		bind_animation (rd->ship_data.special, rd->ship_data.special_rsc);
@@ -1130,6 +1192,7 @@ free_ship (RACE_DESC *RaceDescPtr, BOOLEAN FreeIconData, BOOLEAN FreeBattleData)
 	free (RaceDescPtr);
 }
 
+#ifndef RECORD_MELEE   /* pickship.c's own in the melee build */
 /* pickship.c's GetEncounterStarShip: here the side's first ship still able
  * to fight, in its queue's order. UQM's player picks from a menu, and the
  * computer takes the ship after the last; the port's choice is item 6's. */
@@ -1147,6 +1210,7 @@ GetEncounterStarShip (STARSHIP *LastStarShipPtr, COUNT which_side)
 	}
 	return 0;
 }
+#endif
 
 BOOLEAN FleetIsInfinite (COUNT playerNr) { (void) playerNr; return FALSE; }
 void UpdateShipFragCrew (STARSHIP *s) { (void) s; }
@@ -1339,6 +1403,10 @@ side_ship (int side)
 	exit (1);
 }
 
+#ifdef RECORD_MELEE
+static int melee_started;   /* whether its first frame is recorded */
+#endif
+
 /* battle.c's one DoInput: DoBattle until it stops or the steps run out. */
 static int ended;
 
@@ -1378,6 +1446,9 @@ DoInput (void *pInputState, BOOLEAN resetInput)
 	 * StopSound) and the setup's aren't. */
 	num_frame_sounds = num_frame_ditties = num_frame_stops = 0;
 	battle_over = num_end_stops = 0;
+#ifdef RECORD_MELEE
+	melee_started = 1;
+#endif
 	record (1);
 	for (frame_no = 0; frame_no < total_frames; ++frame_no)
 	{
@@ -1429,7 +1500,9 @@ DoInput (void *pInputState, BOOLEAN resetInput)
 /* ---- A battle ---- */
 
 static DWORD battle_seed;
+#ifndef RECORD_MELEE   /* the melee build's clock runs as a pick sleeps (battle_melee.c) */
 TimeCount GetTimeCounter (void) { return battle_seed; }
+#endif
 
 static int
 read_ship (int side)
@@ -1654,6 +1727,117 @@ bad_input (const char *name, const char *what)
 	return 1;
 }
 
+#ifdef RECORD_MELEE
+/* ---- A Super Melee battle ---- */
+
+#include "battle_melee.h"
+
+static BattleInputHandlers human_handlers = {
+	(BattleFrameInputFunction) side_input, (SelectShipFunction) selectShipHuman, NULL, NULL,
+};
+static BattleInputHandlers computer_handlers = {
+	(BattleFrameInputFunction) side_input, (SelectShipFunction) selectShipComputer, NULL, NULL,
+};
+
+int
+melee_frame (void)
+{	/* the frame the pick is made in: 0 before the first */
+	return melee_started ? frame_no + 1 : 0;
+}
+
+static void
+melee_fight (const char *name, int scale, int fleets[NUM_SIDES][MELEE_FLEET_SIZE])
+{
+	int i;
+
+	memset (&GlobData, 0, sizeof GlobData);
+	GLOBAL (DisplayArray) = DisplayArray;
+	GLOBAL (CurrentActivity) = SUPER_MELEE;
+	optMeleeScale = scale ? TFB_SCALE_TRILINEAR : TFB_SCALE_STEP;
+	optStereoSFX = TRUE;   /* as fight has it */
+	GameSounds = sound_bank ("sounds.battle");
+	InitStatusOffsets ();
+	ResetWinnerStarShip ();   /* Battle's own with the network melee built in */
+	SpaceOrg.x = SpaceOrg.y = 0;
+	memset (DisplayArray, 0, sizeof DisplayArray);
+	for (i = 0; i < NUM_SIDES; ++i)
+	{
+		InitQueue (&race_q[i], MAX_SHIPS_PER_SIDE, sizeof (STARSHIP));   /* setup.c's */
+		inputs[i].handlers = side_control[i] ? &computer_handlers : &human_handlers;
+		inputs[i].playerNr = i;
+		PlayerInput[i] = &inputs[i];
+		PlayerControl[i] = side_control[i]
+				? COMPUTER_CONTROL | (STANDARD_RATING << (side_control[i] - 1))
+				: HUMAN_CONTROL | STANDARD_RATING;
+		frame_input[i] = -1;
+	}
+	ended = 0;
+	crew_floating = 0;
+	num_draws = 0;
+	frame_scroll_x = frame_scroll_y = 0;
+	frame_view = -1;
+	printf ("{\"name\": \"%s\", \"stars\": ", name);
+	/* StartMeleeButtonPressed: SeedRandomNumbers, then StartMelee. */
+	TFB_SeedRandom (battle_seed);
+	melee_start (fleets);
+	printf ("\n], \"ended\": %s, \"crew_floating\": %d, \"end_stops\": [",
+			ended ? "true" : "false", crew_floating);
+	for (i = 0; i < num_end_stops; ++i)
+		printf ("%s%d", i ? ", " : "", end_stops[i]);
+	battle_over = 0;
+	printf ("], ");
+	melee_report ();
+	printf ("}\n");
+	for (i = 0; i < NUM_SIDES; ++i)
+		UninitQueue (&race_q[i]);
+	fflush (stdout);
+}
+
+/* The melee build's battles, a line each; load_sheets done. */
+static int
+melee_battles (void)
+{
+	char name[64];
+	unsigned long s;
+	int scale, n, i, k;
+
+	melee_init ();
+	while (scanf ("%63s %lu %d %d %d", name, &s, &scale, &side_control[0],
+			&side_control[1]) == 5)
+	{
+		int fleets[NUM_SIDES][MELEE_FLEET_SIZE];
+
+		for (i = 0; i < NUM_SIDES; ++i)
+		{
+			if (side_control[i] < 0 || side_control[i] > 3)
+				return bad_input (name, "a side's control");
+			for (k = 0; k < MELEE_FLEET_SIZE; ++k)
+				if (scanf ("%d", &fleets[i][k]) != 1
+						|| (fleets[i][k] != MELEE_NONE && (fleets[i][k] < 0
+						|| fleets[i][k] >= NUM_MELEE_SHIPS)))
+					return bad_input (name, "a fleet");
+		}
+		if (!melee_read_picks ())
+			return bad_input (name, "the picks");
+		if (scanf ("%d", &n) != 1 || n < 0 || n > MAX_STEPS)
+			return bad_input (name, "the steps' count (at most MAX_STEPS)");
+		num_steps = n;
+		total_frames = 0;
+		for (i = 0; i < n; ++i)
+		{
+			if (scanf ("%d %d %d", &step_frames[i], &step_keys[i][0],
+					&step_keys[i][1]) != 3)
+				return bad_input (name, "a step");
+			total_frames += step_frames[i];
+		}
+		battle_seed = s;
+		melee_started = 0;
+		melee_fight (name, scale, fleets);
+	}
+	return 0;
+}
+#endif
+
 int
 main (int argc, char *argv[])
 {
@@ -1670,6 +1854,9 @@ main (int argc, char *argv[])
 	if (argc > 3)
 		ship_sound_count = atoi (argv[3]);
 	InitQueue (&disp_q, MAX_DISPLAY_ELEMENTS, sizeof (ELEMENT));
+#ifdef RECORD_MELEE
+	return melee_battles ();
+#endif
 	while (scanf ("%63s %lu %d %d %d %d %d", name, &s, &scale, &runaway,
 			&p[0], &p[1], &p[2]) == 7)
 	{

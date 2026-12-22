@@ -231,7 +231,7 @@ public partial class RaceShipCoopTests
         var wrapped = new SortedSet<string>();
         int sounds = 0, ditties = 0;
         foreach (string file in new[] { "battle", "battle-ships", "battle-ai", "battle-races-1", "battle-races-2",
-                     "battle-races-3", "battle-samatra" })
+                     "battle-races-3", "battle-samatra", "battle-melee" })
         {
             foreach (var b in Golden.Load(file).GetProperty("battles").EnumerateArray())
             {
