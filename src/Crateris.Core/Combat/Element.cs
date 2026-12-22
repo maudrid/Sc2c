@@ -297,6 +297,25 @@ public sealed class Element
     public short LineStartX, LineStartY;
 
     /// <summary>
+    /// The point of its display primitive as PostProcessQueue last set it
+    /// (UQM's Object.Point; a line's Line.first, its start, in the same
+    /// place of the primitive's union), in world units: a line's place
+    /// before the frame's PostProcess, anything else's after, in the
+    /// frame's moved coordinates; as it was in a frame that didn't set it
+    /// (the view still and the element neither appearing nor changing).
+    /// What a sound placed at it is placed at (CalcSoundPosition).
+    /// Kept by AllocElement, as the primitive is; copied with the element.
+    /// </summary>
+    public short PrimPointX, PrimPointY;
+
+    /// <summary>
+    /// <see cref="PrimPointX"/> as UQM's display list holds it and
+    /// CalcSoundPosition gives it: display pixels at the frame's zoom
+    /// (CalcDisplayCoord), less half the space window.
+    /// </summary>
+    public short PanX, PanY;
+
+    /// <summary>
     /// The pass of <see cref="Battle"/>'s PostProcessQueue that last put it in
     /// the display list (InsertPrim; -1 none): an element added after the
     /// queue went past its place (the Chmmr's tractor beam's shadows, put
@@ -357,6 +376,10 @@ public sealed class Element
         Velocity = src.Velocity;
         Prim = src.Prim;
         PrimColor = src.PrimColor;
+        PrimPointX = src.PrimPointX;
+        PrimPointY = src.PrimPointY;
+        PanX = src.PanX;
+        PanY = src.PanY;
         Current = src.Current;
         Next = src.Next;
         Parent = src.Parent;

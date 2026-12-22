@@ -97,11 +97,15 @@ public sealed partial class Battle
     // over. UQM first waits for the victory ditty to end (readyForBattleEnd);
     // the port never does (stage 6c's question 29: the ditty plays on over
     // the pick), the dead ship's element having waited UQM's 72 frames
-    // (MIN_DITTY_FRAME_COUNT) with a ditty playing.
+    // (MIN_DITTY_FRAME_COUNT) with a ditty playing. Every sound playing
+    // stops as the pick starts (StopSound, SoundStops); UQM's StopDitty and
+    // StopMusic aren't the battle's (the ditty plays on, the music only
+    // lowered under it: questions 29 and 30).
     private void NewShip(Element deadShip)
     {
         var dead = deadShip.Parent!;
         _winner = null;
+        StopSound();
         deadShip.Parent = null;
         dead.RaceDesc!.Uninit?.Invoke(dead.RaceDesc);   // free_ship
         dead.RaceDesc = null;

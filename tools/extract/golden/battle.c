@@ -205,8 +205,10 @@ void HFree (void *p) { free (p); }
  * RemoveSoundsForObject, which RemoveElement calls with positional sound
  * on, as fight sets it). What it hands the sound library is recorded:
  * each PlaySoundEffect (a sound played, from FlushSounds or at once: a
- * ship's explosion, the Glory Device) with the element it's placed at,
- * and each PlayMusic of a victory ditty. Nothing plays, so no channel is
+ * ship's explosion, the Glory Device) with the element it's placed at
+ * and the place CalcSoundPosition gave it, each PlayMusic of a victory
+ * ditty, and each StopSound (new_ship's at a pick; the battle's end's
+ * come after the last frame is recorded). Nothing plays, so no channel is
  * ever busy (ChannelPlaying) and readyForBattleEnd never waits
  * (PLRPlaying, battle_stubs.c).
  *
@@ -297,7 +299,8 @@ SetAbsStringTableIndex (STRING table, COUNT index)
 #endif
 }
 
-/* This frame's sounds played and ditties, as record writes them. */
+/* This frame's sounds played, ditties and StopSound calls, as record
+ * writes them. */
 #define MAX_FRAME_SOUNDS 64
 static struct
 {
@@ -305,17 +308,21 @@ static struct
 } frame_sounds[MAX_FRAME_SOUNDS];
 static int num_frame_sounds;
 static int frame_ditties[MAX_FRAME_SOUNDS], num_frame_ditties;
+static int frame_stops[MAX_FRAME_SOUNDS], num_frame_stops;
 
 static int slot_of (HELEMENT h);
 
-/* sfx.c's PlaySoundEffect: the sound and the element it's placed at (its
- * slot and its place, current.location, as it is now; none for a sound
- * not placed: NotPositional, or its element removed before the flush). */
+/* sfx.c's PlaySoundEffect: the sound and the element it's placed at: its
+ * slot and the place PlaySound was given (CalcSoundPosition's: the
+ * point of the element's display primitive, a line's start, less half
+ * the space window, in display pixels at the frame's zoom); none for a
+ * sound not placed (NotPositional, or its element removed before the
+ * flush). */
 void
 PlaySoundEffect (SOUND S, COUNT Channel, SoundPosition Pos, void *PositionalObject, BYTE Priority)
 {
 	int bank, index;
-	(void) Channel; (void) Pos; (void) Priority;
+	(void) Channel; (void) Priority;
 	if (!sound_of (S, &bank, &index))
 	{
 		fprintf (stderr, "a sound played that isn't a bank's\n");
@@ -332,12 +339,25 @@ PlaySoundEffect (SOUND S, COUNT Channel, SoundPosition Pos, void *PositionalObje
 	{
 		ELEMENT *e = PositionalObject;
 		frame_sounds[num_frame_sounds].slot = slot_of ((HELEMENT) e);
-		frame_sounds[num_frame_sounds].x = e->current.location.x;
-		frame_sounds[num_frame_sounds].y = e->current.location.y;
+		frame_sounds[num_frame_sounds].x = Pos.x;
+		frame_sounds[num_frame_sounds].y = Pos.y;
 	}
 	else
 		frame_sounds[num_frame_sounds].slot = 0;
 	++num_frame_sounds;
+}
+
+/* sound.c's StopSound (new_ship's at a pick, UninitShips' at the end):
+ * noted with the number of this frame's sounds played before it. */
+void
+StopSound (void)
+{
+	if (num_frame_stops == MAX_FRAME_SOUNDS)
+	{
+		fprintf (stderr, "too many StopSounds in a frame\n");
+		exit (1);
+	}
+	frame_stops[num_frame_stops++] = num_frame_sounds;
 }
 
 /* settings.c's PlayMusic: a victory ditty noted (the battle's music,
@@ -1279,8 +1299,11 @@ record (int start)
 	printf ("], [");
 	for (i = 0; i < num_frame_ditties; ++i)
 		printf ("%s\"%s\"", i ? ", " : "", ditty_names[frame_ditties[i]]);
+	printf ("], [");
+	for (i = 0; i < num_frame_stops; ++i)
+		printf ("%s%d", i ? ", " : "", frame_stops[i]);
 	printf ("]]");
-	num_frame_sounds = num_frame_ditties = 0;
+	num_frame_sounds = num_frame_ditties = num_frame_stops = 0;
 #ifdef RECORD_DRAW
 	record_drawn ();
 #endif
@@ -1339,6 +1362,9 @@ DoInput (void *pInputState, BOOLEAN resetInput)
 		printf ("%s[%d, %d]", i ? ", " : "", log_star_array[i].x,
 				log_star_array[i].y);
 	printf ("], \"frames\": [");
+	/* No sound is the first frame's: the last battle's end (UninitShips'
+	 * StopSound) and the setup's aren't. */
+	num_frame_sounds = num_frame_ditties = num_frame_stops = 0;
 	record (1);
 	for (frame_no = 0; frame_no < total_frames; ++frame_no)
 	{

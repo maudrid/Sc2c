@@ -48,20 +48,26 @@ public enum BattleSoundEffect
 /// <summary>
 /// A sound the battle played (PlaySound: from the frame's queue as it's
 /// flushed, or at once), with the element UQM places it at, if any, and
-/// that element's place then, in world units as the elements' places are
-/// (<see cref="ElementState.X"/>): for a queued sound the
-/// <c>ProcessSound</c> call's element (not always the one that made the
-/// sound: damage is placed at what was hit, a crew pick-up at the ship
-/// that grabs it) as it is at the flush, or none when that element was
-/// removed before the flush (UQM lets go of it, <c>RemoveSoundsForObject</c>);
-/// for a sound played at once (a ship's explosion, the Glory Device) the
-/// call's element as it is at the call. UQM's sound then follows its element
-/// as it moves, until it's removed (<c>UpdateSoundPositions</c>): the
-/// player's sound does that by the element (stage 6c items 4 and 6).
-/// <see cref="Element"/> is the element as it was then: the list reuses
-/// its elements, so it is the one meant only until the next frame.
+/// the place it's put at, CalcSoundPosition's: the point of the element's
+/// display primitive as the frame's (or for a sound played at once, the
+/// last frame's) PostProcessQueue set it (<see cref="Element.PrimPointX"/>:
+/// a line's start, before its PostProcess, so a laser's sound is at the
+/// gun, not at its tip; anything else's place after its PostProcess). X
+/// and Y are that point in world units, as the elements' places are (what
+/// a player's own view places it by); PanX and PanY are UQM's own, display
+/// pixels from the centre of the host's view at its zoom. For a queued
+/// sound the element is the <c>ProcessSound</c> call's (not always the one
+/// that made the sound: damage is placed at what was hit, a crew pick-up at
+/// the ship that grabs it), or none when that element was removed before
+/// the flush (UQM lets go of it, <c>RemoveSoundsForObject</c>); for a sound
+/// played at once (a ship's explosion, the Glory Device) the call's. UQM's
+/// sound then follows its element as it moves, until it's removed
+/// (<c>UpdateSoundPositions</c>): the player's sound does that by the
+/// element (stage 6c items 4 and 6). <see cref="Element"/> is the element
+/// as it was then: the list reuses its elements, so it is the one meant
+/// only until the next frame.
 /// </summary>
-public readonly record struct BattleSound(SoundRef Sound, Element? Element, short X, short Y)
+public readonly record struct BattleSound(SoundRef Sound, Element? Element, short X, short Y, short PanX, short PanY)
 {
     /// <summary>Whether it's placed at an element (UQM's positional sound; else it plays from the centre).</summary>
     public bool Placed => Element != null;
@@ -83,6 +89,7 @@ public sealed partial class Battle
 
     private readonly List<BattleSound> _sounds = new();
     private readonly List<string> _ditties = new();
+    private readonly List<int> _soundStops = new();
 
     /// <summary>
     /// The sounds the last frame (<see cref="Step(Func{Starship, BattleInput})"/>)
@@ -102,12 +109,28 @@ public sealed partial class Battle
     /// </summary>
     public IReadOnlyList<string> Ditties => _ditties;
 
+    /// <summary>
+    /// Each StopSound the last frame called (new_ship's, as a dead ship's
+    /// side picks its next ship): every sound then playing stops, those of
+    /// the battle (UQM's five channels; the player's, stage 6c item 6), the
+    /// ditty and the music aside. Each is the number of <see cref="Sounds"/>
+    /// played in the frame before it: those after it (the frame's queue,
+    /// flushed at its end) play on. In co-op the pick can come while others
+    /// fight, and their sounds then playing stop as UQM's would
+    /// (<c>differences.md</c> row 121).
+    /// </summary>
+    public IReadOnlyList<int> SoundStops => _soundStops;
+
     // A frame's sounds start afresh (Step).
     private void ClearFrameSounds()
     {
         _sounds.Clear();
         _ditties.Clear();
+        _soundStops.Clear();
     }
+
+    // StopSound: every sound playing stopped.
+    private void StopSound() => _soundStops.Add(_sounds.Count);
 
     /// <summary>A sound of a ship's bank (its RACE_DESC's ship_sounds), or none for a ship without one.</summary>
     internal static SoundRef? ShipSound(RaceDesc rd, int index) =>
@@ -183,14 +206,15 @@ public sealed partial class Battle
 
     /// <summary>
     /// PlaySound: a sound played now (none for a null one), placed at
-    /// <paramref name="at"/> as it is now (CalcSoundPosition), or from the
-    /// centre without one.
+    /// <paramref name="at"/>'s display primitive's point as it is now
+    /// (CalcSoundPosition), or from the centre without one.
     /// </summary>
     internal void PlaySound(SoundRef? sound, Element? at)
     {
         if (sound is not { } s)
             return;
-        _sounds.Add(at == null ? new BattleSound(s, null, 0, 0) : new BattleSound(s, at, at.Current.X, at.Current.Y));
+        _sounds.Add(at == null ? new BattleSound(s, null, 0, 0, 0, 0)
+            : new BattleSound(s, at, at.PrimPointX, at.PrimPointY, at.PanX, at.PanY));
     }
 
     // RemoveSoundsForObject, as RemoveElement calls it with positional sound

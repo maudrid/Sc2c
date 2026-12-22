@@ -104,7 +104,6 @@ long SetRaceAllied () { return 0; }
 long SetTransitionSource () { return 0; }
 long SleepThreadUntil () { return 0; }
 long StopMusic () { return 0; }
-long StopSound () { return 0; }
 long TaskSwitch () { return 0; }
 long TFB_DrawScreen_SetMipmap () { return 0; }
 long UnbatchGraphics () { return 0; }

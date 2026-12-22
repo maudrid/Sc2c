@@ -2796,12 +2796,20 @@ BATTLE_SOUNDS_NOTE = (
     "the Melnorme's 2 and 3, of a bank of two). A sound played at once "
     "(StartShipExplosion's, the Shofixti's Glory Device) comes as it was "
     "played, the frame's queue as FlushSounds played it at RedrawQueue's "
-    "end. Placed: the element's display-list slot and its current.location "
-    "(world units) as PlaySound was called; unplaced when the ProcessSound "
-    "call had no element or the element was removed before the flush. "
-    "ditties: [frame, the MUSICRES resource] of each victory ditty started "
-    "(PlayDitty's PlayMusic). A test ship has the sounds and ditty of the "
-    "ship whose sheets it flies."
+    "end. Placed: the element's display-list slot and the place PlaySound "
+    "was given, CalcSoundPosition's: the point of the element's display "
+    "primitive (a line's first point, its start; PostProcessQueue sets it "
+    "from the element's place as it moves the element, so it is the place "
+    "before the element's last PostProcess for a line, and after it for "
+    "anything else, and stays as it was in a frame that doesn't set it), "
+    "less half the space window (128, 120), in display pixels at that "
+    "frame's zoom; unplaced when the ProcessSound call had no element or "
+    "the element was removed before the flush. ditties: [frame, the "
+    "MUSICRES resource] of each victory ditty started (PlayDitty's "
+    "PlayMusic). stops: [frame, n] for each StopSound (new_ship's, as a "
+    "side picks its next ship), every sound playing stopped after the "
+    "frame's first n sounds played. A test ship has the sounds and ditty "
+    "of the ship whose sheets it flies."
 )
 
 # The planets the battles have (load_gravity_well's battle sprites).
@@ -2823,7 +2831,7 @@ AI_RATINGS = [None, "standard", "good", "awesome"]
 # A frame as it writes it: its ships, elements and draws (and each side's
 # input, its sounds and its ditties, which run() takes out into the
 # battle's "inputs", "sounds" and "ditties").
-F_ZOOM, F_SHIPS, F_ELEMENTS, F_DRAWS, F_INPUTS, F_SOUNDS, F_DITTIES = 3, 7, 8, 9, 10, 11, 12
+F_ZOOM, F_SHIPS, F_ELEMENTS, F_DRAWS, F_INPUTS, F_SOUNDS, F_DITTIES, F_STOPS = 3, 7, 8, 9, 10, 11, 12, 13
 E_FLAGS, E_LIFE, E_CREW, E_MASS = 0, 1, 2, 3
 E_CX, E_CY, E_SHEET, E_FRAME, E_PLAYER, E_PRIM = 15, 16, 19, 20, 21, 22
 E_BLACK, E_SLOT, E_TARGET, E_COLOR = 23, 24, 25, 26
@@ -2974,7 +2982,8 @@ class BattleProgram:
             raise RuntimeError("the battle program lost a battle")
         places = {}
         for battle in battles:
-            # The sounds and ditties (6c item 3), each with its frame: few frames have any.
+            # The sounds, ditties and StopSounds (6c item 3), each with its frame: few frames have any.
+            battle["stops"] = [[i, n] for i, frame in enumerate(battle["frames"]) for n in frame.pop(F_STOPS)]
             battle["ditties"] = [[i, d] for i, frame in enumerate(battle["frames"]) for d in frame.pop(F_DITTIES)]
             battle["sounds"] = [[i] + snd for i, frame in enumerate(battle["frames"]) for snd in frame.pop(F_SOUNDS)]
             battle["inputs"] = [frame.pop(F_INPUTS) for frame in battle["frames"]]
@@ -3332,7 +3341,8 @@ def record_battle(uqm, battle_exe, strings_exe, images_exe, package):
         out.append({"name": scenario["name"], "input": inputs, "full": full,
                     "ended": battle["ended"], "stars": battle["stars"], "frames": frames,
                     "crew_floating": battle["crew_floating"], "freed": battle["freed"],
-                    "sounds": battle["sounds"], "ditties": battle["ditties"]})
+                    "sounds": battle["sounds"], "ditties": battle["ditties"],
+                    "stops": battle["stops"]})
     data = header(uqm, ["tools/extract/golden/battle.c", "tools/extract/golden/battle_stubs.c"]
                   + [f"src/{f}" for f in BATTLE_LINK + BATTLE_SOUND_LINK] + ["src/uqm/battle.c", "src/uqm/galaxy.c",
                                                          "src/libs/math/random.c"], [
@@ -3933,7 +3943,8 @@ def record_battle_ships(uqm, battle_exe, strings_exe, images_exe, package):
                     "crew_enlisted": battle["crew_enlisted"], "bomb_carrier": battle["bomb_carrier"],
                     "stars": battle["stars"], "frames": frames,
                     "crew_floating": battle["crew_floating"], "freed": battle["freed"],
-                    "sounds": battle["sounds"], "ditties": battle["ditties"]})
+                    "sounds": battle["sounds"], "ditties": battle["ditties"],
+                    "stops": battle["stops"]})
     data = header(uqm, ["tools/extract/golden/battle.c", "tools/extract/golden/battle_stubs.c"]
                   + [f"src/{f}" for f in BATTLE_LINK + BATTLE_SOUND_LINK] + ["src/uqm/battle.c", "src/uqm/galaxy.c",
                                                          "src/libs/math/random.c"], [
@@ -4381,6 +4392,14 @@ def race_battle_scenarios(program, part, seed):
             if all(t is not None for what, t in used.items() if what in race_ai_uses(s["name"])):
                 break
         out.append(s)
+        if ship == "melnorme":
+            # The Melnorme's shot charged (pump_up_postprocess): the weapon
+            # held long enough for every level (LEVEL_COUNTER frames each,
+            # its sound 2 at the shot), then let go (its sound 3).
+            out.append(dict(name="melnorme-charge", seed=seed + 60, planet=planet,
+                            ships=[race_flagship(keys=True), race(ship)],
+                            steps=[(20, 0, 0), (MELNORME_CHARGE_FRAMES, 0, B_WEAPON), (60, 0, 0)],
+                            full=RACE_FULL))
         if ship == "pkunk":
             # The Pkunk reborn (pkunk_preprocess's even chance, new_pkunk):
             # one of little crew flying at the flagship, the first seed in
@@ -4394,6 +4413,15 @@ def race_battle_scenarios(program, part, seed):
                     break
             out.append(s)
     return out
+
+
+# How long melnorme-charge holds the weapon: past its three levels (72 frames each).
+MELNORME_CHARGE_FRAMES = 240
+
+
+def charged(battle):
+    """Whether the Melnorme's shot went up a level (its sound 2)."""
+    return any(snd[1:3] == ["ship.melnorme.sounds", 2] for snd in battle["sounds"])
 
 
 def reborn(battle):
@@ -4474,8 +4502,8 @@ def race_ai_uses(name):
 def check_race_battles(program, scenarios, battles):
     """Each race ship's duels show what they're for: by keys and by the
     AI, its weapon and its special each have an effect (key_effects); the
-    Pkunk's rebirth battle, the rebirth. Returns each battle's key_effects
-    (None for the rebirth's)."""
+    Pkunk's rebirth battle, the rebirth; the Melnorme's charge, a level
+    up. Returns each battle's key_effects (None for those two)."""
     def fail(name, why):
         raise RuntimeError(f"race battle {name}: {why}")
     effects = []
@@ -4484,6 +4512,11 @@ def check_race_battles(program, scenarios, battles):
         if name == "pkunk-rebirth":
             if not reborn(battle):
                 fail(name, "the Pkunk wasn't reborn")
+            effects.append(None)
+            continue
+        if name == "melnorme-charge":
+            if not charged(battle):
+                fail(name, "the Melnorme's shot never went up a level")
             effects.append(None)
             continue
         used = key_effects(program, scenario, battle)
@@ -4545,7 +4578,8 @@ def record_battle_races(uqm, battle_exe, strings_exe, images_exe, package):
                         "crew_enlisted": battle["crew_enlisted"], "bomb_carrier": battle["bomb_carrier"],
                         "stars": battle["stars"], "inputs": battle["inputs"], "frames": frames,
                         "crew_floating": battle["crew_floating"], "freed": battle["freed"],
-                    "sounds": battle["sounds"], "ditties": battle["ditties"]})
+                    "sounds": battle["sounds"], "ditties": battle["ditties"],
+                    "stops": battle["stops"]})
             if uses:
                 out[-1]["uses"] = uses
         data = header(uqm, ["tools/extract/golden/battle.c", "tools/extract/golden/battle_stubs.c"]
@@ -4586,7 +4620,11 @@ def record_battle_races(uqm, battle_exe, strings_exe, images_exe, package):
             "ship warps in). uses: the first frame each has one. The Shofixti (recruited) "
             "has a second ship (fleet), as its self-destruct ends the first; "
             "pkunk-rebirth is a Pkunk of 2 crew by keys, the first seed in which "
-            "it dies and is reborn (new_pkunk). Checked when recorded: recorded "
+            "it dies and is reborn (new_pkunk); melnorme-charge (6c item 3) the "
+            f"Melnorme by keys holding its weapon {MELNORME_CHARGE_FRAMES} frames, "
+            "its shot going up every level (pump_up_postprocess, its sound 2 "
+            "at the shot), then letting go, the flagship by keys sitting still. "
+            "Checked when recorded: recorded "
             "twice, they're the same, and each shows what it's for.",
             "input: as battle-ai.json's, and a race ship is kind race: ship "
             "(data/ships.json's id) and crew (its STARSHIP's crew_level, which "
@@ -4603,7 +4641,7 @@ def record_battle_races(uqm, battle_exe, strings_exe, images_exe, package):
             f"GetSoundCount of the Pkunk's sounds is the content's ({sounds}): "
             "pkunk_postprocess draws insults until one differs from the last.",
             "uses: {weapon, special}, the frame in which each first has an effect "
-            "(not in pkunk-rebirth). "
+            "(not in pkunk-rebirth or melnorme-charge). "
             "inputs, frames, crew_enlisted, bomb_carrier, crew_floating and "
             "freed: as battle-ai.json's. The frames' draws name UQM's "
             "functions, the ships' own static ones among them. sounds and "
@@ -4885,7 +4923,8 @@ def record_battle_samatra(uqm, battle_exe, strings_exe, images_exe, package):
                     "crew_enlisted": battle["crew_enlisted"], "bomb_carrier": battle["bomb_carrier"],
                     "stars": battle["stars"], "inputs": battle["inputs"], "frames": frames,
                     "crew_floating": battle["crew_floating"], "freed": battle["freed"],
-                    "sounds": battle["sounds"], "ditties": battle["ditties"]})
+                    "sounds": battle["sounds"], "ditties": battle["ditties"],
+                    "stops": battle["stops"]})
     data = header(uqm, ["tools/extract/golden/battle.c", "tools/extract/golden/battle_stubs.c"]
                   + [f"src/{f}" for f in BATTLE_LINK + SAMATRA_LINK + BATTLE_SOUND_LINK]
                   + ["src/uqm/battle.c", "src/uqm/galaxy.c", "src/libs/math/random.c"], [
@@ -5241,7 +5280,8 @@ def record_battle_ai(uqm, battle_exe, strings_exe, images_exe, package):
                     "crew_enlisted": battle["crew_enlisted"], "bomb_carrier": battle["bomb_carrier"],
                     "stars": battle["stars"], "inputs": battle["inputs"], "frames": frames,
                     "crew_floating": battle["crew_floating"], "freed": battle["freed"],
-                    "sounds": battle["sounds"], "ditties": battle["ditties"]})
+                    "sounds": battle["sounds"], "ditties": battle["ditties"],
+                    "stops": battle["stops"]})
     data = header(uqm, ["tools/extract/golden/battle.c", "tools/extract/golden/battle_stubs.c"]
                   + [f"src/{f}" for f in BATTLE_LINK + BATTLE_SOUND_LINK] + ["src/uqm/battle.c", "src/uqm/galaxy.c",
                                                          "src/libs/math/random.c"], [

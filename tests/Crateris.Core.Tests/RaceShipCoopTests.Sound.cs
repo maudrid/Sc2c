@@ -12,8 +12,9 @@ using Crateris.Core.Content;
 namespace Crateris.Core.Tests;
 
 // Stage 6c item 3's cases the recordings don't reach: the frame's queue
-// full, the queue left open while two ships fly on (question 35, co-op
-// only), and the recorded sounds and ditties being the content's.
+// full, a laser's sound at its start in the world's units, the queue left
+// open while two ships fly on (question 35, co-op only) and a pick then
+// stopping every sound, and the recorded sounds and ditties being the content's.
 public partial class RaceShipCoopTests
 {
     [ContentFact]
@@ -47,6 +48,31 @@ public partial class RaceShipCoopTests
         Assert.Empty(battle.Sounds);
     }
 
+    [ContentFact]
+    public void ALasersSoundIsAtItsStart()
+    {
+        // CalcSoundPosition takes a line's first point: the Arilou's laser
+        // is heard where it leaves the ship, not at its tip (the
+        // recordings check the place UQM's view gives it; this, the
+        // world's place a player's own view places it by).
+        var (battle, arilou, _) = Lab("arilou", 6);
+        var laser = new SoundRef("ship.arilou.sounds", 0);
+        for (int frame = 0; frame < 10; ++frame)
+        {
+            battle.Step(ship => ship == arilou ? BattleInput.Weapon : BattleInput.None);
+            if (battle.Sounds.FirstOrDefault(s => s.Sound == laser) is not { Element: { } e } s)
+                continue;
+            Assert.Equal(PrimType.Line, e.Prim);
+            Assert.Equal((e.LineStartX, e.LineStartY), (s.X, s.Y));
+            Assert.NotEqual((e.Current.X, e.Current.Y), (s.X, s.Y));
+            var camera = battle.Camera;
+            Assert.Equal((camera.Display(s.X, camera.OrgX) - 128, camera.Display(s.Y, camera.OrgY) - 120),
+                ((int)s.PanX, (int)s.PanY));
+            return;
+        }
+        Assert.Fail("the laser was never heard");
+    }
+
     [ContentTheory]
     [InlineData(false)]
     [InlineData(true)]
@@ -57,7 +83,9 @@ public partial class RaceShipCoopTests
         // winner flies meanwhile, and nothing queued plays: its gun is
         // silent. With two players and one of them dead, the other player
         // and the enemy fly on, and the gun is heard. The winner's ditty
-        // is the battle's, the enemy's included (item 3).
+        // is the battle's, the enemy's included (item 3). Once the dead
+        // ship's side picks (new_ship), every sound playing stops, once,
+        // the gun's too while the others fly on in co-op (differences.md row 123).
         var players = coop ? new[] { Player(), Player() } : new[] { Player() };
         var enemy = Race("spathi", 1);
         var battle = new Battle(Arena(), new[] { new[] { players[0] }, new[] { enemy } }, 77, maxElements: 300);
@@ -79,13 +107,19 @@ public partial class RaceShipCoopTests
         if (!battle.DeltaCrew(dead, (short)-dead.CrewLevel))
             dead.LifeSpan = 0;   // as a ship killed dies (DeltaCrew's callers)
         var gun = new SoundRef("ship.flagship.sounds", 0);
-        int dittyFrame = -1, heard = 0, heardBefore = 0;
+        int dittyFrame = -1, heard = 0, heardBefore = 0, stopFrame = -1;
         for (int frame = 0; frame < 120 && battle.InBattle; ++frame)
         {
             players[0].RaceDesc!.EnergyLevel = players[0].RaceDesc!.MaxEnergy;
             battle.Step(ship => ship == players[0] ? BattleInput.Weapon : BattleInput.None);
             if (dittyFrame < 0)
                 heardBefore += battle.Sounds.Count(s => s.Sound == gun);
+            if (battle.SoundStops.Count > 0)
+            {
+                Assert.Equal(-1, stopFrame);
+                Assert.Equal(new[] { 0 }, battle.SoundStops);   // before the frame's queue plays
+                stopFrame = frame;
+            }
             if (battle.Ditties.Count > 0)
             {
                 Assert.Equal(-1, dittyFrame);
@@ -100,6 +134,7 @@ public partial class RaceShipCoopTests
             }
         }
         Assert.True(dittyFrame >= 0, "the winner's ditty played");
+        Assert.True(stopFrame >= dittyFrame + 72, $"the pick stopped the sounds (frame {stopFrame}, the ditty's {dittyFrame})");
         Assert.True(heardBefore > 0, "the gun is heard as the dead ship blows up");
         if (coop)
             Assert.True(heard > 0, "the gun is heard while the dead ship waits");
@@ -143,6 +178,8 @@ public partial class RaceShipCoopTests
             }
         }
         Assert.True(sounds > 10000 && ditties > 50, $"{sounds} sounds, {ditties} ditties");
-        Assert.Equal(new[] { "ship.melnorme.sounds 3 of 2" }, wrapped);
+        // Both recorded: the release in the Melnorme's battles, the level
+        // in melnorme-charge (melnorme.c:193).
+        Assert.Equal(new[] { "ship.melnorme.sounds 2 of 2", "ship.melnorme.sounds 3 of 2" }, wrapped);
     }
 }

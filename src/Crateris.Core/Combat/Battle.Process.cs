@@ -701,6 +701,16 @@ public sealed partial class Battle
         return CalcView(originX, originY, minReduction, shipsAlive, out scrollX, out scrollY);
     }
 
+    // The display primitive's point (Object.Point, a line's Line.first) set
+    // from a place, as PostProcessQueue's CalcDisplayCoord does, and kept
+    // in world units too; CalcSoundPosition takes it less half the space window.
+    private static void SetPrimPoint(Element e, BattleCamera camera, short x, short y)
+    {
+        (e.PrimPointX, e.PrimPointY) = (x, y);
+        e.PanX = (short)(camera.Display(x, camera.OrgX) - (Units.SpaceWidth >> 1));
+        e.PanY = (short)(camera.Display(y, camera.OrgY) - (Units.SpaceHeight >> 1));
+    }
+
     // CALC_ZOOM_STUFF's index: which size the smooth zoom draws.
     private int ZoomIndex => Zoom == BattleZoom.Step ? ZoomOut
         : ZoomOut < 2 << ZoomShift ? 0 : ZoomOut < 4 << ZoomShift ? 1 : 2;
@@ -711,6 +721,7 @@ public sealed partial class Battle
     private void PostProcessQueue(int viewState, short scrollX, short scrollY)
     {
         ++_drawPass;
+        var camera = Camera;
         var element = List.Head;
         while (element != null)
         {
@@ -777,6 +788,7 @@ public sealed partial class Battle
                         nextX = (short)WrapX(e.Current.X + deltaX);
                         nextY = (short)WrapY(e.Current.Y + deltaY);
                         (e.LineStartX, e.LineStartY) = (nextX, nextY);
+                        SetPrimPoint(e, camera, nextX, nextY);
                         nextX += dx;
                         nextY += dy;
                     }
@@ -784,6 +796,7 @@ public sealed partial class Battle
                     {
                         nextX = (short)WrapX(e.Next.X + deltaX);
                         nextY = (short)WrapY(e.Next.Y + deltaY);
+                        SetPrimPoint(e, camera, nextX, nextY);
                         if ((objType == PrimType.Stamp || objType == PrimType.StampFill)
                             && (viewState == 2 || (stateFlags & (ElementFlags.Appearing | ElementFlags.Changing)) != 0))
                             e.Next.Frame = Frame.SetEqu(e.Next.FrameArray![ZoomIndex], e.Next.Frame);

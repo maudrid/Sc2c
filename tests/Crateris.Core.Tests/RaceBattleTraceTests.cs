@@ -62,7 +62,11 @@ public class RaceBattleTraceTests
             var want = Parts[n - 1].SelectMany(s => s == ShofixtiShip.Id ? new[] { s, "shofixti-old" } : new[] { s })
                 .SelectMany(s => new[] { $"{s}-keys", $"{s}-ai" }).ToList();
             if (n == 3)
+            {
+                // The Melnorme holding its weapon through every level (stage 6c item 3)
+                want.Insert(want.IndexOf("melnorme-ai") + 1, "melnorme-charge");
                 want.Add("pkunk-rebirth");   // the Pkunk dying and reborn
+            }
             Assert.Equal(want, names);
             foreach (var battle in file.GetProperty("battles").EnumerateArray())
             {
@@ -142,7 +146,7 @@ public class RaceBattleTraceTests
             foreach (var battle in file.GetProperty("battles").EnumerateArray())
             {
                 string name = battle.GetProperty("name").GetString()!;
-                if (name == "pkunk-rebirth")
+                if (name is "pkunk-rebirth" or "melnorme-charge")
                 {
                     Assert.False(battle.TryGetProperty("uses", out _));
                     continue;

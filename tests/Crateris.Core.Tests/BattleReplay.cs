@@ -24,8 +24,8 @@ namespace Crateris.Core.Tests;
 /// camera, ships, elements (as the netplay checksum takes them) and random
 /// draws, and where recorded each side's input; and every frame's sounds
 /// (stage 6c item 3: each sound UQM played, by its bank and index, with the
-/// slot and world place of the element it's placed at, or none) and
-/// victory ditties.
+/// slot of the element it's placed at and the place CalcSoundPosition gave
+/// it, or none), victory ditties and StopSounds.
 /// </summary>
 internal static class BattleReplay
 {
@@ -99,8 +99,9 @@ internal static class BattleReplay
         var frames = recorded.GetProperty("frames").EnumerateArray().ToList();
         var sounds = RecordedByFrame(recorded, "sounds", frames.Count);
         var ditties = RecordedByFrame(recorded, "ditties", frames.Count);
+        var stops = RecordedByFrame(recorded, "stops", frames.Count);
         Check(name, 0, frames[0], battle, places, sheetNumbers, colours);
-        CheckSounds(name, 0, sounds[0], ditties[0], battle);
+        CheckSounds(name, 0, sounds[0], ditties[0], stops[0], battle);
         eachFrame?.Invoke(battle);
         var events = input.TryGetProperty("events", out var ev)
             ? ev.EnumerateArray().Select(e => e.Ints()).ToList() : new List<int[]>();
@@ -129,7 +130,7 @@ internal static class BattleReplay
                     Assert.True(recordedInputs[frame + 1].SequenceEqual(inputs),
                         $"{name} frame {frame + 1}: inputs [{string.Join(",", inputs)}], UQM [{string.Join(",", recordedInputs[frame + 1])}]");
                 Check(name, frame + 1, frames[frame + 1], battle, places, sheetNumbers, colours);
-                CheckSounds(name, frame + 1, sounds[frame + 1], ditties[frame + 1], battle);
+                CheckSounds(name, frame + 1, sounds[frame + 1], ditties[frame + 1], stops[frame + 1], battle);
                 eachFrame?.Invoke(battle);
             }
         }
@@ -212,7 +213,7 @@ internal static class BattleReplay
         Assert.True(wantElements.Count == elements.Count, $"{at}: {elements.Count} elements, UQM {wantElements.Count}");
     }
 
-    // A battle's sounds or ditties, each [frame, ...], as each frame's list of the rest, as text.
+    // A battle's sounds, ditties or stops, each [frame, ...], as each frame's list of the rest, as text.
     private static List<string>[] RecordedByFrame(JsonElement recorded, string key, int frames)
     {
         var byFrame = Enumerable.Range(0, frames).Select(_ => new List<string>()).ToArray();
@@ -226,12 +227,20 @@ internal static class BattleReplay
         return byFrame;
     }
 
-    /// <summary>A sound as the recording writes it: its bank and index, then the slot and place of its element, if any.</summary>
+    /// <summary>
+    /// A sound as the recording writes it: its bank and index, then the
+    /// slot of its element and the place UQM gave it (CalcSoundPosition's:
+    /// its display primitive's point from the view's centre), if any.
+    /// </summary>
     public static string SoundText(BattleSound s) => s.Element is { } e
-        ? $"{s.Sound.Bank} {s.Sound.Index} {e.Slot} {s.X} {s.Y}" : $"{s.Sound.Bank} {s.Sound.Index}";
+        ? $"{s.Sound.Bank} {s.Sound.Index} {e.Slot} {s.PanX} {s.PanY}" : $"{s.Sound.Bank} {s.Sound.Index}";
 
-    private static void CheckSounds(string name, int n, List<string> sounds, List<string> ditties, Battle battle)
+    private static void CheckSounds(string name, int n, List<string> sounds, List<string> ditties, List<string> stops,
+        Battle battle)
     {
+        var stopped = n == 0 ? new List<string>() : battle.SoundStops.Select(s => s.ToString()).ToList();
+        Assert.True(stops.SequenceEqual(stopped),
+            $"{name} frame {n}: sounds stopped after [{string.Join("; ", stopped)}], UQM [{string.Join("; ", stops)}]");
         var played = n == 0 ? new List<string>() : battle.Sounds.Select(SoundText).ToList();
         Assert.True(sounds.SequenceEqual(played),
             $"{name} frame {n}: sounds [{string.Join("; ", played)}], UQM [{string.Join("; ", sounds)}]");
