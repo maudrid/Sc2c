@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-12-22. 6c item 6 (the Godot audio backend, M) is in review: round 1's findings fixed (`6beccaf3`) and mutation-tested, round 2 next; its Progress row in `docs/plans/stage-6.md` has the rounds. No decision waits on the owner.
+**Last updated:** 2026-12-22. 6c item 6 (the Godot audio backend, M) is in review: round 2's findings fixed (`7931e01d`), round 3 next; its Progress row in `docs/plans/stage-6.md` has the rounds. `tools/test_network.py` is being split into scenarios run side by side (in a worktree, not merged yet). No decision waits on the owner.
 
 ## Where things are
 
@@ -39,7 +39,7 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Next step
 
-**Next: 6c item 6's review round 2** (`4a536b37..6beccaf3`), then one full `GODOT=godot-mono tools/test_network.py` after its last fixes, then the rest of stage 6 in order (6c 7-9, 6d 1-10), each reviewed and reported, on the owner's go-ahead of 2026-12-21 (*Working agreements*).
+**Next: 6c item 6's review round 3** (`6beccaf3..7931e01d`), and the network test split into scenarios (with the review's missing check, `audio.stops`) merged; then one full `GODOT=godot-mono tools/test_network.py` after item 6's last fixes, then the rest of stage 6 in order (6c 7-9, 6d 1-10), each reviewed and reported, on the owner's go-ahead of 2026-12-21 (*Working agreements*).
 
 6a (items 1-9), 6b (items 1-9) and 6c items 1-5 are done, each reviewed until a round found nothing (or five rounds) and reported; their Progress rows have the rounds and readings. Stage 6 (`docs/plans/stage-6.md`: the menus, the star map and radar, audio, Super Melee) is named in `docs/design.md`'s build order; the visual-fidelity pass stays after it (don't start a plan unasked).
 
