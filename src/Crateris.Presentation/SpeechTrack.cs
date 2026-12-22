@@ -21,9 +21,9 @@ namespace Crateris.Presentation;
 /// <summary>
 /// A piece of the speech as UQM's track player cuts it (TFB_SoundChunk):
 /// part of a clip (null: one the client hasn't got, silence at its
-/// timestamps, or its text's pace past them), from <see cref="ClipFrom"/> seconds into it, starting
-/// <see cref="Start"/> seconds from the lines' start and lasting
-/// <see cref="Length"/>. A <see cref="Tagged"/> one starts a page of
+/// timestamps, or its text's pace past them), from
+/// <see cref="ClipFrom"/> seconds into it, starting <see cref="Start"/>
+/// seconds from the lines' start and lasting <see cref="Length"/>. A <see cref="Tagged"/> one starts a page of
 /// subtitles (<see cref="Text"/>; null: none, a page of no words) and runs
 /// its line's callback; the others play on under the page before.
 /// </summary>
@@ -316,7 +316,7 @@ public sealed class SpeechTrack
     // The clip's timestamps; or, if its text has more pages than they reach, those and the rest of the clip shared out among
     // the pages past them by their text's length (at least a millisecond each), or for a clip that isn't here, which is as
     // long as its pages, their text's length itself. With none at all, and the clip long enough at the text's pace for the last
-    // page to start in it, none.
+    // page to start in it, none (text appended with pages of its own would still pass unseen, as UQM's; no talk does it).
     private static IReadOnlyList<int> Stamps(VoiceClip? clip, IReadOnlyList<int> stamps, ReadOnlySpan<byte> text)
     {
         var past = CommText.SplitPages(text).Skip(stamps.Count).ToList();

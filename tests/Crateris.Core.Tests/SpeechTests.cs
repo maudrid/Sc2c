@@ -243,10 +243,14 @@ public class SpeechTests
         Assert.All(t.Pages.Zip(want), p => Assert.InRange(p.First.Ticks, p.Second - 2, p.Second + 2));
         Assert.Equal((int)(9.24f * 840), t.Pages.Sum(p => p.Ticks));
         Assert.Equal(new[] { (0L, 7761L) }, t.Speech!.Pieces.Select(p => (p.Start, p.End)));
-        // With no timestamps at all and pages that fit the clip, UQM's: each at its text's pace, the last to the clip's end.
+        // With no timestamps at all and a clip the last page starts within (7.24 s of text before it), UQM's: each at its
+        // text's pace, the last to the clip's end.
         var none = Track(new Voices(Voice("a.ogg", 9.24f)), new[] { Say("a.ogg", text) });
         Assert.Equal(new[] { 840, 26 * 80 * 840 / 1000, 52 * 80 * 840 / 1000, 7761 - 840 - 1747 - 3494 }, none.Pages.Select(p => p.Ticks));
-        // Pages that don't fit it (8.24 s of text) share it out by their text's length: none passes unseen.
+        // The last page cut short is still UQM's (8.24 s of text in all).
+        var cut = Track(new Voices(Voice("a.ogg", 7.5f)), new[] { Say("a.ogg", text) });
+        Assert.Equal(new[] { 840, 1747, 3494, 6300 - 840 - 1747 - 3494 }, cut.Pages.Select(p => p.Ticks));
+        // A clip that ends before the last page would start is shared out by their text's length: none passes unseen.
         var brief = Track(new Voices(Voice("a.ogg", 2.5f)), new[] { Say("a.ogg", text) });
         int[] shared = { 1000, 26 * 80, 52 * 80, 1000 };
         Assert.All(brief.Pages.Zip(shared, (p, millis) => (p.Ticks, Want: millis * 2100 / 8240)), p => Assert.InRange(p.Ticks, p.Want - 2, p.Want + 2));
