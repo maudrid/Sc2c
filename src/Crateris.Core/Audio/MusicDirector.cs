@@ -133,7 +133,7 @@ public enum MusicPlace : byte
 /// closing lines' last replay the summary open, PlayerSession.FollowClosing's
 /// busy; the song starts as they first play, AlienTalkSegue's first
 /// pass), whether its lines are over or it has none (<see cref="LinesOver"/>:
-/// as the session knows from the talk's view, none in it, or skipped or
+/// as the session knows from the talk's view, none the screen makes pages of, or skipped or
 /// summarised after their last replay, so the screen never plays them:
 /// TalkSegue returns at once, the song starting with the talk's screen,
 /// raised at once; the director keeps the song due once either has been

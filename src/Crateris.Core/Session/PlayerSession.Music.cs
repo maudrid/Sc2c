@@ -24,7 +24,7 @@ public sealed partial class PlayerSession
     /// starbase's menu, outfitting or shipyard, a talk shown (its song and
     /// script; <paramref name="speaking"/> whether its lines play, the
     /// presentation's to say; whether they're over as its view says (or it
-    /// has none: then the screen never plays them); whether it's at
+    /// has none the screen makes pages of: then it never plays them); whether it's at
     /// its closing lines), a
     /// meeting's encounter screen (the red alert due at its choice), the
     /// battle the player is in; the intro's and the ending's slides (the
@@ -76,7 +76,7 @@ public sealed partial class PlayerSession
         }
     }
 
-    // Whether the talk's lines are over as its view says (or it has none): the communication screen's following of
+    // Whether the talk's lines are over as its view says (or it has none the screen makes pages of): the communication screen's following of
     // the paging so far (CommScreen.Page: the lines play as it's shown, a skip or the summary ends them, a replay
     // plays them again), so a screen first shown with them over never plays them.
     internal static bool LinesOverIn(Comm.TalkView talk)
