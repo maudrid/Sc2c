@@ -370,6 +370,7 @@ public sealed class MusicDirector
         {
             Leave(old);
             _identity = identity;
+            // A new talk's song due only once its own lines play (or are over).
             _songDue = scene.Place == MusicPlace.Comm && (scene.Speaking || scene.LinesOver);
             Enter(scene);
         }
@@ -570,7 +571,6 @@ public sealed class MusicDirector
     private void Leave(MusicScene old)
     {
         _pending = false;
-        _songDue = false;
         _alertToken++;
         _holdUntil = 0;
         if (old.Place == MusicPlace.Comm && _track is not null)

@@ -668,6 +668,22 @@ public class MusicDirectorTests
     }
 
     [Fact]
+    public void TheNextTalksSongWaitsForItsOwnLines()
+    {
+        var d = New();
+        var first = new MusicScene(MusicPlace.Comm, "zoqfot\u00011", Song: "music.zoq", Speaking: true);
+        d.Show(0, first);
+        d.Show(1000, first with { Key = "zoqfot\u00012", Speaking = false });   // the next talk, its lines not yet playing
+        d.Show(1100, first with { Key = "zoqfot\u00012" });
+        Assert.Equal(new[]
+        {
+            "0 Music play music.zoq looping", "0 Music volume 160",
+            "1000 Music stop", "1000 Music volume 160",
+            "1100 Music play music.zoq looping", "1100 Music volume 160",
+        }, Cues(d));
+    }
+
+    [Fact]
     public void OnlyTheTimedTracksLengthsAreAskedFor()
     {
         var d = New(out var tracks);
