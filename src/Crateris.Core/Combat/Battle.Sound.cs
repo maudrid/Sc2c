@@ -117,7 +117,7 @@ public sealed partial class Battle
     /// played in the frame before it: those after it (the frame's queue,
     /// flushed at its end) play on. In co-op the pick can come while others
     /// fight, and their sounds then playing stop as UQM's would
-    /// (<c>differences.md</c> row 121).
+    /// (<c>differences.md</c> row 123).
     /// </summary>
     public IReadOnlyList<int> SoundStops => _soundStops;
 
