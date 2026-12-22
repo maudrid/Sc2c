@@ -576,37 +576,49 @@ public class MusicDirectorTests
     // ------------------------------------------------------------ review round 1
 
     [Fact]
-    public void ATalksSongStartsAsItsLinesDoNotDuringItsIntro()
+    public void ATalksSongStartsAsItsLinesDoNotBeforeThem()
     {
         var d = New();
         d.Speech = true;
         var talk = new MusicScene(MusicPlace.Comm, "zoqfot\u00011", Song: "music.zoq");
-        d.Show(0, talk);   // the intro's transition
+        d.Show(0, talk);   // the intro's transition, or a frame shown before the lines start
         d.Show(300, talk);
         Assert.Null(d.Playing);
-        d.Show(500, talk with { Speaking = true, LinesStarted = true });
-        d.Show(1500, talk with { LinesStarted = true });
+        d.Show(500, talk with { Speaking = true });
+        d.Show(1500, talk);
         Assert.Equal(new[]
         {
             "500 Music play music.zoq looping", "500 Music volume 80",
             "1500 Music fade to 160 over 840",
         }, Cues(d));
+    }
 
-        // The lines' first pass, LinesStarted not said: Speaking alone starts it.
-        var e = New();
-        e.Show(0, talk);
-        e.Show(400, talk with { Speaking = true });
-        Assert.Equal(new[] { "400 Music play music.zoq looping", "400 Music volume 160" }, Cues(e));
+    [Fact]
+    public void ATalkAtItsClosingLinesShownAFrameBeforeTheyPlayRisesThenFadesOver3Seconds()
+    {
+        // A talk with no replies is at its closing lines from its first frame; a frame before its lines play changes
+        // nothing: they start at 80, rise at their end, then the last replay's 3-s fade (comm.c), not 2 s.
+        var d = New();
+        d.Speech = true;
+        var closing = new MusicScene(MusicPlace.Comm, "zoqfot\u00011", Song: "music.zoq", Closing: true);
+        d.Show(0, closing);
+        d.Show(35, closing with { Speaking = true });
+        d.Show(2000, closing);
+        Assert.Equal(new[]
+        {
+            "35 Music play music.zoq looping", "35 Music volume 80",
+            "2000 Music fade to 160 over 840", "2000 Music fade to 0 over 2520",
+        }, Cues(d));
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void ATalkFirstShownWithItsLinesOverRaisesItsSongAtOnceAndAtTheClosingLinesFadesItOut(bool closing)
+    public void ATalkWithNoLinesToPlayRaisesItsSongAtOnceAndAtTheClosingLinesFadesItOut(bool closing)
     {
         var d = New();
         d.Speech = true;
-        d.Show(0, new MusicScene(MusicPlace.Comm, "zoqfot\u00011", Song: "music.zoq", LinesStarted: true, Closing: closing));
+        d.Show(0, new MusicScene(MusicPlace.Comm, "zoqfot\u00011", Song: "music.zoq", NoLines: true, Closing: closing));
         var expected = new List<string> { "0 Music play music.zoq looping", "0 Music volume 80", "0 Music fade to 160 over 840" };
         if (closing)
             expected.Add("0 Music fade to 0 over 2520");
@@ -716,26 +728,70 @@ public class MusicDirectorTests
     }
 
     [Fact]
-    public void TheMainMenusLoadScreenFadesAndPausesItsMusicResumingItIfCancelled()
+    public void TheMainMenusLoadGameStopsItsMusicAndACancelStartsItAgainFromTheTop()
     {
-        Assert.Equal(new MusicScene(MusicPlace.MainMenu, SaveScreen: true), MainMenu.MusicSceneOf(MainMenuPhase.Load));
+        // The real phases: Load Game's choice ends the menu (RestartMenu's StopMusic), the Load screen silent, its
+        // cancel a fresh menu state (black, then DoRestart's first pass).
         var d = New();
-        d.Show(0, MainMenu.MusicSceneOf(MainMenuPhase.Menu));
-        d.Show(1000, MainMenu.MusicSceneOf(MainMenuPhase.Load));
-        d.Show(2000, MainMenu.MusicSceneOf(MainMenuPhase.Load));
-        d.Show(3000, MainMenu.MusicSceneOf(MainMenuPhase.Menu));
-        d.Show(4000, MainMenu.MusicSceneOf(MainMenuPhase.Load));
-        d.Show(5000, MainMenu.MusicSceneOf(MainMenuPhase.Leaving));   // a save chosen
+        var menu = MainMenu.AtStart();
+        long now = 0;
+        var phases = new List<MainMenuPhase>();
+        void Run(long ticks)
+        {
+            for (long end = now + ticks; now < end;)
+            {
+                now += MainMenu.OneSecond / 24;
+                menu.Advance(MainMenu.OneSecond / 24);
+                d.Show(now, menu.MusicScene);
+                if (phases.Count == 0 || phases[^1] != menu.Phase)
+                    phases.Add(menu.Phase);
+            }
+        }
+        menu.Press(null);
+        Run(MainMenu.OneSecond * 2);
+        Assert.Equal(MainMenuPhase.Menu, menu.Phase);
+        menu.Press(MenuKey.Down);
+        menu.Press(MenuKey.Select);
+        long chosen = now;
+        Run(MainMenu.OneSecond * 3);
+        Assert.Equal(MainMenuPhase.Load, menu.Phase);
+        menu.LoadClosed();
+        long closed = now;
+        Run(MainMenu.OneSecond * 2);
+        Assert.Equal(MainMenuPhase.Menu, menu.Phase);
         Assert.Equal(new[]
         {
-            "0 Music play music.mainmenu looping",
-            "1000 Music fade to 0 over 420",
-            "1421 Music pause", "1421 Music volume 160",
-            "3000 Music resume",
-            "4000 Music fade to 0 over 420",
-            "4421 Music pause", "4421 Music volume 160",
-            "5000 Music stop",
+            MainMenuPhase.TitleOut, MainMenuPhase.Black, MainMenuPhase.MenuIn, MainMenuPhase.Menu, MainMenuPhase.Leaving,
+            MainMenuPhase.Load, MainMenuPhase.Black, MainMenuPhase.MenuIn, MainMenuPhase.Menu,
+        }, phases);
+        var cues = d.Take();
+        Assert.Equal(new[] { "play", "stop", "play" }, cues.Select(c => c.Kind.ToString().ToLowerInvariant()));
+        Assert.True(cues[0].Time < chosen);
+        Assert.Equal(chosen + MainMenu.OneSecond / 24, cues[1].Time);   // the first frame after the choice: Leaving
+        Assert.True(cues[2].Time >= closed + MainMenu.FadeTicks);   // after the black
+        Assert.Equal(MusicScene.Silence, MainMenu.MusicSceneOf(MainMenuPhase.Load));
+    }
+
+    [Fact]
+    public void ADittyEndingUnderTheSaveScreensFadeHasItsVolumeSetBackAtThePauseWithNothingPaused()
+    {
+        var d = New();
+        d.Show(0, Battle(3));
+        d.Hear(1000, Ditty(3, "ship.vux.ditty"));
+        d.Hear(1100, Over(3));
+        d.Show(1200, Hyper);
+        d.Show(3900, Hyper with { SaveScreen = true });
+        d.Advance(5000);
+        Assert.Equal(new[]
+        {
+            "0 Music play music.battle looping",
+            "1000 Ditty play ship.vux.ditty", "1000 Music volume 80",
+            "1100 Music stop", "1100 Music volume 160",
+            "3900 Ditty fade to 0 over 420",
+            "4321 Ditty volume 160",
         }, Cues(d));
+        d.Show(6000, Hyper);
+        Assert.Equal(new[] { "6000 Music play music.hyperspace looping" }, Cues(d));
     }
 
     [Fact]
@@ -820,11 +876,13 @@ public class MusicDirectorTests
 
         // The talk: its song, script and meeting; speaking and its intro as the presentation says; its closing lines.
         meeting.ShowTalk(new TalkView(VisitStep.Meeting, "spathi", new[] { "Hello" }, new[] { "What?" }, Replier: "h", Song: "comm.spathi.music"));
-        Assert.Equal(new MusicScene(MusicPlace.Comm, "spathi\u00014", Song: "comm.spathi.music", Speaking: true, LinesStarted: true),
-            meeting.MusicScene(speaking: true, linesStarted: true));
+        Assert.Equal(new MusicScene(MusicPlace.Comm, "spathi\u00014", Song: "comm.spathi.music", Speaking: true),
+            meeting.MusicScene(speaking: true));
         meeting.ShowMeeting(new MeetingView(4, MeetingStep.Closing, "SPATHI_SHIP", Spathi));
         meeting.ShowTalk(new TalkView(VisitStep.Meeting, "spathi", new[] { "Bye" }, Array.Empty<string>(), Replier: "h", Song: "comm.spathi.music"));
         Assert.Equal(new MusicScene(MusicPlace.Comm, "spathi\u00014", Song: "comm.spathi.music", Closing: true), meeting.MusicScene());
+        meeting.ShowTalk(new TalkView(VisitStep.Meeting, "spathi", Array.Empty<string>(), Array.Empty<string>(), Replier: "h", Song: "comm.spathi.music"));
+        Assert.Equal(new MusicScene(MusicPlace.Comm, "spathi\u00014", Song: "comm.spathi.music", Closing: true, NoLines: true), meeting.MusicScene());
 
         // The battle the player is in.
         var status = new BattleShipStatus("spathi", 30, 30, 10, 10);

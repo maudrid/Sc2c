@@ -131,11 +131,11 @@ public enum MusicPlace : byte
 /// talk's <see cref="Song"/>, whether its lines are playing
 /// (<see cref="Speaking"/>: the lines played or played again, or in the
 /// closing lines' last replay the summary open, PlayerSession.FollowClosing's
-/// busy), whether its intro is over (<see cref="LinesStarted"/>: the
-/// communication screen's opening transition done, its lines started, or
-/// over already as the talk is first shown; the song starts then, or as
-/// the lines first play, AlienTalkSegue's first pass) and whether it's at
-/// its closing lines (<see cref="Closing"/>:
+/// busy; the song starts as they first play, AlienTalkSegue's first
+/// pass), whether it has no lines to play (<see cref="NoLines"/>: the
+/// talk's view has none, so TalkSegue returns at once: the song starts
+/// with the talk's screen, raised at once) and whether it's at its closing
+/// lines (<see cref="Closing"/>:
 /// no reply to choose, the talk ending once the last replay's time runs
 /// out); whether a meeting's encounter screen is at its choice
 /// (<see cref="Alert"/>: its red alert due); and whether the host's save
@@ -143,7 +143,7 @@ public enum MusicPlace : byte
 /// <see cref="PlayerSession.MusicScene"/> and <see cref="MainMenu.MusicScene"/>.
 /// </summary>
 public sealed record MusicScene(MusicPlace Place, string Key = "", int PlanetType = 0, string? Song = null,
-    bool Speaking = false, bool Closing = false, bool Alert = false, bool SaveScreen = false, bool LinesStarted = false)
+    bool Speaking = false, bool Closing = false, bool Alert = false, bool SaveScreen = false, bool NoLines = false)
 {
     /// <summary>No music of the screen's own.</summary>
     public static readonly MusicScene Silence = new(MusicPlace.Silent);
@@ -223,7 +223,7 @@ public sealed class MusicDirector
     /// <summary>
     /// The longest the red alert holds the encounter screen and a ditty
     /// plays (10 s, twice UQM's longest: the red alert 4.3 s, the ditties
-    /// 2 to 5.5 s): a modded track that runs longer, or never ends, is cut
+    /// 1.9 to 5.5 s): a modded track that runs longer, or never ends, is cut
     /// there, rather than holding the screen or the next screen's music for good.
     /// </summary>
     public const int MostTimedTicks = OneSecond * 10;
@@ -366,7 +366,7 @@ public sealed class MusicDirector
             Enter(scene);
         }
         else if (scene.Place == MusicPlace.Comm && _track is null && !_pending && TrackOf(scene) is not null && TrackOf(old) is null)
-            // The talk's intro over: AlienTalkSegue's first pass plays its song.
+            // The talk's lines beginning (or none to play): AlienTalkSegue's first pass plays its song.
             StartScreenMusic();
         else if (scene.Place == MusicPlace.Comm)
             TalkChanged(old, scene);
@@ -547,7 +547,7 @@ public sealed class MusicDirector
         MusicPlace.Starbase => StarbaseMusic,
         MusicPlace.Outfit => OutfitMusic,
         MusicPlace.Shipyard => ShipyardMusic,
-        MusicPlace.Comm => s.Speaking || s.LinesStarted ? s.Song : null,
+        MusicPlace.Comm => s.Speaking || s.NoLines ? s.Song : null,
         MusicPlace.Battle => BattleMusic,
         _ => null,
     };
@@ -617,9 +617,8 @@ public sealed class MusicDirector
         if (_scene.Place == MusicPlace.Comm)
         {
             // AlienTalkSegue's first pass, after the intro's transition (CommIntroTransition): PlayMusic, then
-            // SetMusicVolume (BACKGROUND_VOL) as the lines start; a talk first shown with its lines already over
-            // (LinesStarted, not Speaking) is TalkSegue returning at once: raised over a second, and at the
-            // closing lines faded out.
+            // SetMusicVolume (BACKGROUND_VOL) as the lines start; a talk with no lines to play (NoLines) is
+            // TalkSegue returning at once: raised over a second, and at the closing lines faded out.
             SetVolume(BackgroundVolume, literal: true);
             if (!_scene.Speaking)
             {

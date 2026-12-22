@@ -165,11 +165,12 @@ public sealed class MainMenu
     /// <see cref="Audio.MusicDirector.Show"/>): restart.c's
     /// <c>music.mainmenu</c> from DoRestart's first pass (the menu fading
     /// in) while the menu and its boxes are up, faded out over a second as
-    /// its idle time runs out, held by the Load screen over it as the save
-    /// screen holds the game's (gameopt.c's PickGame from the main menu:
-    /// faded over half a second and paused, resumed if it's cancelled);
-    /// the idle credits' own; silence on the title, the fades to black, and
-    /// once the menu has gone.
+    /// its idle time runs out; the idle credits' own; silence on the title,
+    /// the fades to black, and once the menu has gone: Load Game too, whose
+    /// choice ends DoRestart, RestartMenu stopping the music (restart.c)
+    /// before the Load screen opens (PickGame's fade and pause then act on
+    /// nothing), its cancel starting the menu's music again from the top as
+    /// the menu fades in.
     /// </summary>
     public Audio.MusicScene MusicScene => MusicSceneOf(Phase);
 
@@ -178,7 +179,6 @@ public sealed class MainMenu
     {
         MainMenuPhase.MenuIn or MainMenuPhase.Menu => new Audio.MusicScene(Audio.MusicPlace.MainMenu),
         MainMenuPhase.IdleWait => new Audio.MusicScene(Audio.MusicPlace.MainMenuFading),
-        MainMenuPhase.Load => new Audio.MusicScene(Audio.MusicPlace.MainMenu, SaveScreen: true),
         MainMenuPhase.Credits => new Audio.MusicScene(Audio.MusicPlace.Credits),
         _ => Audio.MusicScene.Silence,
     };
