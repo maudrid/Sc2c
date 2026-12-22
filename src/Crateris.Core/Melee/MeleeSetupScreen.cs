@@ -44,7 +44,7 @@ public enum MeleeSetupState
     Load,
     /// <summary>A team wasn't saved: SaveProblem's box, until a key pressed after those held are let go.</summary>
     SaveProblem,
-    /// <summary>Battle! was taken: the battle starts at the next turn, unless a key takes it back (DoConfirmSettings).</summary>
+    /// <summary>Battle! was taken: the battle starts at the next turn, unless a key or a change from elsewhere takes it back (DoConfirmSettings).</summary>
     Confirm,
     /// <summary>The battle is on, or about to be, with <see cref="MeleeSetupScreen.Setup"/>: the screen waits for <see cref="MeleeSetupScreen.BattleOver"/>.</summary>
     Battle,
@@ -269,7 +269,9 @@ public sealed class MeleeSetupScreen
 
     /// <summary>
     /// A change from elsewhere (Melee_RemoteChange_*), shown where it shows:
-    /// the panel follows the grid's slot. False if it changes nothing.
+    /// the panel follows the grid's slot. It takes back a Battle! being
+    /// confirmed (confirmationCancelled; rule 23 of the stage 6 plan), so a
+    /// fleet emptied then starts none. False if it changes nothing.
     /// </summary>
     public bool Apply(MeleeEdit edit)
     {
@@ -280,6 +282,8 @@ public sealed class MeleeSetupScreen
         Setup = changed;
         if (State == MeleeSetupState.Grid && Slot is int slot && Setup[Side].Team[slot] != before[Side].Team[slot])
             ShowSlot();
+        if (State == MeleeSetupState.Confirm)
+            State = MeleeSetupState.Menu;
         return true;
     }
 

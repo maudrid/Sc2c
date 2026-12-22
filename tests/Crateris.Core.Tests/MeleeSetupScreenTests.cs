@@ -282,6 +282,33 @@ public sealed class MeleeSetupScreenTests : IDisposable
     }
 
     [Fact]
+    public void AChangeFromElsewhereTakesBackABattleBeingConfirmed()
+    {
+        var screen = Open(Setup(Two, One));
+        long t = Press(screen, 0, "Return");
+        Assert.Equal(MeleeSetupState.Confirm, screen.State);
+        // Nothing changed: still confirmed.
+        Assert.False(screen.Apply(new MeleeEdit.Control(MeleePlace.Top, screen.Setup.Top.Control)));
+        Assert.Equal(MeleeSetupState.Confirm, screen.State);
+        // A change: back in the menu, on Battle!, and no battle by itself.
+        Assert.True(screen.Apply(new MeleeEdit.Name(MeleePlace.Top, "Theirs")));
+        Assert.Equal((MeleeSetupState.Menu, MeleeOption.Battle), (screen.State, screen.Option));
+        for (int i = 0; i < 10; ++i)
+            screen.Step(t += Frame);
+        Assert.Equal(MeleeSetupState.Menu, screen.State);
+        // A fleet emptied: Battle! is refused when it's taken again.
+        t = Press(screen, t, "Return");
+        Assert.Equal(MeleeSetupState.Confirm, screen.State);
+        Assert.True(screen.Apply(new MeleeEdit.Team(MeleePlace.Bottom, MeleeTeam.Empty)));
+        t = Press(screen, t, "", "Return");
+        Assert.Equal(MeleeSetupState.Menu, screen.State);
+        // Filled again, it starts.
+        Assert.True(screen.Apply(new MeleeEdit.Team(MeleePlace.Bottom, One)));
+        Press(screen, t, "Return", "");
+        Assert.Equal(MeleeSetupState.Battle, screen.State);
+    }
+
+    [Fact]
     public void TheBattleWaitsForItsEnd()
     {
         var screen = Open(Setup(Two, One));
