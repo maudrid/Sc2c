@@ -490,6 +490,8 @@ public partial class Main
         // menu as it is, the join screen saying why.
         var menuUp = _menu;
         SaveGame();
+        _player?.HearTheGameEnd();   // the battle the player was in ends for its sounds (stage 6c item 4)
+        TakeSoundCues();
         _lastGameReport = GameReport();
         ResetViews();
         ++_gameNumber;

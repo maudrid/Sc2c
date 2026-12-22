@@ -367,4 +367,33 @@ public class SurfaceSnapshotTests
         Assert.Throws<InvalidDataException>(() => SnapshotCodec.Decode(Bytes(Surface(good, element with { LifeKind = 26 }))));
         Assert.Throws<InvalidDataException>(() => SnapshotCodec.Decode(Bytes(Surface(good, element with { Frame = -1 }))));
     }
+
+    [Fact]
+    public void ALandersBadSoundsAreRefused()
+    {
+        // Stage 6c item 4's review round 1: the lander's sounds as a hostile host could send them, made by hand in a
+        // snapshot (frame 3) whose surface has one lander, the viewer's: its sounds' part found by the bytes that
+        // differ between the snapshot with none and with one.
+        var luna = new WorldId(82, 2, 1);
+        var lander = new LanderSnapshot("viewer", 1, 2, 3, 0, LanderPhase.Ground, 5, LanderFlash.None, true, 6, 0, 0, 0, null, 12);
+        byte[] Bytes(params LanderSoundSnapshot[] sounds) => Full(new WorldSnapshot(3, 2155, 3, 1, new[] { Ship("viewer", luna) },
+            null, new[] { new SurfaceSnapshot(luna.Star, luna.Planet, luna.Moon, new[] { lander },
+                Array.Empty<SurfaceElementSnapshot>(), Sounds: sounds) }), "viewer");
+        byte[] none = Bytes(), one = Bytes(new LanderSoundSnapshot(3, "viewer", LanderSound.Pickup));
+        int at = 0;
+        while (none[at] == one[at])
+            ++at;
+        Assert.Equal(((byte)0, (byte)1), (none[at], one[at]));   // the sounds' count
+        Assert.Equal(new byte[] { 0, 0, (byte)LanderSound.Pickup }, one[(at + 1)..(at + 4)]);
+        Assert.Equal(none[(at + 1)..], one[(at + 4)..]);
+        byte[] With(params byte[] sounds) => none[..at].Concat(sounds).Concat(none[(at + 1)..]).ToArray();
+        LanderSoundSnapshot[] Decoded(byte[] bytes) => Assert.Single(SnapshotCodec.Decode(bytes).Surfaces!).LanderSounds.ToArray();
+        Assert.Equal(new[] { new LanderSoundSnapshot(1, "viewer", LanderSound.Full), new LanderSoundSnapshot(3, "viewer", LanderSound.Hits) },
+            Decoded(With(2, 0, 2, (byte)LanderSound.Full, 0, 0, (byte)LanderSound.Hits)));
+        Assert.Equal(new LanderSoundSnapshot(0, "viewer", LanderSound.Destroyed), Assert.Single(Decoded(With(1, 0, 3, (byte)LanderSound.Destroyed))));
+        Assert.Throws<InvalidDataException>(() => SnapshotCodec.Decode(With(1, 1, 0, 0)));     // no second lander
+        Assert.Throws<InvalidDataException>(() => SnapshotCodec.Decode(With(1, 0, 4, 0)));     // a frame before the first
+        Assert.Throws<InvalidDataException>(() => SnapshotCodec.Decode(With(1, 0, 0, 13)));    // no such sound
+        Assert.Throws<InvalidDataException>(() => SnapshotCodec.Decode(With(2, 0, 0, 0, 0, 1, 0)));   // out of their frames' order
+    }
 }

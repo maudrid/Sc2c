@@ -292,11 +292,8 @@ public sealed record BattleSnapshot(int Id, int Width, int Height, BattleShipSta
     /// <summary>
     /// The battle as one player is sent it: every ship, and the elements
     /// within <see cref="ViewWidth"/> and <see cref="ViewHeight"/> of their
-    /// own (of the enemy's for a player not in it); and the sounds by the
-    /// same rule (stage 6c item 4, the view filter): a sound placed at an
-    /// element is sent if its place is within that reach, one from the
-    /// centre always, as are the stops and ditties
-    /// (<see cref="BattleSoundFrame.Seen"/>).
+    /// own (of the enemy's for a player not in it); and the sounds
+    /// (<see cref="SoundsSeenBy"/>).
     /// </summary>
     public BattleSnapshot SeenBy(string id)
     {
@@ -305,13 +302,28 @@ public sealed record BattleSnapshot(int Id, int Width, int Height, BattleShipSta
         return this with
         {
             Elements = Elements.Where(e => Near(e.X, e.Y, cx, cy)).ToList(),
-            Sounds = Sounds is null ? null : SoundsSeenFrom(cx, cy),
+            Sounds = Sounds is null ? null : SoundsSeenBy(id),
         };
     }
 
-    /// <summary>The sounds' frames as <paramref name="id"/> is sent them (<see cref="SeenBy"/>'s view filter).</summary>
+    /// <summary>
+    /// The sounds' frames as <paramref name="id"/> is sent them and hears
+    /// them (stage 6c item 4). With one player in the battle (one in
+    /// <see cref="Fighters"/>, the players in it this frame, flying or
+    /// watching), every sound, as UQM plays every one wherever it is in
+    /// the arena. With several, the view filter (co-op rule 15,
+    /// <c>differences.md</c> row 124): a sound placed at an element if its
+    /// place is within <see cref="ViewWidth"/> and <see cref="ViewHeight"/>
+    /// of their ship (of the enemy's for a player not in it), one from the
+    /// centre always, as are the stops and ditties
+    /// (<see cref="BattleSoundFrame.Seen"/>). The rule is this snapshot's:
+    /// as a second player comes in, the frames still repeated are filtered
+    /// from then on, and as the others leave, every sound is sent again.
+    /// </summary>
     public IReadOnlyList<BattleSoundFrame> SoundsSeenBy(string id)
     {
+        if (Fighters.Count <= 1)
+            return SoundFrames;
         var me = FighterOf(id);
         return SoundsSeenFrom(me?.X ?? EnemyX, me?.Y ?? EnemyY);
     }

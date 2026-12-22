@@ -363,6 +363,9 @@ public class TalkScreenTests
         var sent = TalkView.Decode(view.Encode())!;
         Assert.True(view.Same(sent));
         Assert.Equal(view.Screen.Changes, sent.Screen!.Changes);
+        // Its song is his talk's (stage 6c item 4's review round 1).
+        Assert.Equal(world.Visit!.Talk!.Events.OfType<SongChosen>().Last().Resource, view.Song);
+        Assert.Equal(view.Song, sent.Song);
 
         // A view over two talks (the commander's closing lines, then the Ilwrath's): the screen is the last
         // talk's, whose lines come after his.
@@ -382,6 +385,10 @@ public class TalkScreenTests
         Assert.True(view.Screen!.Same(TalkScreen.Of(visit.Talks[1], 0, his)));
         Assert.Equal(Scripts["ilwrath"].Description.Ambient.Count, view.Screen.Ambient.Count);
         WithinLines(view);
+        // The song is the screen's talk's too, the Ilwrath's, not his.
+        string ilwrath = visit.Talks[1].Events.OfType<SongChosen>().Last().Resource;
+        Assert.NotEqual(visit.Talks[0].Events.OfType<SongChosen>().Last().Resource, ilwrath);
+        Assert.Equal(ilwrath, view.Song);
     }
 
     // ------------------------------------------------------------ the intro (stage 3c item 2)

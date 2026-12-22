@@ -69,9 +69,11 @@ public sealed record SoundCue(SoundCueKind Kind, int Battle = 0, long Frame = 0,
 /// battle's sounds are the player's view's (<see cref="BattleSnapshot.SoundsSeenBy"/>,
 /// as a guest is sent them; the host's own snapshot has every one). The
 /// battle's end for the player, however it comes (the battle gone from
-/// their snapshot, another in its place, the game over), is a cue of its
-/// own, <see cref="SoundCueKind.BattleOver"/>, so nothing waits on the
-/// battle's last stops reaching the client.
+/// their snapshot, another in its place, the game over, the host loading
+/// another game in the session or the game ending to the main menu:
+/// <see cref="PlayerSession.HearTheGameEnd"/>), is a cue of its own,
+/// <see cref="SoundCueKind.BattleOver"/>, so nothing waits on the battle's
+/// last stops reaching the client.
 /// </summary>
 public sealed class HeardSounds
 {

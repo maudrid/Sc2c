@@ -308,6 +308,88 @@ public class SoundWireTests
     }
 
     [Fact]
+    public void APlayerAloneInABattleHearsEverySoundAcrossTheArenaAndPlayersTogetherTheirViews()
+    {
+        // Review round 1: a battle with one player in it plays every sound wherever it is, as UQM's does; the arena
+        // at its default scale (1.5 each way) is wider than the view filter's reach round a ship. Here the player
+        // at (100, 100) and the enemy across the arena, firing at (6,200, 5,800).
+        var arena = ArenaSize.Scaled(new GameSettings().BattleArenaScale);
+        Assert.True(6200 - 100 > BattleSnapshot.ViewWidth && 5800 - 100 > BattleSnapshot.ViewHeight
+            && 6200 - 100 <= arena.Width / 2 && 5800 - 100 <= arena.Height / 2, $"the arena {arena.Width} by {arena.Height}");
+        var status = new BattleShipStatus("sis_ship", 30, 50, 10, 42);
+        var far = new BattleSoundSnapshot(Zap, 9, 6200, 5800);
+        var near = new BattleSoundSnapshot(Shot, 2, 150, 150);
+        var f40 = new BattleSoundFrame(40, new[] { far, near }, 0, Array.Empty<int>(), Array.Empty<string>());
+        var f41 = new BattleSoundFrame(41, new[] { far, near }, 1, new[] { 1 }, Array.Empty<string>());
+        BattleSnapshot Battle(int frame, IReadOnlyList<BattleFighterSnapshot> fighters, params BattleSoundFrame[] frames) =>
+            new(3, arena.Width, arena.Height, new BattleShipStatus("ilwrath", 22, 22, 16, 16), 6200, 5800, fighters,
+                Array.Empty<BattleElementSnapshot>(), Cam with { Frame = frame }, 0, frames);
+        var alone = new[] { new BattleFighterSnapshot("a", status, 100, 100, true) };
+        var together = new[] { alone[0], new BattleFighterSnapshot("b", status, 6000, 5600) };
+        var w = new WireWriter();
+        WorldSnapshot World(BattleSnapshot b) => new(b.Camera.Frame, 2155, 1, 1, Array.Empty<ShipSnapshot>(), Battles: new[] { b });
+        // Alone: sent every sound, and the host's own cues (its world's battle) are every one too.
+        var solo = Battle(40, alone, f40);
+        Assert.Equal(new[] { f40 }, Decoded(w, World(solo), "a").SoundFrames);
+        var heard = new HeardSounds();
+        heard.Observe(solo, "a");
+        Assert.Equal(new[] { far, near }, heard.Take().Select(c => c.Sound));
+        // b comes in: from this snapshot on, each is sent the sounds in their view, the frames still repeated too.
+        var both = Battle(41, together, f40, f41);
+        Assert.Equal(new[] { f40 with { Sounds = new[] { near } }, f41 with { Sounds = new[] { near }, AtOnce = 0, Stops = new[] { 0 } } },
+            Decoded(w, World(both), "a").SoundFrames);
+        Assert.Equal(new[] { f40 with { Sounds = new[] { far } }, f41 with { Sounds = new[] { far }, Stops = new[] { 1 } } },
+            Decoded(w, World(both), "b").SoundFrames);
+        heard.Observe(both, "a");
+        Assert.Equal(new[] { SoundCueKind.Stop, SoundCueKind.Sound }, heard.Take().Select(c => c.Kind));   // frame 41's, without the far one
+        // b gone again (left, or the battle over for them): a alone hears every sound again.
+        heard.Observe(Battle(42, alone, f41 with { Frame = 42 }), "a");
+        Assert.Equal(new[] { far, near }, heard.Take().Where(c => c.Kind == SoundCueKind.Sound).Select(c => c.Sound));
+    }
+
+    [Fact]
+    public void ABattleViewKeepsItsOwnBattlesViewsAndOneForAFrameHeld()
+    {
+        var cam10 = new BattleCamera(2, 0, 0, 256, 2000, 1500, false);
+        var cam11 = new BattleCamera(2, 0, 0, 512, 1000, 1000, false);
+        var cam12 = new BattleCamera(2, 0, 0, 1024, 0, 0, false);
+        var shot = new BattleSoundSnapshot(Shot, 4, 2100, 1600);
+        // A battle held at frame 12 (a pick waiting) for more snapshots than the views kept: frame 11's view stays,
+        // for a sound played at once in frame 12; the held frame's view is its latest.
+        var view = new BattleView();
+        view.Follow(At(10, cam10), "me");
+        view.Follow(At(11, cam11), "me");
+        for (int i = 0; i < 2 * BattleView.KeptViews; ++i)
+            view.Follow(At(12, i % 2 == 0 ? cam10 : cam12), "me");
+        Assert.Equal(Pan(cam11, 2100, 1600), view.SoundPlace(shot, 12, true, 8192, 7680));
+        Assert.Equal(Pan(cam12, 2100, 1600), view.SoundPlace(shot, 12, false, 8192, 7680));
+        // Another battle (its frames past the last one's, as a joiner's first snapshot might be): none of the old
+        // battle's views place its sounds; one before its first frame drawn is placed by its earliest.
+        view.Follow(At(20, cam11) with { Id = 2 }, "me");
+        Assert.Equal(Pan(cam11, 2100, 1600), view.SoundPlace(shot, 15, false, 8192, 7680));
+    }
+
+    [Fact]
+    public void TheCuesWaitingAreCappedAndAnElementsCopyKeepsItsNumber()
+    {
+        // Nothing takes the cues in a run without sound: past MostWaiting the oldest go.
+        var many = Enumerable.Range(0, 256).Select(k => new BattleSoundSnapshot(new SoundRef(SoundRef.BattleBank, k), 0, 0, 0)).ToArray();
+        var frames = Enumerable.Range(6, 5).Select(f => new BattleSoundFrame(f, many, 0, Array.Empty<int>(), Array.Empty<string>())).ToArray();
+        Assert.True(frames.Length * many.Length > HeardSounds.MostWaiting);
+        var heard = new HeardSounds();
+        heard.Observe(At(10, Cam, frames), "me");
+        var cues = heard.Take();
+        Assert.Equal(HeardSounds.MostWaiting, cues.Count);
+        Assert.Equal((10L, 255), (cues[^1].Frame, cues[^1].Sound.Sound.Index));
+        Assert.Equal(10 - HeardSounds.MostWaiting / many.Length + 1, cues[0].Frame);
+        // An element's copy (a ship's state kept, Element.Copy) is the same element: its number goes with it.
+        var list = new DisplayList();
+        var e = list.Alloc()!;
+        Assert.Equal(e.Serial, e.Copy().Serial);
+        Assert.NotEqual(e.Serial, list.Alloc()!.Serial);
+    }
+
+    [Fact]
     public void StopsComeAmongTheirFramesSoundsAndTheBattlesEndIsAStopOfItsOwn()
     {
         var sounds = new[] { new BattleSoundSnapshot(Shot, 2, 10, 10), new BattleSoundSnapshot(Zap, 0, 0, 0), new BattleSoundSnapshot(Crew, 0, 0, 0) };
@@ -345,6 +427,27 @@ public class SoundWireTests
         // The battle still in a later snapshot isn't heard again.
         session.Observe(new WorldSnapshot(2, 2155, 1, 1, new[] { me }, Battles: new[] { b with { Camera = b.Camera with { Frame = 6 } } }));
         Assert.Empty(session.Heard.Take());
+    }
+
+    [Fact]
+    public void ALoadInTheSessionOrTheGamesEndIsTheEndOfThePlayersBattle()
+    {
+        // Review round 1: the host loading another game mid-battle (a fresh session, PlayerSession.ForLoadedGame),
+        // or the game ending to the main menu (Main's EndGame: PlayerSession.HearTheGameEnd).
+        var session = new PlayerSession(WorldBattleTests.Systems.Value, null, "me", 16);
+        var b = At(5, default, new BattleSoundFrame(5, new[] { new BattleSoundSnapshot(Shot, 0, 0, 0) }, 0, Array.Empty<int>(), Array.Empty<string>()));
+        var me = new ShipSnapshot("me", "Me", false, ShipKind.Escort, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, Activity.Battle);
+        session.Observe(new WorldSnapshot(1, 2155, 1, 1, new[] { me }, Battles: new[] { b }));
+        var loaded = session.ForLoadedGame(1);
+        // The old battle's sound not yet taken, then its end: in the new session's cues.
+        Assert.Equal(new[] { SoundCueKind.Sound, SoundCueKind.BattleOver }, loaded.Heard.Take().Select(c => c.Kind));
+        // The loaded game's battle (the same number, its own frames from its first) is heard afresh.
+        loaded.Observe(new WorldSnapshot(1, 2155, 1, 1, new[] { me }, Battles: new[] { b }));
+        Assert.Equal(new[] { SoundCueKind.Sound }, loaded.Heard.Take().Select(c => c.Kind));
+        // The game ending: its battle's end, once.
+        loaded.HearTheGameEnd();
+        loaded.HearTheGameEnd();
+        Assert.Equal(new[] { SoundCueKind.BattleOver }, loaded.Heard.Take().Select(c => c.Kind));
     }
 
     [Fact]
@@ -458,6 +561,50 @@ public class SoundWireTests
         Bad(t => { OneBank(t); t.UInt(1); Frame(t, 0, 1, 0, Array.Empty<ulong>(), bank: 1); });    // no such bank
         Bad(t => { t.UInt(1); t.String(""); t.UInt(0); });                                          // a bank without a name
         Bad(t => { OneBank(t); t.UInt((ulong)SnapshotCodec.MostSoundFrames + 1); });
+        // Each count past its bound, though what it counts is all there and good (review round 1).
+        const int most = SnapshotCodec.MostFrameSounds;
+        void Banks(WireWriter t, int count)
+        {
+            t.UInt((ulong)count);
+            for (int k = 0; k < count; ++k)
+                t.String($"bank{k}");
+        }
+        Good(t => { Banks(t, SnapshotCodec.MostSoundBanks); t.UInt(0); });
+        Bad(t => { Banks(t, SnapshotCodec.MostSoundBanks + 1); t.UInt(0); });
+        Good(t => { OneBank(t); t.UInt(1); Frame(t, 0, most, 0, Array.Empty<ulong>()); });
+        Bad(t => { OneBank(t); t.UInt(1); Frame(t, 0, most + 1, 0, Array.Empty<ulong>()); });
+        Good(t => { OneBank(t); t.UInt(1); Frame(t, 0, 0, 0, new ulong[most]); });
+        Bad(t => { OneBank(t); t.UInt(1); Frame(t, 0, 0, 0, new ulong[most + 1]); });
+        void Ditties(WireWriter t, params string[] ditties)
+        {
+            OneBank(t);
+            t.UInt(1);
+            t.UInt(0);   // this frame
+            t.UInt(0);   // no sounds
+            t.UInt(0);   // none at once
+            t.UInt(0);   // no stops
+            t.UInt((ulong)ditties.Length);
+            foreach (var d in ditties)
+                t.String(d);
+        }
+        Good(t => Ditties(t, Enumerable.Repeat("ship.vux.ditty", most).ToArray()));
+        Bad(t => Ditties(t, Enumerable.Repeat("ship.vux.ditty", most + 1).ToArray()));
+        Bad(t => Ditties(t, ""));   // a ditty without a name
+        void Index(WireWriter t, ulong index)
+        {
+            OneBank(t);
+            t.UInt(1);
+            t.UInt(0);
+            t.UInt(1);
+            t.UInt(0);       // the bank
+            t.UInt(index);
+            t.UInt(0);       // from the centre
+            t.UInt(0);
+            t.UInt(0);
+            t.UInt(0);
+        }
+        Good(t => Index(t, ushort.MaxValue));
+        Bad(t => Index(t, ushort.MaxValue + 1));
         // An element's number below 0.
         var negative = At(50, Cam) with { Elements = new[] { new BattleElementSnapshot(PrimType.Stamp, 1, 1, 0, 0, "s", 0, 0, -1) } };
         SnapshotCodec.Encode(w, new WorldSnapshot(1, 2155, 1, 1, Array.Empty<ShipSnapshot>(), Battles: new[] { negative }), null, "me");

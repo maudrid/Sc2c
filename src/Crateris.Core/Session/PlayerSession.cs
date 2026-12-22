@@ -141,7 +141,8 @@ public sealed partial class PlayerSession
     /// save/load screen, "Really Quit?", the flight and orbit menus), giving
     /// or rescue screen, intro, notice or request waiting for the host is
     /// kept. What belongs to the player and the program stays: the player's
-    /// id, the script (where it has got to), the string tables, the costs'
+    /// id, the script (where it has got to), the sounds heard and waiting
+    /// (<see cref="Heard"/>, the old game's battle ended in them), the string tables, the costs'
     /// scale, the landing site's start, the status line, the guests' count
     /// and those listening to the log, the giving screen's close and the
     /// rescue screen's opening. The host's game sets the roster and pick
@@ -166,6 +167,8 @@ public sealed partial class PlayerSession
         fresh.Logged = Logged;
         fresh.TradeClosed = TradeClosed;
         fresh.RescueOpened = RescueOpened;
+        HearTheGameEnd();
+        fresh.Heard = Heard;   // (the old battle's end, and any cue not yet taken)
         fresh.Notify(Protocol.LoadedNotice);
         return fresh;
     }
@@ -547,9 +550,24 @@ public sealed partial class PlayerSession
     /// The sounds the snapshots carry for this player, each heard once
     /// (stage 6c item 4): their battle's (in their view) and their lander's,
     /// and their battle's end, however it comes, as cues for the player's
-    /// sounds to take (<see cref="HeardSounds.Take"/>).
+    /// sounds to take (<see cref="HeardSounds.Take"/>). A session for a
+    /// loaded game (<see cref="ForLoadedGame"/>) takes the old one's over,
+    /// the old game's battle ended in it.
     /// </summary>
-    public HeardSounds Heard { get; } = new();
+    public HeardSounds Heard { get; private set; } = new();
+
+    /// <summary>
+    /// The game this session shows is over for the player (stage 6c item 4):
+    /// the host loaded another in the session (<see cref="ForLoadedGame"/>)
+    /// or the game ended to the main menu. The battle and the surface they
+    /// were on end for <see cref="Heard"/>: the battle's end a cue
+    /// (<see cref="SoundCueKind.BattleOver"/>), there to be taken.
+    /// </summary>
+    public void HearTheGameEnd()
+    {
+        Heard.Observe((BattleSnapshot?)null, PlayerId);
+        Heard.Observe((SurfaceSnapshot?)null, PlayerId);
+    }
 
     /// <summary>
     /// A snapshot arrived (or the host made one). Older ones than the one
@@ -1536,8 +1554,7 @@ public sealed partial class PlayerSession
         if (GameOver)
         {
             // The game's end ends the player's battle (its sounds stop, stage 6c item 4) and their lander's sounds.
-            Heard.Observe((BattleSnapshot?)null, PlayerId);
-            Heard.Observe((SurfaceSnapshot?)null, PlayerId);
+            HearTheGameEnd();
         }
         // The other player by name, as the snapshot has it.
         string name = Snapshot?.Ships.FirstOrDefault(s => s.Id == notice.Other)?.Name ?? notice.Other;

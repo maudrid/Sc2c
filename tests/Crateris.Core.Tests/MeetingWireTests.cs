@@ -574,6 +574,12 @@ public class MeetingWireTests
         Assert.Throws<InvalidDataException>(() => TalkView.Decode((sounded with { Song = "" }).Encode()));
         Assert.Throws<InvalidDataException>(() => TalkView.Decode((sounded with { Clips = new[] { new[] { "" }, new string[0] } }).Encode()));
         Assert.Null(TalkView.Decode(view.Encode())!.Clips);
+        // A line's clips within their bound (review round 1), a name's too.
+        var many = Enumerable.Range(0, TalkView.MostLineClips).Select(k => $"comandr{k:000}.ogg").ToArray();
+        var full = sounded with { Clips = new[] { many, new[] { new string('x', TalkView.MostSoundName) } } };
+        Assert.True(full.Same(TalkView.Decode(full.Encode())!));
+        Assert.Throws<InvalidDataException>(() => TalkView.Decode((sounded with { Clips = new[] { many.Append("one.ogg").ToArray(), new string[0] } }).Encode()));
+        Assert.Throws<InvalidDataException>(() => TalkView.Decode((sounded with { Song = new string('x', TalkView.MostSoundName + 1) }).Encode()));
         Assert.Equal((1, true), (sent.Screen!.ColorMap, sent.Screen.Talking));
         Assert.Equal(flags, sent.Screen.Ambient);
         Assert.Equal(screen.Changes, sent.Screen.Changes);
