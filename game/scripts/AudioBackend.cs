@@ -24,8 +24,9 @@ namespace Crateris.Game;
 /// by default scales every source by it). Two music voices (UQM's music
 /// stream and the ditty's), each a player on the Music bus: a module
 /// decoded by <see cref="ModDecoder"/> and pushed through an
-/// <see cref="AudioStreamGenerator"/> (half a second buffered, topped up
-/// every frame: a module decodes at about 700 times real time), an Ogg
+/// <see cref="AudioStreamGenerator"/> (about three quarters of a second
+/// buffered, topped up every frame: a module decodes at about 700 times
+/// real time), an Ogg
 /// track (the 3DO music's) by Godot's own decoder. Five effect channels,
 /// each a player on a bus of its own (sent to Effects) with a panner,
 /// playing the content's WAVs (8-bit ones made signed, as Godot wants
@@ -38,7 +39,13 @@ public partial class AudioBackend : Node, IAudioOutput
     /// <summary>mixerint.h's MIX_GAIN_ADJ: UQM's default mixer's gain on every source.</summary>
     public const float MixGainAdj = 0.75f;
 
-    /// <summary>How much of a module is kept decoded ahead of the player, in seconds.</summary>
+    /// <summary>
+    /// The generator's buffer asked for, in seconds: Godot rounds its ring
+    /// buffer up to a power of two frames (half a second at 44,100 Hz,
+    /// 22,050 frames, becomes 32,768, 32,767 of them usable: about 0.74 s),
+    /// and <c>Voice.Fill</c> keeps it within a 1,024-frame push of full, so
+    /// about 0.72 s of a module is decoded ahead of the player.
+    /// </summary>
     public const float BufferSeconds = 0.5f;
 
     private readonly ContentPackage _content;

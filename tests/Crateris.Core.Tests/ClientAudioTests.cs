@@ -8,7 +8,9 @@
 
 using Crateris.Core.Audio;
 using Crateris.Core.Combat;
+using Crateris.Core.Net;
 using Crateris.Core.Session;
+using Crateris.Core.Systems;
 using Crateris.Core.World;
 using Crateris.Presentation;
 
@@ -130,20 +132,48 @@ public class ClientAudioTests
     // ------------------------------------------------------------ the effects' volume and place
 
     [Fact]
-    public void AnEffectPlaysAtHalfVolumeAndPlacedByOpenAlsInverseDistance()
+    public void AnEffectPlaysAtHalfVolumeAndPlacedByOpenAlsInverseDistanceAndConstantPowerPanning()
     {
-        Assert.Equal(127 / 255f, EffectMix.HalfVolume);
-        Assert.Equal(new EffectMix(127 / 255f, 0), EffectMix.Centre);
+        static void Ears(float left, float right, EffectMix mix)
+        {
+            Assert.Equal(left, mix.Left, 4);
+            Assert.Equal(right, mix.Right, 4);
+        }
+        const float H = 127 / 255f;
+        Assert.Equal(H, EffectMix.HalfVolume);
+        Assert.Equal(new EffectMix(H, H), EffectMix.Centre);   // not placed: half volume in both ears (mixsdl's)
         Assert.Equal(EffectMix.Centre, EffectMix.Of(null));
-        // 160 display pixels is OpenAL's 1: the centre's distance, the same gain, panned right.
-        Assert.Equal(new EffectMix(127 / 255f, 1), EffectMix.Of((160, 0)));
-        Assert.Equal(new EffectMix(127 / 255f / 2, 0), EffectMix.Of((0, 320)));   // twice as far, half as loud; behind is centred
-        var m = EffectMix.Of((-96, 128));   // (-0.6, 0.8): distance 1
-        Assert.Equal(127 / 255f, m.Gain, 5);
-        Assert.Equal(-0.6f, m.Pan, 5);
-        // Nearer than 0.5 is moved out to it: twice the centre's gain, at most.
-        Assert.Equal(new EffectMix(2 * 127 / 255f, 1), EffectMix.Of((40, 0)));
-        Assert.Equal(new EffectMix(2 * 127 / 255f, 0), EffectMix.Of((0, 0)));
+        Assert.Equal((H, 0f), (EffectMix.Centre.Gain, EffectMix.Centre.Pan));
+        // 160 display pixels is OpenAL's 1: half volume, all in the right ear.
+        Ears(0, H, EffectMix.Of((160, 0)));
+        // Straight ahead (or behind) twice as far: half as loud, each ear 1/sqrt 2 of it (constant power).
+        float half = H / 2 / MathF.Sqrt(2);
+        Ears(half, half, EffectMix.Of((0, 320)));
+        Ears(half, half, EffectMix.Of((0, -320)));
+        // (-0.6, 0.8), distance 1: the right ear's share asin (-0.6) / pi + 1/2, about 0.2952.
+        float right = MathF.Asin(-0.6f) / MathF.PI + 0.5f;
+        Ears(H * MathF.Sqrt(1 - right), H * MathF.Sqrt(right), EffectMix.Of((-96, 128)));
+        Assert.Equal(0.4181f, EffectMix.Of((-96, 128)).Left, 3);
+        Assert.Equal(0.2706f, EffectMix.Of((-96, 128)).Right, 3);
+        // The ears' powers add up to the gain's at every bearing.
+        foreach (var at in new[] { (13, 150), (-150, -40), (159, 1) })
+        {
+            var m = EffectMix.Of(at);
+            float g = H / (MathF.Sqrt(at.Item1 * at.Item1 + at.Item2 * at.Item2) / 160);
+            Assert.Equal(g * g, m.Left * m.Left + m.Right * m.Right, 4);
+        }
+        // Nearer than 0.5 is moved out to it: twice as loud, never past 1 in either ear.
+        Ears(0, 2 * H, EffectMix.Of((40, 0)));
+        Ears(2 * H / MathF.Sqrt(2), 2 * H / MathF.Sqrt(2), EffectMix.Of((0, 0)));
+        Ears(0, 2 * H, EffectMix.Of((1, 0)));
+        // Godot's panner (v (1 - p) left, v (1 + p) right) gives the ears back.
+        foreach (var at in new[] { (160, 0), (-96, 128), (1, 0), (0, 0), (-3, 1) })
+        {
+            var m = EffectMix.Of(at);
+            Assert.Equal(m.Left, m.Gain * (1 - m.Pan), 4);
+            Assert.Equal(m.Right, m.Gain * (1 + m.Pan), 4);
+            Assert.True(m.Gain * (1 + Math.Abs(m.Pan)) <= 1);
+        }
     }
 
     // ------------------------------------------------------------ the routing
@@ -301,6 +331,65 @@ public class ClientAudioTests
     }
 
     [Fact]
+    public void ANewGameForgetsTheLastGamesMeetingsAndBattlesAndStopsItsSound()
+    {
+        // One client's sound for the whole program; every game numbers its meetings and battles from 1 again.
+        var output = new Output();
+        var audio = new ClientAudio(new Tracks(), new Banks(), output);
+        var meeting = new MusicScene(MusicPlace.Encounter, "1", Alert: true);
+        var hyperspace = new MusicScene(MusicPlace.Hyperspace, "h");
+        audio.Frame(0, meeting);
+        Assert.True(audio.HoldsEncounter(10));
+        audio.Frame(5000, hyperspace);
+        audio.Frame(5100, meeting);   // the same meeting's screen again in this game: no second alert
+        Assert.False(audio.HoldsEncounter(5100));
+        audio.Frame(5200, InBattle);
+        audio.Hear(5300, new SoundCue(SoundCueKind.Ditty, 1, 5, Ditty: "ship.vux.ditty"));
+        audio.Hear(5300, Sound(A));
+        audio.Hear(5300, new SoundCue(SoundCueKind.BattleOver, 1, 6));
+        audio.Frame(5300, InBattle);
+        output.Take();
+        // The game ends with the ditty playing on, an effect too: both stopped, the music too.
+        audio.Hear(5310, Sound(A));
+        audio.NewGame(5320);
+        Assert.Equal(new[] { "stop 0", "stop 1", "stop 2", "stop 3", "stop 4", "Ditty stop" },
+            output.Take().Where(c => c.StartsWith("stop") || c.StartsWith("Ditty") || c.StartsWith("Music")));
+        Assert.Null(audio.Music.DittyPlaying);
+        Assert.Null(audio.Music.Playing);
+        // The next game: its meeting 1 alerts and holds, its battle 1 plays its music.
+        audio.Frame(6000, MusicScene.Silence);
+        audio.Frame(6100, hyperspace);
+        audio.Frame(6200, meeting);
+        Assert.True(audio.HoldsEncounter(6210));
+        audio.Frame(10000, InBattle);
+        Assert.Equal(MusicDirector.BattleMusic, audio.Music.Playing);
+        Assert.Equal(MusicDirector.NormalVolume, audio.VolumeAt(MusicVoice.Music, 10000));
+    }
+
+    [Fact]
+    public void WhileTheRedAlertHoldsTheEncounterScreenItsKeysAreNotTaken()
+    {
+        var session = new PlayerSession(SystemGroupTests.Systems.Value, null, "h", 32);
+        var log = new List<string>();
+        session.Logged += log.Add;
+        session.Observe(new WorldSnapshot(1, 2155, 2, 17, new[]
+        {
+            new ShipSnapshot("h", "h", true, ShipKind.Flagship, 0, 0, 5000, 5000, 0, 0, 0, 100, 100, false, false, Activity.Talk),
+        }));
+        session.ShowMeeting(new MeetingView(1, MeetingStep.Encounter, "SPATHI_SHIP", new[] { new EnemyFleetShip("spathi", 30) }));
+        session.EncounterHeld = true;
+        session.PressMenu(MenuKey.Down);
+        session.PressMenu(MenuKey.Select);
+        Assert.Equal(EncounterEntry.Hail, session.EncounterCursor);
+        Assert.Null(session.TakeEncounterChoice());
+        Assert.Contains("Encounter: Select while the red alert holds the screen, not taken", log);
+        session.EncounterHeld = false;
+        session.PressMenu(MenuKey.Down);
+        session.PressMenu(MenuKey.Select);
+        Assert.Equal((1, EncounterAction.Attack), session.TakeEncounterChoice());
+    }
+
+    [Fact]
     public void PositionalEffectsArePlacedAndFollowTheirElementStayingWhereTheyWereWhileItIsntThere()
     {
         var output = new Output();
@@ -311,13 +400,13 @@ public class ClientAudioTests
         output.Take();   // the voices' first gains
         audio.Hear(0, Sound(A, element: 5), (160, 0));
         audio.Hear(0, Sound(new SoundRef(SoundRef.BattleBank, 0)), null);   // from the centre
-        Assert.Equal(new[] { "effect 1 a 0 0.498 1", "effect 2 sounds.battle 0 0.498 0" }, output.Take());
+        Assert.Equal(new[] { "effect 1 a 0 0.249 1", "effect 2 sounds.battle 0 0.498 0" }, output.Take());
         Assert.Equal(1, audio.Log.PlacedEffects);
         audio.Frame(10, MusicScene.Silence, PlaceOf);
         Assert.Empty(output.Take());   // where it was
         places[5] = (0, -320);
         audio.Frame(20, MusicScene.Silence, PlaceOf);
-        Assert.Equal(new[] { "move 1 0.249 0" }, output.Take());
+        Assert.Equal(new[] { "move 1 0.176 0" }, output.Take());
         // Gone (dead, out of view, cloaked): it stays where it was.
         places.Remove(5);
         audio.Frame(30, MusicScene.Silence, PlaceOf);
@@ -325,7 +414,7 @@ public class ClientAudioTests
         // Back again: followed again.
         places[5] = (-160, 0);
         audio.Frame(40, MusicScene.Silence, PlaceOf);
-        Assert.Equal(new[] { "move 1 0.498 -1" }, output.Take());
+        Assert.Equal(new[] { "move 1 0.249 -1" }, output.Take());
         Assert.Equal(2, audio.Log.Moves);
         // Over (its 500 ticks), or stopped: no longer followed.
         places[5] = (160, 0);

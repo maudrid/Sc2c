@@ -1381,6 +1381,7 @@ public partial class Main : Node2D
     // Every view of the game reset (a load in the session, a game ended: stage 6a items 4 and 5).
     private void ResetViews()
     {
+        _audio?.NewGame(AudioNow);   // the old game's sound over, its meetings' and battles' numbers forgotten
         CloseSaveScreen();
         _loadPending = false;
         _commView.Close();
@@ -2076,7 +2077,9 @@ public partial class Main : Node2D
     {
         var screen = player.Screen;
         // The red alert holds the encounter screen (stage 6c item 6, rule 18): UQM's InitEncounter plays it before it
-        // draws the screen, the flight's screen still up meanwhile (here going on, as the world does).
+        // draws the screen, the flight's screen still up meanwhile (here going on, as the world does). The music told
+        // of a meeting shown since the last frame's sound first, so its screen isn't drawn for a frame before the hold.
+        HoldEncounter(player);
         bool alertHeld = screen == PlayerScreen.Encounter && player.EncounterHeld;
         var shown = alertHeld ? (player.Me?.SystemStar is not null ? PlayerScreen.System : PlayerScreen.Hyperspace) : screen;
         _view.Show(player.Snapshot, player.PlayerId, player.Entries);
@@ -2140,6 +2143,13 @@ public partial class Main : Node2D
         // tally closed at its end (headless, at once: nothing to show it on).
         if (screen == PlayerScreen.BattleWon && Headless)
             player.CloseTally();
+        bool encounterUp = screen == PlayerScreen.Encounter && player.Meeting is not null && !alertHeld;
+        if (encounterUp != _encounterUp)
+        {
+            _encounterUp = encounterUp;
+            if (encounterUp)
+                Log($"The encounter screen is up: meeting {player.Meeting!.Id}");
+        }
         _encounterView.Visible = !Headless && (screen == PlayerScreen.Encounter && player.Meeting is { } met
             ? !alertHeld && _encounterView.ShowEncounter(met)
             : screen == PlayerScreen.BattleWon && _encounterView.ShowTally(player,

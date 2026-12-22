@@ -25,7 +25,7 @@ namespace Crateris.Core.Audio;
 /// MUSICRES resource or a content file (a slide show's), at a gain (the
 /// volume over 255); effects on UQM's five channels
 /// (<see cref="EffectChannels"/>), each a bank's sound (its index already
-/// taken round the bank's count) at a gain and pan (<see cref="EffectMix"/>).
+/// taken round the bank's count) at a gain in each ear (<see cref="EffectMix"/>).
 /// </summary>
 public interface IAudioOutput
 {
@@ -157,6 +157,19 @@ public sealed class ClientAudio
         Log.Now = now;
         Music.Show(now, scene);
         Follow(now, elementPlace);
+        PlayMusicCues(now);
+    }
+
+    /// <summary>
+    /// A game over for this client (its end, or a load in the session):
+    /// every effect stopped, the music director's game forgotten
+    /// (<see cref="MusicDirector.NewGame"/>), its cues played.
+    /// </summary>
+    public void NewGame(long now)
+    {
+        Log.Now = now;
+        StopEffects();
+        Music.NewGame(now);
         PlayMusicCues(now);
     }
 

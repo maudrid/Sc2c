@@ -1057,9 +1057,9 @@ def main():
         ("menu-orbit", "24733", ["--start-orbit", "82:3"], "none:24,down:2,down:2,down:2,select:2,select:2", 2,
          "planet_orbit", 82),
         # (Since stage 6c item 6 the encounter screen takes no key while the red alert holds it, 104 frames from about
-        # frame 82: the script waits it out.)
+        # frame 82: the script presses Select in it, not taken, then waits it out.)
         ("menu-encounter", "24734", ["--start-encounter", "spathi", "--start-at", "1752:1450"],
-         "none:240,up:2,select:2,select:2", 3, "hyperspace", None),
+         "none:100,select:2,none:140,up:2,select:2,select:2", 3, "hyperspace", None),
         ("menu-starbase", "24735", ["--start-docked"],
          "none:24,down:2,select:2,none:24,down:2,down:2,select:2,select:2", 4, "starbase", 82),
     ]
@@ -1094,6 +1094,16 @@ def main():
           and (re_audio.get("music_cues") or {}).get("Music stop") == 2
           and "The red alert holds the encounter screen" in re_log and "The red alert is over: the encounter screen" in re_log,
           f"menu-encounter: the red alert played once at the meeting, holding the encounter screen (music {re_audio.get('music')})")
+
+    def frame_of(lines, text):
+        return next((int(line[1:].split("]", 1)[0]) for line in lines if line.split("] ", 1)[1].startswith(text)), None)
+    held_at = frame_of(re_report["log"], "The red alert holds the encounter screen")
+    over_at = frame_of(re_report["log"], "The red alert is over: the encounter screen")
+    up_at = frame_of(re_report["log"], "The encounter screen is up")
+    check("Encounter: Select while the red alert holds the screen, not taken" in re_log
+          and held_at is not None and over_at is not None and up_at is not None and up_at >= over_at,
+          f"menu-encounter: the encounter screen came up only once the red alert was over (held at frame {held_at}, "
+          f"over at {over_at}, up at {up_at}), a key pressed meanwhile not taken")
     # A host and guests G and H: G's refusals, no hold with guests in, G's
     # quit (a disconnect), the host's F10 quit. The host's script waits on
     # its guests (guests:N), not on time: its game menu opens once both have

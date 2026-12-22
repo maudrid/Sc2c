@@ -114,7 +114,7 @@ public partial class FirstRunScreen : PanelContainer
         heading.AddThemeFontSizeOverride("font_size", 26);
         box.AddChild(heading);
         box.AddChild(NoticeLabels.Paragraph(ContentNotice.Body));
-        // The 3DO add-ons, unticked (docs/design.md): kept for when the game has sound.
+        // The 3DO add-ons, unticked (docs/design.md): loaded as the game starts (stage 6c item 6).
         var addons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         addons.AddThemeConstantOverride("separation", 24);
         foreach (var package in OfficialPackages.Addons)
@@ -131,8 +131,8 @@ public partial class FirstRunScreen : PanelContainer
         }
         box.AddChild(addons);
         box.AddChild(NoticeLabels.Paragraph(
-            "The 3DO voiceovers and music aren't played yet: they're kept for when the game has sound. " +
-            "You can also get them later from the about screen (F1)."));
+            "The 3DO music plays in place of the original music where it has a track; the voiceovers aren't spoken yet. " +
+            "You can also get them later from the about screen (F1): one got there is used from the game's next start."));
         var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         buttons.AddThemeConstantOverride("separation", 16);
         buttons.AddChild(_download);
@@ -530,7 +530,7 @@ public partial class AddonRow : VBoxContainer
     {
         _download.Disabled = _useFile.Disabled = false;
         _cancelButton.Visible = _bar.Visible = false;
-        _status.Text = problem ?? "Done: kept for when the game has sound.";
+        _status.Text = problem ?? "Done: used from the game's next start (the add-ons are loaded as it starts).";
         if (problem != null)
             GD.PrintErr(problem);
         Refresh();
@@ -577,7 +577,8 @@ public partial class AboutScreen : PanelContainer
             addons.AddThemeFontSizeOverride("font_size", 20);
             box.AddChild(addons);
             box.AddChild(NoticeLabels.Paragraph("From the 3DO version of the game, by Toys for Bob, under the same license as the content. " +
-                "Nothing plays them yet: they're kept for when the game has sound."));
+                "The game loads them as it starts (as UQM does): the 3DO music plays in place of the original music where it has " +
+                "a track; the voiceovers aren't spoken yet. One got here is used from the game's next start."));
             var rows = OfficialPackages.Addons.Select(package => new AddonRow(package, userFolder)).ToList();
             foreach (var row in rows)
             {

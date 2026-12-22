@@ -358,6 +358,30 @@ public sealed class MusicDirector
         _now = Math.Max(_now, now);
     }
 
+    /// <summary>
+    /// A game over for this client (its end, back to the main menu, or a
+    /// load in the session, the host's or a guest's rejoin): what the old
+    /// game played stops (as UQM's every screen's exit and the load's
+    /// stop it) and what told one game's meetings and battles apart is
+    /// forgotten, since the next game numbers its own from 1 again (a
+    /// meeting 1's red alert played in the last game plays in this one).
+    /// </summary>
+    public void NewGame(long now)
+    {
+        Show(now, MusicScene.Silence);
+        CutDitty();
+        if (_ditty is not null)
+        {
+            // A battle's own ditty (its battle ended with the game): stopped, as UQM's Battle's StopDitty.
+            Cue(MusicVoice.Ditty, MusicCueKind.Stop);
+            _ditty = null;
+            _dittyToken++;
+            _lowered = false;
+        }
+        _alerted = null;
+        _endedBattle = null;
+    }
+
     /// <summary>What the client shows at <paramref name="now"/> (call it every frame, or whenever it changes).</summary>
     public void Show(long now, MusicScene scene)
     {

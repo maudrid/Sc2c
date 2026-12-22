@@ -15,25 +15,29 @@
 namespace Crateris.Core.Audio;
 
 /// <summary>
-/// How loud an effect plays and where (stage 6c item 6): its gain (0 to
-/// 1, before the Effects bus's volume) and its pan (-1 left to 1 right).
+/// How loud an effect plays in each ear (stage 6c item 6): its left and
+/// right gains (0 to 1, before the Effects bus's volume), and as a player
+/// with Godot's panner takes them (<see cref="Gain"/>, <see cref="Pan"/>).
 /// Every effect plays at half volume (settings.c's PlaySoundEffect:
 /// SetChannelVolume (MAX_VOLUME &gt;&gt; 1), 127/255). Without positional
-/// effects (UQM's default, rule 19) it plays from straight ahead at
-/// OpenAL's distance 1 (sfx.c's notPositional (0, 0, -1)): that gain,
-/// centred. With them, from its place (<see cref="Of"/>: display pixels
-/// from the space window's centre, CalcSoundPosition's), as sfx.c's
-/// UpdateSoundPosition puts it for OpenAL (the only driver that places
-/// sounds): x and y over 160 (ATTENUATION) as OpenAL's x and z, the
-/// listener at the origin facing -z, a place nearer than 0.5 (MIN_DISTANCE)
-/// moved out to 0.5 along its line; OpenAL's inverse distance model
-/// (AL_INVERSE_DISTANCE, its reference distance and rolloff 1) scales the
-/// gain by 1 over the distance, so a sound at 0.5 plays twice as loud as
-/// one from the centre (the gain then 0.996, under OpenAL's AL_MAX_GAIN of
-/// 1), and panned by the sine of its bearing from straight ahead (x over
-/// the distance: a stereo output can't tell in front from behind).
+/// effects (UQM's default, rule 19, with its default mixer, mixsdl, which
+/// places nothing) it plays that gain in both ears. With them, from its
+/// place (<see cref="Of"/>: display pixels from the space window's centre,
+/// CalcSoundPosition's), as sfx.c's UpdateSoundPosition puts it for OpenAL
+/// (the only driver that places sounds): x and y over 160 (ATTENUATION) as
+/// OpenAL's x and z, the listener at the origin facing -z, a place nearer
+/// than 0.5 (MIN_DISTANCE) moved out to 0.5 along its line; OpenAL's
+/// inverse distance model (AL_INVERSE_DISTANCE, its reference distance
+/// and rolloff 1) scales the gain by 1 over the distance, so a sound at
+/// 0.5 plays twice as loud as one at distance 1 (0.996, under AL_MAX_GAIN's
+/// 1); and OpenAL Soft pans a mono source between the stereo speakers
+/// (at -90 and +90 degrees) by constant power, each speaker's gain the
+/// square root of its share, the share linear in the angle (Alc/panning.c's
+/// PanningLUT, OpenAL Soft 1.14): a sound behind is panned as its mirror in
+/// front (a stereo output can't tell them apart), so the right ear's share
+/// is asin (x over the distance) / pi + 1/2.
 /// </summary>
-public readonly record struct EffectMix(float Gain, float Pan)
+public readonly record struct EffectMix(float Left, float Right)
 {
     /// <summary>SetChannelVolume (MAX_VOLUME &gt;&gt; 1): every effect's gain.</summary>
     public const float HalfVolume = (VoiceVolume.MaxVolume >> 1) / (float)VoiceVolume.MaxVolume;
@@ -44,14 +48,24 @@ public readonly record struct EffectMix(float Gain, float Pan)
     /// <summary>sfx.c's MIN_DISTANCE: the nearest a placed sound is to the listener.</summary>
     public const float MinDistance = 0.5f;
 
-    /// <summary>An effect from straight ahead (not positional): half volume, centred.</summary>
-    public static readonly EffectMix Centre = new(HalfVolume, 0);
+    /// <summary>An effect not placed: half volume in both ears.</summary>
+    public static readonly EffectMix Centre = new(HalfVolume, HalfVolume);
+
+    /// <summary>
+    /// The player's volume for Godot's panner, which keeps the sum of the
+    /// ears (a mono sound at volume v and pan p comes out v (1 - p) left
+    /// and v (1 + p) right): the ears' mean.
+    /// </summary>
+    public float Gain => (Left + Right) / 2;
+
+    /// <summary>The panner's pan (-1 left to 1 right) giving these ears at <see cref="Gain"/>.</summary>
+    public float Pan => Left + Right == 0 ? 0 : (Right - Left) / (Left + Right);
 
     /// <summary>
     /// An effect at a place (display pixels from the space window's
-    /// centre, x right and y down), or from straight ahead without one.
-    /// A place at the centre itself (whose direction UQM's sum divides by
-    /// zero to find) is taken as straight ahead at the nearest distance.
+    /// centre, x right and y down), or not placed without one. A place at
+    /// the centre itself (whose direction UQM's sum divides by zero to
+    /// find) is taken as straight ahead at the nearest distance.
     /// </summary>
     public static EffectMix Of((int X, int Y)? place)
     {
@@ -59,11 +73,9 @@ public readonly record struct EffectMix(float Gain, float Pan)
             return Centre;
         float x = px / Attenuation, z = py / Attenuation;
         float dist = MathF.Sqrt(x * x + z * z);
-        if (dist == 0)
-            return new EffectMix(HalfVolume / MinDistance, 0);
-        float pan = x / dist;
-        if (dist < MinDistance)
-            dist = MinDistance;
-        return new EffectMix(HalfVolume / dist, pan);
+        float side = dist == 0 ? 0 : Math.Clamp(x / dist, -1f, 1f);
+        float gain = HalfVolume / Math.Max(dist, MinDistance);
+        float right = MathF.Asin(side) / MathF.PI + 0.5f;
+        return new EffectMix(gain * MathF.Sqrt(1 - right), gain * MathF.Sqrt(right));
     }
 }

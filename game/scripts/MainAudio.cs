@@ -27,6 +27,7 @@ public partial class Main
 {
     private ClientAudio? _audio;
     private AudioBackend? _audioBackend;
+    private bool _encounterUp;   // (the log's: whether the encounter screen was last shown, not held)
     private AddonsLoaded _addons;
     // A headless run's talk lines taken as spoken once, on the frame they're first shown (no screen plays them).
     private string? _spokenLines;
@@ -123,12 +124,32 @@ public partial class Main
             scene = MusicScene.Silence;
         _audio.Frame(now, scene, _audio.Positional ? _battleView.ElementPlace : null);
         if (_player is { } p)
-        {
-            bool held = _audio.HoldsEncounter(now);
-            if (held != p.EncounterHeld && p.Screen == PlayerScreen.Encounter)
-                Log(held ? "The red alert holds the encounter screen" : "The red alert is over: the encounter screen");
-            p.EncounterHeld = held;
-        }
+            FollowHold(p, now);
+    }
+
+    /// <summary>
+    /// The red alert's hold as the views are shown (from <c>ShowViews</c>,
+    /// in the physics frame, before the encounter screen is drawn): a
+    /// meeting the player was shown since the last frame's sound
+    /// (<c>_Process</c>'s <see cref="FollowAudio"/>) told to the music now,
+    /// so its screen is held from its first frame.
+    /// </summary>
+    private void HoldEncounter(PlayerSession player)
+    {
+        if (_audio is null || _menu is not null || player.Screen != PlayerScreen.Encounter)
+            return;
+        long now = AudioNow;
+        // (Not the communication screen: whether its lines are spoken doesn't matter here.)
+        _audio.Frame(now, player.MusicScene(false, SaveScreenUp, _endingView.Over), _audio.Positional ? _battleView.ElementPlace : null);
+        FollowHold(player, now);
+    }
+
+    private void FollowHold(PlayerSession p, long now)
+    {
+        bool held = _audio!.HoldsEncounter(now);
+        if (held != p.EncounterHeld && p.Screen == PlayerScreen.Encounter)
+            Log(held ? "The red alert holds the encounter screen" : "The red alert is over: the encounter screen");
+        p.EncounterHeld = held;
     }
 
     // Whether the talk's lines play on the player's screen (MusicScene.Speaking): the communication screen's lines
