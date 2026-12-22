@@ -15036,23 +15036,34 @@ def melee_menu_cases():
 def melee_draw_cases():
     """The runs melee-menu.json hasn't got, for the drawing: changes from
     elsewhere (golden/meleemenu.c's n: events) and a guest's side (its
-    PlayerControl NETWORK_CONTROL, which nothing here sets by a key)."""
+    PlayerControl NETWORK_CONTROL, which nothing here sets by a key), and
+    the flash to the tick (ONE_SECOND / 9 is 93)."""
     human, network = 0x11, 0x18
     few = melee_team([255, 24, 255, 255, 20, 20, 255, 0, 255, 255, 255, 255, 255, 23], b"Gaps")
     full = melee_team(range(14), b"Fourteen, first to last")
     config = bytes([human]) + few + bytes([human]) + full
+    unsaved = bytes([human]) + melee_team([3], b"a/b") + bytes([human]) + few
     guest, back = f"n:c:0:{network}", f"n:c:0:{human}"
     name = b"From elsewhere".hex()
     cases = [
         ["a guest's side", f". w4 {guest} w8 Up Up Up w9 Down w4 {back} w4 n:c:1:{network} w4 Down Down Down Down Down w9 "
-         f"Down n:c:1:{human} Return"],
+         f"Down n:c:1:{human} Return", config],
+        # Its entry the cursor's: drawn unlit all the same.
+        ["a control from elsewhere under the cursor", f". Up Up Up ~93:. {guest} . . ~93:. {back} . . Down Down Down Down Down Down "
+         f"~93:. n:c:1:{network} . ~93:. n:c:1:{human} w4 Down Return", config],
         ["ships from elsewhere", ". w3 n:s:0:0:5 . n:s:0:1:255 w4 n:s:1:0:255,n:s:1:13:9 . Space w4 n:s:0:0:7 w4 n:s:0:0:255 . "
-         "n:s:0:3:2 Right n:s:1:1:3 Down Down n:s:0:13:1 w5 Return n:s:0:13:255 . n:s:0:2:8 Escape . Escape Down Down Down Down Return"],
+         "n:s:0:3:2 Right n:s:1:1:3 Down Down n:s:0:13:1 w5 Return n:s:0:13:255 . n:s:0:2:8 Escape . Escape Down Down Down Down Return", config],
         ["names from elsewhere", f". n:n:0:{name} . n:n:1:{name} Space Down Down w4 n:n:0:{b'Again'.hex()} w4 Return "
-         f"n:n:1:{b'Other'.hex()} t:x Return Escape Down Down Down Down Return"],
+         f"n:n:1:{b'Other'.hex()} t:x n:n:0:{b'Under the typed'.hex()} t:y Return . Return n:n:0:{name} Return "
+         "Escape Down Down Down Down Return", config],
+        ["the flash to the tick", ". ~93:. ~92:. ~1:. ~93:. ~94:. ~92:. ~92:. Up Return ~93:. ~92:. ~1:. ~93:. ~94:. Space ~93:. ~92:. ~1:. "
+         "Down Down Down Down Down Return", config],
+        # The flash due in the turn a save fails: after its box.
+        ["a save that fails as the flash is due", ". Up Up ~28:. ~200:Return ~200:. . ~200:Down ~200:. ~200:Return ~200:. ~1:Up . "
+         "Down Down Down Down Down Down Return", unsaved],
     ]
     return [[name, {}, config, [s | {"events": [ev[1:] if ev.startswith("=n:") else ev for ev in s["events"]]}
-                                for s in melee_menu_steps(spec)]] for name, spec in cases]
+                                for s in melee_menu_steps(spec)]] for name, spec, config in cases]
 
 
 def melee_draw_lists(calls, data, index):

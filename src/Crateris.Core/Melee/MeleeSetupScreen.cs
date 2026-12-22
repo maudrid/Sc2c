@@ -474,7 +474,6 @@ public sealed class MeleeSetupScreen
     // DoConfirmSettings: UQM's netmelee waits here for the other side; here it's a turn to think better of it.
     private void ConfirmTurn(long now)
     {
-        Draw(MeleeDraw.Turn);
         if (Pulsed(MenuKeys.Cancel))
             State = MeleeSetupState.Menu;
         else if (Pulsed(MenuKeys.Left | MenuKeys.Up | MenuKeys.Down))
