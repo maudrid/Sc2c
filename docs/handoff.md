@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-12-22. 6c item 6 (the Godot audio backend, M) is built (`79e5ac8d`, `069f1035`) and in review, on the owner's go-ahead of 2026-12-21 for the rest of stage 6; its Progress row in `docs/plans/stage-6.md` has what was built, readings (kc)-(kq), the full set and 11 hand mutations (all caught). Next: item 6's review. One decision waits on the owner (the port's menu keys, below).
+**Last updated:** 2026-12-22. 6c item 6 (the Godot audio backend, M) is built (`79e5ac8d`, `069f1035`) and in review, on the owner's go-ahead of 2026-12-21 for the rest of stage 6; its Progress row in `docs/plans/stage-6.md` has what was built, readings (kc)-(kq), the full set and 11 hand mutations (all caught). Next: item 6's review. The owner chose (2026-12-22) to keep the port's menu keys and record the difference (`differences.md` row 130).
 
 ## Where things are
 
@@ -25,7 +25,6 @@ Where the work stands, so the next session (on any computer) can pick it up. Kee
   - Item 11: the encounter screen's menu and message line and the battle-won screen's status area are the status lines' (the port draws the space window only); the host's fleet ships aren't drawn in the battle-won screen's pick frame.
   - Item 9: the notices go in words over the battle notices' message (a message of their own when a client does more with them).
   - Item 2: the fleets' `crew_level`, `max_crew` and `max_energy` are the race's ship's, not kept per fleet.
-- **The port's menu keys (raised at 6b item 7's review round 1):** `Main.MenuKeyOf` (and the endings' `EndingKey`) make Space a Select and Backspace a Cancel for the port's menus, where UQM's `menu.key` has Space as Cancel (with Right Shift, Escape and Keypad-0) and Backspace as the text's own key; so since stage 2, not in `differences.md`. The star map uses `menu.key`'s bindings (`MenuKeyBindings.Of`). Whether to bring the menus to `menu.key` (or record the difference) is the owner's to say.
 - The escorts' caps are placeholders to be set by playtesting (`design.md`'s open item).
 
 Smaller items left for later stages are notes under the items that own them in the plans (`stage-3.md` for 3b and 3c; `stage-4b.md`'s notes for 3b; the Melnorme's trading for escorts is in `stage-3b.md`'s 3b-2 row).
@@ -40,13 +39,13 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Next step
 
-**Next: 6c item 6's review** (the Godot audio backend, M, built at `79e5ac8d` and `069f1035`), then the rest of stage 6 in order (6c 7-9, 6d 1-10), each reviewed and reported, on the owner's go-ahead of 2026-12-21 (*Working agreements*). The owner's answer on the port's menu keys is still waiting (*Decisions waiting*).
+**Next: 6c item 6's review** (the Godot audio backend, M, built at `79e5ac8d` and `069f1035`), then the rest of stage 6 in order (6c 7-9, 6d 1-10), each reviewed and reported, on the owner's go-ahead of 2026-12-21 (*Working agreements*).
 
 6a (items 1-9), 6b (items 1-9) and 6c items 1-5 are done, each reviewed until a round found nothing (or five rounds) and reported; their Progress rows have the rounds and readings. Stage 6 (`docs/plans/stage-6.md`: the menus, the star map and radar, audio, Super Melee) is named in `docs/design.md`'s build order; the visual-fidelity pass stays after it (don't start a plan unasked).
 
 ## Decisions waiting on the owner
 
-- **The port's menu keys:** Space as Select and Backspace as Cancel in the port's menus, where `menu.key` has Space as Cancel (*Open items*, raised at 6b item 7's review round 1): bring them to `menu.key`, or record the difference?
+None.
 
 ## Left for later (the owner, 2026-11-13: visual fidelity is fixed later)
 

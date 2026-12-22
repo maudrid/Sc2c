@@ -141,5 +141,5 @@ The world goes on while a map is open (rule 9), so the ship moves and the map fo
 
 - **Sound:** the map's failure sound (a search in QuasiSpace, Tab with nothing matching) and the search's text entry's sounds are worked out but not played: the audio stage, 6c.
 - **The look:** the map's fade in (`ScreenTransition`) isn't drawn, and the flight screens' status area round the boxes and the radar is still the status panel (rows 64, 116): the visual-fidelity pass.
-- **Waiting on the owner:** the port's other menus take Space as Select and Backspace as Cancel where `menu.key` has Space as Cancel and Backspace as the text's key; the map takes `menu.key`'s (`docs/handoff.md`'s *Decisions waiting*).
+- **The other menus' keys:** the port's other menus take Space as Select and Backspace as Cancel where `menu.key` has Space as Cancel and Backspace as the text's key; the map takes `menu.key`'s (`differences.md` row 130, the owner's choice).
 - **Not run by hand:** the map with friends in a window, flying to a chosen player, and the spheres' walk are checked by the tests and the network test, not yet by eye (the radar was seen windowed under Xvfb with its grid, stars and ship's blip): for the owner's playtesting.
