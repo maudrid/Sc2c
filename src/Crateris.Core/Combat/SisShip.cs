@@ -167,6 +167,7 @@ public sealed class SisShip : IShipCode
             ShipFlags = d.Flags, CrewLevel = (ushort)d.Crew, MaxCrew = (ushort)d.MaxCrew,
             EnergyLevel = (byte)d.Energy, MaxEnergy = (byte)d.MaxEnergy,
             Characteristics = Characteristics.From(d.Characteristics),
+            Sounds = d.Sounds, VictoryDitty = d.Ditty,
         };
         var blasters = new List<MissileBlock>();
         int trackers = InitModuleSlots(d, rd, loadout);
@@ -422,7 +423,8 @@ public sealed class SisShip : IShipCode
             {
                 if (!battle.DeltaEnergy(ship, (short)-(cost << 2)))
                     break;
-                // The point defence's sound.
+                // The point defence's sound, placed at the helper element.
+                battle.ProcessSound(Battle.ShipSound(rd, 1), e);
                 starShip.SpecialCounter = rd.Characteristics.SpecialWait;
                 paidFor = true;
             }

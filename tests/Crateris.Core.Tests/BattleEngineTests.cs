@@ -53,13 +53,15 @@ public class BattleEngineTests
         private const int Missile = 1, Homing = 2, Laser = 4, Spray = 8;
         private readonly JsonElement _input;
         private readonly Views _hull, _weapon;
+        // The ship whose sheets it flies: its sounds and ditty are that ship's too.
+        private readonly ShipDescription _flies;
 
         public TestShip(JsonElement input)
         {
             _input = input;
-            var graphics = BattleReplay.Ships[input.GetProperty("ship").GetString()!].Graphics;
-            _hull = BattleReplay.ViewsOf(graphics.Ship);
-            _weapon = BattleReplay.ViewsOf(graphics.Weapon);
+            _flies = BattleReplay.Ships[input.GetProperty("ship").GetString()!];
+            _hull = BattleReplay.ViewsOf(_flies.Graphics.Ship);
+            _weapon = BattleReplay.ViewsOf(_flies.Graphics.Weapon);
         }
 
         private int Get(string name) => _input.GetProperty(name).GetInt32();
@@ -78,6 +80,7 @@ public class BattleEngineTests
                     Characteristic("turn_wait"), Characteristic("thrust_wait"), Characteristic("weapon_wait"),
                     Characteristic("special_wait"), Characteristic("ship_mass"))),
                 Ship = _hull, Weapon = _weapon,
+                Sounds = _flies.Sounds, VictoryDitty = _flies.Ditty,
             };
             rd.InitWeapon = ship => Weapons(battle, ship);
             if (_input.TryGetProperty("weapon_range", out var range))

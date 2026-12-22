@@ -104,6 +104,16 @@ public sealed record ShipDescription(
     /// <summary>A #define of the ship's file, by name.</summary>
     public int Define(string name) => Defines.TryGetValue(name, out int value)
         ? value : throw new KeyNotFoundException($"{Id}'s source has no #define {name}");
+
+    /// <summary>
+    /// The ship's sound bank (ship_sounds_rsc: a SNDRES resource, its
+    /// weapon's sound first, then those its code plays by index), null for
+    /// none (the probe's).
+    /// </summary>
+    public string? Sounds { get; init; }
+
+    /// <summary>The ship's victory ditty (victory_ditty_rsc: a MUSICRES resource), null for none (the Sa-Matra's, the probe's).</summary>
+    public string? Ditty { get; init; }
 }
 
 /// <summary>Every ship's description (data/ships.json), by its source directory's name.</summary>
@@ -278,7 +288,11 @@ public sealed class ShipDescriptions
                     Str(s.GetProperty("race_strings_resource")),
                     new ShipGraphics(Views("ship"), Views("weapon"), Views("special"),
                         Str(g.GetProperty("captain")), Str(g.GetProperty("icons")), Str(g.GetProperty("melee_icon"))),
-                    s.GetProperty("defines").EnumerateObject().ToDictionary(d => d.Name, d => d.Value.GetInt32())));
+                    s.GetProperty("defines").EnumerateObject().ToDictionary(d => d.Name, d => d.Value.GetInt32()))
+                {
+                    Sounds = Str(s.GetProperty("sounds")),
+                    Ditty = Str(s.GetProperty("ditty")),
+                });
             }
             if (ships.Select(s => s.Id).Distinct().Count() != ships.Count)
                 throw new InvalidDataException("ships.json names a ship twice");

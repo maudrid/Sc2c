@@ -221,7 +221,7 @@ public sealed class PkunkShip : IShipCode
     // it's reborn.
     private static void ReincarnationDeath(Battle battle, Element ship, Pkunk p)
     {
-        battle.StartShipExplosion(ship);
+        battle.StartShipExplosion(ship, true);
         ship.DeathFunc = e => NewPkunk(battle, e, p);
     }
 
@@ -345,6 +345,7 @@ public sealed class PkunkShip : IShipCode
             else
             {
                 // The rebirth's sound.
+                battle.ProcessSound(Battle.ShipSound(rd, 1), e);
                 e.LifeSpan = (ushort)p.D.Define("PHOENIX_LIFE");
                 e.Prim = PrimType.None;
                 e.StateFlags |= ElementFlags.NonSolid | ElementFlags.FiniteLife | ElementFlags.Changing;
@@ -395,6 +396,7 @@ public sealed class PkunkShip : IShipCode
                 curSound = 2 + (ushort)battle.Random.Next("pkunk_postprocess") % (SoundCount - 2);
             } while (curSound == insults.LastSound);
             // The insult's sound.
+            battle.ProcessSound(Battle.ShipSound(rd, curSound), e);
             insults.LastSound = curSound;
 
             battle.DeltaEnergy(e, (short)p.D.Define("SPECIAL_ENERGY_COST"));

@@ -232,7 +232,10 @@ public sealed class ZoqFotPikShip : IShipCode
         if ((starShip.CurStatusFlags & StatusFlags.Special) != 0
             && starShip.SpecialCounter == 0
             && battle.DeltaEnergy(e, (short)-specialEnergyCost))
+        {
+            battle.ProcessSound(Battle.ShipSound(starShip.RaceDesc!, 1), e);
             starShip.SpecialCounter = starShip.RaceDesc!.Characteristics.SpecialWait;
+        }
 
         if (starShip.SpecialCounter != 0)
             SpawnTongue(battle, e, tongue);

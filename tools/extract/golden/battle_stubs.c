@@ -1,8 +1,10 @@
 /*
  * Attack on Crateris: do-nothing stand-ins for the parts of UQM that
  * battle.c links but doesn't need to run a battle: drawing (the screen,
- * the status panel, the transition), sound and music, the clock's
- * waiting, string tables, and the game's other screens and ship queues.
+ * the status panel, the transition), sound and music (but what battle.c
+ * records of them: UQM's sounds.c is linked, and battle.c records what it
+ * plays, and the victory ditties), the clock's waiting, string tables,
+ * and the game's other screens and ship queues.
  *
  * Copyright (C) 2026 Attack on Crateris contributors.
  *
@@ -16,10 +18,11 @@
  *
  * Compiled without UQM's headers, so each stand-in can take any
  * arguments; functions return 0 and the data are zeroed space. None of
- * them is reached in a battle but to draw, to play a sound or to wait, but
- * for PLRPlaying: with no music playing, readyForBattleEnd (tactrans.c)
- * is ready at once, so new_ship never waits for a victory ditty (a dead
- * ship's element goes after the frames cleanup_dead_ship gives it).
+ * them is reached in a battle but to draw, to play or stop a sound or
+ * music or to wait, but for PLRPlaying: with no music playing,
+ * readyForBattleEnd (tactrans.c) is ready at once, so new_ship never
+ * waits for a victory ditty (a dead ship's element goes after the frames
+ * cleanup_dead_ship gives it).
  */
 
 long Async_process () { return 0; }
@@ -49,7 +52,6 @@ long DrawRectangle () { return 0; }
 long DrawStamp () { return 0; }
 #endif
 long FindMasterShip () { return 0; }
-long FlushSounds () { return 0; }
 #ifndef RECORD_DRAW
 long font_DrawText () { return 0; }
 #endif
@@ -75,16 +77,9 @@ long log_add () { return 0; }
 long MeleeGameOver () { return 0; }
 long MeleeShipDeath () { return 0; }
 long MoveSIS () { return 0; }
-long PlayMusic () { return 0; }
-long PlaySound () { return 0; }
 long PLRPlaying () { return 0; }
-long ProcessSound () { return 0; }
 long ReleaseStringTable () { return 0; }
-long RemoveSoundsForObject () { return 0; }
 long ScreenTransition () { return 0; }
-#ifndef RECORD_DRAW
-long SetAbsStringTableIndex () { return 0; }
-#endif
 #ifndef RECORD_DRAW
 long SetContext () { return 0; }
 #endif
@@ -115,10 +110,9 @@ long TFB_DrawScreen_SetMipmap () { return 0; }
 long UnbatchGraphics () { return 0; }
 long UninitGroupInfo () { return 0; }
 long UninitPlanetInfo () { return 0; }
-long UpdateSoundPositions () { return 0; }
 long utf8StringCopy () { return 0; }
 
-char CurStarDescPtr[64], FlagStatFrame[64], FontGradFrame[64], GameSounds[64],
+char CurStarDescPtr[64], FlagStatFrame[64], FontGradFrame[64],
 		GameStrings[64], master_q[256], MiscDataFrame[64];
 #ifndef RECORD_DRAW
 char StatusFrame[64];   /* the draw build has its own (battle.c) */

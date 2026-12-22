@@ -123,6 +123,10 @@ public sealed partial class Battle
         if ((hit.StateFlags & ElementFlags.FiniteLife) == 0
             || ((hit.StateFlags & ElementFlags.Collision) == 0 && weapon.HitPoints <= hit.MassPoints))
         {
+            // The damage's sound, placed at what was hit.
+            if (damage != 0)
+                ProcessSound(DamageSound(damage), hit);
+
             if (weapon.Prim != PrimType.Line)
                 weapon.StateFlags |= ElementFlags.Disappearing;
 

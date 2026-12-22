@@ -235,8 +235,10 @@ public sealed class ShofixtiShip : IShipCode
     private static void DestructDeath(Battle battle, Element ship)
     {
         var starShip = ship.Parent!;
-        battle.StartShipExplosion(ship);
+        battle.StartShipExplosion(ship, false);
         ship.PreprocessFunc = e => DestructPreprocess(battle, e);
+        // The Glory Device's own sound, played at once at the ship.
+        battle.PlaySound(Battle.ShipSound(ship, 1), ship);
 
         var winner = battle.Winner;
         if (winner == null)

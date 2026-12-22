@@ -281,6 +281,16 @@ class Ships(unittest.TestCase):
         self.assertEqual((g["captain"], g["icons"], g["melee_icon"]),
                          ("ship.ilwrath.graphics.captain",
                           "ship.ilwrath.icons", "ship.ilwrath.meleeicons"))
+        # Each ship's sound bank and victory ditty (6c item 3), named
+        # after the race, not the folder: the Earthling's, the Thraddash's;
+        # the Sa-Matra has no ditty, the probe neither.
+        self.assertEqual((self.ships["human"]["sounds"], self.ships["human"]["ditty"]),
+                         ("ship.earthling.sounds", "ship.earthling.ditty"))
+        self.assertEqual(self.ships["sis_ship"]["sounds"], "ship.flagship.sounds")
+        self.assertEqual(self.ships["thradd"]["ditty"], "ship.thraddash.ditty")
+        self.assertEqual((self.ships["lastbat"]["sounds"], self.ships["lastbat"]["ditty"]),
+                         ("ship.samatra.sounds", None))
+        self.assertEqual((self.ships["probe"]["sounds"], self.ships["probe"]["ditty"]), (None, None))
         # The Umgah's spritz has one size, which load_animation reuses.
         self.assertEqual(self.ships["umgah"]["graphics"]["weapon"],
                          ["ship.umgah.graphics.spritz", None, None])

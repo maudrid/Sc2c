@@ -103,6 +103,7 @@ public sealed class ChenjesuShip : IShipCode
                 battle.List.Put(shard);
             }
         }
+        battle.ProcessSound(Battle.ShipSound(starShip.RaceDesc!, 1), e);
     }
 
     // crystal_preprocess: the crystal lives on while the weapon is held;
@@ -195,8 +196,9 @@ public sealed class ChenjesuShip : IShipCode
 
     // doggy_death: the DOGI dies over six frames of its sheet (its
     // DOGGY_DIES sound), still and touching nothing.
-    private static void DoggyDeath(Element e)
+    private static void DoggyDeath(Battle battle, Element e)
     {
+        battle.ProcessSound(Battle.ShipSound(e, 3), e);
         e.StateFlags &= ~ElementFlags.Disappearing;
         e.StateFlags |= ElementFlags.NonSolid | ElementFlags.FiniteLife;
         e.LifeSpan = 6;
@@ -216,6 +218,7 @@ public sealed class ChenjesuShip : IShipCode
         battle.Collision(e0, at0, e1, at1);
         if ((e1.StateFlags & ElementFlags.PlayerShip) != 0 && e0.PlayerNr != e1.PlayerNr)
         {
+            battle.ProcessSound(Battle.ShipSound(e0, 2), e0);
             var rd = e1.Parent!.RaceDesc!;
             if (rd.EnergyLevel < k.EnergyDrain)
                 battle.DeltaEnergy(e1, (short)-rd.EnergyLevel);
@@ -246,7 +249,7 @@ public sealed class ChenjesuShip : IShipCode
         doggy.PreprocessFunc = d => DoggyPreprocess(battle, d, k);
         doggy.PostprocessFunc = null;
         doggy.CollisionFunc = (e0, at0, e1, at1) => DoggyCollision(battle, e0, at0, e1, at1, k);
-        doggy.DeathFunc = DoggyDeath;
+        doggy.DeathFunc = d => DoggyDeath(battle, d);
 
         var starShip = e.Parent!;
         var rd = starShip.RaceDesc!;
@@ -259,6 +262,7 @@ public sealed class ChenjesuShip : IShipCode
         doggy.Velocity.SetVector(k.DoggySpeed, UqmMath.NormalizeFacing(UqmMath.AngleToFacing(angle)));
 
         doggy.Parent = starShip;
+        battle.ProcessSound(Battle.ShipSound(rd, 4), doggy);
     }
 
     // chenjesu_intelligence: it pursues an enemy ship within 16 frames that

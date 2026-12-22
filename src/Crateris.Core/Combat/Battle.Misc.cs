@@ -198,7 +198,11 @@ public sealed partial class Battle
         if ((e1.StateFlags & ElementFlags.PlayerShip) != 0 && e1.LifeSpan >= NormalLife && e0.HitPoints > 0)
         {
             if ((e1.Parent!.RaceDesc!.ShipFlags & ShipFlags.CrewImmune) == 0)
+            {
+                // The pick-up's sound, placed at the ship that grabs the crew.
+                ProcessSound(GameSound(BattleSoundEffect.GrabCrew), e1);
                 DeltaCrew(e1, 1);
+            }
         }
         e0.HitPoints = 0;
         e0.LifeSpan = 0;

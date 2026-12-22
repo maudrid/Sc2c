@@ -45,16 +45,16 @@ public sealed partial class Battle
     /// <summary>GetWinnerStarShip: the ship that won, if one has yet (the Shofixti's self-destruct asks).</summary>
     internal Starship? Winner => _winner;
 
-    // preprocess_dead_ship: only stops the sounds.
-    private static void PreprocessDeadShip(Element e)
-    {
-    }
+    // preprocess_dead_ship: every frame it waits, no queued sound plays
+    // (while fewer than two ships fly: CloseSoundQueue).
+    private void PreprocessDeadShip(Element e) => CloseSoundQueue(e);
 
     // cleanup_dead_ship: the explosion is over (or the ship has warped
     // out): everything the ship owned goes but its floating crew, and its
     // element waits a frame (longer for a winner's ditty) to pick the next ship.
     private void CleanupDeadShip(Element deadShip)
     {
+        CloseSoundQueue(deadShip);
         var dead = deadShip.Parent!;
         dead.CrewLevel = dead.RaceDesc!.CrewLevel;   // the crew left after the battle
 
@@ -76,8 +76,9 @@ public sealed partial class Battle
             }
             if (starShip != null && (starShip.CurStatusFlags & StatusFlags.PlayVictoryDitty) != 0)
             {
-                // The ship left: its victory ditty plays (PlayDitty).
+                // The ship left: its victory ditty plays.
                 musicStarted = true;
+                PlayDitty(starShip);
                 starShip.CurStatusFlags &= ~StatusFlags.PlayVictoryDitty;
             }
         }
@@ -94,7 +95,9 @@ public sealed partial class Battle
 
     // new_ship: the dead ship's side picks its next ship, or the battle is
     // over. UQM first waits for the victory ditty to end (readyForBattleEnd);
-    // with no music here, it never waits.
+    // the port never does (stage 6c's question 29: the ditty plays on over
+    // the pick), the dead ship's element having waited UQM's 72 frames
+    // (MIN_DITTY_FRAME_COUNT) with a ditty playing.
     private void NewShip(Element deadShip)
     {
         var dead = deadShip.Parent!;
@@ -215,8 +218,10 @@ public sealed partial class Battle
     }
 
     // StartShipExplosion: still, without energy, blowing up for 36 frames (the
-    // Pkunk's rebirth and the Shofixti's self-destruct start it themselves).
-    internal void StartShipExplosion(Element ship)
+    // Pkunk's rebirth and the Shofixti's self-destruct start it themselves),
+    // with the explosion's sound played at once at the ship unless
+    // playSound is false (the Shofixti's, which plays its own).
+    internal void StartShipExplosion(Element ship, bool playSound)
     {
         var starShip = ship.Parent!;
         ship.Velocity.Zero();
@@ -228,6 +233,8 @@ public sealed partial class Battle
         ship.PostprocessFunc = PostProcessStatus;
         ship.DeathFunc = CleanupDeadShip;
         ship.Target = null;
+        if (playSound)
+            PlaySound(GameSound(BattleSoundEffect.ShipExplodes), ship);
     }
 
     // ship_death: a ship without crew explodes; the other, if alive, has won.
@@ -235,7 +242,7 @@ public sealed partial class Battle
     {
         var starShip = ship.Parent!;
         starShip.CurStatusFlags &= ~StatusFlags.PlayVictoryDitty;
-        StartShipExplosion(ship);
+        StartShipExplosion(ship, true);
         SetWinnerStarShip(FindAliveStarShip(ship));
         RecordShipDeath(ship);
     }

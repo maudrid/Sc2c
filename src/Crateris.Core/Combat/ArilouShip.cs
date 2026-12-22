@@ -153,6 +153,7 @@ public sealed class ArilouShip : IShipCode
                 e.LifeSpan = (ushort)hyperLife;
                 e.Next.FrameArray = rd.Special;
                 e.Next.Frame = rd.Special![0];
+                battle.ProcessSound(Battle.ShipSound(rd, 1), e);
                 starShip.SpecialCounter = rd.Characteristics.SpecialWait;
             }
         }

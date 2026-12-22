@@ -208,6 +208,7 @@ public sealed class UtwigShip : IShipCode
         {
             battle.DeltaEnergy(e, (short)(e.LifeSpan - (Battle.NormalLife + 1)));
             // Its sound for energy taken in.
+            battle.ProcessSound(Battle.ShipSound(rd, 1), e);
         }
 
         if ((starShip.CurStatusFlags & StatusFlags.Special) == 0)
@@ -220,6 +221,7 @@ public sealed class UtwigShip : IShipCode
             {
                 starShip.SpecialCounter = rd.Characteristics.SpecialWait;
                 // Its shield's sound.
+                battle.ProcessSound(Battle.ShipSound(rd, 2), e);
             }
         }
 

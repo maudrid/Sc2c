@@ -263,7 +263,7 @@ public sealed partial class Battle
         Zoom = zoom;
         Size = size ?? ArenaSize.Uqm;
         AcrossSeam = Size != ArenaSize.Uqm;
-        List = new DisplayList(maxElements);
+        List = new DisplayList(maxElements) { Removing = RemoveSoundsFor };
         _runAwayAllowed = runAwayAllowed;
         _fleets = fleets.Select(f => f.ToList()).ToArray();
         for (int side = 0; side < NumSides; ++side)
@@ -411,6 +411,7 @@ public sealed partial class Battle
         if (_stepping)
             throw new InvalidOperationException("a frame is being stepped");
         _stepping = true;
+        ClearFrameSounds();
         try
         {
             ProcessInput(input);

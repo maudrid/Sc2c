@@ -157,6 +157,7 @@ public sealed class MelnormeShip : IShipCode
                 {
                     ++pumpUp.TurnWait;
                     pumpUp.Current.Frame = pumpUp.Current.Frame.SetRel(f.NumPumpAnims);
+                    battle.ProcessSound(Battle.ShipSound(starShip.RaceDesc!, 2), pumpUp);
                 }
                 pumpUp.ThrustWait = (byte)f.LevelCounter;
             }
@@ -178,6 +179,7 @@ public sealed class MelnormeShip : IShipCode
                 int angle = UqmMath.FacingToAngle(starShip.ShipFacing);
                 int speed = Velocity.WorldToVelocity(f.PumpUpSpeed);
                 pumpUp.Velocity.SetComponents(UqmMath.Cosine(angle, speed), UqmMath.Sine(angle, speed));
+                battle.ProcessSound(Battle.ShipSound(starShip.RaceDesc!, 3), pumpUp);
             }
 
             battle.List.Put(pumpUp);
@@ -437,6 +439,7 @@ public sealed class MelnormeShip : IShipCode
             var confusion = InitializeConfusion(battle, e, f);
             if (confusion != null)
             {
+                battle.ProcessSound(Battle.ShipSound(starShip.RaceDesc!, 1), confusion);
                 battle.List.Put(confusion);
                 starShip.SpecialCounter = starShip.RaceDesc!.Characteristics.SpecialWait;
             }

@@ -157,6 +157,7 @@ public sealed class SyreenShip : IShipCode
             && starShip.SpecialCounter == 0
             && battle.DeltaEnergy(e, (short)-song.SpecialEnergyCost))
         {
+            battle.ProcessSound(Battle.ShipSound(e, 1), e);
             SpawnCrew(battle, e, song);
             starShip.SpecialCounter = starShip.RaceDesc!.Characteristics.SpecialWait;
         }

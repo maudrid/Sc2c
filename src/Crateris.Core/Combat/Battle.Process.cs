@@ -810,7 +810,7 @@ public sealed partial class Battle
     /// </summary>
     public bool Drawn(Element e) => e.Prim != PrimType.None && e.DrawnPass == _drawPass;
 
-    // RedrawQueue, without the drawing.
+    // RedrawQueue, without the drawing: the frame's queued sounds played at its end.
     private void RedrawQueue()
     {
         int viewState = PreProcessQueue(out short scrollX, out short scrollY);
@@ -821,6 +821,7 @@ public sealed partial class Battle
         ScrolledX += scrollX;
         ScrolledY += scrollY;
         PostProcessQueue(viewState, scrollX, scrollY);
+        FlushSounds();
     }
 
     // Untarget: nothing homes in on or follows this element any more. A player's ship whose crew ran out leaves

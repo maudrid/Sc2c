@@ -534,6 +534,9 @@ SHIP_FIELDS = r"""
             d->ship_info.icons_rsc ? d->ship_info.icons_rsc : "-",
             d->ship_info.melee_icon_rsc ? d->ship_info.melee_icon_rsc : "-");
     }
+    printf("%s %s\n",
+        d->ship_data.ship_sounds_rsc ? d->ship_data.ship_sounds_rsc : "-",
+        d->ship_data.victory_ditty_rsc ? d->ship_data.victory_ditty_rsc : "-");
 """
 
 SHIP_FLAG_NAMES = ["FIRES_FORE", "FIRES_RIGHT", "FIRES_AFT", "FIRES_LEFT",
@@ -630,6 +633,7 @@ def extract_ships(uqm):
             raise RuntimeError(f"{name}: ship_flags {info[0]:#x} has bits "
                                f"{unnamed:#x} SHIP_FLAG_NAMES doesn't name")
         rsc = [None if r == "-" else r for r in lines[5].split()]
+        audio = [None if r == "-" else r for r in lines[6].split()]
         defines = eval_defines(uqm, file_defines(text), inc, extra)
         out.append({
             "id": name,
@@ -654,6 +658,7 @@ def extract_ships(uqm):
             "graphics": {"ship": rsc[0:3], "weapon": rsc[3:6],
                          "special": rsc[6:9], "captain": rsc[9],
                          "icons": rsc[10], "melee_icon": rsc[11]},
+            "sounds": audio[0], "ditty": audio[1],
             "defines": defines,
         })
     return wrap(uqm, ["src/uqm/ships/*/*.c", "src/uqm/races.h",
@@ -686,6 +691,10 @@ def extract_ships(uqm):
         "status panel's icons (icons_rsc) and Super Melee's icon "
         "(melee_icon_rsc). The flagship's are sis_desc's, as init_sis "
         "starts from them outside hyperspace.",
+        "sounds and ditty are the content resource ids of the ship's sound "
+        "bank (ship_sounds_rsc: its weapon's sound first, then those its "
+        "code plays by index) and its victory ditty (victory_ditty_rsc), "
+        "null for NULL_RESOURCE.",
     ])
 
 

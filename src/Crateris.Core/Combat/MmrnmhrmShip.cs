@@ -78,7 +78,7 @@ public sealed class MmrnmhrmShip : IShipCode
         int centerOffs = d.Define("CENTER_OFFS"), wingOffs = d.Define("WING_OFFS"), laserRange = d.Define("LASER_RANGE"),
             launchOffs = d.Define("LAUNCH_OFFS");
         rd.Preprocess = e => Preprocess(battle, e);
-        rd.Postprocess = e => Postprocess(e, ref otherWing);
+        rd.Postprocess = e => Postprocess(battle, e, ref otherWing);
         rd.InitWeapon = e => InitializeDualWeapons(battle, e, torpedo, centerOffs, wingOffs, laserRange, launchOffs,
             trackWait);
         rd.Intelligence = (ship, concerns, count) => Intelligence(battle, ship, concerns, count);
@@ -248,13 +248,14 @@ public sealed class MmrnmhrmShip : IShipCode
     // wing's; the AI looks at its manoeuvrability afresh. The Y-wing has a
     // long reach and a seeking weapon (and isn't at its top speed); the
     // X-wing a close one, immediate.
-    private static void Postprocess(Element e, ref Characteristics? otherWing)
+    private static void Postprocess(Battle battle, Element e, ref Characteristics? otherWing)
     {
         var starShip = e.Parent!;
         var rd = starShip.RaceDesc!;
         if (ReferenceEquals(e.Next.FrameArray, e.Current.FrameArray))
             return;
 
+        battle.ProcessSound(Battle.ShipSound(rd, 1), e);
         starShip.WeaponCounter = 0;
 
         // Swap the characteristics around.
@@ -270,6 +271,7 @@ public sealed class MmrnmhrmShip : IShipCode
             rd.WeaponRange = Battle.LongRangeWeapon - 1;
             rd.ShipFlags &= ~ShipFlags.ImmediateWeapon;
             rd.ShipFlags |= ShipFlags.SeekingWeapon;
+            rd.WeaponSound = 2;   // the Y-wing's torpedoes' sound
             starShip.CurStatusFlags &= ~(StatusFlags.ShipAtMaxSpeed | StatusFlags.ShipBeyondMaxSpeed);
         }
         else
@@ -277,6 +279,7 @@ public sealed class MmrnmhrmShip : IShipCode
             rd.WeaponRange = Battle.CloseRangeWeapon;
             rd.ShipFlags &= ~ShipFlags.SeekingWeapon;
             rd.ShipFlags |= ShipFlags.ImmediateWeapon;
+            rd.WeaponSound = 0;   // the X-wing's lasers' sound
             if ((starShip.CurStatusFlags & (StatusFlags.ShipAtMaxSpeed | StatusFlags.ShipBeyondMaxSpeed)) != 0)
                 starShip.CurStatusFlags |= StatusFlags.ShipAtMaxSpeed | StatusFlags.ShipBeyondMaxSpeed;
         }

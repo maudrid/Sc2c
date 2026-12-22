@@ -124,11 +124,19 @@ public sealed class DisplayList
         e.InList = true;
     }
 
+    /// <summary>
+    /// Told of each element as it's removed (<see cref="Remove"/>), before
+    /// it goes: the battle lets go of the sounds placed at it (RemoveElement
+    /// with positional sound on, RemoveSoundsForObject).
+    /// </summary>
+    public Action<Element>? Removing { get; set; }
+
     /// <summary>RemoveElement (RemoveQueue). The element keeps its links, as UQM's does, until freed.</summary>
     public void Remove(Element e)
     {
         if (!e.InList)
             throw new InvalidOperationException($"{e} isn't in the list");
+        Removing?.Invoke(e);
         if (Head == e)
             Head = e.Succ;
         else

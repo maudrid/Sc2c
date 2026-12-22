@@ -111,6 +111,7 @@ public sealed class UrquanShip : IShipCode
         if (laser != null)
         {
             laser.Parent = starShip;
+            battle.ProcessSound(Battle.ShipSound(starShip.RaceDesc!, 2), laser);
             battle.List.Put(laser);
         }
 
@@ -241,6 +242,7 @@ public sealed class UrquanShip : IShipCode
         }
         else if ((e1.StateFlags & ElementFlags.PlayerShip) != 0)
         {
+            battle.ProcessSound(Battle.ShipSound(starShip.RaceDesc!, 3), e1);
             battle.DeltaCrew(e1, 1);
             e0.StateFlags |= ElementFlags.Disappearing | ElementFlags.Collision;
         }
@@ -371,6 +373,7 @@ public sealed class UrquanShip : IShipCode
             && starShip.SpecialCounter == 0
             && battle.DeltaEnergy(e, (short)-f.SpecialEnergyCost))
         {
+            battle.ProcessSound(Battle.ShipSound(starShip.RaceDesc!, 1), e);
             SpawnFighters(battle, e, f);
             starShip.SpecialCounter = (byte)f.SpecialWait;
         }

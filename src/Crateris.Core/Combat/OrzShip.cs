@@ -355,6 +355,7 @@ public sealed class OrzShip : IShipCode
                     e.LifeSpan = 0;
                     e.StateFlags |= ElementFlags.Disappearing;
                     // The marine's death sound.
+                    battle.ProcessSound(Battle.ShipSound(starShip.RaceDesc!, 4), e);
                     ((Aboard)e.Tag!).Unmark(battle, e);
                 }
                 else if (randval < 0x0100 / 2 + 0x0100 / 16)
@@ -365,6 +366,7 @@ public sealed class OrzShip : IShipCode
                     ++e.ThrustWait;
                     battle.ModifySilhouette(ship, marines.SetAbs(marines.Count - 1), x, y);
                     // The fight's sound.
+                    battle.ProcessSound(Battle.ShipSound(starShip.RaceDesc!, 3), e);
                 }
             }
         }
@@ -639,7 +641,8 @@ public sealed class OrzShip : IShipCode
                         var (x, y) = Slot(e0.TurnWait);
                         battle.ModifySilhouette(e1, e0.Next.Frame, x, y);
                     }
-                    // The boarding's sound.
+                    // The boarding's sound, at the ship boarded.
+                    battle.ProcessSound(Battle.ShipSound(starShip.RaceDesc!, 2), e1);
                 }
 
                 e0.StateFlags &= ~ElementFlags.Collision;
@@ -782,6 +785,7 @@ public sealed class OrzShip : IShipCode
 
             battle.DeltaCrew(ship, -1);
             // The marine's launch sound.
+            battle.ProcessSound(Battle.ShipSound(rd, 1), marine);
 
             starShip.SpecialCounter = rd.Characteristics.SpecialWait;
         }

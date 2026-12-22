@@ -380,6 +380,7 @@ public sealed class KohrAhShip : IShipCode
             && battle.DeltaEnergy(e, (short)-k.SpecialEnergyCost))
         {
             SpawnGasCloud(battle, e, k);
+            battle.ProcessSound(Battle.ShipSound(starShip.RaceDesc!, 1), e);
             starShip.SpecialCounter = (byte)k.SpecialWait;
         }
     }

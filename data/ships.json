@@ -17,7 +17,8 @@
     "defines lists every integer #define in the ship's source file, including weapon speed, life, damage and range, which are not stored in RACE_DESC. Behaviour (weapons, specials, AI) stays code and is ported by hand.",
     "species is the SPECIES_ID that loads this ship (code_resources in loadship.c).",
     "flags are SHIP_INFO.ship_flags by name; flag_values gives each name's bit (races.h).",
-    "graphics are the content resource ids the RACE_DESC names (DATA_STUFF and SHIP_INFO), null for NULL_RESOURCE: ship, weapon and special at the three zooms (ship_rsc, weapon_rsc, special_rsc: big, medium, small; load_animation reuses the size before for a null one), the captain's window (captain_rsc), the status panel's icons (icons_rsc) and Super Melee's icon (melee_icon_rsc). The flagship's are sis_desc's, as init_sis starts from them outside hyperspace."
+    "graphics are the content resource ids the RACE_DESC names (DATA_STUFF and SHIP_INFO), null for NULL_RESOURCE: ship, weapon and special at the three zooms (ship_rsc, weapon_rsc, special_rsc: big, medium, small; load_animation reuses the size before for a null one), the captain's window (captain_rsc), the status panel's icons (icons_rsc) and Super Melee's icon (melee_icon_rsc). The flagship's are sis_desc's, as init_sis starts from them outside hyperspace.",
+    "sounds and ditty are the content resource ids of the ship's sound bank (ship_sounds_rsc: its weapon's sound first, then those its code plays by index) and its victory ditty (victory_ditty_rsc), null for NULL_RESOURCE."
   ],
   "species_ids": {
     "NO_ID": 0,
@@ -121,6 +122,8 @@
         "icons": "ship.androsynth.icons",
         "melee_icon": "ship.androsynth.meleeicons"
       },
+      "sounds": "ship.androsynth.sounds",
+      "ditty": "ship.androsynth.ditty",
       "defines": {
         "MAX_CREW": 20,
         "MAX_ENERGY": 24,
@@ -204,6 +207,8 @@
         "icons": "ship.arilou.icons",
         "melee_icon": "ship.arilou.meleeicons"
       },
+      "sounds": "ship.arilou.sounds",
+      "ditty": "ship.arilou.ditty",
       "defines": {
         "MAX_CREW": 6,
         "MAX_ENERGY": 20,
@@ -277,6 +282,8 @@
         "icons": "ship.kohrah.icons",
         "melee_icon": "ship.kohrah.meleeicons"
       },
+      "sounds": "ship.kohrah.sounds",
+      "ditty": "ship.kohrah.ditty",
       "defines": {
         "MAX_CREW": 42,
         "MAX_ENERGY": 42,
@@ -370,6 +377,8 @@
         "icons": "ship.chenjesu.icons",
         "melee_icon": "ship.chenjesu.meleeicons"
       },
+      "sounds": "ship.chenjesu.sounds",
+      "ditty": "ship.chenjesu.ditty",
       "defines": {
         "MAX_CREW": 36,
         "MAX_ENERGY": 30,
@@ -463,6 +472,8 @@
         "icons": "ship.chmmr.icons",
         "melee_icon": "ship.chmmr.meleeicons"
       },
+      "sounds": "ship.chmmr.sounds",
+      "ditty": "ship.chmmr.ditty",
       "defines": {
         "MAX_CREW": 42,
         "MAX_ENERGY": 42,
@@ -543,6 +554,8 @@
         "icons": "ship.druuge.icons",
         "melee_icon": "ship.druuge.meleeicons"
       },
+      "sounds": "ship.druuge.sounds",
+      "ditty": "ship.druuge.ditty",
       "defines": {
         "MAX_CREW": 14,
         "MAX_ENERGY": 32,
@@ -624,6 +637,8 @@
         "icons": "ship.earthling.icons",
         "melee_icon": "ship.earthling.meleeicons"
       },
+      "sounds": "ship.earthling.sounds",
+      "ditty": "ship.earthling.ditty",
       "defines": {
         "MAX_CREW": 18,
         "MAX_ENERGY": 18,
@@ -705,6 +720,8 @@
         "icons": "ship.ilwrath.icons",
         "melee_icon": "ship.ilwrath.meleeicons"
       },
+      "sounds": "ship.ilwrath.sounds",
+      "ditty": "ship.ilwrath.ditty",
       "defines": {
         "MAX_CREW": 22,
         "MAX_ENERGY": 16,
@@ -783,6 +800,8 @@
         "icons": null,
         "melee_icon": null
       },
+      "sounds": "ship.samatra.sounds",
+      "ditty": null,
       "defines": {
         "MAX_CREW": 1,
         "MAX_ENERGY": 42,
@@ -875,6 +894,8 @@
         "icons": "ship.melnorme.icons",
         "melee_icon": "ship.melnorme.meleeicons"
       },
+      "sounds": "ship.melnorme.sounds",
+      "ditty": "ship.melnorme.ditty",
       "defines": {
         "MAX_CREW": 20,
         "MAX_ENERGY": 42,
@@ -960,6 +981,8 @@
         "icons": "ship.mmrnmhrm.icons",
         "melee_icon": "ship.mmrnmhrm.meleeicons"
       },
+      "sounds": "ship.mmrnmhrm.sounds",
+      "ditty": "ship.mmrnmhrm.ditty",
       "defines": {
         "MAX_CREW": 20,
         "MAX_ENERGY": 10,
@@ -1052,6 +1075,8 @@
         "icons": "ship.mycon.icons",
         "melee_icon": "ship.mycon.meleeicons"
       },
+      "sounds": "ship.mycon.sounds",
+      "ditty": "ship.mycon.ditty",
       "defines": {
         "MAX_CREW": 20,
         "MAX_ENERGY": 40,
@@ -1133,6 +1158,8 @@
         "icons": "ship.orz.icons",
         "melee_icon": "ship.orz.meleeicons"
       },
+      "sounds": "ship.orz.sounds",
+      "ditty": "ship.orz.ditty",
       "defines": {
         "MAX_CREW": 16,
         "MAX_ENERGY": 20,
@@ -1220,6 +1247,8 @@
         "icons": "ship.pkunk.icons",
         "melee_icon": "ship.pkunk.meleeicons"
       },
+      "sounds": "ship.pkunk.sounds",
+      "ditty": "ship.pkunk.ditty",
       "defines": {
         "MAX_CREW": 8,
         "MAX_ENERGY": 12,
@@ -1297,6 +1326,8 @@
         "icons": null,
         "melee_icon": "ship.drone.meleeicons"
       },
+      "sounds": null,
+      "ditty": null,
       "defines": {
         "MAX_CREW": 1,
         "MAX_ENERGY": 1,
@@ -1367,6 +1398,8 @@
         "icons": "ship.shofixti.icons",
         "melee_icon": "ship.shofixti.meleeicons"
       },
+      "sounds": "ship.shofixti.sounds",
+      "ditty": "ship.shofixti.ditty",
       "defines": {
         "MAX_CREW": 6,
         "MAX_ENERGY": 4,
@@ -1446,6 +1479,8 @@
         "icons": "ship.flagship.icons",
         "melee_icon": null
       },
+      "sounds": "ship.flagship.sounds",
+      "ditty": "ship.flagship.ditty",
       "defines": {
         "MAX_CREW": 42,
         "MAX_ENERGY": 42,
@@ -1533,6 +1568,8 @@
         "icons": "ship.slylandro.icons",
         "melee_icon": "ship.slylandro.meleeicons"
       },
+      "sounds": "ship.slylandro.sounds",
+      "ditty": "ship.slylandro.ditty",
       "defines": {
         "MAX_CREW": 12,
         "MAX_ENERGY": 20,
@@ -1609,6 +1646,8 @@
         "icons": "ship.spathi.icons",
         "melee_icon": "ship.spathi.meleeicons"
       },
+      "sounds": "ship.spathi.sounds",
+      "ditty": "ship.spathi.ditty",
       "defines": {
         "MAX_CREW": 30,
         "MAX_ENERGY": 10,
@@ -1693,6 +1732,8 @@
         "icons": "ship.supox.icons",
         "melee_icon": "ship.supox.meleeicons"
       },
+      "sounds": "ship.supox.sounds",
+      "ditty": "ship.supox.ditty",
       "defines": {
         "MAX_CREW": 12,
         "MAX_ENERGY": 16,
@@ -1769,6 +1810,8 @@
         "icons": "ship.syreen.icons",
         "melee_icon": "ship.syreen.meleeicons"
       },
+      "sounds": "ship.syreen.sounds",
+      "ditty": "ship.syreen.ditty",
       "defines": {
         "SYREEN_MAX_CREW_SIZE": 42,
         "MAX_CREW": 12,
@@ -1848,6 +1891,8 @@
         "icons": "ship.thraddash.icons",
         "melee_icon": "ship.thraddash.meleeicons"
       },
+      "sounds": "ship.thraddash.sounds",
+      "ditty": "ship.thraddash.ditty",
       "defines": {
         "MAX_CREW": 8,
         "MAX_ENERGY": 24,
@@ -1934,6 +1979,8 @@
         "icons": "ship.umgah.icons",
         "melee_icon": "ship.umgah.meleeicons"
       },
+      "sounds": "ship.umgah.sounds",
+      "ditty": "ship.umgah.ditty",
       "defines": {
         "MAX_CREW": 10,
         "MAX_ENERGY": 30,
@@ -2012,6 +2059,8 @@
         "icons": "ship.urquan.icons",
         "melee_icon": "ship.urquan.meleeicons"
       },
+      "sounds": "ship.urquan.sounds",
+      "ditty": "ship.urquan.ditty",
       "defines": {
         "MAX_CREW": 42,
         "MAX_ENERGY": 42,
@@ -2099,6 +2148,8 @@
         "icons": "ship.utwig.icons",
         "melee_icon": "ship.utwig.meleeicons"
       },
+      "sounds": "ship.utwig.sounds",
+      "ditty": "ship.utwig.ditty",
       "defines": {
         "MAX_CREW": 20,
         "MAX_ENERGY": 20,
@@ -2183,6 +2234,8 @@
         "icons": "ship.vux.icons",
         "melee_icon": "ship.vux.meleeicons"
       },
+      "sounds": "ship.vux.sounds",
+      "ditty": "ship.vux.ditty",
       "defines": {
         "MAX_CREW": 20,
         "MAX_ENERGY": 40,
@@ -2266,6 +2319,8 @@
         "icons": "ship.yehat.icons",
         "melee_icon": "ship.yehat.meleeicons"
       },
+      "sounds": "ship.yehat.sounds",
+      "ditty": "ship.yehat.ditty",
       "defines": {
         "MAX_CREW": 20,
         "MAX_ENERGY": 10,
@@ -2344,6 +2399,8 @@
         "icons": "ship.zoqfotpik.icons",
         "melee_icon": "ship.zoqfotpik.meleeicons"
       },
+      "sounds": "ship.zoqfotpik.sounds",
+      "ditty": "ship.zoqfotpik.ditty",
       "defines": {
         "MAX_CREW": 10,
         "MAX_ENERGY": 10,

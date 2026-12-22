@@ -97,6 +97,22 @@ public sealed class RaceDesc
     public Views? Special;
 
 
+    /// <summary>
+    /// ship_data.ship_sounds and victory_ditty: the ship's sound bank (a
+    /// SNDRES resource: its weapon's sound first, then those its code
+    /// plays by index) and its victory ditty (a MUSICRES resource), null
+    /// for none (<see cref="ShipDescription.Sounds"/>, <see cref="ShipDescription.Ditty"/>).
+    /// </summary>
+    public string? Sounds, VictoryDitty;
+
+    /// <summary>
+    /// Where ship_sounds points in its bank: the weapon's sound (ship.c's
+    /// ProcessSound of ship_sounds itself), its first but for the
+    /// Mmrnmhrm's Y-wing (its third, mmrnmhrm.c). The sounds the ships'
+    /// code plays by index (SetAbsSoundIndex) count from the bank's start.
+    /// </summary>
+    public int WeaponSound;
+
     /// <summary>preprocess_func and postprocess_func: the ship's own steps, before ship.c's.</summary>
     public ElementProcess? Preprocess, Postprocess;
 

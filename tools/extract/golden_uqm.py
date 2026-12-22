@@ -2780,6 +2780,29 @@ BATTLE_LINK += [f"uqm/ships/{ship}/{ship}.c" for ship in sorted(RACE_SHIPS)]
 SAMATRA = "lastbat"
 SAMATRA_LINK = [f"uqm/ships/{SAMATRA}/{SAMATRA}.c"]
 BATTLE_STUBS = os.path.join(HERE, "golden", "battle_stubs.c")
+# UQM's sounds.c (6c item 3): its queue and flush, with what it plays
+# recorded (battle.c). Only the battle program's: the hyperspace program,
+# which links BATTLE_LINK too, stubs it.
+BATTLE_SOUND_LINK = ["uqm/sounds.c"]
+# The battle files' note on their sounds and ditties.
+BATTLE_SOUNDS_NOTE = (
+    "sounds (6c item 3; sounds.c linked, positional sound on, optStereoSFX, "
+    "so RemoveElement's RemoveSoundsForObject runs): each sound the battle "
+    "played, in the order PlaySound got them, [frame, bank, index] or "
+    "[frame, bank, index, slot, x, y]: its frame (0 the first, before "
+    "DoBattle), its bank (the SNDRES resource: sounds.battle, GAME_SOUNDS; a "
+    "ship's ship_sounds_rsc) and its index as the code asked for it "
+    "(SetAbsSoundIndex; UQM takes it round the bank's count as it plays it: "
+    "the Melnorme's 2 and 3, of a bank of two). A sound played at once "
+    "(StartShipExplosion's, the Shofixti's Glory Device) comes as it was "
+    "played, the frame's queue as FlushSounds played it at RedrawQueue's "
+    "end. Placed: the element's display-list slot and its current.location "
+    "(world units) as PlaySound was called; unplaced when the ProcessSound "
+    "call had no element or the element was removed before the flush. "
+    "ditties: [frame, the MUSICRES resource] of each victory ditty started "
+    "(PlayDitty's PlayMusic). A test ship has the sounds and ditty of the "
+    "ship whose sheets it flies."
+)
 
 # The planets the battles have (load_gravity_well's battle sprites).
 BATTLE_PLANETS = ["planet.water", "planet.chondrite"]
@@ -2798,8 +2821,9 @@ AI_RATINGS = [None, "standard", "good", "awesome"]
 
 # An element as the battle program writes it.
 # A frame as it writes it: its ships, elements and draws (and each side's
-# input, which run() takes out into the battle's "inputs").
-F_ZOOM, F_SHIPS, F_ELEMENTS, F_DRAWS, F_INPUTS = 3, 7, 8, 9, 10
+# input, its sounds and its ditties, which run() takes out into the
+# battle's "inputs", "sounds" and "ditties").
+F_ZOOM, F_SHIPS, F_ELEMENTS, F_DRAWS, F_INPUTS, F_SOUNDS, F_DITTIES = 3, 7, 8, 9, 10, 11, 12
 E_FLAGS, E_LIFE, E_CREW, E_MASS = 0, 1, 2, 3
 E_CX, E_CY, E_SHEET, E_FRAME, E_PLAYER, E_PRIM = 15, 16, 19, 20, 21, 22
 E_BLACK, E_SLOT, E_TARGET, E_COLOR = 23, 24, 25, 26
@@ -2886,6 +2910,8 @@ def battle_line(scenario, numbers):
                                     "track_wait", "laser_range")]
         # Its cyborg_control, for the AI to fly it (ship_intelligence).
         parts += [ship.get("weapon_range", 0), ship.get("maneuverability", 0)]
+        # Its sounds and victory ditty: those of the ship whose sheets it flies.
+        parts += [ships[ship["ship"]]["sounds"], ships[ship["ship"]]["ditty"]]
     parts += scenario.get("fleet", [1, 1])
     parts.append(len(scenario["steps"]))
     for step in scenario["steps"]:
@@ -2948,6 +2974,9 @@ class BattleProgram:
             raise RuntimeError("the battle program lost a battle")
         places = {}
         for battle in battles:
+            # The sounds and ditties (6c item 3), each with its frame: few frames have any.
+            battle["ditties"] = [[i, d] for i, frame in enumerate(battle["frames"]) for d in frame.pop(F_DITTIES)]
+            battle["sounds"] = [[i] + snd for i, frame in enumerate(battle["frames"]) for snd in frame.pop(F_SOUNDS)]
             battle["inputs"] = [frame.pop(F_INPUTS) for frame in battle["frames"]]
             for frame in battle["frames"]:
                 frame[9] = [places.setdefault(a, self.place(a)) for a in frame[9]]
@@ -3302,9 +3331,10 @@ def record_battle(uqm, battle_exe, strings_exe, images_exe, package):
         inputs = {k: v for k, v in scenario.items() if k not in ("name", "full")}
         out.append({"name": scenario["name"], "input": inputs, "full": full,
                     "ended": battle["ended"], "stars": battle["stars"], "frames": frames,
-                    "crew_floating": battle["crew_floating"], "freed": battle["freed"]})
+                    "crew_floating": battle["crew_floating"], "freed": battle["freed"],
+                    "sounds": battle["sounds"], "ditties": battle["ditties"]})
     data = header(uqm, ["tools/extract/golden/battle.c", "tools/extract/golden/battle_stubs.c"]
-                  + [f"src/{f}" for f in BATTLE_LINK] + ["src/uqm/battle.c", "src/uqm/galaxy.c",
+                  + [f"src/{f}" for f in BATTLE_LINK + BATTLE_SOUND_LINK] + ["src/uqm/battle.c", "src/uqm/galaxy.c",
                                                          "src/libs/math/random.c"], [
         "UQM 0.8.0's own battle engine, recorded by running battle.c's Battle "
         "as an encounter runs it (see tools/extract/golden/battle.c): "
@@ -3373,6 +3403,7 @@ def record_battle(uqm, battle_exe, strings_exe, images_exe, package):
         "its queue's order, after Battle's UninitShips gave that crew to the "
         "ships left with crew and recorded each ship's crew (a ship never "
         "picked keeps the crew it came with). Added later, at the end.",
+        BATTLE_SOUNDS_NOTE,
     ])
     data["sheets"] = ids
     data["battles"] = out
@@ -3901,9 +3932,10 @@ def record_battle_ships(uqm, battle_exe, strings_exe, images_exe, package):
         out.append({"name": scenario["name"], "input": inputs, "full": full, "ended": battle["ended"],
                     "crew_enlisted": battle["crew_enlisted"], "bomb_carrier": battle["bomb_carrier"],
                     "stars": battle["stars"], "frames": frames,
-                    "crew_floating": battle["crew_floating"], "freed": battle["freed"]})
+                    "crew_floating": battle["crew_floating"], "freed": battle["freed"],
+                    "sounds": battle["sounds"], "ditties": battle["ditties"]})
     data = header(uqm, ["tools/extract/golden/battle.c", "tools/extract/golden/battle_stubs.c"]
-                  + [f"src/{f}" for f in BATTLE_LINK] + ["src/uqm/battle.c", "src/uqm/galaxy.c",
+                  + [f"src/{f}" for f in BATTLE_LINK + BATTLE_SOUND_LINK] + ["src/uqm/battle.c", "src/uqm/galaxy.c",
                                                          "src/libs/math/random.c"], [
         "UQM 0.8.0's own flagship (sis_ship.c) and Ilwrath (ilwrath.c) in its "
         "own battle engine, recorded by the program battle.json is "
@@ -3939,6 +3971,7 @@ def record_battle_ships(uqm, battle_exe, strings_exe, images_exe, package):
         "its queue's order, after Battle's UninitShips gave that crew to the "
         "ships left with crew and recorded each ship's crew (a ship never "
         "picked keeps the crew it came with). Added later, at the end.",
+        BATTLE_SOUNDS_NOTE,
     ])
     data["sheets"] = ids
     data["battles"] = out
@@ -4511,11 +4544,12 @@ def record_battle_races(uqm, battle_exe, strings_exe, images_exe, package):
             out.append({"name": scenario["name"], "input": inputs, "full": full, "ended": battle["ended"],
                         "crew_enlisted": battle["crew_enlisted"], "bomb_carrier": battle["bomb_carrier"],
                         "stars": battle["stars"], "inputs": battle["inputs"], "frames": frames,
-                        "crew_floating": battle["crew_floating"], "freed": battle["freed"]})
+                        "crew_floating": battle["crew_floating"], "freed": battle["freed"],
+                    "sounds": battle["sounds"], "ditties": battle["ditties"]})
             if uses:
                 out[-1]["uses"] = uses
         data = header(uqm, ["tools/extract/golden/battle.c", "tools/extract/golden/battle_stubs.c"]
-                      + [f"src/{f}" for f in BATTLE_LINK] + ["src/uqm/battle.c", "src/uqm/galaxy.c",
+                      + [f"src/{f}" for f in BATTLE_LINK + BATTLE_SOUND_LINK] + ["src/uqm/battle.c", "src/uqm/galaxy.c",
                                                              "src/libs/math/random.c"], [
             f"Part {n} of stage 4b's race ships (docs/plans/stage-4b.md, item {n + 1}): "
             f"{', '.join(part)}, each with its own code (src/uqm/ships/RACE/RACE.c: "
@@ -4572,7 +4606,8 @@ def record_battle_races(uqm, battle_exe, strings_exe, images_exe, package):
             "(not in pkunk-rebirth). "
             "inputs, frames, crew_enlisted, bomb_carrier, crew_floating and "
             "freed: as battle-ai.json's. The frames' draws name UQM's "
-            "functions, the ships' own static ones among them.",
+            "functions, the ships' own static ones among them. sounds and "
+            "ditties: as battle.json's.",
         ])
         data["sheets"] = ids
         data["battles"] = out
@@ -4849,9 +4884,10 @@ def record_battle_samatra(uqm, battle_exe, strings_exe, images_exe, package):
         out.append({"name": scenario["name"], "input": inputs, "full": full, "ended": battle["ended"],
                     "crew_enlisted": battle["crew_enlisted"], "bomb_carrier": battle["bomb_carrier"],
                     "stars": battle["stars"], "inputs": battle["inputs"], "frames": frames,
-                    "crew_floating": battle["crew_floating"], "freed": battle["freed"]})
+                    "crew_floating": battle["crew_floating"], "freed": battle["freed"],
+                    "sounds": battle["sounds"], "ditties": battle["ditties"]})
     data = header(uqm, ["tools/extract/golden/battle.c", "tools/extract/golden/battle_stubs.c"]
-                  + [f"src/{f}" for f in BATTLE_LINK + SAMATRA_LINK]
+                  + [f"src/{f}" for f in BATTLE_LINK + SAMATRA_LINK + BATTLE_SOUND_LINK]
                   + ["src/uqm/battle.c", "src/uqm/galaxy.c", "src/libs/math/random.c"], [
         "The last battle against the Sa-Matra (endgame item 3; "
         "src/uqm/ships/lastbat/lastbat.c: its generators, turret and gate placed "
@@ -4895,7 +4931,8 @@ def record_battle_samatra(uqm, battle_exe, strings_exe, images_exe, package):
         "frames, inputs, crew_enlisted, bomb_carrier, crew_floating and "
         "freed: as battle-ai.json's; the first full frames whole, the rest "
         "hashed (battle_frame_hash). The frames' draws name UQM's functions, "
-        "lastbat.c's static ones among them.",
+        "lastbat.c's static ones among them. sounds and ditties: as "
+        "battle.json's (the Sa-Matra has no ditty).",
     ])
     data["sheets"] = ids
     data["battles"] = out
@@ -5203,9 +5240,10 @@ def record_battle_ai(uqm, battle_exe, strings_exe, images_exe, package):
         out.append({"name": scenario["name"], "input": inputs, "full": full, "ended": battle["ended"],
                     "crew_enlisted": battle["crew_enlisted"], "bomb_carrier": battle["bomb_carrier"],
                     "stars": battle["stars"], "inputs": battle["inputs"], "frames": frames,
-                    "crew_floating": battle["crew_floating"], "freed": battle["freed"]})
+                    "crew_floating": battle["crew_floating"], "freed": battle["freed"],
+                    "sounds": battle["sounds"], "ditties": battle["ditties"]})
     data = header(uqm, ["tools/extract/golden/battle.c", "tools/extract/golden/battle_stubs.c"]
-                  + [f"src/{f}" for f in BATTLE_LINK] + ["src/uqm/battle.c", "src/uqm/galaxy.c",
+                  + [f"src/{f}" for f in BATTLE_LINK + BATTLE_SOUND_LINK] + ["src/uqm/battle.c", "src/uqm/galaxy.c",
                                                          "src/libs/math/random.c"], [
         "UQM 0.8.0's own AI (intel.c's computer_intelligence, cyborg.c's "
         "tactical_intelligence, ship_intelligence and the rest, and the "
@@ -5241,6 +5279,7 @@ def record_battle_ai(uqm, battle_exe, strings_exe, images_exe, package):
         "its queue's order, after Battle's UninitShips gave that crew to the "
         "ships left with crew and recorded each ship's crew (a ship never "
         "picked keeps the crew it came with). Added later, at the end.",
+        BATTLE_SOUNDS_NOTE,
     ])
     data["sheets"] = ids
     data["battles"] = out
@@ -13927,7 +13966,7 @@ def main():
         outfit = os.path.join(build_dir, "outfit")
         build(uqm, OUTFIT_PROGRAM, OUTFIT_LINK, outfit, extra=[OUTFIT_STUBS], libs=["-lm"])
         battle = os.path.join(build_dir, "battle")
-        build(uqm, os.path.join(HERE, "golden", "battle.c"), BATTLE_LINK + SAMATRA_LINK, battle,
+        build(uqm, os.path.join(HERE, "golden", "battle.c"), BATTLE_LINK + SAMATRA_LINK + BATTLE_SOUND_LINK, battle,
               extra=[BATTLE_STUBS])
         hyperspace = os.path.join(build_dir, "hyperspace")
         hyperspace_draw = os.path.join(build_dir, "hyperspacedraw")
@@ -13939,8 +13978,8 @@ def main():
         if args.content:
             build(uqm, GROUPS_PROGRAM, groups_link(uqm), groups, extra=[GROUPS_STUBS], libs=["-lm"])
         battle_draw = os.path.join(build_dir, "battledraw")
-        build(uqm, os.path.join(HERE, "golden", "battle.c"), BATTLE_LINK + SAMATRA_LINK, battle_draw,
-              extra=[BATTLE_STUBS], defines=["RECORD_DRAW"])
+        build(uqm, os.path.join(HERE, "golden", "battle.c"), BATTLE_LINK + SAMATRA_LINK + BATTLE_SOUND_LINK,
+              battle_draw, extra=[BATTLE_STUBS], defines=["RECORD_DRAW"])
         music = os.path.join(build_dir, "music")
         build(uqm, os.path.join(HERE, "golden", "music.c"), MUSIC_LINK, music, libs=["-lm"])
         strings = os.path.join(build_dir, "strings")

@@ -231,6 +231,7 @@ public sealed class MyconShip : IShipCode
             && e.CrewLevel != rd.MaxCrew
             && battle.DeltaEnergy(e, (short)-specialEnergyCost))
         {
+            battle.ProcessSound(Battle.ShipSound(rd, 1), e);
             int addCrew = regeneration;
             if (addCrew > rd.MaxCrew - e.CrewLevel)
                 addCrew = rd.MaxCrew - e.CrewLevel;

@@ -262,6 +262,7 @@ public sealed class UmgahShip : IShipCode
             && (starShip.CurStatusFlags & StatusFlags.Special) != 0
             && battle.DeltaEnergy(e, (short)-specialEnergyCost))
         {
+            battle.ProcessSound(Battle.ShipSound(starShip.RaceDesc!, 1), e);
             int facing = UqmMath.FacingToAngle(starShip.ShipFacing) + UqmMath.HalfCircle;
             int jump = Velocity.WorldToVelocity(jumpDist);
             e.Velocity.Delta(UqmMath.Cosine(facing, jump), UqmMath.Sine(facing, jump));

@@ -77,6 +77,7 @@ public sealed class IlwrathShip : IShipCode
             EnergyLevel = (byte)d.Energy, MaxEnergy = (byte)d.MaxEnergy,
             Characteristics = Characteristics.From(d.Characteristics),
             Ship = _hull, Weapon = _fire,
+            Sounds = d.Sounds, VictoryDitty = d.Ditty,
             // No Special: ilwrath_desc's special sheets are NULL_RESOURCE (the cloak draws none).
         };
         var flame = new MissileBlock
@@ -207,6 +208,7 @@ public sealed class IlwrathShip : IShipCode
                 else
                 {
                     // The cloak's off sound.
+                    battle.ProcessSound(Battle.ShipSound(starShip.RaceDesc!, 2), e);
                     e.PrimColor = DarkBlue;
                     if (weaponDischarge)
                     {
@@ -260,6 +262,7 @@ public sealed class IlwrathShip : IShipCode
             e.PrimColor = White;
             e.Prim = PrimType.StampFill;
             // The cloak's on sound.
+            battle.ProcessSound(Battle.ShipSound(starShip.RaceDesc!, 1), e);
             starShip.SpecialCounter = starShip.RaceDesc!.Characteristics.SpecialWait;
             e.StateFlags |= ElementFlags.Changing;
         }

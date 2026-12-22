@@ -241,7 +241,8 @@ public sealed class ThraddashShip : IShipCode
                 trail.Next = trail.Current;
                 trail.StateFlags |= ElementFlags.PreProcess;
                 battle.List.Insert(trail, battle.List.Head);
-                // Its sound.
+                // Its sound, at the ship.
+                battle.ProcessSound(Battle.ShipSound(rd, 1), e);
             }
         }
     }

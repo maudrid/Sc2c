@@ -258,6 +258,7 @@ public sealed class AndrosynthShip : IShipCode
 
             if ((starShip.CurStatusFlags & StatusFlags.Special) != 0)
             {
+                battle.ProcessSound(Battle.ShipSound(rd, 1), e);
                 e.TurnWait = 0;
                 e.ThrustWait = 0;
                 rd.Characteristics.SpecialWait = rd.Characteristics.TurnWait;

@@ -25,7 +25,8 @@ namespace Crateris.Core.Tests;
 /// (<see cref="RaceShipBattleTests"/>) check one ship a side. Each item's
 /// own cases (the paths its traces don't reach, the seam) are in this
 /// class too: item 3's in RaceShipCoopTests.Item3.cs, item 4's in
-/// RaceShipCoopTests.Item4.cs.
+/// RaceShipCoopTests.Item4.cs; stage 6c item 3's battle sounds in
+/// RaceShipCoopTests.Sound.cs.
 /// </summary>
 [Trait("Topic", "combat")]
 public partial class RaceShipCoopTests

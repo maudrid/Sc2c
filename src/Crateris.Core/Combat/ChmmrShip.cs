@@ -224,7 +224,9 @@ public sealed class ChmmrShip : IShipCode
         if ((starShip.CurStatusFlags & StatusFlags.Special) != 0
             && battle.DeltaEnergy(e, (short)-f.SpecialEnergyCost))
         {
-            // The tractor beam's sound.
+            // The tractor beam's sound, at the target the ship held
+            // before tracking (none placed without one).
+            battle.ProcessSound(Battle.ShipSound(starShip.RaceDesc!, 1), e.Target);
             ushort facing = 0;
             // Co-op: a kept target whose crew is gone gives way to the nearest with crew (decision 6).
             battle.DropDeadTarget(e);

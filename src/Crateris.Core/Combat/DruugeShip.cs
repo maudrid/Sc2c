@@ -184,6 +184,7 @@ public sealed class DruugeShip : IShipCode
         else
         {
             // Its BURN UP CREW sound.
+            battle.ProcessSound(Battle.ShipSound(rd, 1), e);
             battle.DeltaCrew(e, -1);
             battle.DeltaEnergy(e, (short)specialEnergyCost);
             starShip.SpecialCounter = rd.Characteristics.SpecialWait;

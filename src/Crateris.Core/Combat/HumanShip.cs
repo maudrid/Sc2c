@@ -138,7 +138,8 @@ public sealed class HumanShip : IShipCode
             {
                 if (!battle.DeltaEnergy(ship, (short)-f.SpecialEnergyCost))
                     break;
-                // The point defence's sound.
+                // The point defence's sound, placed at the helper element.
+                battle.ProcessSound(Battle.ShipSound(starShip.RaceDesc!, 1), e);
                 starShip.SpecialCounter = starShip.RaceDesc!.Characteristics.SpecialWait;
                 paidFor = true;
             }

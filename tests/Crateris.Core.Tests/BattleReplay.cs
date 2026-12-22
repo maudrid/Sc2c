@@ -22,7 +22,10 @@ namespace Crateris.Core.Tests;
 /// endgame item 3's last battle, battle-samatra.json) from its
 /// seed and keys (or its AI), comparing every frame's random generator,
 /// camera, ships, elements (as the netplay checksum takes them) and random
-/// draws, and where recorded each side's input.
+/// draws, and where recorded each side's input; and every frame's sounds
+/// (stage 6c item 3: each sound UQM played, by its bank and index, with the
+/// slot and world place of the element it's placed at, or none) and
+/// victory ditties.
 /// </summary>
 internal static class BattleReplay
 {
@@ -94,7 +97,10 @@ internal static class BattleReplay
             battle.Stars.Select(p => ((int)p.X, (int)p.Y)));
 
         var frames = recorded.GetProperty("frames").EnumerateArray().ToList();
+        var sounds = RecordedByFrame(recorded, "sounds", frames.Count);
+        var ditties = RecordedByFrame(recorded, "ditties", frames.Count);
         Check(name, 0, frames[0], battle, places, sheetNumbers, colours);
+        CheckSounds(name, 0, sounds[0], ditties[0], battle);
         eachFrame?.Invoke(battle);
         var events = input.TryGetProperty("events", out var ev)
             ? ev.EnumerateArray().Select(e => e.Ints()).ToList() : new List<int[]>();
@@ -123,6 +129,7 @@ internal static class BattleReplay
                     Assert.True(recordedInputs[frame + 1].SequenceEqual(inputs),
                         $"{name} frame {frame + 1}: inputs [{string.Join(",", inputs)}], UQM [{string.Join(",", recordedInputs[frame + 1])}]");
                 Check(name, frame + 1, frames[frame + 1], battle, places, sheetNumbers, colours);
+                CheckSounds(name, frame + 1, sounds[frame + 1], ditties[frame + 1], battle);
                 eachFrame?.Invoke(battle);
             }
         }
@@ -203,6 +210,34 @@ internal static class BattleReplay
         for (int i = 0; i < Math.Min(wantElements.Count, elements.Count); ++i)
             Assert.True(wantElements[i] == elements[i], $"{at}: element {i} is {elements[i]}, UQM {wantElements[i]}");
         Assert.True(wantElements.Count == elements.Count, $"{at}: {elements.Count} elements, UQM {wantElements.Count}");
+    }
+
+    // A battle's sounds or ditties, each [frame, ...], as each frame's list of the rest, as text.
+    private static List<string>[] RecordedByFrame(JsonElement recorded, string key, int frames)
+    {
+        var byFrame = Enumerable.Range(0, frames).Select(_ => new List<string>()).ToArray();
+        Assert.True(recorded.TryGetProperty(key, out var all), $"{recorded.GetProperty("name")}: no {key} recorded");
+        foreach (var e in all.EnumerateArray())
+        {
+            var items = e.EnumerateArray().ToList();
+            byFrame[items[0].GetInt32()].Add(string.Join(" ", items.Skip(1).Select(i =>
+                i.ValueKind == JsonValueKind.String ? i.GetString() : i.GetRawText())));
+        }
+        return byFrame;
+    }
+
+    /// <summary>A sound as the recording writes it: its bank and index, then the slot and place of its element, if any.</summary>
+    public static string SoundText(BattleSound s) => s.Element is { } e
+        ? $"{s.Sound.Bank} {s.Sound.Index} {e.Slot} {s.X} {s.Y}" : $"{s.Sound.Bank} {s.Sound.Index}";
+
+    private static void CheckSounds(string name, int n, List<string> sounds, List<string> ditties, Battle battle)
+    {
+        var played = n == 0 ? new List<string>() : battle.Sounds.Select(SoundText).ToList();
+        Assert.True(sounds.SequenceEqual(played),
+            $"{name} frame {n}: sounds [{string.Join("; ", played)}], UQM [{string.Join("; ", sounds)}]");
+        var started = n == 0 ? new List<string>() : battle.Ditties.ToList();
+        Assert.True(ditties.SequenceEqual(started),
+            $"{name} frame {n}: ditties [{string.Join("; ", started)}], UQM [{string.Join("; ", ditties)}]");
     }
 
     // The side's ship in the battle.

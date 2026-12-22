@@ -96,6 +96,7 @@ public static class RaceShips
         Ship = hull, Weapon = weapon, Special = special,
         ManeuverabilityIndex = (ushort)d.Intel.ManeuverabilityIndex,
         WeaponRange = (ushort)d.Intel.WeaponRange,
+        Sounds = d.Sounds, VictoryDitty = d.Ditty,
     };
 
     /// <summary>Refuses a description that isn't the ship's own.</summary>

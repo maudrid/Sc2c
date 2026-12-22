@@ -107,7 +107,8 @@ public sealed class SpathiShip : IShipCode
         {
             butt.TurnWait = (byte)trackWait;
             butt.Parent = starShip;
-            // Its LAUNCH_BUTT_MISSILE sound.
+            // Its LAUNCH_BUTT_MISSILE sound, at the B.U.T.T.
+            battle.ProcessSound(Battle.ShipSound(starShip.RaceDesc!, 1), butt);
             battle.List.Put(butt);
         }
     }

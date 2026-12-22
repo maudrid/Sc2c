@@ -118,6 +118,7 @@ public sealed class VuxShip : IShipCode
             }
             rd.ManeuverabilityIndex = 0;
 
+            battle.ProcessSound(Battle.ShipSound(e0, 2), e1);
             var mark = e0.Parent!.RaceDesc!.Weapon![0].SetAbs((ushort)battle.Random.Next("limpet_collision"));
             battle.ModifySilhouette(e1, mark, 0, 0, image: true);
         }
@@ -198,6 +199,7 @@ public sealed class VuxShip : IShipCode
             && starShip.SpecialCounter == 0
             && battle.DeltaEnergy(e, (short)-f.SpecialEnergyCost))
         {
+            battle.ProcessSound(Battle.ShipSound(starShip.RaceDesc!, 1), e);
             SpawnLimpets(battle, e, f, block);
             starShip.SpecialCounter = starShip.RaceDesc!.Characteristics.SpecialWait;
         }

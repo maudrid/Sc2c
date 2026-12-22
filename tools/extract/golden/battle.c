@@ -24,9 +24,12 @@
  * and the AI's intel.c and cyborg.c (item 4's traces). galaxy.c and random.c are included here: MoveGalaxy is wrapped to read
  * the camera's scroll (CalcView passes it on), TFB_Random to note where
  * each number is drawn (the caller's address; golden_uqm.py names the
- * function from the program's symbols). Sound, music, the status panel's
- * and the screen's drawing are stubbed (battle_stubs.c); the clock is
- * the seed.
+ * function from the program's symbols). sounds.c is linked too, with
+ * positional sound on (optStereoSFX, so RemoveElement lets go of a
+ * removed element's queued sounds); what it plays is recorded here
+ * (PlaySoundEffect), and the victory ditties (PlayMusic), the rest of
+ * sound and music stubbed. The status panel's and the screen's drawing
+ * are stubbed (battle_stubs.c); the clock is the seed.
  *
  * A ship is a test ship (load_ship): a RACE_DESC with UQM's stock
  * ship_preprocess and ship_postprocess (no preprocess_func or
@@ -65,7 +68,7 @@
  *   weapon_energy_cost special_energy_cost energy_wait turn_wait
  *   thrust_wait weapon_wait special_wait ship_mass
  *   weapons life speed hits damage offset track_wait laser_range
- *   weapon_range maneuverability
+ *   weapon_range maneuverability sounds ditty
  * its sheets (ship_data.ship and .weapon), its SHIP_INFO and
  * CHARACTERISTIC_STUFF, and its weapons (init_weapon_func): 1 a missile
  * ahead (initialize_missile from its weapon sheet, at the ship's facing),
@@ -76,7 +79,9 @@
  * MISSILE_BLOCK's (offset also the laser's pixoffs); weapon_range and
  * maneuverability are its cyborg_control's (WeaponRange,
  * ManeuverabilityIndex), with UQM's stock ship_intelligence as its
- * intelligence_func, for the AI to fly it; 1 the flagship (side
+ * intelligence_func, for the AI to fly it; sounds and ditty its
+ * ship_sounds_rsc and victory_ditty_rsc (the ship's whose sheets it
+ * flies); 1 the flagship (side
  * 0 only), "crew bomb drive0..10 jet0..7 module0..15": GLOBAL_SIS's
  * CrewEnlisted and slots (sis.h's module numbers), and CHMMR_BOMB_STATE;
  * 2 the Ilwrath, "crew": its STARSHIP's crew_level (its RACE_DESC's 22
@@ -111,7 +116,7 @@
  * log_star_array, [x, y] each), and its frames: the first after the
  * ships are spawned, then one a frame after DoBattle:
  *   [seed, scroll_x, scroll_y, zoom_out, view_state, SpaceOrg x, y, ships,
- *    elements, draws, inputs]
+ *    elements, draws, inputs, sounds, ditties]
  * seed TFB_Random's; scroll the camera's this frame (CalcView's dx, dy);
  * ships each side's ships in its queue, each [crew_level, energy_level,
  * ShipFacing, energy_counter, weapon_counter, special_counter,
@@ -127,7 +132,11 @@
  * -1 never set); draws each TFB_Random's caller, as an address; inputs
  * each side's BATTLE_INPUT_STATE this frame as its frameInput returned it
  * (the keys, or the AI's), -1 for a side whose frameInput wasn't called
- * (no ship with an element; the first frame's are -1).
+ * (no ship with an element; the first frame's are -1); sounds each sound
+ * played this frame, in order, [bank, index] or, placed at an element,
+ * [bank, index, slot, current x, y] as PlaySound was called (bank the
+ * SNDRES resource, index as the code asked: see SetAbsStringTableIndex);
+ * ditties each victory ditty started, its MUSICRES resource.
  * "ended" says whether the battle ended (IN_BATTLE cleared);
  * "crew_enlisted" is GLOBAL_SIS (CrewEnlisted) after it: uninit_sis writes
  * crew_level - 1 there when free_ship frees the flagship's description
@@ -155,6 +164,7 @@ FRAME StatusFrame;   /* setup.c's, the draw build's own (battle_stubs.c's otherw
 #include "uqm/pickship.h"
 #include "uqm/status.h"
 #include "uqm/weapon.h"
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -187,14 +197,173 @@ void *HMalloc (size_t size) { return malloc (size); }
 void *HCalloc (size_t size) { return calloc (1, size); }
 void HFree (void *p) { free (p); }
 
-SoundPosition
-CalcSoundPosition (ELEMENT *ElementPtr)
+/* ---- Sound (stage 6c item 3): UQM's sounds.c, its library's calls
+ * recorded ----
+ *
+ * sounds.c is linked as it is (ProcessSound's queue of 8 a frame, closed
+ * by a dead ship's ~0; FlushSounds at RedrawQueue's end;
+ * RemoveSoundsForObject, which RemoveElement calls with positional sound
+ * on, as fight sets it). What it hands the sound library is recorded:
+ * each PlaySoundEffect (a sound played, from FlushSounds or at once: a
+ * ship's explosion, the Glory Device) with the element it's placed at,
+ * and each PlayMusic of a victory ditty. Nothing plays, so no channel is
+ * ever busy (ChannelPlaying) and readyForBattleEnd never waits
+ * (PLRPlaying, battle_stubs.c).
+ *
+ * A sound bank is a string table in UQM (SOUND is a STRING,
+ * SetAbsSoundIndex is SetAbsStringTableIndex): here each bank a battle
+ * names (GAME_SOUNDS' "sounds.battle", each ship's ship_sounds_rsc) is
+ * BANK_SIZE bytes of sound_refs, a SOUND a pointer into it, so a sound is
+ * recorded as UQM names it, its bank's resource and its index. UQM takes
+ * the index round the bank's count; the recording keeps it as asked
+ * (the tests check each is within its bank as the content has it, but
+ * for the Melnorme's 2 and 3 of its two). A ditty (MUSIC_REF) is a
+ * pointer into ditty_refs the same way. */
+#define MAX_BANKS 64
+#define BANK_SIZE 256
+static char sound_refs[MAX_BANKS * BANK_SIZE];
+static const char *bank_names[MAX_BANKS];
+static int num_banks;
+static char ditty_refs[MAX_BANKS];
+static const char *ditty_names[MAX_BANKS];
+static int num_ditties;
+
+static int
+name_index (const char **names, int *count, const char *rsc)
 {
-	SoundPosition pos;
-	(void) ElementPtr;
-	memset (&pos, 0, sizeof pos);
-	return pos;
+	int i;
+	for (i = 0; i < *count; ++i)
+		if (strcmp (names[i], rsc) == 0)
+			return i;
+	if (*count == MAX_BANKS)
+	{
+		fprintf (stderr, "more than %d sound banks or ditties\n", MAX_BANKS);
+		exit (1);
+	}
+	names[*count] = rsc;
+	return (*count)++;
 }
+
+/* LoadSound and CaptureSound: the bank's first sound (null for none). */
+static SOUND
+sound_bank (RESOURCE rsc)
+{
+	return rsc ? (SOUND) &sound_refs[name_index (bank_names, &num_banks, rsc) * BANK_SIZE] : 0;
+}
+
+/* LoadMusic: the ditty (null for none). */
+static MUSIC_REF
+ditty_ref (RESOURCE rsc)
+{
+	return rsc ? (MUSIC_REF) &ditty_refs[name_index (ditty_names, &num_ditties, rsc)] : 0;
+}
+
+/* Whether s is a sound of a bank, and which. */
+static int
+sound_of (STRING s, int *bank, int *index)
+{
+	const char *p = (const char *) s;
+	if (p < sound_refs || p >= sound_refs + sizeof sound_refs)
+		return 0;
+	*bank = (int) ((p - sound_refs) / BANK_SIZE);
+	*index = (int) ((p - sound_refs) % BANK_SIZE);
+	return 1;
+}
+
+/* A sound bank's sound by its index; any other table's string as the
+ * stand-in had it: null, or in the draw build "string N" (its
+ * GetStringAddress). */
+STRING
+SetAbsStringTableIndex (STRING table, COUNT index)
+{
+	int bank, i;
+	if (sound_of (table, &bank, &i))
+	{
+		if (index >= BANK_SIZE)
+		{
+			fprintf (stderr, "sound %u of %s: past the program's %d a bank\n",
+					index, bank_names[bank], BANK_SIZE);
+			exit (1);
+		}
+		return (STRING) &sound_refs[bank * BANK_SIZE + index];
+	}
+#ifdef RECORD_DRAW
+	/* A race string: "string N" for the table's index N (the names'
+	 * tables aren't loaded). */
+	return (STRING) (uintptr_t) (index + 1);
+#else
+	(void) table;
+	return 0;
+#endif
+}
+
+/* This frame's sounds played and ditties, as record writes them. */
+#define MAX_FRAME_SOUNDS 64
+static struct
+{
+	int bank, index, slot, x, y;
+} frame_sounds[MAX_FRAME_SOUNDS];
+static int num_frame_sounds;
+static int frame_ditties[MAX_FRAME_SOUNDS], num_frame_ditties;
+
+static int slot_of (HELEMENT h);
+
+/* sfx.c's PlaySoundEffect: the sound and the element it's placed at (its
+ * slot and its place, current.location, as it is now; none for a sound
+ * not placed: NotPositional, or its element removed before the flush). */
+void
+PlaySoundEffect (SOUND S, COUNT Channel, SoundPosition Pos, void *PositionalObject, BYTE Priority)
+{
+	int bank, index;
+	(void) Channel; (void) Pos; (void) Priority;
+	if (!sound_of (S, &bank, &index))
+	{
+		fprintf (stderr, "a sound played that isn't a bank's\n");
+		exit (1);
+	}
+	if (num_frame_sounds == MAX_FRAME_SOUNDS)
+	{
+		fprintf (stderr, "too many sounds in a frame\n");
+		exit (1);
+	}
+	frame_sounds[num_frame_sounds].bank = bank;
+	frame_sounds[num_frame_sounds].index = index;
+	if (PositionalObject)
+	{
+		ELEMENT *e = PositionalObject;
+		frame_sounds[num_frame_sounds].slot = slot_of ((HELEMENT) e);
+		frame_sounds[num_frame_sounds].x = e->current.location.x;
+		frame_sounds[num_frame_sounds].y = e->current.location.y;
+	}
+	else
+		frame_sounds[num_frame_sounds].slot = 0;
+	++num_frame_sounds;
+}
+
+/* settings.c's PlayMusic: a victory ditty noted (the battle's music,
+ * BattleSong's, is never loaded here: LoadMusicInstance gives none). */
+void
+PlayMusic (MUSIC_REF MusicRef, BOOLEAN Continuous, BYTE Priority)
+{
+	const char *p = (const char *) MusicRef;
+	(void) Continuous; (void) Priority;
+	if (p < ditty_refs || p >= ditty_refs + sizeof ditty_refs)
+		return;
+	if (num_frame_ditties == MAX_FRAME_SOUNDS)
+	{
+		fprintf (stderr, "too many ditties in a frame\n");
+		exit (1);
+	}
+	frame_ditties[num_frame_ditties++] = (int) (p - ditty_refs);
+}
+
+/* No channel ever plays (nothing does here); each keeps its element, as
+ * RemoveSoundsForObject and UpdateSoundPositions ask. */
+static void *channel_objects[NUM_SFX_CHANNELS];
+BOOLEAN ChannelPlaying (COUNT Channel) { (void) Channel; return FALSE; }
+void *GetPositionalObject (COUNT channel) { return channel_objects[channel]; }
+void SetPositionalObject (COUNT channel, void *positional_object) { channel_objects[channel] = positional_object; }
+void UpdateSoundPosition (COUNT channel, SoundPosition pos) { (void) channel; (void) pos; }
 
 /* ---- Sheets: real DRAWABLE_DESCs and FRAME_DESCs, indexed by pixmap.c ---- */
 
@@ -584,9 +753,6 @@ font_DrawText (TEXT *t)
 	buf_printf (&frame_status, "]");
 }
 
-/* A race string: "string N" for the table's index N (the names' tables
- * aren't loaded). */
-STRING SetAbsStringTableIndex (STRING table, COUNT index) { (void) table; return (STRING) (uintptr_t) (index + 1); }
 COUNT GetStringLength (STRING s) { (void) s; return (COUNT) ~0; }
 STRINGPTR
 GetStringAddress (STRING s)
@@ -914,6 +1080,10 @@ load_ship (SPECIES_ID SpeciesID, BOOLEAN LoadBattleData)
 		rd->ship_info.icons = bind_sheet (rd->ship_info.icons_rsc);
 #endif
 	}
+	/* load_ship's battle data: the ship's sounds and victory ditty (a test
+	 * ship's are those of the ship whose sheets it flies, from its input). */
+	rd->ship_data.ship_sounds = sound_bank (rd->ship_data.ship_sounds_rsc);
+	rd->ship_data.victory_ditty = ditty_ref (rd->ship_data.victory_ditty_rsc);
 	return rd;
 }
 
@@ -1095,8 +1265,22 @@ record (int start)
 	}
 	for (i = 0; i < num_draws; ++i)
 		printf ("%s%lu", i ? ", " : "", (unsigned long) draws[i]);
-	printf ("], [%d, %d]]", frame_input[0], frame_input[1]);
+	printf ("], [%d, %d], [", frame_input[0], frame_input[1]);
 	frame_input[0] = frame_input[1] = -1;
+	for (i = 0; i < num_frame_sounds; ++i)
+	{
+		printf ("%s[\"%s\", %d", i ? ", " : "",
+				bank_names[frame_sounds[i].bank], frame_sounds[i].index);
+		if (frame_sounds[i].slot)
+			printf (", %d, %d, %d", frame_sounds[i].slot, frame_sounds[i].x,
+					frame_sounds[i].y);
+		printf ("]");
+	}
+	printf ("], [");
+	for (i = 0; i < num_frame_ditties; ++i)
+		printf ("%s\"%s\"", i ? ", " : "", ditty_names[frame_ditties[i]]);
+	printf ("]]");
+	num_frame_sounds = num_frame_ditties = 0;
 #ifdef RECORD_DRAW
 	record_drawn ();
 #endif
@@ -1294,6 +1478,14 @@ read_ship (int side)
 		rd->cyborg_control.ManeuverabilityIndex = maneuverability;
 		rd->cyborg_control.intelligence_func = ship_intelligence;
 	}
+	{	/* its sounds and victory ditty (6c item 3): the resources of the
+		 * ship whose sheets it flies (data/ships.json's) */
+		static char rsc[NUM_SIDES][2][64];
+		if (scanf ("%63s %63s", rsc[side][0], rsc[side][1]) != 2)
+			return 0;
+		rd->ship_data.ship_sounds_rsc = rsc[side][0];
+		rd->ship_data.victory_ditty_rsc = rsc[side][1];
+	}
 	rd->init_weapon_func = test_weapons;
 	ship_crew[side] = rd->ship_info.crew_level;
 	return 1;
@@ -1318,6 +1510,13 @@ fight (const char *name, int scale, int runaway)
 	memcpy (GLOBAL_SIS (JetSlots), sis_jets, sizeof sis_jets);
 	memcpy (GLOBAL_SIS (ModuleSlots), sis_modules, sizeof sis_modules);
 	optMeleeScale = scale ? TFB_SCALE_TRILINEAR : TFB_SCALE_STEP;
+	/* Positional sound on (UQM's default is off): RemoveElement then
+	 * lets go of a removed element's queued sounds (process.c,
+	 * RemoveSoundsForObject), which the recording shows. Nothing else in
+	 * a battle reads it but UpdateSoundPositions, which plays nothing. */
+	optStereoSFX = TRUE;
+	/* EncounterBattle's GameSounds, loaded for the battle. */
+	GameSounds = sound_bank ("sounds.battle");
 	InitStatusOffsets ();
 	/* Each battle as if the game had just started: no winner from the
 	 * last (tactrans.c keeps it), the view's corner where it starts. */

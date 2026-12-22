@@ -166,6 +166,7 @@ public sealed class YehatShip : IShipCode
             else
             {
                 // Its YEHAT_SHIELD_ON sound.
+                battle.ProcessSound(Battle.ShipSound(starShip.RaceDesc!, 1), e);
                 battle.DeltaEnergy(e, (short)-specialEnergyCost);
             }
         }

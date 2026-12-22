@@ -183,13 +183,23 @@ public sealed partial class Battle
                  && DeltaEnergy(e, (short)-rd.Characteristics.WeaponEnergyCost))
         {
             var weapons = rd.InitWeapon!(e);
+            // The weapon's sound (rd.WeaponSound) at its first shot, or at
+            // the ship when none could be made; none when it made nothing.
+            bool playedSfx = false;
             foreach (var w in weapons)
             {
                 if (w == null)
                     continue;
                 w.Parent = starShip;
+                if (!playedSfx)
+                {
+                    ProcessSound(ShipSound(rd, rd.WeaponSound), w);
+                    playedSfx = true;
+                }
                 List.Put(w);
             }
+            if (weapons.Count > 0 && !playedSfx)
+                ProcessSound(ShipSound(rd, rd.WeaponSound), e);
             starShip.WeaponCounter = rd.Characteristics.WeaponWait;
         }
 
@@ -213,6 +223,7 @@ public sealed partial class Battle
             if (damage == 0)
                 damage = 1;
             DoDamage(e0, damage);
+            ProcessSound(DamageSound(damage), e0);
         }
     }
 

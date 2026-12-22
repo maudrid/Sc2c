@@ -227,6 +227,8 @@ public sealed class SlylandroShip : IShipCode
                     if (!harvested)
                     {
                         harvested = true;
+                        // Its sound, at the ship.
+                        battle.ProcessSound(Battle.ShipSound(e, 1), e);
                         battle.DeltaEnergy(e, (short)k.MaxEnergy);
                     }
                 }
