@@ -101,6 +101,10 @@ public sealed class ModDecoder
                     Rewind();
                     Restarts++;
                     LastRestartFrame = frames + decoded;
+                    // (A song over as soon as it starts would loop here for
+                    // ever in UQM; Player_SetPosition (0) always starts it.)
+                    if (!player.Active)
+                        break;
                     rc = 1;
                 }
             }
