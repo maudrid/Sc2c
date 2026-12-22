@@ -28,6 +28,8 @@ public enum MeleePicker
     Elsewhere,
     /// <summary>This computer, half a second after the pick begins.</summary>
     Computer,
+    /// <summary>The computer, but the host's: on a guest's copy, where its pick is heard of. Its cursor is <see cref="Computer"/>'s.</summary>
+    ComputerElsewhere,
 }
 
 /// <summary>
@@ -52,7 +54,11 @@ public interface IMeleePicks
     /// <summary>What its ships not crossed out cost together.</summary>
     int Value(int side);
 
-    /// <summary>Whether the ship a side has in a slot is crossed out: it died.</summary>
+    /// <summary>
+    /// Whether the ship a side has in a slot is crossed out: it died. A side is asked for its next ship
+    /// because one died, so how many are tells one of its picks from the next: a copy of the melee must
+    /// have the new cross by the time it has the side in <see cref="Picking"/> again.
+    /// </summary>
     bool CrossedOut(int side, int slot);
 
     /// <summary>A side's pick: the ship in a slot, or one of its ships left at random for null. False, the side still picking, for a slot without one.</summary>
@@ -156,7 +162,8 @@ public sealed class MeleePickScreen
         public int Row, Column;
         public long Since;             // timeIn
         public MeleePicker Picker;
-        public (int Row, int Column)? Moved;   // from elsewhere, not shown yet
+        public int Lost;               // its ships crossed out as the pick began: which of its picks this is
+        public (int Row, int Column, int Lost)? Moved;   // from elsewhere, not shown yet, and in which pick
     }
 
     private readonly IMeleePicks _melee;
@@ -236,13 +243,15 @@ public sealed class MeleePickScreen
     /// </summary>
     public void GiveUp() => _abort = _left = true;
 
-    /// <summary>Another player's cursor, for a side picked for elsewhere: shown at the pick's next turn, without a sound. Ignored for any other side, and for a place there isn't.</summary>
+    /// <summary>Another player's cursor, for a side picked for elsewhere: shown at the pick's next turn, without a sound (one that comes before the pick is up, or as it fades in, once it can be). Ignored for any other side, and for a place there isn't.</summary>
     public void MoveCursor(int side, int row, int column)
     {
-        if (_sides[side] is { Selecting: true, Done: false, Picker: MeleePicker.Elsewhere } s
+        if (_melee.Picking.Contains(side) && _melee.Picker(side) == MeleePicker.Elsewhere
             && row is >= 0 and < Rows && column is >= 0 and <= Columns)
-            s.Moved = (row, column);
+            _sides[side].Moved = (row, column, Lost(side));
     }
+
+    private int Lost(int side) => Enumerable.Range(0, MeleeTeam.Slots).Count(slot => _melee.CrossedOut(side, slot));
 
     /// <summary>A turn at <paramref name="now"/>, not before <see cref="Due"/>: the keys' pulses, then what they do.</summary>
     public void Step(long now)
@@ -367,7 +376,18 @@ public sealed class MeleePickScreen
     private IEnumerable<bool> Pick()
     {
         for (int side = 0; side < _sides.Length; ++side)
-            _sides[side].Selecting = _melee.Picking.Contains(side);
+        {
+            var s = _sides[side];
+            s.Selecting = _melee.Picking.Contains(side);
+            if (!s.Selecting)
+                continue;
+            s.Done = false;
+            s.Lost = Lost(side);
+            if (s.Moved?.Lost != s.Lost)
+                s.Moved = null;   // an earlier pick's
+            s.Picker = _melee.Picker(side);
+            Begin(s);
+        }
         if (!_opened)
         {
             _opened = true;
@@ -387,10 +407,10 @@ public sealed class MeleePickScreen
             var s = _sides[side];
             if (!s.Selecting)
                 continue;
-            s.Done = false;
-            s.Moved = null;
-            s.Picker = _melee.Picker(side);
-            Begin(s);
+            s.Since = Now;
+            s.Picker = _melee.Picker(side);   // it may have changed in the fade
+            if (s.Picker != MeleePicker.Elsewhere)
+                s.Moved = null;
             Drawing?.Invoke(MeleePickDraw.FlashStart, side);
         }
         Input.SetDefaultRepeat(Now);
@@ -476,8 +496,9 @@ public sealed class MeleePickScreen
             var s = _sides[side];
             if (!s.Selecting || s.Done)
                 continue;
-            if (!_melee.Picking.Contains(side))
+            if (!_melee.Picking.Contains(side) || Lost(side) != s.Lost)
             {
+                // Its pick is made; asked already for the next (the battle went on elsewhere under "Really Quit?" here), it's this one that's over.
                 // updateMeleeSelection. UQM leaves its flash as it stands (DoGetMelee ends only a flash whose side is done in its own turn).
                 s.Done = true;
                 _sounds.Add(MenuSound.Success);
@@ -489,16 +510,16 @@ public sealed class MeleePickScreen
                 Drawing?.Invoke(MeleePickDraw.FlashEnd, side);
                 s.Picker = picker;
                 s.Moved = null;
-                if (picker == MeleePicker.Computer)
+                if (picker is MeleePicker.Computer or MeleePicker.ComputerElsewhere)
                     Begin(s);
                 Drawing?.Invoke(MeleePickDraw.FlashStart, side);
             }
             if (s.Moved is { } to)
             {
                 s.Moved = null;
-                if (to != (s.Row, s.Column))
+                if ((to.Row, to.Column) != (s.Row, s.Column))
                 {
-                    (s.Row, s.Column) = to;
+                    (s.Row, s.Column) = (to.Row, to.Column);
                     Drawing?.Invoke(MeleePickDraw.FlashMoved, side);
                 }
             }
@@ -549,7 +570,7 @@ public sealed class MeleePickScreen
             bool key = (Input.Pulsed & (MenuKeys.Select | MenuKeys.Cancel)) != 0;
             ended = key && !pressed;
             pressed &= key;
-            ended |= Now >= until && Enumerable.Range(0, _sides.Length).All(side => _melee.Picker(side) == MeleePicker.Computer);
+            ended |= Now >= until && Enumerable.Range(0, _sides.Length).All(side => _melee.Picker(side) is MeleePicker.Computer or MeleePicker.ComputerElsewhere);
         }
     }
 }

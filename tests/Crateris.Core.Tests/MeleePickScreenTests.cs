@@ -236,7 +236,12 @@ internal sealed class PickReplay
             if (row.State is "pick" or "confirm" or "fade")
             {
                 if (row.State == "fade")
-                    continue;   // UQM hasn't begun it
+                {   // UQM hasn't begun it: here "?" already, for the others to see
+                    Assert.Null(want);
+                    Assert.Equal((0, 7, false), Screen.CursorOf(side));
+                    Assert.Equal(Board.Pickers[side], Screen.PickerOf(side));
+                    continue;
+                }
                 Assert.True((want is { } w ? (w.Row, w.Column, w.Done) : ((int, int, bool)?)null) == Screen.CursorOf(side),
                     $"{where}: side {side} at {Screen.CursorOf(side)}, UQM's {want}");
             }
@@ -380,6 +385,93 @@ public sealed class MeleePickScreenTests
         Assert.Equal(MeleePickState.Battle, screen.State);
         screen.MoveCursor(MeleeBattle.Top, 1, 1);   // nobody picks: nothing
         Assert.Null(screen.CursorOf(MeleeBattle.Top));
+    }
+
+    [Fact]
+    public void AnotherPlayersCursorMovedAsTheScreenFadesInIsShownOnceItHas()
+    {
+        var board = new PickBoard(Three, Three) { Pickers = { [MeleeBattle.Top] = MeleePicker.Elsewhere, [MeleeBattle.Bottom] = MeleePicker.Elsewhere } };
+        board.Ask(MeleeBattle.Top, MeleeBattle.Bottom);
+        var screen = new MeleePickScreen(board, 0);
+        screen.MoveCursor(MeleeBattle.Bottom, 1, 4);   // before it's up
+        screen.Step(0);
+        screen.MoveCursor(MeleeBattle.Top, 1, 3);
+        Assert.Equal((MeleePickState.FadeIn, (0, 7, false)), (screen.State, screen.CursorOf(MeleeBattle.Top)!.Value));
+        Assert.Equal(MeleePicker.Elsewhere, screen.PickerOf(MeleeBattle.Top));
+        screen.Step(screen.Due);
+        Turn(screen);
+        Assert.Equal(((1, 3, false), (1, 4, false)), (screen.CursorOf(MeleeBattle.Top)!.Value, screen.CursorOf(MeleeBattle.Bottom)!.Value));
+        // Its player gone in the fade: the computer's, its half second from the fade's end.
+        screen = new MeleePickScreen(board, 0);
+        screen.Step(0);
+        screen.MoveCursor(MeleeBattle.Top, 1, 3);
+        board.Pickers[MeleeBattle.Top] = MeleePicker.Computer;
+        screen.Step(screen.Due);
+        Assert.Equal(MeleePicker.Computer, screen.PickerOf(MeleeBattle.Top));
+        while (screen.CursorOf(MeleeBattle.Top) is { Done: false } at)
+        {
+            Assert.Equal((0, 7, false), at);
+            Turn(screen);
+        }
+        Assert.InRange(screen.Now, MeleePickScreen.FadeTime + MeleePickScreen.ComputerDelay, MeleePickScreen.FadeTime + MeleePickScreen.ComputerDelay + 16);
+    }
+
+    [Fact]
+    public void ASideAskedAgainUnderReallyQuitPicksAnew()
+    {
+        // Watching two players elsewhere: "Really Quit?" here doesn't stop the host's battle.
+        var board = new PickBoard(Three, Three) { Pickers = { [MeleeBattle.Top] = MeleePicker.Elsewhere, [MeleeBattle.Bottom] = MeleePicker.Elsewhere } };
+        var drawn = new List<(MeleePickDraw, int)>();
+        var screen = Open(board, drawn);
+        screen.MoveCursor(MeleeBattle.Top, 0, 0);
+        Turn(screen);
+        screen.AskQuit();
+        Turn(screen);
+        Turn(screen);
+        Assert.Equal(MeleePickState.Confirm, screen.State);
+        screen.MoveCursor(MeleeBattle.Top, 0, 1);   // the first pick's
+        Assert.True(board.Pick(MeleeBattle.Top, 1) && board.Pick(MeleeBattle.Bottom, 0));
+        board.Die(MeleeBattle.Top, 1);
+        board.Die(MeleeBattle.Bottom, 0);
+        board.Ask(MeleeBattle.Top, MeleeBattle.Bottom);
+        screen.MoveCursor(MeleeBattle.Bottom, 0, 2);   // the second's
+        drawn.Clear();
+        Turn(screen, "Space");
+        Assert.Equal(MeleePickState.Battle, screen.State);   // the first picks heard
+        Assert.Equal(MenuSound.Success, screen.Sounds[^1]);
+        Turn(screen);
+        Assert.Equal(new[] { (MeleePickDraw.Box, 0), (MeleePickDraw.Box, 1), (MeleePickDraw.FlashStart, 1), (MeleePickDraw.FlashStart, 0) },
+            drawn.Where(d => d.Item1 is MeleePickDraw.Box or MeleePickDraw.FlashStart));
+        Turn(screen);
+        Assert.Equal((MeleePickState.Pick, (0, 7, false), (0, 2, false)),
+            (screen.State, screen.CursorOf(MeleeBattle.Top)!.Value, screen.CursorOf(MeleeBattle.Bottom)!.Value));
+    }
+
+    [Fact]
+    public void AGuestLeavesTheHostsComputerToPickAndItsGameOverEndsByItself()
+    {
+        var board = new PickBoard(Three, MeleeTeam.Of("One", (MeleeShip)5))
+            { Pickers = { [MeleeBattle.Top] = MeleePicker.ComputerElsewhere, [MeleeBattle.Bottom] = MeleePicker.Elsewhere } };
+        var screen = Open(board);
+        screen.MoveCursor(MeleeBattle.Top, 1, 1);      // nobody's
+        screen.MoveCursor(MeleeBattle.Bottom, 1, 1);
+        for (int i = 0; i < 200; ++i)
+            Turn(screen);
+        Assert.Equal(((0, 7, false), (1, 1, false)), (screen.CursorOf(MeleeBattle.Top)!.Value, screen.CursorOf(MeleeBattle.Bottom)!.Value));
+        Assert.Equal(2, board.Picking.Count);
+        board.Pickers[MeleeBattle.Bottom] = MeleePicker.ComputerElsewhere;   // its player gone: the host's computer has it
+        Turn(screen);
+        Assert.Equal((0, 7, false), screen.CursorOf(MeleeBattle.Bottom));
+        Assert.True(board.Pick(MeleeBattle.Top, 0) && board.Pick(MeleeBattle.Bottom, 0));
+        Turn(screen);
+        Assert.Equal(MeleePickState.Battle, screen.State);
+        board.Die(MeleeBattle.Top, 0);
+        screen.Step(screen.Due);
+        long over = screen.Now;
+        while (screen.State == MeleePickState.Over)
+            screen.Step(screen.Due + 10);
+        Assert.Equal((MeleePickState.Ended, MeleePickOutcome.Finished), (screen.State, screen.Outcome));
+        Assert.InRange(screen.Now - over, MeleePickScreen.OverTime, MeleePickScreen.OverTime + 10);
     }
 
     [Fact]

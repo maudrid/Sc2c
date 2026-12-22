@@ -441,7 +441,7 @@ battle_turn (BATTLE_STATE *bs)
 		dying[i] = 0;
 		/* The battle's part of this turn, then the pick, whose first turn is at once. */
 		emit ("battle");
-		if (!GetNextMeleeStarShip (i, &ship))
+		if (!GetNextMeleeStarShip (i, &ship) || !ship)   /* none: given up in the turn a pick was heard */
 			GLOBAL (CurrentActivity) |= CHECK_ABORT;   /* ship.c, new_ship */
 	}
 	if (!(GLOBAL (CurrentActivity) & IN_BATTLE))
