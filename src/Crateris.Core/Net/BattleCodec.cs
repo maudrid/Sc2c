@@ -16,9 +16,10 @@ namespace Crateris.Core.Net;
 // every frame), with only the elements near its ship; and every battle's
 // marker, sent when they change. Since protocol 55 (stage 6c item 4) each
 // element with its number in the battle, and the battle's last few frames'
-// sounds, stops and ditties in the guest's view (each frame's repeated in the
-// snapshots of BattleSoundFrame.RepeatFrames world frames, the client hearing
-// each once by its number).
+// sounds, stops and ditties: every one to a player alone in the battle, those
+// in the guest's view with several (BattleSnapshot.SoundsSeenBy), each frame's
+// repeated in the snapshots of BattleSoundFrame.RepeatFrames world frames, the
+// client hearing each once by its number.
 public static partial class SnapshotCodec
 {
     private const byte PartBattle = 64, PartMarkers = 128;

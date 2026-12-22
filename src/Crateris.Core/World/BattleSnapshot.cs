@@ -252,7 +252,8 @@ public sealed record BattleSoundFrame(int Frame, IReadOnlyList<BattleSoundSnapsh
 /// stage 6c item 4 what its last few frames played (<see cref="Sounds"/>:
 /// those of the last <see cref="BattleSoundFrame.RepeatFrames"/> world
 /// frames that played, stopped or started anything, oldest first; a guest
-/// is sent those in its view, <see cref="SeenBy"/>).
+/// is sent every one alone in the battle, those in its view with several
+/// players in it, <see cref="SoundsSeenBy"/>).
 /// </summary>
 public sealed record BattleSnapshot(int Id, int Width, int Height, BattleShipStatus Enemy, short EnemyX, short EnemyY,
     IReadOnlyList<BattleFighterSnapshot> Fighters, IReadOnlyList<BattleElementSnapshot> Elements,

@@ -169,3 +169,66 @@ public sealed class HeardSounds
         _waiting.Add(cue);
     }
 }
+
+/// <summary>
+/// The cues a client took, counted for its report (stage 6c item 4; stage
+/// 6c item 6 plays them): by kind (a sound played at once
+/// <c>at_once</c>, a flushed one <c>flushed</c>, the rest by their kind's
+/// name, and <c>placed</c> for the sounds at an element), the banks heard,
+/// and the battle sounds heard out of their battle's frames' order (none
+/// should be). A battle's end starts the order afresh: the next battle's
+/// numbers and frames are its own (a loaded game's start again from 1).
+/// </summary>
+public sealed class SoundCueTally
+{
+    private readonly Dictionary<string, int> _cues = new();
+    private readonly SortedSet<string> _banks = new();
+    private (int Battle, long Frame) _last = (-1, -1);
+
+    /// <summary>Each kind's count.</summary>
+    public IReadOnlyDictionary<string, int> Cues => _cues;
+
+    /// <summary>The banks of the sounds heard, in order.</summary>
+    public IReadOnlyCollection<string> Banks => _banks;
+
+    /// <summary>How many battle cues came before the last one's frame in the same battle.</summary>
+    public int OutOfOrder { get; private set; }
+
+    /// <summary>The cues taken, counted.</summary>
+    public void Count(IEnumerable<SoundCue> cues)
+    {
+        foreach (var cue in cues)
+        {
+            string kind = cue.Kind switch
+            {
+                SoundCueKind.Sound when cue.AtOnce => "at_once",
+                SoundCueKind.Sound => "flushed",
+                _ => cue.Kind.ToString(),
+            };
+            _cues[kind] = _cues.GetValueOrDefault(kind) + 1;
+            if (cue.Kind == SoundCueKind.Sound)
+            {
+                _banks.Add(cue.Sound.Sound.Bank);
+                if (cue.Sound.Placed)
+                    _cues["placed"] = _cues.GetValueOrDefault("placed") + 1;
+            }
+            if (cue.Kind is SoundCueKind.Sound or SoundCueKind.Stop or SoundCueKind.Ditty)
+            {
+                if (cue.Battle == _last.Battle && cue.Frame < _last.Frame)
+                    OutOfOrder++;
+                _last = (cue.Battle, cue.Frame);
+            }
+            else if (cue.Kind == SoundCueKind.BattleOver)
+                _last = (-1, -1);
+        }
+    }
+
+    /// <summary>Every count back to none (a game ended).</summary>
+    public void Reset()
+    {
+        _cues.Clear();
+        _banks.Clear();
+        OutOfOrder = 0;
+        _last = (-1, -1);
+    }
+}

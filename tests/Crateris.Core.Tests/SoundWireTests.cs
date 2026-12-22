@@ -9,6 +9,7 @@
 using Crateris.Core.Combat;
 using Crateris.Core.Hyperspace;
 using Crateris.Core.Net;
+using Crateris.Core.Planetside;
 using Crateris.Core.Session;
 using Crateris.Core.World;
 using Crateris.Presentation;
@@ -448,6 +449,52 @@ public class SoundWireTests
         loaded.HearTheGameEnd();
         loaded.HearTheGameEnd();
         Assert.Equal(new[] { SoundCueKind.BattleOver }, loaded.Heard.Take().Select(c => c.Kind));
+    }
+
+    [Fact]
+    public void ALoadInTheSessionHearsTheLoadedGamesLanderAfresh()
+    {
+        // Review round 2: the player landed in the old game (a sound at frame 100) and in the loaded one, whose
+        // frames start again (a sound at frame 50): the loaded game's heard, though its frame is below the old one's.
+        var luna = new WorldId(82, 2, 1);
+        var me = new ShipSnapshot("me", "Me", false, ShipKind.Escort, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false,
+            Activity.Planetside, luna.Star, null, 0, 0, 0, 0, 0, 0, luna.Planet, luna.Moon);
+        var lander = new LanderSnapshot("me", 1, 2, 3, 0, LanderPhase.Ground, 5, LanderFlash.None, true, 6, 0, 0, 0, null, 12);
+        WorldSnapshot Landed(long frame, LanderSound sound) => new(frame, 2155, 1, 1, new[] { me }, null, new[]
+        {
+            new SurfaceSnapshot(luna.Star, luna.Planet, luna.Moon, new[] { lander }, Array.Empty<SurfaceElementSnapshot>(),
+                Sounds: new[] { new LanderSoundSnapshot(frame, "me", sound) }),
+        });
+        var session = new PlayerSession(WorldBattleTests.Systems.Value, null, "me", 16);
+        session.Observe(Landed(100, LanderSound.Pickup));
+        Assert.Equal("lander frame 100: Pickup", Assert.Single(session.Heard.Take()).ToString());
+        var loaded = session.ForLoadedGame(1);
+        Assert.Empty(loaded.Heard.Take());   // no battle to end
+        loaded.Observe(Landed(50, LanderSound.Full));
+        Assert.Equal("lander frame 50: Full", Assert.Single(loaded.Heard.Take()).ToString());
+    }
+
+    [Fact]
+    public void TheReportsTallyTakesABattlesEndAsTheOrdersStart()
+    {
+        // Review round 2: a loaded game's battle is numbered 1 again, its frames from the first: after the old one's
+        // end its cues aren't out of order. One out of order in the same battle is.
+        SoundCue At(int frame, bool atOnce = false) =>
+            new(SoundCueKind.Sound, 1, frame, new BattleSoundSnapshot(Shot, frame, 0, 0), atOnce);
+        var tally = new SoundCueTally();
+        tally.Count(new[] { At(100), At(101, true), new SoundCue(SoundCueKind.Stop, 1, 101), new SoundCue(SoundCueKind.BattleOver, 1, 101) });
+        tally.Count(new[] { At(5), new SoundCue(SoundCueKind.Ditty, 1, 6, Ditty: "ship.vux.ditty") });
+        Assert.Equal(0, tally.OutOfOrder);
+        tally.Count(new[] { At(4) });
+        Assert.Equal(1, tally.OutOfOrder);
+        Assert.Equal(new Dictionary<string, int> { ["flushed"] = 3, ["at_once"] = 1, ["placed"] = 4, ["Stop"] = 1, ["BattleOver"] = 1, ["Ditty"] = 1 },
+            tally.Cues);
+        Assert.Equal(new[] { Shot.Bank }, tally.Banks);
+        // A game ended: every count none, the order afresh.
+        tally.Reset();
+        Assert.Equal((0, 0, 0), (tally.Cues.Count, tally.Banks.Count, tally.OutOfOrder));
+        tally.Count(new[] { At(3) });
+        Assert.Equal(0, tally.OutOfOrder);
     }
 
     [Fact]

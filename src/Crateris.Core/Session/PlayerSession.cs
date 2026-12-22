@@ -548,7 +548,9 @@ public sealed partial class PlayerSession
 
     /// <summary>
     /// The sounds the snapshots carry for this player, each heard once
-    /// (stage 6c item 4): their battle's (in their view) and their lander's,
+    /// (stage 6c item 4): their battle's (every one alone in it, those in
+    /// their view with several players in it:
+    /// <see cref="BattleSnapshot.SoundsSeenBy"/>) and their lander's,
     /// and their battle's end, however it comes, as cues for the player's
     /// sounds to take (<see cref="HeardSounds.Take"/>). A session for a
     /// loaded game (<see cref="ForLoadedGame"/>) takes the old one's over,

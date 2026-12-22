@@ -515,6 +515,7 @@ public partial class Main
         _lastHostFrameMs = 0;
         _badSnapshots = _battleSnapshots = _mostBattleBytes = _mostMarks = _mostOwnMarks = 0;
         _snapshotBytes = 0;
+        _soundTally.Reset();   // the sound cues' counts, the game's (stage 6c item 4)
         _endingView.Reset();
         _creditsView.Reset();
         _gameOverView.Follow(false, 0);
