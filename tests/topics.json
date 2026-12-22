@@ -73,6 +73,9 @@
     },
     "music": {
       "weight": 8
+    },
+    "melee": {
+      "weight": 1
     }
   }
 }

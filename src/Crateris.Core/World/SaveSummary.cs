@@ -125,16 +125,17 @@ public sealed record SaveSummary(
     /// A save's name as a summary holds it: the longest start of
     /// <paramref name="name"/> in <see cref="MaxNameBytes"/> UTF-8 bytes,
     /// cut on a whole character (PrepareSummary's strncpy to SAVE_NAME_SIZE
-    /// - 1 cuts bytes; the port doesn't split a character).
+    /// - 1 cuts bytes; the port doesn't split a character); or in
+    /// <paramref name="most"/> bytes, for another name cut the same way.
     /// </summary>
-    public static string FitName(string name)
+    public static string FitName(string name, int most = MaxNameBytes)
     {
         ArgumentNullException.ThrowIfNull(name);
         var fitted = new StringBuilder(name.Length);
         int bytes = 0;
         foreach (var rune in name.EnumerateRunes())
         {
-            if (bytes + rune.Utf8SequenceLength > MaxNameBytes)
+            if (bytes + rune.Utf8SequenceLength > most)
                 break;
             bytes += rune.Utf8SequenceLength;
             fitted.Append(rune.ToString());

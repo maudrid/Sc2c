@@ -9,8 +9,8 @@
 namespace Crateris.Core.World;
 
 /// <summary>
-/// Writing the game's own files (the host's save, the player id): whole or
-/// not at all. The text goes to a temporary file beside the target, which
+/// Writing the game's own files (the host's save, the settings, a melee
+/// team): whole or not at all. The text goes to a temporary file beside the target, which
 /// then replaces it, so a crash, a full disk or a power loss mid-write
 /// leaves the old file as it was, never a part of the new one; the folder
 /// is made first, from the full path (a bare file name is in the working
@@ -24,7 +24,16 @@ public static class SaveFiles
     /// false, with the reason in <paramref name="error"/>, if it couldn't be
     /// written (the target then as it was, the temporary file removed).
     /// </summary>
-    public static bool TryWrite(string path, string text, out string? error)
+    public static bool TryWrite(string path, string text, out string? error) => TryWrite(path, stream =>
+    {
+        using var writer = new StreamWriter(stream, leaveOpen: true);
+        writer.Write(text);
+    }, out error);
+
+    /// <summary>The same with bytes (a melee team's file).</summary>
+    public static bool TryWrite(string path, byte[] data, out string? error) => TryWrite(path, stream => stream.Write(data), out error);
+
+    private static bool TryWrite(string path, Action<Stream> write, out string? error)
     {
         string? temp = null;
         try
@@ -33,10 +42,8 @@ public static class SaveFiles
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
             temp = full + ".tmp";
             using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
-            using (var writer = new StreamWriter(stream))
             {
-                writer.Write(text);
-                writer.Flush();
+                write(stream);
                 stream.Flush(flushToDisk: true);
             }
             File.Move(temp, full, overwrite: true);

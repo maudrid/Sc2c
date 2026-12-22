@@ -12,6 +12,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Crateris.Core.Hyperspace;
+using Crateris.Core.Melee;
 using Crateris.Core.Net;
 using Crateris.Core.World;
 
@@ -248,7 +249,7 @@ public sealed class FlightKeys : IEquatable<FlightKeys>
 /// join's address and port, and the sound (stage 6c item 9, rule 19: UQM's
 /// config.musicvol, sfxvol, speechvol, positionalsfx, 3domusic and speech with
 /// uqm.c's defaults, and the in-game Settings' Sound and Music, which UQM
-/// keeps in its save).
+/// keeps in its save), and Super Melee's last setup (stage 6d item 1).
 /// </summary>
 public sealed record ClientSettings
 {
@@ -312,6 +313,9 @@ public sealed record ClientSettings
     /// <summary>The flight and battle keys.</summary>
     public FlightKeys Keys { get; init; } = FlightKeys.Defaults;
 
+    /// <summary>Super Melee's setup as it was last left (UQM's melee.cfg; question 42), or null for the default one (<see cref="MeleeSetup.Default"/>).</summary>
+    public MeleeSetup? Melee { get; init; }
+
     /// <summary>The settings as the file has them.</summary>
     public string ToJson()
     {
@@ -335,6 +339,7 @@ public sealed record ClientSettings
             ["sound_on"] = SoundOn,
             ["music_on"] = MusicOn,
             ["keys"] = Keys.ToJson(),
+            ["melee"] = Melee?.ToJson(),
         };
         return o.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
     }
@@ -345,8 +350,10 @@ public sealed record ClientSettings
     /// says what's wrong with a file that isn't settings (not JSON, not an
     /// object, a field of the wrong kind or out of its range, a name or id no
     /// host would take, keys as <see cref="FlightKeys.FromJson"/> refuses).
-    /// A key left out is said in <paramref name="warnings"/>. An empty name
-    /// (or only spaces) is no name: the system's.
+    /// A key left out is said in <paramref name="warnings"/>, as is a melee
+    /// setup that isn't one (<see cref="MeleeSetup.FromJson"/>; none is kept
+    /// then, the rest of the file is). An empty name (or only spaces) is no
+    /// name: the system's.
     /// </summary>
     /// <param name="knownKey">Whether the keyboard knows a key by that name.</param>
     public static ClientSettings Parse(string text, Func<string, bool> knownKey, ICollection<string>? warnings = null)
@@ -410,6 +417,17 @@ public sealed record ClientSettings
             s = s with { MusicOn = Bool(musicOn, "music_on") };
         if (o.TryGetPropertyValue("keys", out var keys))
             s = s with { Keys = FlightKeys.FromJson(keys, knownKey, warnings) };
+        if (o.TryGetPropertyValue("melee", out var melee) && melee is not null)
+        {
+            try
+            {
+                s = s with { Melee = MeleeSetup.FromJson(melee, warnings) };
+            }
+            catch (ArgumentException e)
+            {
+                warnings?.Add($"the last melee setup isn't one ({e.Message}): the default setup is used");
+            }
+        }
         return s;
     }
 
@@ -478,7 +496,7 @@ public sealed class ClientSettingsFile
     /// <summary>Whether a save has written the file since it was read.</summary>
     public bool Written { get; private set; }
 
-    /// <summary>What was left out of the file's settings that were taken (keys it couldn't take), each said; empty if nothing.</summary>
+    /// <summary>What was left out of the file's settings that were taken (keys it couldn't take, a melee setup that isn't one), each said; empty if nothing.</summary>
     public IReadOnlyList<string> Warnings { get; private init; } = Array.Empty<string>();
 
     /// <summary>The file read: its settings, or the defaults (and why, if it was there).</summary>

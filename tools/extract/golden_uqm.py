@@ -14224,6 +14224,200 @@ def record_binary_tables(uqm, exe, package):
     return data
 
 
+MELEE_PROGRAM = os.path.join(HERE, "golden", "melee.c")
+MELEE_STUBS = os.path.join(HERE, "golden", "melee_stubs.c")
+# UQM's code the melee program runs (it includes melee.c and loadmele.c):
+# the teams, the ships' list with every ship's own code (its cost), and
+# UQM's own file library with its directory lists.
+MELEE_LINK = ["uqm/supermelee/meleesetup.c", "uqm/master.c", "uqm/build.c", "uqm/displist.c", "libs/math/random2.c",
+              "libs/strings/strings.c", "libs/resource/direct.c", "libs/resource/filecntl.c"]
+MELEE_LINK += [f"libs/uio/{f}.c" for f in (
+    "charhashtable", "defaultfs", "fileblock", "fstypes", "gphys", "io", "ioaux", "match", "mount", "mounttree",
+    "paths", "physical", "uiostream", "uioutils", "utils", "stdio/stdio")]
+MELEE_LINK += [f for f in CLOCK_LINK if f.startswith("uqm/ships/") and "/probe/" not in f]
+
+# The first five prebuilt teams' names in the cases, where the content's
+# would be (they are content).
+MELEE_STAND_INS = [b"Stand-in One", b"Stand-in Two", b"Stand-in Three", b"Stand-in Four", b"Stand-in Five"]
+
+
+def melee_team(ships, name, tail=b""):
+    """A team as UQM's files have it (MeleeTeam_serialize: 69 bytes), its
+    ships' slots after those given empty; tail: what follows the name's
+    NUL instead of zeros."""
+    data = bytes(ships) + b"\xff" * (14 - len(ships))
+    text = name + (b"\0" + tail if tail else b"")
+    return data + text[:55] + b"\0" * (55 - len(text[:55]))
+
+
+def melee_cases():
+    """[name, the team files {name: bytes}, melee.cfg's bytes or None, steps]
+    (golden/melee.c's)."""
+    human, standard, good, awesome, network = 0x11, 0x16, 0x26, 0x46, 0x18
+    full = melee_team(range(14), b"Fourteen, first to last")
+    few = melee_team([255, 24, 255, 255, 20, 20, 255, 0, 255, 255, 255, 255, 255, 23], b"Gaps")
+
+    def setup(bottom, top_team, top, bottom_team):
+        # melee.cfg's order: PlayerControl[0] is the bottom side's, team 0 the top's.
+        return bytes([bottom]) + top_team + bytes([top]) + bottom_team
+
+    good_setup = setup(good, full, human, few)
+    e = "\u00e9".encode()
+    files = {
+        b"full.mle": full,
+        b"Gaps.mle": few,
+        b"empty fleet.mle": melee_team([], b"Nobody"),
+        b"no name.mle": melee_team([3], b""),
+        # Ships that aren't ships: the first past the last, MELEE_UNSET, others.
+        b"invalid ships.mle": melee_team([24, 25, 0, 254, 100, 128, 1, 26], b"Invalid ships"),
+        b"name of 30.mle": melee_team([5], b"123456789012345678901234567890"),
+        b"name of 31.mle": melee_team([5], b"1234567890123456789012345678901"),
+        b"name of 55.mle": melee_team([6], b"x" * 55),
+        b"after the name.mle": melee_team([7], b"Short", b"what was there before"),
+        # UTF-8: whole within 30 bytes, and cut by the 30th in a character.
+        b"utf-8.mle": melee_team([8], b"Caf" + e + b" \xe4\xb8\x80"),
+        b"utf-8 cut.mle": melee_team([9], b"a" + e * 16),
+        b"utf-8 whole at 30.mle": melee_team([9], e * 16),
+        b"latin-1.mle": melee_team([10], b"Caf\xe9 Noir"),
+        # Longer than a team: the rest isn't read.
+        b"long.mle": melee_team([11, 12], b"Long") + b"more",
+        # Not teams: skipped.
+        b"short by one.mle": full[:68],
+        b"ships only.mle": full[:14],
+        b"part of the ships.mle": full[:5],
+        b"nothing.mle": b"",
+        # Not listed.
+        b".hidden.mle": full,
+        b"CAPITALS.MLE": full,
+        b"full.mle.bak": full,
+        b"full": full,
+        b"folder.mle/inside.mle": full,
+        # The order is the names' bytes'.
+        b"a.mle": melee_team([1], b"a"), b"B.mle": melee_team([1], b"B"), b"b.mle": melee_team([1], b"b"),
+        b"a b.mle": melee_team([1], b"a b"), b"a-b.mle": melee_team([1], b"a-b"), b"1.mle": melee_team([1], b"1"),
+        e + b".mle": melee_team([1], e),
+    }
+    # Each listed file's team taken for a side and saved, by its name; and one that isn't listed.
+    taken = [name for name in sorted(files) if name.endswith(b".mle") and b"/" not in name]
+    cases = [
+        ["nothing there", {}, None, []],
+        ["a setup kept", {}, good_setup, []],
+        ["a guest's sides", {}, setup(network, few, network, full), []],
+        ["a guest at the top", {}, setup(awesome, few, network, full), []],
+        ["invalid ships and long names", {},
+         setup(standard, melee_team([25, 3, 254, 200], b"y" * 55), awesome, melee_team([24], b"z" * 31)), []],
+        ["empty teams", {}, setup(human, melee_team([], b""), human, melee_team([], b"Nobody")), []],
+        ["a setup short by one", {}, good_setup[:-1], []],
+        ["a setup long by one", {}, good_setup + b"\0", []],
+        ["an empty setup", {}, b"", []],
+        ["one side's setup", {}, good_setup[:70], []],
+        ["team files", files, good_setup,
+         [step for i, name in enumerate(taken) for step in (f"file:{i & 1}:{name.hex()}", f"save:{i & 1}")]],
+        # Each prebuilt team taken and saved.
+        ["the prebuilt teams saved", {}, None,
+         [step for i in range(15) for step in (f"load:{i & 1}:{i}", f"save:{i & 1}")]],
+        ["edits", {b"Mine.mle": few}, good_setup,
+         ["ship:0:0:24", "ship:0:0:24", "ship:0:13:255", "ship:1:0:3", f"name:0:{b'Mine'.hex()}",
+          f"name:0:{b'Mine'.hex()}", "save:0", f"name:1:{(b'n' * 30).hex()}", "save:1", f"name:1:{(e * 15).hex()}",
+          "save:1",
+          # A name no file can have, and names whose files aren't listed.
+          f"name:0:{b'no/such'.hex()}", "save:0", "name:0:", "save:0", f"name:0:{b'.dot'.hex()}", "save:0"]
+         # A fleet worth nothing isn't saved.
+         + [f"ship:1:{i}:255" for i in range(14)] + [f"name:1:{b'Gone'.hex()}", "save:1"]],
+    ]
+    return cases
+
+
+def run_melee(exe, names, files, config, steps):
+    """golden/melee.c in a folder of its own: what it printed, then the
+    team files and melee.cfg as it left them."""
+    with tempfile.TemporaryDirectory(prefix="crateris-melee-") as tmp:
+        teams = os.path.join(os.fsencode(tmp), b"config", b"teams")
+        os.makedirs(teams)
+        for name, data in files.items():
+            path = os.path.join(teams, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(data)
+        cfg = os.path.join(tmp, "config", "melee.cfg")
+        if config is not None:
+            with open(cfg, "wb") as f:
+                f.write(config)
+        names_file = os.path.join(tmp, "names")
+        with open(names_file, "w") as f:
+            f.writelines(name.hex() + "\n" for name in names)
+        out = subprocess.run([exe, os.path.join(tmp, "config"), names_file, *steps], capture_output=True, text=True)
+        if out.returncode:
+            raise RuntimeError(f"golden/melee.c failed ({out.returncode}): {out.stderr}")
+        after = {}
+        for name in sorted(os.listdir(teams)):
+            path = os.path.join(teams, name)
+            if os.path.isfile(path):
+                with open(path, "rb") as f:
+                    after[name] = f.read()
+        with open(cfg, "rb") as f:
+            return json.loads(out.stdout), after, f.read()
+
+
+def record_melee_teams(uqm, exe, strings_exe, package):
+    """Super Melee's ships, prebuilt teams, team files and last setup
+    (golden/melee.c: UQM's own Melee () from its start to its end)."""
+    import hashlib
+    with open(os.path.join(REPO, "data", "ships.json")) as f:
+        data = json.load(f)
+    species = {number: name for name, number in data["species_ids"].items()}
+    texts = {ship["species"]: ship["race_strings_resource"] for ship in data["ships"]}
+    order = [species[n] for n in range(data["species_ids"]["ARILOU_ID"], data["species_ids"]["MMRNMHRM_ID"] + 1)]
+    tables = read_string_tables(strings_exe, package, lambda key: key == "text.starcon" or key in texts.values())
+
+    def text(table, index):
+        return bytes.fromhex(tables[table][1][index][1]).rstrip(b"\0")
+
+    ships = [text(texts[s], 2) for s in order]
+    bases = json.loads(subprocess.run([strings_exe, "bases"], capture_output=True, text=True, check=True).stdout)
+    melee_base = next(base for name, base, _ in bases["ranges"] if name == "MELEE_STRING_BASE")
+    first = [text("text.starcon", melee_base + i) for i in range(4, 9)]
+    run, _, _ = run_melee(exe, first + ships, {}, None, [])
+    out = header(uqm, ["tools/extract/golden/melee.c", "src/uqm/supermelee/melee.c", "src/uqm/supermelee/loadmele.c",
+                       "src/uqm/supermelee/meleesetup.c", "src/uqm/supermelee/meleeship.h", "src/uqm/master.c",
+                       "src/uqm/ships/*/*.c", "src/libs/resource/direct.c"], [
+        "Super Melee's ships, teams and files, as UQM 0.8.0's own Melee () has them from its start (the prebuilt teams, "
+        "the team files' list, melee.cfg read or the default setup) to its end (melee.cfg written), over a folder of "
+        "the recorder's (golden/melee.c). Ships are their numbers in Super Melee (meleeship.h), 255 an empty slot; "
+        "bytes and names are hex.",
+        "ships: the master ship list in its order (sorted by the races' names in the content package, SHA-256 "
+        f"{CONTENT_SHA256}): each ship's SPECIES_ID and ship_cost.",
+        "prebuilt: the teams, each [name, ships, value]; the first five's names are content (the game strings "
+        "MELEE_STRING_BASE + 4 to + 8), so each is {\"sha256\": ...} of its bytes.",
+        "stand_ins: what the cases have for those five names.",
+        "cases: files: the teams folder's files before; config: melee.cfg before (null: none); opened: the setup as the "
+        "screen opens, [PlayerControl[0], PlayerControl[1], team 0, team 1] (PlayerControl[0] is the bottom side's and "
+        "team 0 the top side's; bits: 1 human, 2 and 4 the computer, 8 network, 16 standard, 32 good, 64 awesome), "
+        "each team [name, ships, value]; list: the files Load's list has after the prebuilt teams, [file, team]; "
+        "steps: [step, result, the setup after it] (golden/melee.c's: load:SIDE:INDEX, file:SIDE:FILE, save:SIDE, name:SIDE:HEX, "
+        "ship:SIDE:SLOT:SHIP; the result 1 or 0 whether it changed or saved, -1 refused); files_after and config_after: the files left (the ones unchanged left out).",
+    ])
+    out["ships"] = [[species[n], cost] for n, cost in run["ships"]]
+    out["prebuilt"] = [[{"sha256": hashlib.sha256(bytes.fromhex(name)).hexdigest()} if i < 5 else name, team, value]
+                       for i, (name, team, value) in enumerate(run["prebuilt"])]
+    out["stand_ins"] = [name.hex() for name in MELEE_STAND_INS]
+    out["cases"] = []
+    for name, files, config, steps in melee_cases():
+        run, after, config_after = run_melee(exe, MELEE_STAND_INS + ships, files, config, steps)
+        for f, data in files.items():
+            if b"/" not in f and f not in after:
+                raise RuntimeError(f"golden/melee.c lost {f}")
+        out["cases"].append({
+            "name": name, "files": {f.hex(): data.hex() for f, data in files.items()},
+            "config": None if config is None else config.hex(),
+            "opened": run["opened"], "list": run["list"],
+            "steps": [[step, *result] for step, result in zip(steps, run["steps"], strict=True)],
+            "files_after": {f.hex(): data.hex() for f, data in after.items() if files.get(f) != data},
+            "config_after": config_after.hex(),
+        })
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawTextHelpFormatter)
@@ -14308,6 +14502,9 @@ def main():
         sell = os.path.join(build_dir, "sell")
         if args.content:
             build(uqm, SELL_PROGRAM, SELL_LINK, sell, libs=["-lm", "-Wl,--wrap=ClearSISRect"])
+        melee = os.path.join(build_dir, "melee")
+        if args.content:
+            build(uqm, MELEE_PROGRAM, MELEE_LINK, melee, extra=[MELEE_STUBS], libs=["-lm"])
         cmap = os.path.join(build_dir, "cmap")
         build(uqm, CMAP_PROGRAM, [], cmap)
         clock = os.path.join(build_dir, "clock")
@@ -14389,6 +14586,7 @@ def main():
                      ("gameopt", lambda: record_gameopt(uqm, gameopt, fonts, strings, args.content)),
                      ("sis-boxes", lambda: record_sisboxes(uqm, sisboxes, fonts, strings, args.content)),
                      ("starmap", lambda: record_starmap(uqm, starmap, starmap_draw, fonts, strings, args.content)),
+                     ("melee-teams", lambda: record_melee_teams(uqm, melee, strings, args.content)),
                      ("presentation", lambda: record_presentation(uqm, presentation, strings, args.content)),
                      ("credits", lambda: record_credits(uqm, credits, strings, fonts, args.content)),
                      ("report", lambda: record_report(uqm, report, strings, args.content)),
