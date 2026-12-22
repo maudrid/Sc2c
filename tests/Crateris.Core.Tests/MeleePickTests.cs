@@ -140,6 +140,40 @@ public class MeleePickTests
     }
 
     [Fact]
+    public void ABattleGivenUpHasNoWinner()
+    {
+        var b = Start(Team(MeleeShip.Syreen, MeleeShip.Orz), Team(MeleeShip.Mycon));
+        b.Pick(Top, 0);
+        b.Pick(Bottom, 0);
+        Settle(b);
+        b.Battle.UninitShips();
+        Assert.True(b.Over);
+        Assert.Null(b.Winner);
+        Assert.Empty(b.Picking);
+        // While a side picks, too.
+        b = Start(Team(MeleeShip.Syreen, MeleeShip.Orz), Team(MeleeShip.Mycon));
+        b.Battle.UninitShips();
+        Assert.Equal((true, 0), (b.Over, b.Picking.Count));
+        Assert.Null(b.Winner);
+        Assert.False(b.Pick(Top, 0));
+        Assert.False(b.PickRandom(Bottom));
+    }
+
+    [Fact]
+    public void ASideThatIsntOneIsRefusedAPick()
+    {
+        var b = Start(Team(MeleeShip.Syreen), Team(MeleeShip.Mycon));
+        foreach (int side in new[] { -1, 2 })
+        {
+            Assert.False(b.Pick(side, 0));
+            Assert.False(b.PickRandom(side));
+        }
+        Assert.False(b.Pick(Top, -1));
+        Assert.False(b.Pick(Top, MeleeTeam.Slots));
+        Assert.Equal(new[] { Top, Bottom }, b.Picking);
+    }
+
+    [Fact]
     public void AShipIsCrossedOutAsItDiesAndItsSidePicksOnceItsGone()
     {
         var places = new List<string>();

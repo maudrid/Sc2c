@@ -74,6 +74,9 @@ internal static class MeleeReplay
             for (; made < picks.Count && picks[made][0].GetInt32() == frame; ++made)
             {
                 Assert.Equal(picks[made][2].Ints(), melee.Sides.Select(s => s.Value));
+                // The time to the pick, in UQM's 840ths of a second, where a computer's side picked.
+                if (picks[made][4].EnumerateArray().Any(p => melee.Sides[p[0].GetInt32()].Control is not MeleeControl.Human))
+                    Assert.Equal(MeleeBattle.ComputerPickTime, TimeSpan.FromSeconds(picks[made][3].GetInt32() / 840.0));
                 want.AddRange(picks[made][4].EnumerateArray().Select(p => (p[0].GetInt32(), p[1].Ints(), p[2].GetInt32())));
             }
             if (frame == 0)

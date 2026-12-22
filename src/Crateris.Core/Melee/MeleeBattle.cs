@@ -159,7 +159,7 @@ public sealed class MeleeBattle
     /// A side's pick of the ship in a slot: false, and the side still
     /// picking, for an empty slot, a ship crossed out or a side not picking.
     /// </summary>
-    public bool Pick(int side, int slot) => Sides[side][slot] is { } fighter && Battle.Pick(side, fighter.Ship);
+    public bool Pick(int side, int slot) => Picking.Contains(side) && Sides[side][slot] is { } fighter && Battle.Pick(side, fighter.Ship);
 
     /// <summary>A side's pick of the pick screen's "?", and the computer's: one of its ships left, at random.</summary>
     public bool PickRandom(int side) => Battle.Pick(side, null);
@@ -177,9 +177,13 @@ public sealed class MeleeBattle
         _ => keys(ship.PlayerNr),
     });
 
-    /// <summary>Whether the battle is over: a side has no ships left (MeleeGameOver).</summary>
+    /// <summary>Whether the battle is over: a side has no ships left (MeleeGameOver), or it was given up (<see cref="Battle.UninitShips"/>).</summary>
     public bool Over => !Battle.InBattle;
 
-    /// <summary>The side with ships left once the battle is over; null while it goes on, or when neither has any.</summary>
-    public MeleeBattleSide? Winner => Over ? Sides.FirstOrDefault(s => s.Fleet.Any(f => !f.CrossedOut)) : null;
+    /// <summary>
+    /// The only side with ships left once the battle is over; null while it
+    /// goes on, when neither has any, or when both have: it was given up.
+    /// </summary>
+    public MeleeBattleSide? Winner =>
+        Over && Sides.Where(s => s.Fleet.Any(f => !f.CrossedOut)).ToList() is [var winner] ? winner : null;
 }

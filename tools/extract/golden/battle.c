@@ -1777,7 +1777,8 @@ melee_fight (const char *name, int scale, int fleets[NUM_SIDES][MELEE_FLEET_SIZE
 	frame_scroll_x = frame_scroll_y = 0;
 	frame_view = -1;
 	printf ("{\"name\": \"%s\", \"stars\": ", name);
-	/* StartMeleeButtonPressed: SeedRandomNumbers, then StartMelee. */
+	/* The seed UQM takes from the clock (SeedRandomNumbers, as the main
+	   menu is left), then StartMelee. */
 	TFB_SeedRandom (battle_seed);
 	melee_start (fleets);
 	printf ("\n], \"ended\": %s, \"crew_floating\": %d, \"end_stops\": [",
