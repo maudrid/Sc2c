@@ -219,6 +219,15 @@ def find_content():
 CONTENT = None
 
 
+def kill_session(process):
+    """Kills a process started and all it started (GODOT may be a script
+    that starts Godot): each has a session of its own."""
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass   # ended, and reaped by its scenario's wait meanwhile
+
+
 class Processes:
     """Every Godot process started, by its scenario's folder, so none
     outlives its scenario or the test."""
@@ -245,7 +254,7 @@ class Processes:
             left = [p for folder, processes in self.started.items() if out in (None, folder)
                     for p in processes if p.poll() is None]
             for p in left:
-                os.killpg(p.pid, signal.SIGKILL)   # (its whole session: GODOT may be a script that starts Godot)
+                kill_session(p)
         for p in left:
             p.wait()
 
@@ -498,7 +507,7 @@ def scenario_no_address(t):
     try:
         nojoin.wait(timeout=60)
     except subprocess.TimeoutExpired:
-        nojoin.kill()
+        kill_session(nojoin)
         nojoin.wait()
     rn = report(out, "nojoin") if os.path.exists(os.path.join(out, "nojoin.json")) else {"log": []}
     def frame_of(text):
@@ -1792,7 +1801,7 @@ def scenario_autopilot(t):
         try:
             proc.wait(timeout=120)
         except subprocess.TimeoutExpired:
-            proc.kill()
+            kill_session(proc)
             proc.wait()
 
     h20, rj = report_or_none(out, "host20"), report_or_none(out, "guest-j")
@@ -1852,7 +1861,7 @@ def scenario_spheres(t):
         try:
             proc.wait(timeout=120)
         except subprocess.TimeoutExpired:
-            proc.kill()
+            kill_session(proc)
             proc.wait()
     h21, rk = report_or_none(out, "host21"), report_or_none(out, "guest-k")
     hl21 = [line.split("] ", 1)[-1] for line in h21.get("log") or []]
