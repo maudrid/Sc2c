@@ -141,8 +141,9 @@ public class ClientAudioTests
         }
         const float H = 127 / 255f;
         Assert.Equal(H, EffectMix.HalfVolume);
-        Assert.Equal(new EffectMix(H, H), EffectMix.Centre);   // not placed: half volume in both ears (mixsdl's)
-        Assert.Equal(EffectMix.Centre, EffectMix.Of(null));
+        Assert.Equal(new EffectMix(H, H), EffectMix.Centre);   // positional off: half volume in both ears (mixsdl's)
+        Ears(H / MathF.Sqrt(2), H / MathF.Sqrt(2), EffectMix.Of(null));   // on, but not placed: at (0, 0, -1), as OpenAL pans it
+        Assert.Equal(EffectMix.Of((0, -160)), EffectMix.Of(null));
         Assert.Equal((H, 0f), (EffectMix.Centre.Gain, EffectMix.Centre.Pan));
         // 160 display pixels is OpenAL's 1: half volume, all in the right ear.
         Ears(0, H, EffectMix.Of((160, 0)));
@@ -367,6 +368,36 @@ public class ClientAudioTests
     }
 
     [Fact]
+    public void AGameEndedUnderTheMainMenuLeavesTheMenusMusicPlaying()
+    {
+        // A join that failed under the join screen: the menu stayed up, its music carrying on.
+        var output = new Output();
+        var audio = new ClientAudio(new Tracks(), new Banks(), output);
+        var menu = new MusicScene(MusicPlace.MainMenu);
+        audio.Frame(0, menu);
+        Assert.Equal("music.mainmenu", audio.Music.Playing);
+        output.Take();
+        audio.NewGame(1000);
+        audio.Frame(1010, menu);
+        Assert.DoesNotContain(output.Take(), c => c.StartsWith("Music"));
+        Assert.Equal("music.mainmenu", audio.Music.Playing);
+    }
+
+    [Fact]
+    public void AGameEndedAsTheCreditsFadeWithNothingPlayingLeavesTheMusicAtItsVolume()
+    {
+        var output = new Output();
+        var audio = new ClientAudio(new Tracks(), new Banks(), output);
+        audio.Frame(0, new MusicScene(MusicPlace.Credits));
+        audio.Music.CreditsCall(9000, "fade", "black");   // no credits music on the voice: faded all the same
+        audio.Frame(9100, new MusicScene(MusicPlace.Credits));
+        audio.NewGame(9100);   // before the credits' "over" at 9421, which sets it back
+        Assert.Equal(MusicDirector.NormalVolume, audio.VolumeAt(MusicVoice.Music, 9100));
+        audio.Frame(9200, new MusicScene(MusicPlace.Hyperspace, "h"));
+        Assert.Equal(MusicDirector.NormalVolume, audio.VolumeAt(MusicVoice.Music, 10000));
+    }
+
+    [Fact]
     public void WhileTheRedAlertHoldsTheEncounterScreenItsKeysAreNotTaken()
     {
         var session = new PlayerSession(SystemGroupTests.Systems.Value, null, "h", 32);
@@ -400,7 +431,7 @@ public class ClientAudioTests
         output.Take();   // the voices' first gains
         audio.Hear(0, Sound(A, element: 5), (160, 0));
         audio.Hear(0, Sound(new SoundRef(SoundRef.BattleBank, 0)), null);   // from the centre
-        Assert.Equal(new[] { "effect 1 a 0 0.249 1", "effect 2 sounds.battle 0 0.498 0" }, output.Take());
+        Assert.Equal(new[] { "effect 1 a 0 0.249 1", "effect 2 sounds.battle 0 0.352 0" }, output.Take());
         Assert.Equal(1, audio.Log.PlacedEffects);
         audio.Frame(10, MusicScene.Silence, PlaceOf);
         Assert.Empty(output.Take());   // where it was

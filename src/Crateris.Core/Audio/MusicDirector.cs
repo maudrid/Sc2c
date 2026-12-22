@@ -365,18 +365,21 @@ public sealed class MusicDirector
     /// stop it) and what told one game's meetings and battles apart is
     /// forgotten, since the next game numbers its own from 1 again (a
     /// meeting 1's red alert played in the last game plays in this one).
+    /// The music voice is back at its volume, whatever faded it (the
+    /// credits fade it with nothing playing too). A game ended under the
+    /// main menu (a join that failed or was given up, the menu staying up)
+    /// was never on screen: the menu's music carries on.
     /// </summary>
     public void NewGame(long now)
     {
-        Show(now, MusicScene.Silence);
-        CutDitty();
-        if (_ditty is not null)
+        if (_scene.Place is MusicPlace.MainMenu or MusicPlace.MainMenuFading)
+            Advance(now);
+        else
         {
-            // A battle's own ditty (its battle ended with the game): stopped, as UQM's Battle's StopDitty.
-            Cue(MusicVoice.Ditty, MusicCueKind.Stop);
-            _ditty = null;
-            _dittyToken++;
-            _lowered = false;
+            Show(now, MusicScene.Silence);   // (a battle's own ditty is let play on as its battle is left, then cut)
+            CutDitty();
+            if (_volume != NormalVolume || _fadeEnd > _now)
+                SetVolume(NormalVolume, literal: true);
         }
         _alerted = null;
         _endedBattle = null;

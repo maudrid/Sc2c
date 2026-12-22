@@ -48,8 +48,16 @@ public readonly record struct EffectMix(float Left, float Right)
     /// <summary>sfx.c's MIN_DISTANCE: the nearest a placed sound is to the listener.</summary>
     public const float MinDistance = 0.5f;
 
-    /// <summary>An effect not placed: half volume in both ears.</summary>
+    /// <summary>An effect with positional effects off: half volume in both ears (mixsdl's).</summary>
     public static readonly EffectMix Centre = new(HalfVolume, HalfVolume);
+
+    /// <summary>
+    /// An effect not placed with positional effects on: UQM puts it at
+    /// (0, 0, -1) (NotPositional, UpdateSoundPosition), straight ahead at
+    /// distance 1, which OpenAL pans like any other: half volume over the
+    /// square root of 2 in each ear.
+    /// </summary>
+    public static readonly EffectMix Ahead = new(HalfVolume * MathF.Sqrt(0.5f), HalfVolume * MathF.Sqrt(0.5f));
 
     /// <summary>
     /// The player's volume for Godot's panner, which keeps the sum of the
@@ -63,14 +71,14 @@ public readonly record struct EffectMix(float Left, float Right)
 
     /// <summary>
     /// An effect at a place (display pixels from the space window's
-    /// centre, x right and y down), or not placed without one. A place at
+    /// centre, x right and y down), or not placed (<see cref="Ahead"/>) without one. A place at
     /// the centre itself (whose direction UQM's sum divides by zero to
     /// find) is taken as straight ahead at the nearest distance.
     /// </summary>
     public static EffectMix Of((int X, int Y)? place)
     {
         if (place is not var (px, py))
-            return Centre;
+            return Ahead;
         float x = px / Attenuation, z = py / Attenuation;
         float dist = MathF.Sqrt(x * x + z * z);
         float side = dist == 0 ? 0 : Math.Clamp(x / dist, -1f, 1f);
