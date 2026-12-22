@@ -44,8 +44,8 @@ namespace Crateris.Core.Comm.Scripts;
 /// here is said when the host's fleet fills between the two, by the
 /// shipyard or another player's talk); in space before and
 /// after the Kohr-Ah (UTWIG_INFO), and a greeting alone while they fight
-/// them. With the Ultron back their own song (UTWIG_ULTRON_MUSIC: noted
-/// for the audio stage, nothing plays). Every path is checked against
+/// them. With the Ultron back their own song (UTWIG_ULTRON_MUSIC: in no
+/// package, so their usual song plays, as UQM's). Every path is checked against
 /// UQM's own script (tests/golden/talks-utwig.json).
 /// </summary>
 public sealed class UtwigScript : CommScript

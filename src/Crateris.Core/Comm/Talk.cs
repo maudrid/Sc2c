@@ -135,7 +135,10 @@ public sealed class Talk : ITalkStory
     /// <summary>The game's clock (GLOBAL (GameClock)).</summary>
     public World.GameClock Clock { get; }
 
-    /// <summary>usingSpeech: whether the voices play. Not yet: lines are as UQM gives them without the voice add-on.</summary>
+    /// <summary>
+    /// usingSpeech: whether the voices play. Always as with speech off, whatever any player's options, so a talk's lines are
+    /// the same for everyone in it (docs/differences.md row 136).
+    /// </summary>
     public bool UsingSpeech => false;
 
     public ITalkShip Ship { get; }

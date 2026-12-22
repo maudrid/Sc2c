@@ -447,7 +447,7 @@ public sealed class SlidePresentation
                     break;
                 case "MUSIC":
                     CopyString(p.Buffer, argBytes);
-                    Call("music", arg);   // the audio stage's
+                    Call("music", arg);   // (the client's MusicDirector plays it)
                     break;
                 case "WAIT":
                     Unbatch(p);
