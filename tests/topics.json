@@ -70,6 +70,9 @@
     },
     "audio": {
       "weight": 3
+    },
+    "music": {
+      "weight": 8
     }
   }
 }

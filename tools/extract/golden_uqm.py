@@ -1508,6 +1508,354 @@ def record_voiced_conversations(uqm, exe, package, voice):
     return data
 
 
+# Stage 6c item 2: the MOD music. UQM's bundled libmikmod, every file its
+# Makeinfo builds, linked into golden/music.c.
+MUSIC_LINK = [f"libs/mikmod/{n}" for n in (
+    "drv_nos.c", "load_it.c", "load_mod.c", "load_s3m.c", "load_stm.c", "load_xm.c", "mdreg.c",
+    "mdriver.c", "mloader.c", "mlreg.c", "mlutil.c", "mmalloc.c", "mmerror.c", "mmio.c", "mplayer.c",
+    "munitrk.c", "mwav.c", "npertab.c", "sloader.c", "virtch.c", "virtch2.c", "virtch_common.c")]
+MUSIC_FILES = ["tools/extract/golden/music.c", "src/libs/sound/decoders/modaud.c",
+               "src/libs/sound/decoders/decoder.c", "src/libs/sound/stream.c",
+               "src/libs/sound/music.c"] + [f"src/{f}" for f in MUSIC_LINK]
+MUSIC_RATE = 44100
+MUSIC_SEGMENT = 10 * MUSIC_RATE       # frames a segment hash covers
+MUSIC_AFTER_END = 30 * MUSIC_RATE     # frames past a song's end the looping run goes on
+MUSIC_NEVER_ENDING = 240 * MUSIC_RATE  # frames recorded of a song that never ends
+MUSIC_LONGEST = 600 * MUSIC_RATE      # a song not over by then never ends
+
+
+def run_music(exe, path, frames, looping):
+    """golden/music.c on one module: its result line and its PCM's hashes
+    (the whole and each MUSIC_SEGMENT frames' first 16 hex digits),
+    streamed so no module's PCM is held whole."""
+    import hashlib
+    proc = subprocess.Popen([exe, path, str(frames), "1" if looping else "0"],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    whole = hashlib.sha256()
+    segments = []
+    total = 0
+    while True:
+        chunk = proc.stdout.read(MUSIC_SEGMENT * 4)
+        if not chunk:
+            break
+        # a pipe may give less than asked: fill the segment
+        while len(chunk) < MUSIC_SEGMENT * 4:
+            more = proc.stdout.read(MUSIC_SEGMENT * 4 - len(chunk))
+            if not more:
+                break
+            chunk += more
+        whole.update(chunk)
+        segments.append(hashlib.sha256(chunk).hexdigest()[:16])
+        total += len(chunk) // 4
+    err = proc.stderr.read()
+    if proc.wait():
+        raise RuntimeError(f"music failed on {path}: {err.decode()}")
+    info = json.loads(err)
+    info["frames"] = total
+    info["sha256"] = whole.hexdigest()
+    info["segments"] = segments
+    return info
+
+
+def record_module(exe, path):
+    """A module as UQM's music stream plays it: first not looping, to its
+    end (or MUSIC_LONGEST frames, past which it never ends), then looping,
+    MUSIC_AFTER_END frames past its end (MUSIC_NEVER_ENDING frames of one
+    that never ends)."""
+    once = run_music(exe, path, MUSIC_LONGEST, False)
+    if not once["loaded"]:
+        return {"loaded": False}
+    eof = once["eof"]
+    if eof is not None and once["frames"] != eof:
+        raise RuntimeError(f"{path}: {once['frames']} frames to an end at {eof}")
+    frames = eof + MUSIC_AFTER_END if eof is not None else MUSIC_NEVER_ENDING
+    looped = run_music(exe, path, frames, True)
+    if looped["frames"] != frames:
+        raise RuntimeError(f"{path}: looping gave {looped['frames']} frames, not {frames}")
+    if eof is not None and (not looped["restarts"] or looped["restarts"][0] != eof):
+        raise RuntimeError(f"{path}: the loop doesn't restart where the song ends ({looped['restarts']}, {eof})")
+    return {"loaded": True, "eof": eof, "first_pass_sha256": once["sha256"] if eof is not None else None,
+            "frames": frames, "ends": looped["ends"], "restarts": looped["restarts"],
+            "sha256": looped["sha256"], "segments": looped["segments"]}
+
+
+# The ProTracker periods of octaves 1 to 3 (C-1 .. B-3), finetune 0.
+MOD_PERIODS = [856, 808, 762, 720, 678, 640, 604, 570, 538, 508, 480, 453,
+               428, 404, 381, 360, 339, 320, 302, 285, 269, 254, 240, 226,
+               214, 202, 190, 180, 170, 160, 151, 143, 135, 127, 120, 113]
+_NOTE_NAMES = ["C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-"]
+
+
+def mod_period(note):
+    """A note's period: "C-2" and the like, or a number taken as it is."""
+    if isinstance(note, int):
+        return note
+    return MOD_PERIODS[(int(note[2]) - 1) * 12 + _NOTE_NAMES.index(note[:2])]
+
+
+def mod_sample(kind, length, seed=0):
+    """Signed 8-bit sample data of the recorder's own: a saw, a sine, a
+    square or noise (a small LCG), as bytes."""
+    import math
+    out = bytearray()
+    x = seed or 1
+    for i in range(length):
+        if kind == "saw":
+            v = (i * 5) % 250 - 125
+        elif kind == "sine":
+            v = int(round(100 * math.sin(2 * math.pi * i / 32)))
+        elif kind == "square":
+            v = 90 if (i // 16) % 2 else -90
+        else:
+            x = (x * 1103515245 + 12345) & 0x7fffffff
+            v = (x >> 16) % 121 - 60
+        out.append(v & 0xff)
+    return bytes(out)
+
+
+def make_mod(samples, orders, patterns, signature=b"M.K.", channels=4, songlength=None,
+             order_tail=(), cut=None, title=b"crateris test"):
+    """A MOD file of the recorder's own. samples: (data, finetune byte,
+    volume byte, loop start, loop length) each, data's length in bytes
+    (16-bit data for an Orpheus sample counts two a sample), the loop in
+    bytes; patterns: {(row, channel): (sample, note, effect, parameter)}
+    each (note None or 0: none); FLT8's patterns are written as its two
+    4-channel halves and its orders doubled."""
+    out = bytearray(title.ljust(20, b"\0")[:20])
+    for i in range(31):
+        if i < len(samples) and samples[i] is not None:
+            data, finetune, volume, rep, replen = samples[i]
+            words = len(data) // 2
+            if signature[2:4] == b"CH" and volume & 0x80:
+                words = len(data) // 4      # Orpheus: 16-bit samples
+            out += f"sample {i + 1}".encode().ljust(22, b"\0")
+            out += words.to_bytes(2, "big") + bytes([finetune, volume])
+            out += (rep // 2).to_bytes(2, "big") + (replen // 2).to_bytes(2, "big")
+        else:
+            out += bytes(22) + bytes(4) + (0).to_bytes(2, "big") + (1).to_bytes(2, "big")
+    flt8 = signature == b"FLT8" and channels == 8
+    pos = [o * 2 if flt8 else o for o in orders] + list(order_tail)
+    out += bytes([len(orders) if songlength is None else songlength, 127])
+    out += bytes(pos + [0] * (128 - len(pos)))
+    out += signature
+
+    def cell(pattern, row, ch):
+        sample, note, effect, param = pattern.get((row, ch), (0, None, 0, 0))
+        period = mod_period(note) if note else 0
+        return bytes([(sample & 0x10) | (period >> 8), period & 0xff,
+                      ((sample & 0xf) << 4) | effect, param])
+
+    for pattern in patterns:
+        if flt8:
+            for half in (range(4), range(4, 8)):
+                for row in range(64):
+                    for ch in half:
+                        out += cell(pattern, row, ch)
+        else:
+            for row in range(64):
+                for ch in range(channels):
+                    out += cell(pattern, row, ch)
+    for s in samples:
+        if s is not None:
+            out += s[0]
+    return bytes(out[:cut] if cut else out)
+
+
+def _cells(*rows):
+    """A pattern from (row, channel, sample, note, effect, parameter) rows."""
+    return {(r, c): (s, n, e, p) for r, c, s, n, e, p in rows}
+
+
+def music_cases():
+    """The recorder's own modules (stage 6c item 2), for what UQM's 63
+    don't reach: every ProTracker effect and its edges, the other
+    signatures (FLT4, FLT8 with its dual patterns or lying, M!K!, 6CHN,
+    08CH with Orpheus's 16-bit samples), a sample cut short by the file's
+    end, songs that jump past their end or never end, and files libmikmod
+    refuses."""
+    saw = mod_sample("saw", 2000)
+    noise = mod_sample("noise", 3000, 7)
+    sine = mod_sample("sine", 32)
+    square = mod_sample("square", 512)
+    samples = [
+        (saw, 0, 64, 400, 1600),        # 1: looped
+        (noise, 3, 48, 0, 2),           # 2: one-shot (a 2-byte loop is none)
+        (sine, 15, 64, 0, 32),          # 3: a short loop, finetune -1
+        (square, 0, 40, 256, 512),      # 4: its loop past its end (cut to it)
+        (square[:256], 8, 64, 300, 100),  # 5: its loop past its end, then none
+        (b"", 0, 64, 0, 2),             # 6: none: an instrument that doesn't exist
+    ]
+    p0 = _cells(
+        # channel 0: pitch
+        (0, 0, 1, "C-2", 0, 0), (4, 0, 0, None, 0, 0x37), (8, 0, 0, None, 1, 0x08),
+        (9, 0, 0, None, 1, 0), (10, 0, 0, None, 1, 0), (12, 0, 0, None, 2, 0x0C),
+        (14, 0, 0, None, 2, 0), (16, 0, 1, "G-2", 3, 0x10), (17, 0, 0, None, 3, 0),
+        (18, 0, 0, None, 3, 0), (20, 0, 0, None, 0, 0), (24, 0, 0, None, 4, 0x48),
+        (26, 0, 0, None, 4, 0), (28, 0, 0, None, 6, 0x02), (30, 0, 1, "C-3", 5, 0x30),
+        (32, 0, 0, None, 5, 0x0F), (34, 0, 0, None, 0xE, 0x41), (35, 0, 0, None, 4, 0x8F),
+        (38, 0, 0, None, 0xE, 0x42), (39, 0, 0, None, 4, 0x44), (42, 0, 0, None, 0xE, 0x43),
+        (43, 0, 0, None, 4, 0x66), (44, 0, 0, None, 4, 0), (46, 0, 0, None, 0xE, 0x40),
+        (48, 0, 0, None, 0xE, 0x53), (50, 0, 0, None, 0xE, 0x14), (51, 0, 0, None, 0xE, 0x28),
+        (52, 0, 0, None, 7, 0x46), (54, 0, 0, None, 0xE, 0x71), (55, 0, 0, None, 7, 0x8A),
+        (57, 0, 0, None, 0xE, 0x72), (58, 0, 0, None, 7, 0x33), (60, 0, 0, None, 0xE, 0x73),
+        (61, 0, 0, None, 7, 0x5F), (62, 0, 0, None, 7, 0), (63, 0, 0, None, 3, 0),
+        # channel 1: offsets, volumes, cuts, delays, retrigs, instruments
+        (0, 1, 2, "E-2", 0, 0), (2, 1, 2, "E-2", 9, 0x04), (6, 1, 2, "D-2", 9, 0),
+        (10, 1, 2, "E-2", 9, 0x20), (14, 1, 1, "C-2", 9, 0x08), (18, 1, 0, None, 0xA, 0x0F),
+        (20, 1, 0, None, 0xA, 0xF3), (22, 1, 0, None, 0xC, 0x50), (24, 1, 0, None, 0xC, 0x10),
+        (26, 1, 0, None, 0xE, 0xA5), (28, 1, 0, None, 0xE, 0xB9), (30, 1, 0, None, 0xE, 0xC3),
+        (32, 1, 2, "C-3", 0xE, 0xD2), (34, 1, 3, "C-2", 0xE, 0xD8), (36, 1, 3, "D-2", 0, 0),
+        (40, 1, 0, None, 0xE, 0x92), (44, 1, 0, None, 0xE, 0x90), (46, 1, 1, None, 0, 0),
+        (48, 1, 4, None, 0xA, 0x01), (50, 1, 6, None, 0, 0), (52, 1, 6, None, 0xC, 0x30),
+        (54, 1, 5, "F-2", 0, 0), (56, 1, 4, 2000, 0, 0), (58, 1, 4, 10, 0, 0),
+        (60, 1, 4, "A-2", 0xC, 0x40), (62, 1, 4, "A-1", 0xC, 0),
+        # channel 2: panning
+        (0, 2, 3, "C-3", 8, 0x00), (8, 2, 0, None, 8, 0xFF), (16, 2, 0, None, 0xE, 0x83),
+        (24, 2, 0, None, 0xE, 0x8C), (32, 2, 0, None, 8, 0x80), (40, 2, 3, "A#2", 0, 0x47),
+        (48, 2, 3, "B-1", 0xE, 0x01), (50, 2, 0, None, 0xE, 0x31), (52, 2, 0, None, 0xE, 0xF0),
+        # channel 3: speed, tempo, pattern loops and delays
+        (0, 3, 4, "C-2", 0xF, 0x03), (16, 3, 0, None, 0xF, 0x21), (20, 3, 0, None, 0xF, 0xFF),
+        (24, 3, 0, None, 0xF, 0x7D), (28, 3, 0, None, 0xF, 0x00), (30, 3, 4, "D-2", 0xF, 0x05),
+        (32, 3, 0, None, 0xE, 0x60), (34, 3, 0, None, 0xE, 0x62), (36, 3, 4, "E-2", 0xE, 0xE2),
+        (44, 3, 0, None, 0xF, 0x06))
+    p1 = _cells(
+        # a pattern loop from row 0 ("pat_repcrazy"), then a decimal break
+        (0, 0, 1, "C-2", 0xE, 0x60), (1, 0, 0, None, 0xE, 0x61), (2, 1, 2, "G-2", 0, 0),
+        (6, 2, 3, "E-2", 0, 0), (10, 1, 0, None, 0xD, 0x15))
+    p2 = _cells(
+        (15, 0, 3, "C-3", 0, 0), (16, 1, 1, "E-2", 0, 0), (20, 2, 0, None, 0xB, 0x04))
+    p3 = _cells((0, 0, 4, "C-1", 0, 0))   # skipped by the jump
+    p4 = _cells(
+        (0, 0, 4, "G-1", 0, 0), (2, 3, 1, "C-1", 0x2, 0x01), (5, 1, 0, None, 0xD, 0x99))
+    p5 = _cells(
+        # "Universal Bolero": a jump to its own position at row 0, ignored
+        (0, 0, 2, "C-2", 0xB, 0x05), (4, 1, 3, "G-2", 0, 0), (8, 2, 1, "E-2", 0xA, 0x02),
+        (40, 3, 4, "C-3", 0xE, 0xC2))
+    effects = make_mod(samples, [0, 1, 2, 3, 4, 5], [p0, p1, p2, p3, p4, p5])
+
+    simple = [(saw, 0, 64, 400, 1600), (noise, 0, 50, 0, 2), (sine, 0, 64, 0, 32), (square, 2, 60, 0, 512)]
+
+    def tune(channels, notes=16):
+        rows = []
+        for i in range(notes):
+            for ch in range(channels):
+                rows.append((i * 4, ch, 1 + (i + ch) % 4, MOD_PERIODS[(i * 5 + ch * 7) % 36], 0, 0))
+        return _cells(*rows)
+
+    cases = [("effects", effects)]
+    cases.append(("jump_past_the_end", make_mod(simple, [0, 0], [
+        _cells((0, 0, 1, "C-2", 0, 0), (4, 1, 2, "E-2", 0, 0), (16, 2, 0, None, 0xB, 0x7F))])))
+    cases.append(("break_at_the_last_position_never_ends", make_mod(simple, [0, 1], [
+        tune(4), _cells((0, 0, 3, "C-3", 0, 0), (8, 1, 0, None, 0xD, 0x10))])))
+    cases.append(("jump_back_never_ends", make_mod(simple, [0, 1], [
+        tune(4), _cells((0, 0, 3, "G-2", 0, 0), (12, 3, 0, None, 0xB, 0x00))])))
+    cases.append(("flt4", make_mod(simple, [0, 1], [tune(4), tune(4, 8)], signature=b"FLT4")))
+    cases.append(("mk_bang", make_mod(simple, [0], [tune(4)], signature=b"M!K!")))
+    cases.append(("flt8_dual_patterns", make_mod(simple, [0, 1, 0], [tune(8), tune(8, 10)],
+                                                 signature=b"FLT8", channels=8)))
+    # odd orders: a lying FLT4 (4 channels, its patterns as such)
+    cases.append(("flt8_with_odd_orders_is_flt4", make_mod(simple, [0, 1], [tune(4), tune(4, 6)],
+                                                           signature=b"FLT8")))
+    six = tune(6)
+    six[(1, 5)] = (0, "C-3", 0, 0)        # a note with no instrument yet: the first sample
+    six[(8, 4)] = (2, None, 0, 0)         # FastTracker: an instrument alone is no note
+    cases.append(("six_channels", make_mod(simple, [0], [six], signature=b"6CHN", channels=6)))
+    wide = [(bytes(b for v in range(-1200, 1200, 3) for b in (v & 0xff, (v >> 8) & 0xff)), 0, 0x80 | 64, 0, 1600),
+            (noise, 0, 48, 0, 2), (sine, 0, 64, 0, 32), (square, 0, 0x80 | 50, 0, 512)]
+    cases.append(("orpheus_16_bit_samples", make_mod(wide, [0], [tune(8)], signature=b"08CH", channels=8)))
+    # The patterns' count from the whole order list (an order past the
+    # song's length), the last sample cut short in its second block.
+    long_noise = mod_sample("noise", 4000, 3)
+    cut_samples = [(saw, 0, 64, 400, 1600), (long_noise, 0, 64, 1000, 2000)]
+    full = make_mod(cut_samples, [0], [tune(2, 12), tune(2)], order_tail=[1])
+    cases.append(("a_sample_cut_short", make_mod(cut_samples, [0], [tune(2, 12), tune(2)], order_tail=[1],
+                                                 cut=len(full) - 1000)))
+    # refused
+    cases.append(("no_positions", make_mod(simple, [0], [tune(4)], songlength=0)))
+    cases.append(("no_channels", make_mod(simple, [0], [tune(4)], signature=b"0CHN", channels=0)))
+    cases.append(("an_unknown_flt", make_mod(simple, [0], [tune(4)], signature=b"FLT6")))
+    cases.append(("not_a_module", bytes(2000)))
+    cases.append(("too_short_for_a_signature", effects[:1000]))
+    return cases
+
+
+def record_music_cases(uqm, exe):
+    import base64
+    cases = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, data in music_cases():
+            path = os.path.join(tmp, name + ".mod")
+            with open(path, "wb") as f:
+                f.write(data)
+            case = {"name": name, "module": base64.b64encode(data).decode("ascii")}
+            case.update(record_module(exe, path))
+            cases.append(case)
+    check_music_cases(cases)
+    data = header(uqm, MUSIC_FILES, [
+        "Modules of the recorder's own (music_cases in tools/extract/golden_uqm.py, not UQM "
+        "content, kept whole as base64), played by UQM's bundled libmikmod as UQM's music "
+        "stream plays them (golden/music.c: moda_InitModule at the default medium quality, "
+        "44,100 Hz 16-bit stereo, interpolated, pansep 64; moda_Open's Player_LoadGeneric "
+        "(8 voices) and settings; 4,096-byte buffers, looping by moda_Seek). Each case: "
+        "loaded (false: libmikmod gives no module); eof, the frames the stream gives not "
+        "looping (null: the song never ends within ten minutes) and first_pass_sha256 their "
+        "SHA-256; then a looping run of frames frames (30 s past the end, or 240 s of a song "
+        "that never ends): ends, the frames each tick finding the song over starts at; "
+        "restarts, the frames the stream rewound at; sha256, its PCM's SHA-256 (16-bit "
+        "little-endian, left then right); segments, the first 16 hex digits of each 10 s's "
+        "(441,000 frames').",
+    ])
+    data["cases"] = cases
+    return data
+
+
+def check_music_cases(cases):
+    """Refuses a recording whose cases don't show what they're for."""
+    by = {c["name"]: c for c in cases}
+    for name in ("no_positions", "no_channels", "an_unknown_flt", "not_a_module", "too_short_for_a_signature"):
+        if by[name]["loaded"]:
+            raise RuntimeError(f"music case {name} loaded")
+    for name in ("effects", "jump_past_the_end", "flt4", "mk_bang", "flt8_dual_patterns",
+                 "flt8_with_odd_orders_is_flt4", "six_channels", "orpheus_16_bit_samples", "a_sample_cut_short"):
+        c = by[name]
+        if not c["loaded"] or c["eof"] is None or len(c["restarts"]) < 1:
+            raise RuntimeError(f"music case {name} doesn't end and loop: {c}")
+    for name in ("break_at_the_last_position_never_ends", "jump_back_never_ends"):
+        if by[name]["eof"] is not None:
+            raise RuntimeError(f"music case {name} ends")
+
+
+def record_music(uqm, exe, package):
+    """Every module of the official content package as UQM's music stream
+    plays it (record_module), by its path; the PCM is content, so only
+    hashes are kept."""
+    import hashlib
+    import zipfile
+    with open(package, "rb") as f:
+        if hashlib.sha256(f.read()).hexdigest() != CONTENT_SHA256:
+            sys.exit(f"{package} isn't the official UQM 0.8.0 content package")
+    modules = {}
+    with zipfile.ZipFile(package) as z, tempfile.TemporaryDirectory() as tmp:
+        names = sorted(n for n in z.namelist() if n.lower().endswith(".mod"))
+        for name in names:
+            path = os.path.join(tmp, "module.mod")
+            with open(path, "wb") as f:
+                f.write(z.read(name))
+            modules[name] = record_module(exe, path)
+            if not modules[name]["loaded"]:
+                raise RuntimeError(f"{name} doesn't load")
+    if len(modules) != 63:
+        raise RuntimeError(f"{len(modules)} modules, not 63")
+    data = header(uqm, MUSIC_FILES, [
+        f"Every module (.mod) of the official UQM 0.8.0 content package (SHA-256 "
+        f"{CONTENT_SHA256}), by its path, played by UQM's bundled libmikmod as UQM's music "
+        "stream plays it (golden/music.c; the fields as music-cases.json's). The music is "
+        "content (CC BY-NC-SA 2.5), so only hashes of its PCM are here.",
+    ])
+    data["modules"] = modules
+    return data
+
+
 def read_string_tables(exe, package, keep=lambda key: True):
     """The STRTAB resources of the official content package whose ids
     pass keep, as UQM's own _GetStringData reads them: {id: (path,
@@ -13546,6 +13894,8 @@ def main():
         battle_draw = os.path.join(build_dir, "battledraw")
         build(uqm, os.path.join(HERE, "golden", "battle.c"), BATTLE_LINK + SAMATRA_LINK, battle_draw,
               extra=[BATTLE_STUBS], defines=["RECORD_DRAW"])
+        music = os.path.join(build_dir, "music")
+        build(uqm, os.path.join(HERE, "golden", "music.c"), MUSIC_LINK, music, libs=["-lm"])
         strings = os.path.join(build_dir, "strings")
         build(uqm, os.path.join(HERE, "golden", "strings.c"), STRINGS_LINK,
               strings, extra=[UIO_FILES], libs=["-lm"])   # the name index's hash table: ceil, floor
@@ -13579,13 +13929,15 @@ def main():
                 ("conversation-cases", lambda: record_conversation_cases(uqm, strings)),
                 ("conversation-voice-cases", lambda: record_voice_cases(uqm, strings)),
                 ("string-table-cases", lambda: record_string_table_cases(uqm, strings)),
-                ("resource-index-cases", lambda: record_resource_index_cases(uqm, strings))]
+                ("resource-index-cases", lambda: record_resource_index_cases(uqm, strings)),
+                ("music-cases", lambda: record_music_cases(uqm, music))]
         if args.content:
             jobs += [("string-tables", lambda: record_string_tables(uqm, strings, args.content)),
                      ("names", lambda: record_names(uqm, systems, strings, args.content)),
                      ("fonts", lambda: record_fonts(uqm, fonts, strings, args.content)),
                      ("images", lambda: record_images(uqm, images, args.content)),
                      ("conversations", lambda: record_conversations(uqm, strings, args.content)),
+                     ("music", lambda: record_music(uqm, music, args.content)),
                      ("comm-graphics", lambda: record_comm_graphics(uqm, strings, images, args.content)),
                      ("binary-tables", lambda: record_binary_tables(uqm, strings, args.content)),
                      ("talks", lambda: record_talks(uqm, strings, args.content)),

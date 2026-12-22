@@ -8,7 +8,7 @@ Attack on Crateris is not The Ur-Quan Masters and is not made or endorsed by Toy
 
 ## License
 
-The engine is free software under the GNU General Public License, version 2 or (at your option) any later version; see `COPYING`. Parts of it are ported from The Ur-Quan Masters source code (also GPL). The Ur-Quan Masters content is licensed separately under CC BY-NC-SA 2.5 and is not included. The project is non-commercial.
+The engine is free software under the GNU General Public License, version 2 or (at your option) any later version; see `COPYING`. Parts of it are ported from The Ur-Quan Masters source code (also GPL). Its MOD music player is ported from the libmikmod that UQM bundles (GNU LGPL, version 2 or later, used under the GPL as the LGPL allows). The Ur-Quan Masters content is licensed separately under CC BY-NC-SA 2.5 and is not included. The project is non-commercial.
 
 ## AI-written code
 
