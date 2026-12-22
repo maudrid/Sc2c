@@ -294,6 +294,9 @@ public class SetupScreenTests
         Assert.Equal((SetupInk.Lit, SetupInk.Highlight), (rows[0].Pieces[0].Ink, rows[0].Pieces[1].Ink));
         Assert.Equal((new string('|', 8), SetupInk.Value), (rows[1].Pieces[1].Text, rows[1].Pieces[1].Ink));
         Assert.Equal((new string('|', 12), SetupInk.Option), (rows[1].Pieces[2].Text, rows[1].Pieces[2].Ink));
+        // A file's volume between two steps lights the nearest's marks.
+        foreach (var (at, lit) in new[] { (42, 8), (43, 9), (2, 0), (3, 1), (98, 20) })
+            Assert.Equal(lit, SetupDrawing.Rows(Page(new ClientSettings { MusicVolume = at }))[0].Pieces[1].Text.Length);
         Assert.Equal(SetupDrawing.SliderHelp, SetupDrawing.Help(s));
         Assert.StartsWith("Setup: Sound: > Music volume: 100% <  Effects volume: 40%", s.Describe());
         // What each line does; those that load as the program starts say so. Another page's lines say enough.
