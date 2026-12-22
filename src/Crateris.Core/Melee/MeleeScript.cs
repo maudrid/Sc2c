@@ -51,7 +51,7 @@ public sealed class MeleeScript
     {
         ["setup"] = m => m.Phase == MeleePhase.Setup,
         ["pick"] = m => m.Pick?.State == MeleePickState.Pick,
-        ["battle"] = m => m.Phase == MeleePhase.Battle && m.Pick?.State == MeleePickState.Battle,
+        ["battle"] = m => m.Fighting,
         ["over"] = m => m.Pick?.State == MeleePickState.Over,
     };
 

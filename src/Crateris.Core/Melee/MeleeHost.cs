@@ -200,6 +200,9 @@ public sealed class MeleeHost : IHosted
     // The music's: another for each battle, and for the setup screen after it.
     private string BattleKey => Audio.MusicDirector.BattleKey(BattleNumber);
 
+    /// <summary>Whether a battle is being fought: no pick to make, and the last one's sound heard to its end.</summary>
+    public bool Fighting => Phase == MeleePhase.Battle && Pick!.State == MeleePickState.Battle && !_soundWait;
+
     /// <summary>The battle's number in this melee, from 1; on the setup screen the next one's.</summary>
     public int BattleNumber => BattlesOver + (Phase == MeleePhase.FromBattle ? 0 : 1);
 

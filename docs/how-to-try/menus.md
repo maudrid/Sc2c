@@ -115,7 +115,7 @@ godot --path game
 - **Up and Down** move the cursor, wrapping round the five. Left and Right do nothing but count as a key; Esc does nothing.
 - **New Game** asks "Host or join?": Left, Right, Up or Down choose, Enter answers, Esc goes back. **Host** fades out and starts a new game, the host screen first (item 6, below), then the intro (Esc ends it). **Join** opens the join screen (item 6, below).
 - **Load Game** fades out to the Load screen (item 2) with its autosaves' page (Up from slot 0). A save picked is hosted (no intro), the host screen first; Esc goes back to the menu, the cursor on New Game.
-- **Super Melee** says it comes in a later stage (6d), in a box as UQM's popups; Enter or Esc closes it. **Setup** opens Setup (item 7, below).
+- **Super Melee** fades out to its host screen, whose Enter opens Super Melee's setup screen (*Super Melee, so far*, below). **Setup** opens Setup (item 7, below).
 - **Quit** fades to black and ends the program, asking nothing. Closing the window ends it from anywhere.
 - Leave the menu alone for 20 seconds: after a second's wait it fades to black, shows the title and plays the credits (without the out-takes; Enter or Esc ends them at once), then the menu again on New Game.
 
@@ -234,19 +234,27 @@ logs `Naming the captain` and `The captain renamed "Gee"`, and the host `guest-g
 
 ## Left for later
 
-- **Super Melee** at the main menu says it comes in a later stage: stage 6d (`differences.md` row 108).
+- **Super Melee** with friends: stage 6d's items 8 and 9 (below).
 - **Sound:** the main menu's music fade waits in silence (the content has no `music.mainmenu`). Setup's Sound page and the Settings' Sound and Music came with stage 6c.
 - **The look:** the main menu's lit entry is its plain lit frame, without UQM's flashing (row 108); Setup is drawn as the content screens are, a plain panel; the status area (where a name typed in the Settings shows, and "Enter name") is drawn only at the starbase, the status lines saying it elsewhere (rows 110, 111). All are the visual-fidelity pass's.
 - **Starmap** in the flight and orbit menus still says it comes later: stage 6b. *[since stage 6b item 7 it opens the star map: `docs/how-to-try/star-map.md`; the map takes UQM's `menu.key` keys, where these menus take Space as Select, a difference waiting on the owner (`docs/handoff.md`)]*
 - **Waiting on the owner:** an empty name kept in the Settings stays empty, as UQM's text entry keeps it (the stage 6 plan's item 8, reading (fb)); whether to ignore empty names instead is the owner's to say. *[the owner kept it as UQM's, 2026-12-19: the plan's item 8 row]*
 
-## Super Melee, so far (stage 6d item 6)
+## Super Melee, so far (stage 6d items 6 and 7)
 
-`--melee` starts Super Melee instead of a story game: its setup screen, the battle with its picks and its game over, and back, until you quit it to the main menu. Its screens aren't drawn yet (stage 6d item 7): the window says in words where it is. The keys are UQM's: on the setup screen the arrows, Enter and Escape (Escape goes from the menu to the fleets), Delete to empty a slot; in a pick and the battle your flight keys. P or Pause pauses a pick, the battle and the game over, not the setup screen, as in UQM; F10 asks "Really Quit?", whose Yes gives up a battle, and on the setup screen or at the game over leaves for the main menu. The last setup is kept in the settings file as you leave (the menu says so if it couldn't be written). Two computers left alone start their battle after ten seconds.
+Choose **Super Melee** in the main menu: the screen goes black, and the host screen says the port it's open on and that a melee can't be joined yet; Enter closes it. (`--melee` goes there at once, with no menu and no host screen.) UQM's setup screen fades in, drawn as UQM draws it, with its menu sounds: each side's fleet and team name, the ship picker over them, Load's list, Save. **Battle!** fades to the picks, both sides' boxes over black, then the battle: one picture for everyone, the camera keeping both ships in view, the top side's ship in the upper status slot and the bottom's in the lower, no minimap. A ship destroyed, its side picks the next in a box over the battle, the lost ones crossed out. At the end both boxes show what's left; a key, or four seconds between two computers, fades back to the setup screen. The battle's music plays from its first frame, and the winner's ditty plays on over the game over. UQM's content has no music for the setup screen (`music.meleemenu`: a package that has one is heard).
+
+![The setup screen, picking a ship](../screenshots/stage6d-melee-setup.png)
+
+![A battle: the VUX at the top, the Earthling at the bottom](../screenshots/stage6d-melee-battle.png)
+
+![The game over](../screenshots/stage6d-melee-over.png)
+
+The keys are UQM's: on the setup screen the arrows, Enter and Escape (Escape goes from the menu to the fleets), Delete to empty a slot; in a pick and the battle your flight keys. P or Pause pauses a pick, the battle and the game over, not the setup screen, as in UQM (UQM's "Game paused" box in the middle); F10 asks "Really Quit?", whose Yes gives up a battle, and on the setup screen or at the game over leaves for the main menu. The last setup is kept in the settings file as you leave (the menu says so if it couldn't be written). Two computers left alone start their battle after ten seconds.
 
 The port is open meanwhile, but a friend who joins is told that a melee can't be joined yet (item 8).
 
-Headless, `--melee-script` gives the keys, `--melee-setup FILE` the setup (never kept), and the report's `melee` each battle's result. `--fixed-fps 24` (Godot's own option) runs it as fast as it goes:
+Headless, `--melee-script` gives the keys, `--melee-setup FILE` the setup (never kept), and the report's `melee` each battle's result. Both also work with a start at the main menu (`--menu-script "key,down,down,select,select"` goes to Super Melee and past its host screen), the script afresh each time Super Melee is opened. `--fixed-fps 24` (Godot's own option) runs it as fast as it goes:
 
 ```
 cat > /tmp/melee.json <<'END'

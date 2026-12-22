@@ -924,6 +924,7 @@ public sealed class MeleeHostTests
         Assert.Equal((MeleePhase.Battle, 0), (m.Phase, m.BattleSoFar.Frames));
         Assert.NotEmpty(asked);
         Assert.All(asked, Assert.False);
+        Assert.False(m.Fighting);
         // A key that came up meanwhile isn't the first frame's.
         m.Input.BattleKeyDown(0, BattleInput.Weapon);
         Run(m, 2);
@@ -932,6 +933,7 @@ public sealed class MeleeHostTests
         Until(m, () => m.BattleSoFar.Frames == 1, 3);
         Assert.Equal(StatusFlags.None, m.Battle!.Sides[Bottom].Flying!.Ship.CurStatusFlags & StatusFlags.Weapon);
         // Only then: the battle's own frames ask nothing.
+        Assert.True(m.Fighting);
         asked.Clear();
         Run(m, 40);
         Assert.Empty(asked);

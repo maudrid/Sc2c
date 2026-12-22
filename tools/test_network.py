@@ -2033,6 +2033,61 @@ def scenario_melee(t):
           f"melee: a setup that couldn't be written, and the player told ({rs['menu']['popup']})")
 
 
+@scenario("melee-menu", procs=1, seconds=30)
+def scenario_melee_menu(t):
+    # Super Melee from the main menu (stage 6d item 7): its host screen, a
+    # setup from the settings (a Shofixti a side) with the top side's control
+    # changed, the picks, the player's Glory Device, the game over, and out;
+    # then the menu's cursor still on Super Melee, the same again in the same
+    # program, the setup as it was left, then Quit.
+    out, PORT, check = t.out, t.port, t.check
+    settings = os.path.join(out, "melee-menu-settings.json")
+    side = lambda control, name: {"control": control, "name": name, "ships": ["shofixti"] + [None] * 13}
+    with open(settings, "w") as f:
+        json.dump({"melee": {"top": side("standard", "Tops"), "bottom": side("human", "Bottoms")}}, f)
+    glory = "special:3,none:3,special:3,none:3,special:3"
+    run = start(out, "melee-menu", "--no-upnp", "--port", PORT, "--settings", settings,
+                "--menu-script", "key,down,down,select,select,select,select,down,down,select",
+                "--melee-script", "none:14,up,up,up,select,none:2,down,down,down,select,until:pick,fire,until:battle,none:30,"
+                                  + glory + ",until:over,none:14,select,until:setup,none:14,f10,none:3,menuleft,select",
+                "--quit-after", "3600", env=own_user_folder(out, "melee-menu"))
+    run.wait(timeout=180)
+    r = report(out, "melee-menu")
+    log = [line.split("] ", 1)[1] for line in r["log"]]
+    m = r["melee"]
+    # Twice each, in this order.
+    want = ["Main menu: Super Melee", "The host screen: ", "Super Melee: ", "The host screen closed: the game goes on",
+            "Melee: \"Tops\" (", "Melee: \"Tops\" (top) wins", "The main menu: "] * 2 + ["Main menu: Quit: the program ends"]
+    seen = []
+    for line in log:
+        if len(seen) < len(want) and line.startswith(want[len(seen)]):
+            seen.append(line)
+    check(run.returncode == 0 and len(seen) == len(want),
+          f"melee-menu: from the main menu to a battle's end and back, twice, then Quit ({len(seen)} of {len(want)} steps)")
+    check(all(l == f"The host screen: Hosting on port {PORT}. / Super Melee can't be joined yet. / Press Enter to play."
+              for l in log if l.startswith("The host screen: ")) and r["menu"]["host_screens"] == 2,
+          "melee-menu: the host screen says a melee can't be joined yet")
+    back = [log[i + 1] for i, l in enumerate(log[:-1]) if l == "Super Melee is over: the main menu"]
+    check(back == ["The main menu: New Game  Load Game  > Super Melee <  Setup  Quit"] * 2 and r["menu"]["popup"] is None,
+          "melee-menu: back at the main menu on Super Melee, nothing to tell")
+    results = m["results"] if m else []
+    with open(settings) as f:
+        saved = json.load(f)
+    check(m is not None and m["phase"] == "Closed" and m["script_done"] and len(results) == 1 and results[0]["outcome"] == "Finished"
+          and results[0]["winner"] == "top" and results[0]["bottom"]["lost"] == ["shofixti"] and results[0]["top"]["control"] == "Awesome"
+          and [l.split("(")[1].split(",")[0] for l in log if l.startswith('Melee: "Tops" (') and " against " in l] == ["Good", "Awesome"]
+          and saved["melee"]["top"]["control"] == "awesome",
+          f"melee-menu: each battle fought to its end, the second with the setup the first left ({[x['outcome'] for x in results]})")
+    # The keys' sounds, as the second visit ends: the main menu's two Downs and two Super Melees (the host screen's Enter has
+    # none); in each melee the control's three Ups and its Select, three Downs and Battle!, both picks, "Really Quit?"'s two.
+    audio = r.get("audio") or {}
+    check(audio.get("menu_sounds") == {"Move": 16, "Success": 12}, f"melee-menu: the menus' keys sounded ({audio.get('menu_sounds')})")
+    check(audio.get("music") == ["music.battle"] * 2 and audio.get("ditties") == ["ship.shofixti.ditty"] * 2
+          and (audio.get("effects") or 0) > 28 and (audio.get("stops") or 0) >= 2,
+          f"melee-menu: each battle's music, its winner's ditty and the effects ({audio.get('music')}, {audio.get('ditties')}, "
+          f"{audio.get('effects')} effects)")
+
+
 def memory_available():
     """The memory free for more processes, in MB; None where the system doesn't say (not Linux)."""
     try:

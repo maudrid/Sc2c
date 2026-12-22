@@ -107,10 +107,10 @@ The tests that need an add-on are skipped without its variable. By item: `SoundD
 - **Everything, by ear.** Above all: the music's loudness against the effects' and the voices'; the MOD songs beside UQM's own; whether the battle's music lowered under a ditty, not stopped, sounds right; the ditty over the next screen; crackling or gaps on a slow machine; the volume sliders' steps.
 - **Positional sound** through two speakers or headphones.
 - **The words with the voices:** the text is the base content's, a little different from the recordings in about 80 lines, and the recordings leave out the captain's and ship's names (`differences.md` row 136); in 10 lines some pages pass too fast to read (row 133), and the summary has them.
+- **Super Melee** (`docs/how-to-try/menus.md`): the setup screen's and the picks' sounds, a battle's first shot after its music starts, the winner's ditty on over the game over and the setup screen.
 - **Several players** in one talk or battle, each at their own machine.
 
 ## Left for later
 
-- **Super Melee's sounds** (its menus, its battle and game over) come with stage 6d.
 - **The main menu's music:** UQM's content has none; its fade waits in silence.
 - UQM's **subtitles** option (words off while the voices play) isn't offered: the words always show.
