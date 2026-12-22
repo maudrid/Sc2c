@@ -46,9 +46,6 @@ public sealed class MeleePickDrawing
     private const int BoxWidth = 149, BoxHeight = 55;   // MELEE_WIDTH, MELEE_HEIGHT
     private const int CrossFrame = 3;                   // graphics.status'
 
-    private const int ConfirmX = (UqmCanvas.ScreenWidth - OrbitScreenText.ConfirmWidth) >> 1,
-        ConfirmY = (UqmCanvas.ScreenHeight - OrbitScreenText.ConfirmHeight) >> 1;
-
     private static Rgb C(int r, int g, int b) => Rgb.From15((byte)r, (byte)g, (byte)b);
 
     // PICK_BG_COLOR, PICK_VALUE_COLOR, PICKSHIP_TEAM_NAME_TEXT_COLOR, PICKSHIP_TEAM_START_VALUE_COLOR.
@@ -120,8 +117,7 @@ public sealed class MeleePickDrawing
                 _flashes[side] = null;
                 break;
             case MeleePickDraw.Confirm:
-                // SaveContextFrame, round the box and its shadow.
-                _confirm = _c.SaveRect(new URect(ConfirmX - 2, ConfirmY - 2, OrbitScreenText.ConfirmWidth + 4, OrbitScreenText.ConfirmHeight + 4));
+                _confirm = _c.SaveRect(QuitConfirmDrawing.Kept);
                 DrawConfirm();
                 break;
             case MeleePickDraw.ConfirmAnswer:
@@ -175,25 +171,7 @@ public sealed class MeleePickDrawing
         _c.SetContext(old);
     }
 
-    private static string Number(int n) => n.ToString(CultureInfo.InvariantCulture);
+    private void DrawConfirm() => QuitConfirmDrawing.Draw(_c, _gs, Screen.Quit is { Yes: true });
 
-    // DrawConfirmationWindow.
-    private void DrawConfirm()
-    {
-        const int w = OrbitScreenText.ConfirmWidth, h = OrbitScreenText.ConfirmHeight;
-        bool yes = Screen.Quit is { Yes: true };
-        foreach (var r in OrbitScreenText.ShadowedBox(ConfirmX, ConfirmY, w, h, OrbitScreenText.ShadowBoxBackground,
-                     OrbitScreenText.ShadowBoxDark, OrbitScreenText.ShadowBoxMedium))
-        {
-            _c.SetForeground(r.Color);
-            _c.FillRect(new URect(r.X, r.Y, r.Width, r.Height));
-        }
-        _c.SetFont("starcon");
-        _c.SetForeground(OrbitScreenText.ConfirmText);
-        _c.Text(ConfirmX + (w >> 1), ConfirmY + 8, TextAlign.Center, _gs(GameStrings.QuitMenuBase));   // "Really Quit?"
-        _c.SetForeground(yes ? OrbitScreenText.ConfirmHighlight : OrbitScreenText.ConfirmText);
-        _c.Text(ConfirmX + (w >> 2), ConfirmY + 18, TextAlign.Center, _gs(GameStrings.QuitMenuBase + 1));   // "Yes"
-        _c.SetForeground(yes ? OrbitScreenText.ConfirmText : OrbitScreenText.ConfirmHighlight);
-        _c.Text(ConfirmX + (w >> 2) + (w >> 1), ConfirmY + 18, TextAlign.Center, _gs(GameStrings.QuitMenuBase + 2));   // "No"
-    }
+    private static string Number(int n) => n.ToString(CultureInfo.InvariantCulture);
 }

@@ -31,13 +31,13 @@ public enum UpnpState
 
 /// <summary>
 /// The host screen (stage 6a item 6): shown whenever the player hosts a
-/// game from the main menu (New Game's Host, Load Game; Super Melee's with
-/// stage 6d), over black before the game shows: the port the game listens
+/// game from the main menu (New Game's Host, Load Game, Super Melee), over black before the game shows: the port the game listens
 /// on, the addresses friends on the same network join with, and what the
 /// router said to UPnP, which may come while it's up; Select or Cancel
 /// closes it (a popup's keys) and the game goes on. The port's own: UQM
 /// has no such screen (its netplay dialog's "Wait for incoming connection"
-/// shows nothing of the kind); drawn as a popup (DoPopupWindow).
+/// shows nothing of the kind); drawn as a popup (DoPopupWindow). A melee's
+/// says that it can't be joined yet, in place of how to (until stage 6d item 8).
 /// </summary>
 public sealed class HostScreen
 {
@@ -47,12 +47,17 @@ public sealed class HostScreen
     /// <summary>The screen's last line.</summary>
     public const string PlayLine = "Press Enter to play.";
 
+    /// <summary>What a melee's says in place of the addresses and the router's answer, until it can be joined (stage 6d item 8).</summary>
+    public const string MeleeLine = "Super Melee can't be joined yet.";
+
     /// <param name="port">The port the game listens on.</param>
     /// <param name="serverProblem">Why the game couldn't listen (it plays solo), or null.</param>
     /// <param name="localAddresses">This computer's addresses (all of them: those worth sharing are kept, <see cref="Shareable"/>).</param>
     /// <param name="upnp">Whether the router is being asked (not --no-upnp).</param>
-    public HostScreen(int port, string? serverProblem, IEnumerable<string> localAddresses, bool upnp)
+    /// <param name="melee">Whether it's Super Melee that's hosted.</param>
+    public HostScreen(int port, string? serverProblem, IEnumerable<string> localAddresses, bool upnp, bool melee = false)
     {
+        Melee = melee;
         Port = port;
         ServerProblem = serverProblem;
         Addresses = Shareable(localAddresses);
@@ -60,6 +65,9 @@ public sealed class HostScreen
     }
 
     public int Port { get; }
+
+    /// <summary>Whether it's Super Melee that's hosted.</summary>
+    public bool Melee { get; }
 
     /// <summary>Why the game couldn't listen on its port (it plays solo), or null.</summary>
     public string? ServerProblem { get; }
@@ -146,6 +154,11 @@ public sealed class HostScreen
         {
             lines.Add($"Could not open port {Port} ({ServerProblem}).");
             lines.Add("Playing solo: friends can't join.");
+        }
+        else if (Melee)
+        {
+            lines.Add($"Hosting on port {Port}.");
+            lines.Add(MeleeLine);
         }
         else
         {

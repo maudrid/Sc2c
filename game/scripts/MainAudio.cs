@@ -164,7 +164,7 @@ public partial class Main
 
     /// <summary>
     /// The frame's sound (from <c>_Process</c>, after the cues): the screen
-    /// shown, as the music sees it (the main menu's, or the player's:
+    /// shown, as the music sees it (the main menu's, Super Melee's, or the player's:
     /// whether a talk's lines are playing, the save screen, the ending's
     /// credits), the placed effects following their elements; the
     /// encounter screen held while the red alert plays (rule 18).
@@ -173,6 +173,11 @@ public partial class Main
     {
         if (_audio is null)
             return;
+        if (_menu is null && _meleeAudio is not null)
+        {
+            _meleeAudio.Frame();   // Super Melee's own (stage 6d item 7)
+            return;
+        }
         long now = AudioNow;
         MusicScene scene;
         if (_menu is not null)

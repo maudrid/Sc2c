@@ -354,6 +354,11 @@ public partial class Main : Node2D
         AddChild(mainMenuLayer);
         _menuView = new MainMenuView { Visible = false, Drawing = !Headless };
         mainMenuLayer.AddChild(_menuView);
+        // Super Melee's screen (stage 6d item 7), under the menu, which fades it out as it's left.
+        var meleeLayer = new CanvasLayer { Layer = 4 };
+        AddChild(meleeLayer);
+        _meleeView = new MeleeView { Visible = false };
+        meleeLayer.AddChild(_meleeView);
 
         _screens = new CanvasLayer { Layer = 10 };
         AddChild(_screens);
@@ -502,6 +507,7 @@ public partial class Main : Node2D
                 _givingView.UseContent(content, sheets);
                 _devicesView.UseContent(content, sheets);
                 _battleView.UseContent(content, sheets, _ships, planetTypes);
+                _meleeView.UseContent(content, sheets, _ships, _battleView.Sprites!);
                 _encounterView.UseContent(content, sheets, _ships, planetTypes, _names, _systems.Map);
                 _view.RaceLook = _systemView.RaceLook = _battleView.RaceLook;
                 _systemView.GroupLook = race => _systems.StoryRules is { } r && race >= 0 && race < r.RaceShips.Count
@@ -2373,9 +2379,8 @@ public partial class Main : Node2D
         AboutOnTop();
         if (_player != null)
             _player.Status = _status;
-        _hud.Text = _menu is not null ? MenuStatus() : _melee is not null ? MeleeStatus(_melee) : _player == null ? _status : string.Join("\n", _player.StatusLines());
+        _hud.Text = _menu is not null ? MenuStatus() : _player == null ? _status : string.Join("\n", _player.StatusLines());
         _paused.Visible = _player?.HostPaused == true && _host?.MenuHeld != true && _menu is null && _firstRun == null && _contentError == null && _saveError == null && _player.Screen != PlayerScreen.Intro;
-        _paused.Visible |= _melee?.Paused == true;
         _paused.Text = _player?.HostPaused == true && _host == null ? "PAUSED by the host" : "PAUSED";
         // Those screens stand alone; the cargo display covers the status area, as UQM's does (the
         // Manifest's, and the minerals' count-down's), and the giving screen, laid out after it, and the
@@ -2386,7 +2391,7 @@ public partial class Main : Node2D
             || (_flightMenuView.Visible && (_player?.FlightMenu?.CargoOpen == true || _player?.FlightMenu?.Roster is not null))
             || _devicesView.Visible;
         _hud.Visible = _firstRun == null && _contentError == null && _saveError == null && !box && !_sellingView.Visible && !_givingView.Visible
-            && !_rescueView.Visible && (_menu is null || _menu.Phase == MainMenuPhase.Load);   // the menu's picture covers it
+            && !_rescueView.Visible && _melee is null && (_menu is null || _menu.Phase == MainMenuPhase.Load);   // the menu's picture covers it, Super Melee's too
         _boxNotice.Text = _player?.Notice ?? "";
         _boxNotice.Visible = _firstRun == null && _contentError == null && _saveError == null && box && !_sellingView.Visible && !_givingView.Visible
             && !_rescueView.Visible && _boxNotice.Text != "";

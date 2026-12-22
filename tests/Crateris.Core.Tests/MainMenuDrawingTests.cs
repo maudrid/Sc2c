@@ -54,17 +54,19 @@ public class MainMenuDrawingTests
         Assert.Equal(240 - 2, v.Layout.Glyphs.Max(g => g.Y));   // the baseline at SCREEN_HEIGHT - 2
     }
 
+    private const string Said = "The host closed the game. Too bad..";
+
     [ContentFact]
     public void APopupIsDrawLabelAsWindowsBoxInTheMiddleBlackOnTheShadowedBox()
     {
-        var popup = Drawing().Popup(MainMenu.MeleeLater);
+        var popup = Drawing().Popup(Said);
         // 35 characters: 35 * 6 + 16 wide, one line: 8 + 16 high, in the screen's middle.
-        int w = MainMenu.MeleeLater.Length * 6 + 16, h = 24;
+        int w = Said.Length * 6 + 16, h = 24;
         int x = (320 - w) >> 1, y = (240 - h) >> 1;
         Assert.Equal(OrbitScreenText.ShadowedBox(x, y, w, h, OrbitScreenText.ShadowBoxBackground, OrbitScreenText.ShadowBoxDark,
             OrbitScreenText.ShadowBoxMedium), popup.Rects);
         var line = Assert.Single(popup.Texts);
-        Assert.Equal(MainMenu.MeleeLater.ToUpperInvariant(), Words(line).ToUpperInvariant());
+        Assert.Equal(Said.ToUpperInvariant(), Words(line).ToUpperInvariant());
         Assert.Equal(MainMenuDrawing.DialogText, line.Color);
         Assert.InRange(line.Layout.X + line.Layout.Width / 2, 159, 161);
         Assert.Equal(y + 16, line.Layout.Glyphs.Max(g => g.Y));   // the first baseline 16 below the top

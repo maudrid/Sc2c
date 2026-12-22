@@ -23,17 +23,19 @@ using Godot;
 namespace Crateris.Game;
 
 /// <summary>
-/// Super Melee in the program (stage 6d item 6): --melee's, hosted by a
-/// <see cref="MeleeHost"/> where a story game has a <see cref="HostSession"/>
+/// Super Melee in the program (stage 6d items 6 and 7): --melee's, or the
+/// main menu's, hosted by a <see cref="MeleeHost"/> where a story game has a <see cref="HostSession"/>
 /// (its port open as a game's is, a guest who joins told that they can't
 /// yet), run a battle frame each physics frame, the player's keys or a
-/// --melee-script's given to it. It ends as a game does, back at the main
-/// menu, the last setup kept in the settings. Its screens' views are item
-/// 7's: until then the window says in words where it is.
+/// --melee-script's given to it, drawn by <see cref="MeleeView"/> and heard
+/// by <see cref="MeleeAudio"/>. It ends as a game does, back at the main
+/// menu, the cursor on Super Melee, the last setup kept in the settings.
 /// </summary>
 public partial class Main
 {
     private MeleeHost? _melee;
+    private MeleeView _meleeView = null!;
+    private MeleeAudio? _meleeAudio;
     private MeleeScript? _meleeScript;
     private bool _meleeSetupGiven;   // --melee-setup's: a testing setup, never kept
 
@@ -43,9 +45,15 @@ public partial class Main
     /// <summary>Whatever this program hosts, for the connections that come to it: a story game or a melee; null for neither.</summary>
     private IHosted? Hosting => (IHosted?)_host ?? _melee;
 
-    /// <summary>--melee: Super Melee's setup screen opens with --melee-setup's setup, the last one kept, or UQM's own first one.</summary>
-    private void StartMelee()
+    /// <summary>
+    /// --melee, or the main menu's Super Melee, whose host screen is then up
+    /// until its key: the setup screen opens with --melee-setup's setup, the
+    /// last one kept, or UQM's own first one.
+    /// </summary>
+    private void StartMelee(bool fromMenu)
     {
+        _menuGame = fromMenu;
+        _playerId = _ownPlayerId;
         MeleeSetup setup;
         if (_options.MeleeSetupPath is { } path)
         {
@@ -70,9 +78,23 @@ public partial class Main
             MeleeSetupDrawing.NameWidth(_nameText.Micro), 0);
         _melee = new MeleeHost(screen, _battleKit!) { Version = _handshakeVersion };
         _melee.Logged += Log;
-        _meleeScript = _options.MeleeScript;
+        _meleeView.Open(_melee);   // before the sound, which asks it where a turn's sounds are
+        _meleeAudio = new MeleeAudio(_melee, _audio, () => AudioNow, _soundTally)
+        {
+            SoundPlace = cue => _meleeView.Screen?.SoundPlace(cue),
+            ElementPlace = id => _meleeView.Screen?.ElementPlace(id),
+        };
+        _meleeScript = _options.MeleeScript?.Afresh();
         int port = HostPort;
-        if (OpenServer(port, GameSettings.DefaultMaxPlayers) == Error.Ok && UseUpnp)
+        var err = OpenServer(port, GameSettings.DefaultMaxPlayers);
+        if (_menu is { Phase: MainMenuPhase.Host } menu)
+        {
+            menu.Hosting = new HostScreen(port, err != Error.Ok ? err.ToString() : null, IP.GetLocalAddresses(),
+                err == Error.Ok && UseUpnp, melee: true);
+            ++_hostScreens;
+            Log($"The host screen: {menu.Describe()}");
+        }
+        if (err == Error.Ok && UseUpnp)
             OpenPortWithUpnp(port);
         Log($"Super Melee: {MeleeSetupWords(setup)}");
         _melee.Advance(0);   // the screen's first turn, which takes no key
@@ -95,13 +117,21 @@ public partial class Main
         }
     }
 
-    /// <summary>A physics frame of the melee: the script's keys, a battle frame's time, the connections to let go; over, the main menu.</summary>
+    /// <summary>
+    /// A physics frame of the melee: the connections to let go; then, the
+    /// host screen not up over it, the script's keys, a battle frame's time
+    /// and its screen; left, the main menu, once its last sound is over
+    /// (Melee's WaitForSoundEnd).
+    /// </summary>
     private void FollowMelee(MeleeHost melee)
     {
+        DropConnections(melee);
+        if (_menu is not null)
+            return;
         _meleeScript?.Next(melee);
         melee.Advance(MeleeHost.FrameTicks);
-        DropConnections(melee);
-        if (melee.Phase == MeleePhase.Closed)
+        _meleeView.Follow();
+        if (melee.Phase == MeleePhase.Closed && _meleeAudio?.Playing(all: true) != true)
             EndGame(null, 0);
     }
 
@@ -170,37 +200,10 @@ public partial class Main
             MeleeKeyUp(key);
     }
 
-    // ------------------------------------------------------------ in words
+    // ------------------------------------------------------------ the report
 
     private static string MeleeSetupWords(MeleeSetup s) =>
         $"\"{s.Top.Team.Name}\" ({s.Top.Control}) against \"{s.Bottom.Team.Name}\" ({s.Bottom.Control})";
-
-    /// <summary>The window's words for where the melee is, until its views (stage 6d item 7).</summary>
-    private string MeleeStatus(MeleeHost m)
-    {
-        var lines = new List<string> { _status, $"Super Melee: {MeleeSetupWords(m.Setup.Setup)}" };
-        if (m.Quit is { } quit)
-            lines.Add($"Really Quit? {(quit.Yes ? "[Yes] No" : "Yes [No]")}");
-        if (m.Battle is { } b && m.Pick is { } pick)
-        {
-            lines.Add(m.Phase == MeleePhase.FromBattle ? "The battle is over" : pick.State switch
-            {
-                MeleePickState.Pick => "Pick a ship",
-                MeleePickState.Over => b.Winner is { } winner ? $"\"{winner.Team.Name}\" wins" : "A draw",
-                _ => $"Battle, frame {m.BattleSoFar.Frames}",
-            });
-            foreach (int side in new[] { MeleeBattle.Top, MeleeBattle.Bottom })
-            {
-                var s = b.Sides[side];
-                lines.Add($"{s.Team.Name}: {s.Value} of {s.StartingValue}"
-                          + (s.Flying is { } f ? $", {f.Kind} with {f.Ship.RaceDesc?.CrewLevel} crew" : "")
-                          + (pick.CursorOf(side) is { } at ? $", picking at {at.Row}, {at.Column}{(at.Done ? " (done)" : "")}" : ""));
-            }
-        }
-        else if (m.Phase == MeleePhase.Setup)
-            lines.Add(m.Setup.State == MeleeSetupState.Menu ? $"The menu: {m.Setup.Option}" : $"{m.Setup.State}");
-        return string.Join("\n", lines);
-    }
 
     /// <summary>The report's account of the melee, as it stands.</summary>
     private object? MeleeReport() => _melee is not { } m ? null : new

@@ -70,6 +70,9 @@ public partial class BattleScreenView : Node2D
         _drawn = null;
     }
 
+    /// <summary>The battle's sprites, once the content is read (Super Melee's screen has the same).</summary>
+    public BattleSprites? Sprites => _sprites;
+
     /// <summary>Whether the screen couldn't be drawn (its content broken): the battle is said in the status lines then.</summary>
     public bool Broken { get; private set; }
 

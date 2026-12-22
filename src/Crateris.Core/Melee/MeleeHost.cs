@@ -61,8 +61,10 @@ public sealed record MeleeResult(uint Seed, int Frames, MeleePickOutcome Outcome
 ///
 /// It draws nothing: a view follows <see cref="Phase"/>, <see cref="Setup"/>,
 /// <see cref="Pick"/> and <see cref="Battle"/>, attaching to the last two as
-/// they're made (<see cref="BattleStarted"/>) and hearing of each turn
-/// (<see cref="Turned"/>).
+/// they're made (<see cref="BattleStarted"/>), hearing of each turn
+/// (<see cref="Turned"/>), with <see cref="Black"/> over what they draw; the
+/// client's sound gives it <see cref="SoundPlaying"/> and plays
+/// <see cref="MusicScene"/> (item 7).
 /// </summary>
 public sealed class MeleeHost : IHosted
 {
@@ -71,6 +73,12 @@ public sealed class MeleeHost : IHosted
 
     /// <summary>The fade to black before a battle and after it, with what UQM waits after it (StartMelee), in ticks.</summary>
     public const int FadeTime = MeleePickScreen.FadeTime;
+
+    /// <summary>The fades themselves: half a second, in ticks.</summary>
+    public const int FadeTicks = MenuInput.OneSecond / 2;
+
+    /// <summary>How often UQM looks whether the sounds it waits for are over (WaitForSoundEnd), in ticks.</summary>
+    public const int SoundSleep = MenuInput.OneSecond / 20;
 
     /// <summary>What UQM waits after a turn of the setup screen (30 a second), and of a save's problem over it (40), in ticks.</summary>
     public const int SetupSleep = MenuInput.OneSecond / 30, ProblemSleep = MenuInput.OneSecond / 40;
@@ -98,6 +106,10 @@ public sealed class MeleeHost : IHosted
     private MeleeSetup? _confirmed;   // what Battle! was confirmed with: the battle's, whatever is changed in the fade to it
     private uint _battleSeed;
     private int _frames;
+    private bool _picked;             // a pick is under way: once it's made its sound is waited for
+    private bool _soundWait;          // that wait (WaitForSoundEnd)
+    private long _fadeFrom;           // the last fade's start
+    private bool _fadeToBlack;
 
     /// <param name="setup">The setup screen, opened at time 0.</param>
     /// <param name="kit">The battles' ships and graphics.</param>
@@ -109,7 +121,7 @@ public sealed class MeleeHost : IHosted
         _kit = kit;
         _seed = seed ?? (() => unchecked((uint)Environment.TickCount64));
         _connections = new HostConnections(this, text => Logged?.Invoke(text));
-        _time = _due = setup.Now;
+        _time = _due = _fadeFrom = setup.Now;
     }
 
     /// <summary>What happens, a line each, for the log.</summary>
@@ -141,6 +153,56 @@ public sealed class MeleeHost : IHosted
     /// <summary>The time, in ticks.</summary>
     public long Now => _time;
 
+    /// <summary>
+    /// How black the screen is now over what's drawn, 0 to 1 (FadeScreen, half
+    /// a second each): the setup screen fades in as it opens, its turns
+    /// already running, and out before the battle; the first picks' boxes in,
+    /// the battle out. A pause doesn't hold a fade.
+    /// </summary>
+    public double Black
+    {
+        get
+        {
+            double gone = Math.Clamp((double)(_time - _fadeFrom) / FadeTicks, 0, 1);
+            return _fadeToBlack ? gone : 1 - gone;
+        }
+    }
+
+    private void Fade(bool toBlack) => (_fadeFrom, _fadeToBlack) = (_time, toBlack);
+
+    /// <summary>
+    /// Whether a sound still plays, for the waits UQM has for them to end
+    /// (WaitForSoundEnd): any effect's (true: before a battle, its screen
+    /// black), or the menus' channel's alone (false: a pick made, before the
+    /// battle goes on). Asked at <see cref="SoundSleep"/>'s pace, so a turn's
+    /// sounds must be playing by the time <see cref="Turned"/> is over. None:
+    /// nothing is waited for.
+    /// </summary>
+    public Func<bool, bool>? SoundPlaying { get; set; }
+
+    /// <summary>
+    /// The melee's music (<see cref="Audio.MusicDirector.Show"/>): the setup
+    /// screen's own (<c>music.meleemenu</c>, in no package), fading out with
+    /// the screen; the battle's from the first picks made (BattleSong) until
+    /// it's over, through the picks after them; else silence, its ditty
+    /// playing on over the game over and the setup screen (differences.md
+    /// row 126).
+    /// </summary>
+    public Audio.MusicScene MusicScene => Phase switch
+    {
+        MeleePhase.Setup => new Audio.MusicScene(Audio.MusicPlace.MeleeSetup, BattleKey),
+        MeleePhase.ToBattle => new Audio.MusicScene(Audio.MusicPlace.MeleeSetupFading, BattleKey),
+        MeleePhase.Battle when _frames > 0 && !Battle!.Over && Pick!.State != MeleePickState.Ended =>
+            new Audio.MusicScene(Audio.MusicPlace.Battle, BattleKey),
+        _ => Audio.MusicScene.Silence,
+    };
+
+    // The music's: another for each battle, and for the setup screen after it.
+    private string BattleKey => Audio.MusicDirector.BattleKey(BattleNumber);
+
+    /// <summary>The battle's number in this melee, from 1; on the setup screen the next one's.</summary>
+    public int BattleNumber => BattlesOver + (Phase == MeleePhase.FromBattle ? 0 : 1);
+
     /// <summary>"Really Quit?", while it's up: over the setup screen, or the battle.</summary>
     public QuitConfirm? Quit => Phase == MeleePhase.Closed ? null : _setupQuit ?? Pick?.Quit;
 
@@ -148,6 +210,18 @@ public sealed class MeleeHost : IHosted
 
     /// <summary>The last turn's menu sounds, in order (one channel: the last is heard).</summary>
     public IReadOnlyList<MenuSound> Sounds => _sounds;
+
+    /// <summary>
+    /// The battle as its last frame left it (<see cref="MeleeBattleView"/>),
+    /// for the screen and the sounds: null before a battle's first frame and
+    /// once it's over, its game over seen.
+    /// </summary>
+    public BattleSnapshot? Shown { get; private set; }
+
+    /// <summary>What this computer hears of the melee, turn by turn: the menu sounds, the battle's frames', and its end (<see cref="Shown"/> gone).</summary>
+    public HeardSounds Heard { get; } = new();
+
+    private MeleeBattleView? _view;
 
     /// <summary>The last battles as they ended, the latest last (<see cref="MostResults"/> at most).</summary>
     public IReadOnlyList<MeleeResult> Results => _results;
@@ -176,6 +250,9 @@ public sealed class MeleeHost : IHosted
         {
             _time = Math.Max(_time, _due);   // (one due in a pause: now, once, not as often as it was missed)
             Turn();
+            foreach (var sound in _sounds)
+                Heard.Menu(sound);
+            Heard.Observe(Shown, MeleeBattleView.Viewer);
             Turned?.Invoke();
         }
         _time = until;
@@ -192,6 +269,11 @@ public sealed class MeleeHost : IHosted
                 SetupTurn();
                 break;
             case MeleePhase.ToBattle:
+                if (SoundPlaying?.Invoke(true) == true)
+                {   // StartMelee's WaitForSoundEnd
+                    _due = _time + SoundSleep;
+                    break;
+                }
                 StartBattle();
                 BattleTurn();
                 break;
@@ -201,6 +283,7 @@ public sealed class MeleeHost : IHosted
             case MeleePhase.FromBattle:
                 (Battle, Pick) = (null, null);
                 Phase = MeleePhase.Setup;
+                Fade(toBlack: false);
                 Setup.BattleOver();
                 SetupTurn();
                 break;
@@ -246,6 +329,7 @@ public sealed class MeleeHost : IHosted
         if (Setup.State == MeleeSetupState.Battle)
         {
             Phase = MeleePhase.ToBattle;
+            Fade(toBlack: true);
             _confirmed = Setup.Setup;
             _exitRequested = false;   // it's asked in the battle (F10 still down)
             _due = _time + FadeTime;
@@ -268,21 +352,32 @@ public sealed class MeleeHost : IHosted
         _battleSeed = _seed();
         _frames = 0;
         Battle = MeleeBattle.Start(_confirmed!, _kit, _battleSeed);
+        _view = new MeleeBattleView(Battle, BattleNumber);
         Pick = new MeleePickScreen(Battle, _time, input: Input) { KeySet = KeySetOf };
         if (_exitKey)
             Pick.AskQuit();
         _exitKey = false;
+        _picked = _soundWait = false;
         Phase = MeleePhase.Battle;
+        Fade(toBlack: false);
         var (top, bottom) = (Battle.Sides[MeleeBattle.Top], Battle.Sides[MeleeBattle.Bottom]);
         Logged?.Invoke($"Melee: \"{top.Team.Name}\" ({top.Control}, {top.StartingValue}) against \"{bottom.Team.Name}\" "
                        + $"({bottom.Control}, {bottom.StartingValue}), seed {_battleSeed}");
         BattleStarted?.Invoke();
     }
 
-    // Battle: a turn of the picks' screen, and the frame it lets through.
+    // Battle: a turn of the picks' screen, and the frame it lets through. A pick made is heard to its end first
+    // (GetMeleeStarShips' WaitForSoundEnd), the keys then read anew.
     private void BattleTurn()
     {
         var (battle, pick) = (Battle!, Pick!);
+        if (_soundWait && SoundPlaying?.Invoke(false) == true)
+        {
+            _due = _time + SoundSleep;
+            return;
+        }
+        _soundWait = false;
+        _picked |= battle.Picking.Count > 0;
         pick.Step(_time);
         _sounds.AddRange(pick.Sounds);
         switch (pick.State)
@@ -290,9 +385,15 @@ public sealed class MeleeHost : IHosted
             case MeleePickState.Ended:
                 BattleEnds(battle, pick.Outcome);
                 break;
+            case MeleePickState.Battle when _picked && battle.Picking.Count == 0:
+                _picked = false;
+                _soundWait = true;
+                _due = Math.Max(pick.Due, _time);
+                break;
             case MeleePickState.Battle when battle.Picking.Count == 0 && !battle.Over:
                 battle.Step(side => battle.Sides[side].Control == MeleeControl.Human ? Input.BattleCurrent(KeySetOf(side)) : BattleInput.None);
                 ++_frames;
+                Shown = _view!.Snapshot();
                 _due = pick.Due + FrameTicks;
                 break;
             case MeleePickState.Over or MeleePickState.Battle:
@@ -308,6 +409,7 @@ public sealed class MeleeHost : IHosted
     {
         var winner = battle.Winner;   // before the ships are freed: one given up has none
         battle.Battle.UninitShips();
+        Shown = null;
         var result = new MeleeResult(_battleSeed, _frames, outcome, winner?.Number, battle.Sides.Select(s => new MeleeSideResult(
             s.Control, s.Team.Name, s.StartingValue, s.Value, s.Fleet.Where(f => !f.CrossedOut).Select(f => f.Kind).ToArray(),
             s.Fleet.Where(f => f.CrossedOut).Select(f => f.Kind).ToArray())).ToArray());
@@ -322,6 +424,7 @@ public sealed class MeleeHost : IHosted
             return;
         }
         Phase = MeleePhase.FromBattle;
+        Fade(toBlack: true);
         _due = _time + FadeTime;
     }
 
@@ -360,6 +463,7 @@ public sealed class MeleeHost : IHosted
     private void End()
     {
         Phase = MeleePhase.Closed;
+        Shown = null;
         Paused = false;
         _setupQuit = null;
         Logged?.Invoke("Melee: left");

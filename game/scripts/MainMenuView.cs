@@ -24,7 +24,8 @@ namespace Crateris.Game;
 /// lit frame until the visual-fidelity pass ports the flash overlay's
 /// fade), the version, and New Game's choice, the join screen (stage 6a
 /// item 6, with its popup) or a popup over it; the host screen over black;
-/// the fades as the flow (<see cref="MainMenu"/>) has them. A headless run
+/// Super Melee's last picture fading out under it as it's left (stage 6d
+/// item 7); the fades as the flow (<see cref="MainMenu"/>) has them. A headless run
 /// draws nothing.
 /// </summary>
 public partial class MainMenuView : Node2D
@@ -83,6 +84,12 @@ public partial class MainMenuView : Node2D
         if (_menu is not { } menu)
             return;
         var size = GetViewportRect().Size;
+        if (menu.OverMelee)
+        {
+            // Super Melee's last picture, the view under this one, fades out (stage 6d item 7).
+            DrawRect(new Rect2(Vector2.Zero, size), new Color(0, 0, 0, (float)menu.Black));
+            return;
+        }
         float px = Mathf.Max(1, Mathf.Floor(Mathf.Min(size.X / UqmCanvas.ScreenWidth, size.Y / UqmCanvas.ScreenHeight)));
         var origin = ((size - new Vector2(UqmCanvas.ScreenWidth, UqmCanvas.ScreenHeight) * px) / 2).Floor();
         DrawRect(new Rect2(Vector2.Zero, size), Colors.Black);

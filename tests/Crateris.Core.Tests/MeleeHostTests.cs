@@ -7,6 +7,7 @@
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation; either version 2 of the License, or
 using System.Text.Json;
+using Crateris.Core.Audio;
 using Crateris.Core.Combat;
 using Crateris.Core.Melee;
 using Crateris.Core.Net;
@@ -845,5 +846,206 @@ public sealed class MeleeHostTests
         Assert.True(m.Paused);
         Play(m, "pause,none:5");
         Assert.False(m.Paused);
+    }
+
+    // ------------------------------------------------------------ what its view and its sound go by (item 7)
+
+    [Fact]
+    public void ItFadesAsUqmDoes()
+    {
+        var m = Host(Sides(MeleeControl.Standard, MeleeControl.Human));
+        const int half = MeleeHost.FadeTicks / 2;
+        void Black(double want) => Assert.Equal(want, m.Black, 3);
+        // The setup screen fades in with its turns running already.
+        Black(1);
+        m.Advance(half);
+        Black(0.5);
+        m.Advance(half);
+        Black(0);
+        // Out, then the first picks' boxes in, taking no key till they're up.
+        Play(m, "select");
+        double last = 0;
+        Until(m, () =>
+        {
+            Assert.True(m.Phase != MeleePhase.ToBattle || m.Black >= last);
+            last = m.Phase == MeleePhase.ToBattle ? m.Black : last;
+            return m.Phase == MeleePhase.Battle;
+        });
+        Assert.InRange(last, 0.9, 1);   // as of its last frame
+        Assert.Equal(MeleePickState.FadeIn, m.Pick!.State);
+        Assert.InRange(m.Black, 0.9, 1);
+        Until(m, () => m.Pick.State == MeleePickState.Pick);
+        Black(0);
+        Play(m, "fire,until:battle");
+        Run(m, 10);
+        Black(0);
+        // The battle out, the setup screen in.
+        Play(m, "f10,none:3,menuleft,select");
+        Until(m, () => m.Phase == MeleePhase.FromBattle, 5);
+        Assert.InRange(m.Black, 0, 0.2);
+        Until(m, () => m.Phase == MeleePhase.Setup);
+        Assert.InRange(m.Black, 0.9, 1);
+        Run(m, 12);
+        Black(0);
+        // A pause doesn't hold one.
+        Play(m, "select");
+        Until(m, () => m.Phase == MeleePhase.ToBattle);
+        Assert.True(m.TogglePause());
+        Run(m, 20);
+        Black(1);
+        Assert.Equal(MeleePhase.ToBattle, m.Phase);
+    }
+
+    [Fact]
+    public void ASoundIsHeardToItsEndBeforeABattleAndAfterAPick()
+    {
+        var m = Host(Sides(MeleeControl.Standard, MeleeControl.Human));
+        bool any = true, menu = true;
+        var asked = new List<bool>();
+        m.SoundPlaying = all =>
+        {
+            asked.Add(all);
+            return all ? any : menu;
+        };
+        Play(m, "select");
+        Until(m, () => m.Phase == MeleePhase.ToBattle);
+        Assert.Empty(asked);
+        Run(m, 60);   // the fade is long over
+        Assert.Equal((MeleePhase.ToBattle, 1.0), (m.Phase, m.Black));
+        Assert.All(asked, Assert.True);
+        Assert.InRange(asked.Count, 60 * Frame / MeleeHost.SoundSleep - 14, 60 * Frame / MeleeHost.SoundSleep);
+        any = false;
+        Run(m, 2);
+        Assert.Equal(MeleePhase.Battle, m.Phase);
+        asked.Clear();
+        Play(m, "until:pick,fire");
+        Until(m, () => m.Battle!.Picking.Count == 0);   // the computer's too, half a second on
+        Run(m, 40);
+        Assert.Equal((MeleePhase.Battle, 0), (m.Phase, m.BattleSoFar.Frames));
+        Assert.NotEmpty(asked);
+        Assert.All(asked, Assert.False);
+        // A key that came up meanwhile isn't the first frame's.
+        m.Input.BattleKeyDown(0, BattleInput.Weapon);
+        Run(m, 2);
+        m.Input.BattleKeyUp(0, BattleInput.Weapon);
+        menu = false;
+        Until(m, () => m.BattleSoFar.Frames == 1, 3);
+        Assert.Equal(StatusFlags.None, m.Battle!.Sides[Bottom].Flying!.Ship.CurStatusFlags & StatusFlags.Weapon);
+        // Only then: the battle's own frames ask nothing.
+        asked.Clear();
+        Run(m, 40);
+        Assert.Empty(asked);
+        Assert.InRange(m.BattleSoFar.Frames, 40, 42);
+        // After a later pick, as after the first; F10 pressed as it's waited for is asked after it.
+        menu = true;
+        Kill(m, Bottom);
+        Until(m, () => m.Pick!.State == MeleePickState.Pick);
+        int frames = m.BattleSoFar.Frames;
+        Play(m, "fire");
+        Run(m, 20);
+        m.AskQuit();
+        Run(m, 20);
+        Assert.Equal((frames, null), (m.BattleSoFar.Frames, m.Quit));
+        menu = false;
+        Until(m, () => m.Quit is not null, 5);
+    }
+
+    [Fact]
+    public void ItsMusicIsTheSetupsTheBattlesOnceTheFirstPicksAreMadeAndNoneOverTheGameOver()
+    {
+        var m = Host(Sides(MeleeControl.Standard, MeleeControl.Human, Team("One", MeleeShip.Vux)));
+        MusicScene Scene(MusicPlace place, int battle) => new(place, MusicDirector.BattleKey(battle));
+        Assert.Equal(Scene(MusicPlace.MeleeSetup, 1), m.MusicScene);
+        Play(m, "select");
+        Until(m, () => m.Phase == MeleePhase.ToBattle);
+        Assert.Equal(Scene(MusicPlace.MeleeSetupFading, 1), m.MusicScene);
+        Play(m, "until:pick");
+        Assert.Equal(MusicScene.Silence, m.MusicScene);
+        Play(m, "fire,until:battle,none:5");
+        Assert.Equal(Scene(MusicPlace.Battle, 1), m.MusicScene);
+        Play(m, "f10,none:3");
+        Assert.Equal(Scene(MusicPlace.Battle, 1), m.MusicScene);   // under "Really Quit?"
+        Play(m, "select,none:3");
+        Kill(m, Bottom);
+        Until(m, () => m.Pick!.State == MeleePickState.Pick);
+        Assert.Equal(Scene(MusicPlace.Battle, 1), m.MusicScene);   // and through the next pick
+        Play(m, "fire,until:battle,none:5");
+        Kill(m, Top);
+        Until(m, () => m.Pick!.State == MeleePickState.Over);
+        Assert.Equal(MusicScene.Silence, m.MusicScene);
+        Play(m, "none:20,select");
+        Until(m, () => m.Phase == MeleePhase.FromBattle);
+        Assert.Equal(MusicScene.Silence, m.MusicScene);
+        Until(m, () => m.Phase == MeleePhase.Setup);
+        Assert.Equal(Scene(MusicPlace.MeleeSetup, 2), m.MusicScene);
+        m.Close();
+        Assert.Equal(MusicScene.Silence, m.MusicScene);
+    }
+
+    /// <summary>Everyone's one picture: the top side's ship in the enemy's place, the bottom's the one fighter, the camera theirs.</summary>
+    [Fact]
+    public void TheBattleShownIsOneForEveryone()
+    {
+        var m = InPick(Sides(MeleeControl.Standard, MeleeControl.Human));
+        Assert.Null(m.Shown);
+        Play(m, "right,fire,until:battle");
+        int frames = 0;
+        void Check()
+        {
+            if (m.Shown is not { } b || b.Camera.Frame == frames)
+                return;
+            frames = b.Camera.Frame;
+            Assert.Equal((1, m.Battle!.Battle.Camera, m.Battle.Battle.StarSeed), (b.Id, b.Camera, b.StarSeed));
+            Assert.Equal(m.Battle.Sides[Top].Flying!.Kind.Id(), b.Enemy.Ship);
+            var me = Assert.Single(b.Fighters);
+            Assert.Equal((MeleeBattleView.Viewer, "syreen", true, null), (me.PlayerId, me.Status.Ship, me.Followed, me.Armada));
+            var ship = m.Battle.Sides[Bottom].Flying!.Ship;
+            Assert.Equal((ship.Ship!.Current.X, ship.Ship.Current.Y, ship.CaptainsNameIndex), (me.X, me.Y, me.Status.Captain));
+            Assert.Equal(m.Battle.Battle.List.Elements.Count(m.Battle.Battle.Drawn), b.Elements.Count);
+        }
+        m.Turned += Check;
+        Run(m, 25);   // the computer's not killed its idle opponent yet
+        Assert.Equal(m.BattleSoFar.Frames, frames);
+        Assert.True(frames > 20);
+        m.Turned -= Check;
+        // Its wreck stands there while the next is picked, and its last, gone, once the battle's over.
+        void Lost()
+        {
+            Kill(m, Top);
+            var bottom = m.Battle!.Sides[Bottom].Flying!.Ship.RaceDesc!;
+            Until(m, () =>
+            {
+                bottom.CrewLevel = bottom.MaxCrew;   // it survives
+                return m.Battle.Picking.Contains(Top) || m.Pick!.State == MeleePickState.Over;
+            });
+        }
+        var fought = m.Battle!.Sides[Top].Flying!;
+        Lost();
+        Assert.Equal((fought.Kind.Id(), (int)fought.Ship.CaptainsNameIndex, false), (m.Shown!.Enemy.Ship, m.Shown.Enemy.Captain, m.Shown.Enemy.Gone));
+        Until(m, () => m.Battle.Picking.Count == 0 && m.Shown.Enemy.Ship != fought.Kind.Id());
+        var next = m.Battle.Sides[Top].Flying!;
+        Assert.NotEqual(fought, next);
+        Assert.Equal((next.Kind.Id(), false), (m.Shown.Enemy.Ship, m.Shown.Enemy.Gone));
+        Lost();
+        Assert.Equal((MeleePickState.Over, next.Kind.Id(), true), (m.Pick!.State, m.Shown.Enemy.Ship, m.Shown.Enemy.Gone));
+        Assert.NotNull(m.Shown);
+        Play(m, "none:3,select");
+        Until(m, () => m.Phase == MeleePhase.FromBattle);
+        Assert.Null(m.Shown);
+        Play(m, "until:setup,none:2,select,until:pick,fire,until:battle,none:3");
+        Assert.Equal(2, m.Shown!.Id);
+    }
+
+    [Fact]
+    public void AScriptAfreshStartsOverWhateverTheLastDid()
+    {
+        var script = MeleeScript.Parse("down,none:3");
+        var m = Host(Sides(MeleeControl.Standard, MeleeControl.Human));
+        Until(m, () => script.Done, script: script);
+        var again = script.Afresh();
+        Assert.Equal((true, false), (script.Done, again.Done));
+        var option = m.Setup.Option;
+        Until(m, () => again.Done, script: again);
+        Assert.NotEqual(option, m.Setup.Option);
     }
 }

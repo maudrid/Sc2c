@@ -288,8 +288,10 @@ public sealed class BattleScreen
     /// <param name="canvas">Where the status panel's calls go (<see cref="Status"/>), and the pick screen's.</param>
     /// <param name="statusShip">A ship's look in the panel from its status (and its player, null for the enemy): its icons, captain and names.</param>
     /// <param name="pick">The pick screen's looks (none: the pick screen isn't drawn).</param>
-    public BattleScreen(UqmCanvas canvas, Func<BattleShipStatus, string?, StatusShip> statusShip, IPickLook? pick = null)
+    /// <param name="minimap">Whether the arena's minimap is drawn (not in Super Melee, whose arena is UQM's and always in view: question 44).</param>
+    public BattleScreen(UqmCanvas canvas, Func<BattleShipStatus, string?, StatusShip> statusShip, IPickLook? pick = null, bool minimap = true)
     {
+        _minimap = minimap;
         _canvas = canvas;
         _status = new BattleStatus(canvas);
         _statusShip = statusShip;
@@ -297,6 +299,7 @@ public sealed class BattleScreen
         _pick = new PickScreenDrawing(canvas);
     }
 
+    private readonly bool _minimap;
     private readonly IPickLook? _pickLook;
     private readonly PickScreenDrawing _pick;
     private BattleArmadaSnapshot? _armadaDrawn;
@@ -379,7 +382,8 @@ public sealed class BattleScreen
             .Concat(b.Elements.Select(e => BattleSpace.Of(_view.InFrame(e, b.Width, b.Height), cam, sizeOf)));
         var drawn = new List<UqmDraw> { new(UqmDrawKind.Clear, 0, 0, SpaceClip.W, SpaceClip.H, default, Clip: SpaceClip) };
         drawn.AddRange(prims.Select(p => Draw(p, cam.Scale)));
-        Minimap(b, viewer, drawn);
+        if (_minimap)
+            Minimap(b, viewer, drawn);
         return drawn;
     }
 

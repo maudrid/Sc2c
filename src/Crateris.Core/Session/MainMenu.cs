@@ -44,7 +44,7 @@ public enum MainMenuPhase
     Load,
     /// <summary>
     /// The host screen over black (stage 6a item 6): the game hosted (New
-    /// Game's Host, or the save picked on the Load screen) has started under
+    /// Game's Host, the save picked on the Load screen, or Super Melee) has started under
     /// it, the client's to start as the phase comes and to give its
     /// <see cref="MainMenu.Hosting"/>; Select or Cancel closes it, and the game shows.
     /// </summary>
@@ -63,6 +63,8 @@ public enum MainMenuOutcome
     Load,
     /// <summary>Quit: the program ends.</summary>
     Quit,
+    /// <summary>Super Melee: its setup screen, hosted (stage 6d item 7).</summary>
+    Melee,
     /// <summary>New Game, join: the join screen's game, the host's welcome taken (stage 6a item 6).</summary>
     Join,
 }
@@ -106,12 +108,13 @@ public enum MainMenuPress { None, Moved, Opened, Closed, Chosen }
 /// whose refusal, said, or cancel comes back to the menu; Setup opens
 /// Setup over the menu (<see cref="SetupScreen"/>, item 7: as UQM's, no
 /// fade, the idle count held while it's up and set again as it closes, the
-/// cursor kept on Setup); Super Melee (6d) comes later, said in a popup
-/// (DoPopupWindow: Select or Cancel closes it); Load Game fades out to the Load screen,
+/// cursor kept on Setup); Super Melee fades out to its setup screen (stage
+/// 6d item 7), whose leaving comes back to the menu with the cursor still on
+/// it (<see cref="AfterMelee"/>); Load Game fades out to the Load screen,
 /// whose cancel comes back to the menu with the cursor on New Game
 /// (GameOptions' CHECK_ABORT, a fresh menu state); Quit fades out and ends
 /// the program, asking nothing. A game hosted (New Game's Host, a save
-/// picked on the Load screen) shows the host screen first, over black
+/// picked on the Load screen, Super Melee) shows the host screen first, over black
 /// (<see cref="MainMenuPhase.Host"/>, item 6).
 /// </summary>
 public sealed class MainMenu
@@ -135,9 +138,6 @@ public sealed class MainMenu
     public static readonly IReadOnlyList<MainMenuItem> Items =
         new[] { MainMenuItem.NewGame, MainMenuItem.LoadGame, MainMenuItem.SuperMelee, MainMenuItem.Setup, MainMenuItem.Quit };
 
-    /// <summary>The popup for the entry that comes later.</summary>
-    public const string MeleeLater = "Super Melee comes in a later stage.";
-
     /// <summary>New Game's choice box: its question and its two answers.</summary>
     public const string ChoiceQuestion = "Host or join?", ChoiceHost = "Host", ChoiceJoin = "Join";
 
@@ -157,6 +157,19 @@ public sealed class MainMenu
 
     /// <summary>A game over (lost, won, quit, the host gone, refused): the black, then the menu, saying <paramref name="message"/> if given.</summary>
     public static MainMenu AfterGame(string? message = null) => new(MainMenuPhase.Black, message);
+
+    /// <summary>
+    /// Super Melee left (Melee's return): its last picture fades to black,
+    /// then the menu, the cursor still on Super Melee (UQM's menu state is
+    /// kept), saying <paramref name="message"/> if given.
+    /// </summary>
+    public static MainMenu AfterMelee(string? message = null) =>
+        new(MainMenuPhase.Black, message) { Selected = MainMenuItem.SuperMelee, _overMelee = true };
+
+    private bool _overMelee;
+
+    /// <summary>Whether the melee left still shows, fading out (<see cref="Black"/> over it).</summary>
+    public bool OverMelee => _overMelee && Phase == MainMenuPhase.Black;
 
     public MainMenuPhase Phase { get; private set; }
 
@@ -243,6 +256,7 @@ public sealed class MainMenu
         MainMenuPhase.TitleOut or MainMenuPhase.IdleOut or MainMenuPhase.Leaving => Math.Min(1.0, (double)_t / FadeTicks),
         MainMenuPhase.MenuIn => 1 - Math.Min(1.0, (double)_t / FadeTicks),
         MainMenuPhase.Menu or MainMenuPhase.IdleWait => 0,
+        MainMenuPhase.Black when _overMelee => Math.Min(1.0, (double)_t / FadeTicks),
         _ => 1,
     };
 
@@ -308,7 +322,7 @@ public sealed class MainMenu
                 Enter(Outcome switch
                 {
                     MainMenuOutcome.Load => MainMenuPhase.Load,
-                    MainMenuOutcome.HostNewGame => MainMenuPhase.Host,
+                    MainMenuOutcome.HostNewGame or MainMenuOutcome.Melee => MainMenuPhase.Host,
                     _ => MainMenuPhase.Done,
                 });
                 break;
@@ -441,8 +455,8 @@ public sealed class MainMenu
                         Leave(MainMenuOutcome.Load);
                         return MainMenuPress.Chosen;
                     case MainMenuItem.SuperMelee:
-                        Popup(MeleeLater);
-                        return MainMenuPress.Opened;
+                        Leave(MainMenuOutcome.Melee);
+                        return MainMenuPress.Chosen;
                     case MainMenuItem.Setup:
                         // SetupMenu, over the menu with no fade (restart.c's SETUP_GAME).
                         (Box, Setup) = (MainMenuBox.Setup, NewSetup());
@@ -581,7 +595,7 @@ public sealed class MainMenu
     private void Fresh()
     {
         Selected = MainMenuItem.NewGame;
-        _idleRound = false;
+        _idleRound = _overMelee = false;
         (Box, PopupText, JoinLit, Join, Setup) = (MainMenuBox.None, null, false, null, null);
         Enter(MainMenuPhase.Black);
     }

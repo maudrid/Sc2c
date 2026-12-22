@@ -56,6 +56,8 @@ public sealed class BattleSprites
         return images[(int)((uint)frame % (uint)images.Length)];
     }
 
+    public bool Has(string resource) => _sheets.ContainsKey(resource);
+
     public int Count(string resource) => _sheets[resource].Length;
 
     /// <summary>Every frame (to make their textures up front).</summary>

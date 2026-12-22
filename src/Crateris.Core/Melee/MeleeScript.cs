@@ -62,6 +62,9 @@ public sealed class MeleeScript
 
     private MeleeScript(IReadOnlyList<Step> steps) => _steps = steps;
 
+    /// <summary>The same script from its start: for another melee.</summary>
+    public MeleeScript Afresh() => new(_steps);
+
     /// <summary>Whether every step has been played.</summary>
     public bool Done => _at >= _steps.Count;
 

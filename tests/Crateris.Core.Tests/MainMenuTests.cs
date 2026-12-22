@@ -197,10 +197,8 @@ public class MainMenuTests
         }
         // A box up holds the count (UQM's popup is a loop of its own); closing it counts as input.
         var boxed = AtMenu();
-        boxed.Press(MenuKey.Down);
-        boxed.Press(MenuKey.Down);
         boxed.Advance(MainMenu.IdleTicks - 100 - boxed.IdleTicksCounted);
-        boxed.Press(MenuKey.Select);   // Super Melee's popup, 100 ticks short of the timeout
+        boxed.Tell("Not saved.");   // 100 ticks short of the timeout
         Assert.Equal(MainMenuBox.Popup, boxed.Box);
         Assert.Equal(MainMenu.IdleTicks - 100, boxed.IdleTicksCounted);
         boxed.Advance(MainMenu.IdleTicks * 3);
@@ -414,15 +412,46 @@ public class MainMenuTests
     }
 
     [Fact]
-    public void SuperMeleeComesLaterInAPopupAndQuitFadesOutAskingNothing()
+    public void SuperMeleeFadesOutToTheHostScreenAndItsEndComesBackOverItsLastPictureToItsEntry()
     {
         var menu = AtMenu();
         menu.Press(MenuKey.Down);
         menu.Press(MenuKey.Down);
-        Assert.Equal(MainMenuPress.Opened, menu.Press(MenuKey.Select));
-        Assert.Equal((MainMenuBox.Popup, MainMenu.MeleeLater), (menu.Box, menu.PopupText));
-        Assert.Equal(MainMenuPress.Closed, menu.Press(MenuKey.Cancel));
-        Assert.Equal(MainMenuItem.SuperMelee, menu.Selected);   // the cursor stays
+        Assert.Equal(MainMenuPress.Chosen, menu.Press(MenuKey.Select));
+        Assert.Equal((MainMenuPhase.Leaving, MainMenuOutcome.Melee, MainMenuBox.None), (menu.Phase, menu.Outcome, menu.Box));
+        menu.Advance(MainMenu.FadeTicks);
+        Assert.Equal((MainMenuPhase.Host, 1.0), (menu.Phase, menu.Black));
+        Assert.Equal(MainMenuPress.None, menu.Press(MenuKey.Select));   // no melee under it yet
+        menu.Hosting = new HostScreen(24642, null, new[] { "192.168.1.5" }, upnp: true, melee: true);
+        Assert.Equal("Hosting on port 24642. / Super Melee can't be joined yet. / Press Enter to play.", menu.Describe());
+        Assert.Equal(MainMenuPress.Closed, menu.Press(MenuKey.Select));
+        Assert.Equal((MainMenuPhase.Done, MainMenuOutcome.Melee), (menu.Phase, menu.Outcome));
+
+        menu = MainMenu.AfterMelee();
+        Assert.Equal((MainMenuPhase.Black, MainMenuItem.SuperMelee, 0.0, true), (menu.Phase, menu.Selected, menu.Black, menu.OverMelee));
+        menu.Advance(MainMenu.FadeTicks / 2);
+        Assert.Equal(0.5, menu.Black, 3);
+        menu.Advance(MainMenu.FadeTicks / 2);
+        Assert.Equal((MainMenuPhase.MenuIn, 1.0, false), (menu.Phase, menu.Black, menu.OverMelee));
+        ToMenu(menu);
+        Assert.Equal((MainMenuItem.SuperMelee, MainMenuBox.None), (menu.Selected, menu.Box));
+        menu = MainMenu.AfterMelee("The melee's setup couldn't be saved: no room");
+        ToMenu(menu);
+        Assert.Equal((MainMenuItem.SuperMelee, "The melee's setup couldn't be saved: no room"), (menu.Selected, menu.PopupText));
+        // The idle round after one, its black an ordinary one.
+        menu.Press(MenuKey.Select);
+        menu.Advance(MainMenu.IdleTicks + 1 + MainMenu.IdleMusicTicks + MainMenu.FadeTicks + MainMenu.TitleTicks + MainMenu.FadeTicks);
+        Assert.Equal(MainMenuPhase.Credits, menu.Phase);
+        menu.CreditsOver();
+        Assert.Equal((MainMenuPhase.Black, MainMenuItem.NewGame, 1.0, false), (menu.Phase, menu.Selected, menu.Black, menu.OverMelee));
+    }
+
+    [Fact]
+    public void QuitFadesOutAskingNothing()
+    {
+        var menu = AtMenu();
+        menu.Press(MenuKey.Down);
+        menu.Press(MenuKey.Down);
         menu.Press(MenuKey.Down);
         menu.Press(MenuKey.Down);
         Assert.Equal(MainMenuPress.Chosen, menu.Press(MenuKey.Select));

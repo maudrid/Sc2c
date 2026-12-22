@@ -23,7 +23,8 @@ namespace Crateris.Game;
 /// main menu (<see cref="MainMenu"/>, drawn by <see cref="MainMenuView"/>);
 /// New Game hosts a new game (with the intro) or opens the join screen
 /// (item 6), Load Game opens the Load screen and hosts the save picked,
-/// Quit ends the program; the idle timeout plays the title and
+/// Super Melee opens its setup screen, hosted (stage 6d item 7), and comes
+/// back to its entry; Quit ends the program; the idle timeout plays the title and
 /// <c>Credits (FALSE)</c>. A game hosted shows the host screen first, the
 /// game started under it and held (item 6); the join screen's game starts
 /// under the join screen, which stays until the host's welcome (the game
@@ -77,7 +78,7 @@ public partial class Main
             OpenMainMenu(MainMenu.AtStart(_settingsFile.Bad ? SettingsNotTaken : null));
         }
         else if (_options.Melee)
-            StartMelee();
+            StartMelee(fromMenu: false);
         else
             StartGame();
     }
@@ -147,7 +148,10 @@ public partial class Main
                 if (SaveScreenUp)
                     FollowSaveScreen();
                 break;
-            case MainMenuPhase.Host when _host is null && _player is null:
+            case MainMenuPhase.Host when menu.Outcome == MainMenuOutcome.Melee && _melee is null:
+                StartMelee(fromMenu: true);   // under the host screen too (stage 6d item 7)
+                break;
+            case MainMenuPhase.Host when _host is null && _player is null && _melee is null:
                 // The game hosted starts under the host screen (stage 6a item 6), which StartHost gives the menu.
                 if (menu.Outcome == MainMenuOutcome.Load && _menuLoaded is var (loaded, path))
                 {
@@ -169,6 +173,8 @@ public partial class Main
                     Log("Main menu: Quit: the program ends");
                     Finish(0);
                     return;
+                case MainMenuOutcome.Melee when _melee is not null:
+                    return;   // its setup screen fades in
                 case MainMenuOutcome.Join when _player is not null:
                     return;   // the join screen's game, welcomed, shows
                 case MainMenuOutcome.HostNewGame or MainMenuOutcome.Load when _host is not null:
@@ -186,6 +192,8 @@ public partial class Main
                     return;
             }
         }
+        if (_melee is null && !menu.OverMelee)
+            _meleeView.Close();   // the last one's picture has faded out
         _menuView.Show(menu);
         _setupView.Show(menu.Phase == MainMenuPhase.Menu && menu.Box == MainMenuBox.Setup ? menu.Setup : null);
         // A testing run with no key left to press would stay at the menu, or its Load screen, for ever: it ends there
@@ -380,6 +388,7 @@ public partial class Main
             {
                 MainMenuOutcome.HostNewGame => "New Game: Host: a new game",
                 MainMenuOutcome.Load => "Main menu: Load Game",
+                MainMenuOutcome.Melee => "Main menu: Super Melee",
                 _ => "Main menu: Quit",
             });
         else if (did == MainMenuPress.Opened && menu.Box == MainMenuBox.Setup)
@@ -502,9 +511,11 @@ public partial class Main
         _lastGameReport = GameReport();
         ResetViews();
         ++_gameNumber;
-        string game = _host != null ? "The host's game" : _melee != null ? "Super Melee" : "The game";
+        bool melee = _melee != null;
+        string game = _host != null ? "The host's game" : melee ? "Super Melee" : "The game";
         _host = null;
         _melee = null;
+        _meleeAudio = null;
         _meleeScript = null;
         _meleeKeys.Clear();
         _player = null;   // (nothing of the old game acts from here: every handler asks for the game running)
@@ -534,7 +545,7 @@ public partial class Main
         _menuExitCode = code;
         Log($"{game} is over: the main menu{(why is not null ? $" ({why})" : "")}");
         if (menuUp is null)
-            OpenMainMenu(MainMenu.AfterGame(why));
+            OpenMainMenu(melee ? MainMenu.AfterMelee(why) : MainMenu.AfterGame(why));
         else
             _menuView.Show(menuUp);
         // A testing run (headless, or with --report) with no key left to press would stay at the menu for ever: it ends as

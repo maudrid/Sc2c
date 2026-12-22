@@ -584,8 +584,10 @@ public class MenuSoundTests
         // New Game's choice, the port's box: any menu's pair.
         Assert.Equal(MainMenuItem.NewGame, menu.Selected);
         Assert.Equal("Success, Move, Move, -", Keys(ear, menu, MenuKey.Select, MenuKey.Left, MenuKey.Down, MenuKey.Cancel));
-        // Super Melee's popup: DoPopupWindow's NONE.
-        Assert.Equal("Move, Move, Success, -, -", Keys(ear, menu, MenuKey.Down, MenuKey.Down, MenuKey.Select, MenuKey.Down, MenuKey.Select));
+        // A popup: DoPopupWindow's NONE.
+        Assert.Equal("Move, Move", Keys(ear, menu, MenuKey.Down, MenuKey.Down));
+        menu.Tell("Not saved.");
+        Assert.Equal("-, -", Keys(ear, menu, MenuKey.Down, MenuKey.Select));
         Assert.Equal(MainMenuBox.None, menu.Box);
         // New Game, Host: the fade and the host screen, silent.
         Assert.Equal("Move, Move, Success, Success", Keys(ear, menu, MenuKey.Up, MenuKey.Up, MenuKey.Select, MenuKey.Select));

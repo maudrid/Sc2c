@@ -33,7 +33,7 @@ public class MusicDirectorTests
     private static readonly Dictionary<string, long> Known = new()
     {
         ["music.hyperspace"] = MusicLengths.Endless, ["music.quasispace"] = 60000, ["music.space"] = 50000,
-        ["music.battle"] = 90000, ["music.starbase"] = 40000, ["music.outfit"] = 40000, ["music.shipyard"] = 40000,
+        ["music.battle"] = 90000, ["music.meleemenu"] = 40000, ["music.starbase"] = 40000, ["music.outfit"] = 40000, ["music.shipyard"] = 40000,
         ["music.orbit1"] = 40000, ["music.orbit2"] = 40000, ["music.orbit3"] = 40000, ["music.orbit4"] = 40000,
         ["music.orbit5"] = 40000, ["music.redalert"] = 3648, ["music.mainmenu"] = 30000, ["music.zoq"] = MusicLengths.Endless,
         ["ship.vux.ditty"] = 3000, ["ship.spathi.ditty"] = 2000, ["music.credits"] = 80000, ["song"] = 99999,
@@ -430,6 +430,33 @@ public class MusicDirectorTests
             "5000 Ditty resume",
             "6579 Music play music.hyperspace looping",   // 1,579 ticks of the ditty left at the pause
         }, Cues(d));
+    }
+
+    // ------------------------------------------------------------ Super Melee (stage 6d item 7)
+
+    /// <summary>The setup screen's plays while it's up, goes out over half a second with it, and starts again after the battle; a ditty played on over it first.</summary>
+    [Fact]
+    public void SuperMeleesSetupsMusicFadesAsABattleStartsAndWaitsForTheLastsDitty()
+    {
+        var d = New();
+        d.Show(0, new MusicScene(MusicPlace.MeleeSetup, "1"));
+        d.Show(500, new MusicScene(MusicPlace.MeleeSetupFading, "1"));
+        d.Show(940, MusicScene.Silence);
+        d.Show(2000, Battle(1));
+        d.Hear(3000, new SoundCue(SoundCueKind.Ditty, 1, 9, Ditty: "ship.vux.ditty"));
+        d.Show(3100, MusicScene.Silence);   // the game over
+        d.Hear(3200, new SoundCue(SoundCueKind.BattleOver, 1, 9));
+        d.Show(3700, new MusicScene(MusicPlace.MeleeSetup, "2"));
+        Assert.True(d.DittyPlayedOn);
+        var cues = Cues(d);
+        Assert.Equal(new[]
+        {
+            "0 Music play music.meleemenu looping", "500 Music fade to 0 over 420", "940 Music stop", "940 Music volume 160",
+            "2000 Music play music.battle looping", "3000 Ditty play ship.vux.ditty", "3000 Music volume 80",
+            "3100 Music stop", "3100 Music volume 160",
+        }, cues);
+        d.Show(20000, new MusicScene(MusicPlace.MeleeSetup, "2"));
+        Assert.Contains("Music play music.meleemenu looping", Assert.Single(Cues(d)), StringComparison.Ordinal);
     }
 
     // ------------------------------------------------------------ the main menu

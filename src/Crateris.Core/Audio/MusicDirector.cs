@@ -120,6 +120,12 @@ public enum MusicPlace : byte
 
     /// <summary>The credits (and the out-takes over them): their calls give the music (<see cref="MusicDirector.CreditsCall"/>).</summary>
     Credits,
+
+    /// <summary>Super Melee's setup screen (<c>music.meleemenu</c>, which no package has), <see cref="MusicScene.Key"/> another each time it opens.</summary>
+    MeleeSetup,
+
+    /// <summary>Its music fading out with it over half a second, a battle about to start (StartMelee).</summary>
+    MeleeSetupFading,
 }
 
 /// <summary>
@@ -143,7 +149,7 @@ public enum MusicPlace : byte
 /// out); whether a meeting's encounter screen is at its choice
 /// (<see cref="Alert"/>: its red alert due); and whether the host's save
 /// screen is up over it (<see cref="SaveScreen"/>). Made by
-/// <see cref="PlayerSession.MusicScene"/> and <see cref="MainMenu.MusicScene"/>.
+/// <see cref="PlayerSession.MusicScene"/>, <see cref="MainMenu.MusicScene"/> and <see cref="Melee.MeleeHost.MusicScene"/>.
 /// </summary>
 public sealed record MusicScene(MusicPlace Place, string Key = "", int PlanetType = 0, string? Song = null,
     bool Speaking = false, bool Closing = false, bool Alert = false, bool SaveScreen = false, bool LinesOver = false)
@@ -187,10 +193,10 @@ public sealed record MusicScene(MusicPlace Place, string Key = "", int PlanetTyp
 /// battle won, hyperspace, the game over), that screen's music starting
 /// only when it ends; the red alert and a slide show's track, which are
 /// timed (the encounter screen waits for one, the slides keep step with
-/// theirs), cut it short instead. Super Melee's screens (stage 6d) are
-/// places to add: its setup's music (<c>music.meleemenu</c>, which no
-/// package has) and its game over, whose ditty plays on as the battle's
-/// end leaves it here.
+/// theirs), cut it short instead. Super Melee's (stage 6d item 7): its
+/// setup's (<c>music.meleemenu</c>, which no package has), and its battles',
+/// a ditty playing on over the game over and the setup screen as after any
+/// battle.
 /// </summary>
 public sealed class MusicDirector
 {
@@ -218,10 +224,14 @@ public sealed class MusicDirector
     /// <summary>The credits' fade at their end (credits.c: FadeMusic (0, ONE_SECOND / 2)); the main menu's as its idle time runs out, a second.</summary>
     public const int CreditsFadeTicks = OneSecond / 2, MainMenuFadeTicks = OneSecond;
 
-    /// <summary>The resources: the hyperspace's, QuasiSpace's, a system's, the battle's, the red alert, the starbase's, outfitting's, the shipyard's, the main menu's.</summary>
+    /// <summary>Super Melee's setup's fade as a battle starts (melee.c: FadeMusic (0, ONE_SECOND / 2)).</summary>
+    public const int MeleeFadeTicks = OneSecond / 2;
+
+    /// <summary>The resources: the hyperspace's, QuasiSpace's, a system's, the battle's, the red alert, the starbase's, outfitting's, the shipyard's, the main menu's, Super Melee's setup's.</summary>
     public const string HyperspaceMusic = "music.hyperspace", QuasiSpaceMusic = "music.quasispace", SystemMusic = "music.space",
         BattleMusic = "music.battle", RedAlertMusic = "music.redalert", StarbaseMusic = "music.starbase",
-        OutfitMusic = "music.outfit", ShipyardMusic = "music.shipyard", MainMenuMusic = "music.mainmenu";
+        OutfitMusic = "music.outfit", ShipyardMusic = "music.shipyard", MainMenuMusic = "music.mainmenu",
+        MeleeSetupMusic = "music.meleemenu";
 
     /// <summary>
     /// The longest the red alert holds the encounter screen and a ditty
@@ -460,6 +470,8 @@ public sealed class MusicDirector
         else if (scene.Place == MusicPlace.MainMenuFading && old.Place == MusicPlace.MainMenu)
             // DoRestart's idle timeout: FadeMusic (0, ONE_SECOND); the stop comes as the menu goes.
             Fade(0, MainMenuFadeTicks);
+        else if (scene.Place == MusicPlace.MeleeSetupFading && old.Place == MusicPlace.MeleeSetup)
+            Fade(0, MeleeFadeTicks);
         if (scene.SaveScreen != old.SaveScreen)
         {
             if (scene.SaveScreen)
@@ -614,6 +626,7 @@ public sealed class MusicDirector
         MusicPlace.Silent => "",
         // The main menu's fade is its music going out: the same music.
         MusicPlace.MainMenuFading => MusicPlace.MainMenu + "\u0001" + s.Key,
+        MusicPlace.MeleeSetupFading => MusicPlace.MeleeSetup + "\u0001" + s.Key,
         MusicPlace.Comm => s.Place + "\u0001" + s.Key + "\u0001" + s.Song,
         MusicPlace.Orbit => s.Place + "\u0001" + s.Key + "\u0001" + OrbitTrack(s.PlanetType),
         _ => s.Place + "\u0001" + s.Key,
@@ -636,6 +649,7 @@ public sealed class MusicDirector
         MusicPlace.Shipyard => ShipyardMusic,
         MusicPlace.Comm => _songDue ? s.Song : null,
         MusicPlace.Battle => BattleMusic,
+        MusicPlace.MeleeSetup => MeleeSetupMusic,
         _ => null,
     };
 
@@ -669,7 +683,7 @@ public sealed class MusicDirector
     {
         switch (s.Place)
         {
-            case MusicPlace.MainMenuFading:
+            case MusicPlace.MainMenuFading or MusicPlace.MeleeSetupFading:
                 // The menu's music going out, the menu not up before: nothing to fade.
                 return;
             case MusicPlace.Encounter:
