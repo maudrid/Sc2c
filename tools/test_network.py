@@ -245,7 +245,7 @@ class Processes:
             left = [p for folder, processes in self.started.items() if out in (None, folder)
                     for p in processes if p.poll() is None]
             for p in left:
-                p.kill()
+                os.killpg(p.pid, signal.SIGKILL)   # (its whole session: GODOT may be a script that starts Godot)
         for p in left:
             p.wait()
 
@@ -1204,7 +1204,7 @@ def scenario_save_screen(t):
     # The save/load screen (stage 6a item 2): the host's, opened by the
     # testing entry; a save to slot 2 of a --saves folder, named in place
     # (a Backspace and a character typed after), its summary read back; the
-    # Load screen on it; a testing start with nowhere to save refused.
+    # Load screen on it.
     saves = os.path.join(out, "saves16")
     host16 = start(out, "host16", "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
                    "--start-docked", "--saves", saves, "--save-screen", "save:30",
@@ -1256,6 +1256,7 @@ def scenario_save_screen(t):
 
 @scenario("no-slots", procs=1, seconds=11)
 def scenario_no_slots(t):
+    # A testing start with nowhere to save, the save screen refused.
     out, PORT, check = t.out, t.port, t.check
     xdg = os.path.join(out, "xdg18")
     host18 = start(out, "host18", "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
@@ -1509,9 +1510,7 @@ def scenario_main_menu(t):
     # game of its own, the --script afresh), quit again; then the menu's
     # Quit. menu-load, in the same saves folder: Load Game, the Load screen
     # cancelled (back on New Game), Load Game again and an autosave loaded
-    # (--save-screen-keys), the game quit; then Quit. menu-quit: Quit at once,
-    # nothing saved. menu-idle: 20 s idle, the title and Credits (FALSE),
-    # their Select ending them, back at the menu.
+    # (--save-screen-keys), the game quit; then Quit.
     menu_saves = os.path.join(out, "main-menu-saves")
     menu_env = dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-main-menu"))
     menu_new = start(out, "menu-new", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host", "--saves", menu_saves,
@@ -1568,6 +1567,7 @@ def scenario_main_menu(t):
 
 @scenario("menu-quit", procs=1, seconds=3)
 def scenario_menu_quit(t):
+    # The main menu's Quit at once, nothing saved.
     out, PORT, check = t.out, t.port, t.check
     quit_saves = os.path.join(out, "menu-quit-saves")
     menu_quit = start(out, "menu-quit", "--no-upnp", "--port", PORT, "--saves", quit_saves, "--menu-script", "key,up,select",
@@ -1583,6 +1583,8 @@ def scenario_menu_quit(t):
 
 @scenario("menu-idle", procs=1, seconds=26)
 def scenario_menu_idle(t):
+    # 20 s idle at the main menu: the title and Credits (FALSE), their
+    # Select ending them, back at the menu.
     out, PORT, check = t.out, t.port, t.check
     menu_idle = start(out, "menu-idle", "--no-upnp", "--port", PORT, "--saves", os.path.join(out, "menu-idle-saves"),
                       "--menu-script", "key,wait:520,key,wait:24,select", "--quit-after", "2400",
@@ -1777,9 +1779,8 @@ def scenario_autopilot(t):
     # closed), and J flies there and the autopilot ends; then J sets one far
     # off and leaves on its way. The host takes each message, and both see
     # the autopilot come and go; the host's save keeps J's last.
-    # Names of their own (host20, save20): the save/load phase's host16 is
-    # kept. A missing line, report or save fails its check rather than
-    # stopping the test.
+    # A missing line, report or save fails its check rather than stopping
+    # the scenario.
     save20 = os.path.join(out, "save20.json")
     host20 = start(out, "host20", "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
                    "--save", save20, "--start-quasispace", "4300:4300", "--quit-after", "720")
@@ -1839,8 +1840,7 @@ def scenario_spheres(t):
     # nothing.) K's map is the game's own (stage 6b item 7): opened from the
     # hyperspace menu (Esc, then Enter on Starmap), the spheres' walk, Right
     # held on the map, Enter (the autopilot set at the cursor, sent to the
-    # host), Escape (closed, back to flight). Names of their own (host21,
-    # save21).
+    # host), Escape (closed, back to flight).
     save21 = os.path.join(out, "save21.json")
     host21 = start(out, "host21", "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
                    "--save", save21, "--start-at", "1752:1450", "--start-tracked", "ilwrath", "--quit-after", "480")
