@@ -19,9 +19,9 @@ public partial class RaceShipCoopTests
     [ContentFact]
     public void AFramesQueueHoldsEightSoundsTheRestDropped()
     {
-        // The recordings fill the queue (two frames of 8) but can't show
-        // what's dropped past it: ten queued in a frame, the first eight
-        // play, in order, at the element each was queued at.
+        // UQM's 8 (MAX_SOUNDS; the recordings fill it, and drop sounds
+        // past it in crew-floating and yehat-ai): ten queued in a frame,
+        // the first eight play, in order, at the element each was queued at.
         var (battle, spathi, _) = Lab("spathi", 30);
         var rd = spathi.RaceDesc!;
         var own = rd.Postprocess;
@@ -33,7 +33,8 @@ public partial class RaceShipCoopTests
             rd.Postprocess = own;
         };
         battle.Step(_ => BattleInput.None);
-        Assert.Equal(Enumerable.Range(0, Battle.MaxSounds).Select(i => $"ship.spathi.sounds {i}"),
+        Assert.Equal(8, Battle.MaxSounds);
+        Assert.Equal(Enumerable.Range(0, 8).Select(i => $"ship.spathi.sounds {i}"),
             battle.Sounds.Select(s => s.Sound.ToString()));
         Assert.All(battle.Sounds, s =>
         {
