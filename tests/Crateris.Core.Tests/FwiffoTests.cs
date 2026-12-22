@@ -86,6 +86,11 @@ public class FwiffoTests
             Assert.Equal(LanderPhase.Ground, lander.Phase);   // never taken off by the keys while held
             // Nothing drawn at random: the twin's surface, with no crew loss, has drawn as many.
             Assert.Equal(twin.Random.Seed, surface.Random.Seed);
+            // LANDER_INJURED for each of them (stage 6c item 7), whatever shields the lander has; and once the last is
+            // dead, the lander's own end begins, as after any other loss.
+            Assert.Equal(run.GetProperty("sounds").Ints(), surface.Sounds.Where(s => s.Sound != LanderSound.Destroyed).Select(s => (int)s.Sound));
+            Assert.Equal(deaths.Count, surface.Sounds.Count(s => s.Sound == LanderSound.Injured));
+            Assert.All(surface.Sounds, s => Assert.Same(lander, s.Lander));
         }
 
         static int Ceil(int ticks) => (ticks + Lander.FrameTicks - 1) / Lander.FrameTicks;
@@ -101,6 +106,7 @@ public class FwiffoTests
             var lander = surface.Land(hold, 300, 100);
             while (lander.Phase != LanderPhase.Ground)
                 surface.Step(_ => LanderInput.None);
+            surface.ClearSounds();
             return (surface, lander);
         }
     }

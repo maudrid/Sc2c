@@ -104,6 +104,17 @@ public partial class Main
     }
 
     /// <summary>
+    /// Menu sounds of the client's own screens that belong to no game
+    /// (stage 6c item 7: the main menu, Setup, the join screen, the
+    /// save/load screen, up between games too), played at once.
+    /// </summary>
+    private void HearMenu(IEnumerable<MenuSound> sounds)
+    {
+        foreach (var sound in sounds)
+            _audio?.Hear(AudioNow, new SoundCue(SoundCueKind.Menu, Menu: sound));
+    }
+
+    /// <summary>
     /// The frame's sound (from <c>_Process</c>, after the cues): the screen
     /// shown, as the music sees it (the main menu's, or the player's:
     /// whether a talk's lines are playing, the save screen, the ending's
@@ -186,6 +197,9 @@ public partial class Main
         ["effects"] = a.Log.Effects,
         ["effects_by_channel"] = a.Log.ByChannel.ToList(),
         ["placed_effects"] = a.Log.PlacedEffects,
+        ["menu_sounds"] = new Dictionary<string, int>(a.Log.MenuSounds),
+        ["lander_sounds"] = new Dictionary<string, int>(a.Log.LanderSounds),
+        ["report_clicks"] = a.Log.ReportClicks,
         ["moves"] = a.Log.Moves,
         ["stops"] = a.Log.Stops,
         ["lines"] = a.Log.Lines.TakeLast(80).ToList(),

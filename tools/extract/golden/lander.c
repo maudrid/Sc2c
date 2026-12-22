@@ -18,7 +18,7 @@
  * queue), intersec.c and boxint.c (DrawablesIntersect) and plandata.c (the
  * elements' categories, element_array); AllocElement, FreeElement and InsertPrim are
  * process.c's, copied here because process.c brings the whole battle
- * engine. Drawing, sound and the scan map are stubbed; the clock is a
+ * engine. Drawing and the scan map are stubbed, the sounds recorded; the clock is a
  * counter that SleepThreadUntil moves on, so UQM's timing loops run as if
  * every frame took no time. Frames are real FRAME_DESCs, one row per
  * sheet, so the lander's facing is read as UQM sets it and
@@ -183,7 +183,53 @@ GetFrameParentDrawable (FRAME f)
 STRING GameStrings;   /* read by GAME_STRING: every string is "" */
 static UNICODE no_string[1];
 STRINGPTR GetStringAddress (STRING s) { (void) s; return no_string; }
-STRING SetAbsStringTableIndex (STRING s, COUNT i) { (void) i; return s; }
+
+/* The lander's sounds (stage 6c item 7): PlaySound with LanderSounds' index,
+ * recorded in the order they play. LanderSounds is a bank of our own, each of
+ * its sounds a place in it. */
+#define NUM_LANDER_SOUNDS (LANDER_DESTROYED + 1)
+#define MAX_SOUNDS 256
+static char lander_bank[NUM_LANDER_SOUNDS];
+static int sounds[MAX_SOUNDS], num_sounds;
+
+STRING
+SetAbsStringTableIndex (STRING s, COUNT i)
+{
+	if ((char *) s != lander_bank)
+		return s;
+	if (i >= NUM_LANDER_SOUNDS)
+	{
+		fprintf (stderr, "no lander sound %u\n", (unsigned) i);
+		exit (1);
+	}
+	return (STRING) (lander_bank + i);
+}
+
+void
+PlaySound (SOUND s, SoundPosition pos, ELEMENT *element, BYTE priority)
+{
+	int i = (int) ((char *) s - lander_bank);
+	(void) pos;
+	(void) priority;   /* sounds.c reads none */
+	if (i < 0 || i >= NUM_LANDER_SOUNDS || element != NULL || num_sounds >= MAX_SOUNDS)
+	{
+		fprintf (stderr, "a sound that isn't the lander's, or too many\n");
+		exit (1);
+	}
+	sounds[num_sounds++] = i;
+}
+
+/* The sounds played since the last call, as a list. */
+static void
+sounds_out (void)
+{
+	int i;
+	printf ("[");
+	for (i = 0; i < num_sounds; ++i)
+		printf ("%s%d", i ? ", " : "", sounds[i]);
+	printf ("]");
+	num_sounds = 0;
+}
 
 /* A frame's mask: 1 where it can touch, as TFB_DrawCanvas_Intersect
  * decides it (the images program's "mask" mode). */
@@ -708,6 +754,8 @@ record_frame (void)
 					(int) radar_len, radar_draws);
 			planet_len = radar_len = 0;
 		}
+		printf (", ");
+		sounds_out ();   /* last, after the drawing where that's recorded */
 		printf ("]");
 		num_taken = 0;
 	}
@@ -934,6 +982,8 @@ kill_crew (int first, int crew, int shields, int count, int period)
 	DWORD before;
 	for (i = 0; i < SHEET_MISC; ++i)
 		LanderFrame[i] = MAKE_FRAME (i, 0);
+	LanderSounds = (SOUND) lander_bank;
+	num_sounds = 0;
 	SET_GAME_STATE (LANDER_SHIELDS, shields);
 	crew_left = crew;
 	damage_index = 0;
@@ -947,9 +997,12 @@ kill_crew (int first, int crew, int shields, int count, int period)
 	record_sleeps = 0;
 	printf ("%s{\"crew\": %d, \"shields\": %d, \"count\": %d, "
 			"\"period\": %d, \"lived\": %d, \"crew_left\": %d, "
-			"\"damage_index\": %d, \"deaths\": [%s], \"seed_same\": %d}",
+			"\"damage_index\": %d, \"deaths\": [%s], \"seed_same\": %d, "
+			"\"sounds\": ",
 			first ? "" : ",\n", crew, shields, count, period, lived,
 			crew_left, damage_index, sleeps_out, peek_seed () == before);
+	sounds_out ();
+	printf ("}");
 }
 
 /* ---- A landing ---- */
@@ -997,6 +1050,8 @@ land (const char *name, DWORD seed, int upgrades, int tectonics, int weather,
 	TFB_SeedRandom (seed);   /* GeneratePlanetSide's draws come first */
 	put_nodes ();
 	num_taken = 0;
+	num_sounds = 0;
+	LanderSounds = (SOUND) lander_bank;
 	now = 0;
 	phase = 'L';
 	frames_out = 0;
@@ -1010,6 +1065,11 @@ land (const char *name, DWORD seed, int upgrades, int tectonics, int weather,
 	planet_len = radar_len = 0;
 	InitLander (0);   /* PickPlanetSide's, before DispatchLander */
 	PlanetSide (pt);
+	if (num_sounds)
+	{
+		fprintf (stderr, "%s: a sound after the last frame\n", name);
+		exit (1);
+	}
 	printf ("\n], \"crew_left\": %d, \"ship_crew\": %d, \"landers\": %d, "
 			"\"element_amounts\": [", crew_left, (int) GLOBAL_SIS (CrewEnlisted),
 			(int) GLOBAL_SIS (NumLanders));

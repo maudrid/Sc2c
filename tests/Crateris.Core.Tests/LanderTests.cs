@@ -77,7 +77,7 @@ public class LanderTests
     /// <summary>
     /// Replays a recorded landing frame by frame: the lander, the moving
     /// elements, the nodes left, the lander's hold and mineral text, the
-    /// nodes taken; then what the ship got back.
+    /// nodes taken, the sounds played; then what the ship got back.
     /// </summary>
     private static void Replay(JsonElement landing, Content.ContactShapes? shapes)
     {
@@ -140,7 +140,10 @@ public class LanderTests
             string got = $"{phase} {lander.X},{lander.Y} facing {lander.Facing} offset {offset} crew {lander.Crew} "
                 + $"seed {surface.Random.Seed} [{string.Join(", ", moving)}] nodes {nodes} "
                 + $"hold {lander.MineralMass} {lander.BioData} [{string.Join(", ", lander.Minerals)}] text {text} "
-                + $"taken [{string.Join(", ", taken)}] damage {lander.DamageIndex} explosion {lander.ExplosionIndex}";
+                + $"taken [{string.Join(", ", taken)}] damage {lander.DamageIndex} explosion {lander.ExplosionIndex} "
+                + $"sounds [{string.Join(", ", surface.Sounds.Select(s => (int)s.Sound))}]";
+            Assert.All(surface.Sounds, s => Assert.Same(lander, s.Lander));
+            surface.ClearSounds();
             var wantMoving = want[7].EnumerateArray().Select(b => $"[{string.Join(", ", b.EnumerateArray())}]");
             var h = want[9].Ints();
             var wt = want[10];
@@ -150,7 +153,8 @@ public class LanderTests
             string expected = $"{want[0].GetString()} {want[1]},{want[2]} facing {want[3]} offset {wantOffset} crew {want[5]} "
                 + $"seed {want[6]} [{string.Join(", ", wantMoving)}] nodes {want[8]} "
                 + $"hold {h[0]} {h[1]} [{string.Join(", ", h.Skip(2))}] text {wantText} "
-                + $"taken [{string.Join(", ", wantTaken)}] damage {want[12]} explosion {want[13]}";
+                + $"taken [{string.Join(", ", wantTaken)}] damage {want[12]} explosion {want[13]} "
+                + $"sounds [{string.Join(", ", want[14].EnumerateArray())}]";   // UQM's PlaySound with LanderSounds (stage 6c item 7)
             Assert.True(expected == got, $"{name}, frame {frame} ({keys}):\n want {expected}\n got  {got}");
             frame++;
         }
@@ -159,6 +163,7 @@ public class LanderTests
             surface.Step(_ => LanderInput.None);
         Assert.Equal(LanderPhase.Gone, lander.Phase);
         Assert.Empty(surface.Landers);
+        Assert.Empty(surface.Sounds);
         // The crew went aboard from the ship and came back with the cargo (AnimateLanderWarmup, PlanetSide).
         Assert.Equal(landing.GetProperty("crew_left").GetInt32(), lander.Crew);
         Assert.Equal(landing.GetProperty("ship_crew").GetInt32(), hold.Crew);

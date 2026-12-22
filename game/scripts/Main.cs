@@ -182,6 +182,7 @@ public partial class Main : Node2D
             Visible = false,
         };
         _reportView.Failed += text => _player?.Notify(text, PlayerSession.ReportSeconds);
+        _reportView.Clicked += () => _player?.Heard.ReportClick();
         AddChild(_reportView);
         _commView = new CommView { Position = systemScreenAt, Visible = false };
         _commView.Paged += (round, lines, page) =>
@@ -1982,10 +1983,16 @@ public partial class Main : Node2D
             return;
         // The communication screen takes UQM's keys first (skipping the
         // lines, playing them again, the summary); the replies' are the session's.
-        if (key is MenuKey ck && _player.Screen == PlayerScreen.Comm && _commView.Press(ck) != CommKeyResult.Replies)
+        if (key is MenuKey ck && _player.Screen == PlayerScreen.Comm)
         {
-            GetViewport().SetInputAsHandled();
-            return;
+            var did = _commView.Press(ck, _player.AtClosingLines || _player.AtStoryClosingLines, out var commSound);
+            if (commSound is { } played)
+                _player.Heard.Menu(played);
+            if (did != CommKeyResult.Replies)
+            {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
         }
         if (key is MenuKey mk)
         {

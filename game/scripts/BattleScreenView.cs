@@ -175,7 +175,8 @@ public partial class BattleScreenView : Node2D
     /// Where a battle's sound is for this player (stage 6c item 6, for a
     /// positional effect): <see cref="BattleView.SoundPlace"/> by this
     /// screen's camera, the view of the frame the cue's place is in; null
-    /// from the centre, or with nothing of that battle drawn.
+    /// for one not placed (straight ahead: <c>EffectMix.Ahead</c>), or with
+    /// nothing of that battle drawn.
     /// </summary>
     public (int X, int Y)? SoundPlace(SoundCue cue)
     {

@@ -61,14 +61,25 @@ public sealed class PlanetsideSurface
     /// The sounds its landers played since the world last took them
     /// (<see cref="ClearSounds"/>), in order: each UQM's
     /// <c>PlaySound (SetAbsSoundIndex (LanderSounds, ...))</c>, which plays
-    /// at once and from the centre, with the lander whose it is. The wire
-    /// carries them to that lander's player (stage 6c item 4); the call
-    /// sites are stage 6c item 7's, with the lander recorder's sounds.
+    /// at once and not placed, with the lander whose it is: its own,
+    /// the hazards' round it, a creature's it touches or its bolts hit, and
+    /// a canned creature's whose bolt canned it (stage 6c item 7, as the
+    /// lander recorder has UQM's). The wire carries them to that lander's
+    /// player (stage 6c item 4).
     /// </summary>
     public IReadOnlyList<(Lander Lander, LanderSound Sound)> Sounds => _sounds;
 
-    /// <summary>A lander's sound played (PlaySound with LanderSounds' <paramref name="sound"/>).</summary>
-    internal void PlaySound(Lander lander, LanderSound sound) => _sounds.Add((lander, sound));
+    /// <summary>
+    /// A lander's sound played (PlaySound with LanderSounds' <paramref name="sound"/>):
+    /// none for a lander given up (the call that ends a lost lander's wait
+    /// draws and moves nothing in UQM, so a quake still going round it is
+    /// silent then; here the surface goes on for the others).
+    /// </summary>
+    internal void PlaySound(Lander lander, LanderSound sound)
+    {
+        if (lander.Phase != LanderPhase.Gone || lander.FrameDrawn)
+            _sounds.Add((lander, sound));
+    }
 
     /// <summary>The sounds taken (<see cref="Sounds"/> empty again).</summary>
     internal void ClearSounds() => _sounds.Clear();
@@ -236,6 +247,8 @@ public sealed class PlanetsideSurface
             throw new InvalidOperationException("that ship's lander is already here");
         var lander = new Lander(this, hold, siteX, siteY);
         _landers.Add(lander);
+        // AnimateLanderWarmup's end, before the launch: heard with the first frame's, the warm-up taking none here.
+        PlaySound(lander, LanderSound.Departs);
         return lander;
     }
 
@@ -376,7 +389,10 @@ public sealed class PlanetsideSurface
     {
         uint r = Random.Next();
         if (((r >> 16) & 0xFF) < Hazards.Fire)
+        {
             AddGroundDisaster(SurfaceElementKind.Lava, lander);
+            PlaySound(lander, LanderSound.LavaspotDisaster);   // whether there was room for it or not
+        }
         if (((r >> 8) & 0xFF) < Hazards.Tectonics)
             AddGroundDisaster(SurfaceElementKind.Quake, lander);
         if ((r & 0xFF) < Hazards.Weather)
@@ -450,6 +466,7 @@ public sealed class PlanetsideSurface
         };
         Add(bolt);
         SetPrimColor(bolt, White);
+        PlaySound(lander, LanderSound.LightningDisaster);
         return bolt;
     }
 
@@ -567,6 +584,7 @@ public sealed class PlanetsideSurface
                 {
                     e.Velocity.Zero();
                     e.Frame = 0;
+                    PlaySound(e.HitBy!, LanderSound.LifeformCanned);
                 }
             }
             else
@@ -587,7 +605,11 @@ public sealed class PlanetsideSurface
             return;
         }
         if (e.Kind == SurfaceElementKind.Quake)
+        {
             SetPrimColor(e, White);   // its shade, always white in RGB
+            if (frameIndex == 13)
+                PlaySound(e.Owner!, LanderSound.EarthquakeDisaster);
+        }
         if (e.Kind == SurfaceElementKind.Lava && frameIndex == 5 && Random.Next() % 100 < 90)
             SpreadLava(e);
         if (e.Hazard)
@@ -826,7 +848,10 @@ public sealed class PlanetsideSurface
                         // A live creature: it may hurt the crew, by its danger.
                         var kind = _lifeforms![e.MassPoints & ~SurfaceElement.Aware];
                         if (Random.Next() % 128 < kind.DangerChance)
+                        {
+                            PlaySound(lander, LanderSound.BiologicalDisaster);
                             lander.Hurt(LanderDisaster.Biological);
+                        }
                         continue;
                     }
                     // A deposit, or a canned creature's bio value.
@@ -845,7 +870,7 @@ public sealed class PlanetsideSurface
                     if (e.Kind == SurfaceElementKind.Creature
                             && _lifeforms![e.MassPoints & ~SurfaceElement.Aware].BioValue is var value and > 0)
                     {
-                        Stun(e, value, bolt);
+                        Stun(e, value, bolt, lander);
                         break;
                     }
                     retrieved = 0;          // nothing picked up: the node is gone
@@ -873,7 +898,7 @@ public sealed class PlanetsideSurface
     /// a moving one hit but still standing is knocked the bolt's way and
     /// notices. Either way it flashes white. One already canned is left.
     /// </summary>
-    private void Stun(SurfaceElement e, int value, SurfaceElement bolt)
+    private void Stun(SurfaceElement e, int value, SurfaceElement bolt, Lander lander)
     {
         if (e.HitPoints == 0)
             return;
@@ -893,5 +918,7 @@ public sealed class PlanetsideSurface
         }
         e.Flash = 0;
         SetPrimColor(e, White);
+        e.HitBy = lander;
+        PlaySound(lander, LanderSound.Hits);
     }
 }

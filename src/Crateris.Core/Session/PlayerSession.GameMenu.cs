@@ -136,8 +136,11 @@ public sealed partial class PlayerSession
         }
         if (SaveScreenUp || repeat && key is MenuKey.Select or MenuKey.Cancel)
             return;
+        Sound(MenuPair.Menu.Of(key));   // GameOptions'
         var item = menu.Selected;
         var outcome = menu.Press(key);
+        if (outcome == GameMenuOutcome.HostOnly)
+            Sound(MenuSound.Failure);
         GameMenuMessage = outcome switch
         {
             GameMenuOutcome.HostOnly => item == GameMenuItem.Save ? "Only the host saves the game." : "Only the host loads a game.",
@@ -187,6 +190,7 @@ public sealed partial class PlayerSession
     {
         if (repeat && key is MenuKey.Select or MenuKey.Cancel)
             return;
+        Sound(MenuPair.Confirm.Of(key));   // DoConfirmExit plays its own: either answer selected, the other lit
         switch (box.Press(key))
         {
             case QuitOutcome.Yes:

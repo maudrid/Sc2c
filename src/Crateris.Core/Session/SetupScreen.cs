@@ -275,6 +275,18 @@ public sealed class SetupScreen
     }
 
     /// <summary>
+    /// The menu sounds in force (stage 6c item 7): DoSetupMenu's on the
+    /// lines, select alone while a text entry is typed in
+    /// (OnTextEntryEvent), none under a popup or while a slot waits for its key.
+    /// </summary>
+    public MenuPair SoundPair => State switch
+    {
+        SetupState.Lines => MenuPair.Menu,
+        SetupState.Editing => MenuPair.SelectOnly,
+        _ => MenuPair.None,
+    };
+
+    /// <summary>
     /// A key (UQM's menu keys and the text entry's, as <see cref="TextKey"/>;
     /// null for none) and the characters typed with it (only a text entry
     /// being typed in takes them). While a slot waits for its key, nothing

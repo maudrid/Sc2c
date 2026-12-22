@@ -44,7 +44,7 @@ public enum MenuKeys
     Next = 1 << 17,
 }
 
-/// <summary>The menu sounds (sounds.h's MENU_SOUND_EFFECT): what a menu screen plays (stage 6c sounds them).</summary>
+/// <summary>The menu sounds (sounds.h's MENU_SOUND_EFFECT): what a menu screen plays (stage 6c item 7 sounds them: <see cref="MenuPair"/>).</summary>
 public enum MenuSound { Move, Success, Failure, Invoked }
 
 /// <summary>
@@ -120,7 +120,7 @@ public sealed class MenuInput
     private long _minAccel, _maxAccel, _stepAccel;
     private bool _gestaltKeys;
     private readonly Queue<char> _chars = new();
-    private MenuKeys _sound0, _sound1;
+    private MenuPair _sounds;
 
     /// <summary>A key bound to <paramref name="bound"/> goes down (a first press, not the system's repeat).</summary>
     public void KeyDown(MenuKeys bound)
@@ -317,31 +317,9 @@ public sealed class MenuInput
     /// <summary>SetMenuSounds: the keys that sound "move" (<paramref name="move"/>) and "success" (<paramref name="success"/>) as they pulse.</summary>
     public void SetMenuSounds(MenuKeys move, MenuKeys success)
     {
-        _sound0 = move;
-        _sound1 = success;
+        _sounds = new MenuPair(move, success);
     }
 
-    /// <summary>
-    /// DoInput's sound for the frame's pulsing keys (after <see cref="Update"/>):
-    /// "success" if one of the success keys pulses, else "move" if one of
-    /// the move keys does, else none. The keys sound as MenuKeysToSoundFlags
-    /// groups them (Backspace as Delete; zoom, search and next none).
-    /// </summary>
-    public MenuSound? FrameSound()
-    {
-        var pulsed = SoundKeys(Pulsed);
-        if ((pulsed & (SoundKeys(_sound0) | SoundKeys(_sound1))) == 0)
-            return null;
-        return (pulsed & SoundKeys(_sound1)) != 0 ? MenuSound.Success : MenuSound.Move;
-    }
-
-    // MENU_SOUND_FLAGS: the keys that have a sound flag.
-    private static MenuKeys SoundKeys(MenuKeys keys)
-    {
-        keys &= MenuKeys.Up | MenuKeys.Down | MenuKeys.Left | MenuKeys.Right | MenuKeys.Select | MenuKeys.Cancel
-            | MenuKeys.Special | MenuKeys.PageUp | MenuKeys.PageDown | MenuKeys.Delete | MenuKeys.Backspace;
-        if ((keys & MenuKeys.Backspace) != 0)
-            keys = (keys & ~MenuKeys.Backspace) | MenuKeys.Delete;   // MENU_SOUND_DELETE for both
-        return keys;
-    }
+    /// <summary>DoInput's sound for the frame's pulsing keys (after <see cref="Update"/>), by the pair set (<see cref="MenuPair.Of(MenuKeys)"/>).</summary>
+    public MenuSound? FrameSound() => _sounds.Of(Pulsed);
 }

@@ -194,6 +194,8 @@ public sealed partial class PlayerSession
         {
             _mapState = MapState(me);
             var step = map.Frame(_mapState);
+            foreach (var sound in map.Sounds)
+                Sound(sound);
             if ((step & StarMapStep.AutopilotSet) != 0 && map.Screen.Autopilot is { } at)
                 SetAutopilot(at.X, at.Y);
             if ((step & StarMapStep.Closed) != 0)

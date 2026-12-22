@@ -301,6 +301,7 @@ public partial class Main
         var setup = menu.Setup!;
         var before = setup.State;
         var did = bind is not null ? menu.BindSetup(bind) : menu.PressSetup(key, typed);
+        HearMenu(menu.TakeSounds());
         if (did == SetupPress.Leave)
             SetupLeft(menu, setup);
         else if (did == SetupPress.Changed && (setup.State != SetupState.Editing || before != SetupState.Editing))

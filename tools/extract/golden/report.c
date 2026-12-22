@@ -48,7 +48,8 @@
  *     the last key), as a wait for a key that doesn't come never ends.
  *
  * Output: one JSON object: {"end_string": the end-of-page string's
- * GAME_STRING index, "calls": [[time, call], ...], "restored": the time
+ * GAME_STRING index, "calls": [[time, call], ...], "clicks": the calls
+ * drawn when each PlaySound (ReadOutSounds) came, "restored": the time
  * DoDiscoveryReport put the screen back (its saved frame drawn), or -1,
  * "released": the time its last WaitForNoInput saw no key, or -1 (both
  * -1 if the recording stopped first)}, each
@@ -80,7 +81,8 @@ STRING GameStrings;
 SOLARSYS_STATE *pSolarSysState;
 static SOLARSYS_STATE solar_sys;
 volatile int QuitPosted;
-SOUND MenuSounds;
+static char menu_bank[4];   /* sounds.menu, a sound of ours a byte */
+SOUND MenuSounds = (SOUND) menu_bank;
 #ifdef DEBUG
 BOOLEAN disableInteractivity;
 #endif
@@ -148,6 +150,7 @@ FlushInput (void)
 
 static char out[1 << 24];
 static size_t out_len;
+static int calls_n;
 static char line_buf[4096];
 
 static void
@@ -159,6 +162,7 @@ emit (const char *s)
 		fprintf (stderr, "report: too much output\n");
 		exit (3);
 	}
+	++calls_n;
 	out_len += snprintf (out + out_len, sizeof out - out_len, "%s[%lu, %s]", out_len ? ", " : "",
 			(unsigned long) now, s);
 }
@@ -188,7 +192,25 @@ FRAME SetContextFontEffect (FRAME f) { FRAME old = cur->effect; cur->effect = f;
 FRAME SetContextFGFrame (FRAME f) { return f; }
 void BatchGraphics (void) {}
 void UnbatchGraphics (void) {}
-void PlaySound (SOUND s, SoundPosition p, ELEMENT *e, BYTE pri) { (void) s; (void) p; (void) e; (void) pri; }
+
+/* The report's clicks (stage 6c item 7): each the calls drawn when it plays. */
+static int calls_n, clicks_n;
+static char clicks[1 << 18];
+static size_t clicks_len;
+
+void
+PlaySound (SOUND s, SoundPosition p, ELEMENT *e, BYTE pri)
+{
+	(void) p;
+	(void) pri;
+	if (s != MenuSounds || e != NULL || clicks_len + 32 >= sizeof clicks)
+	{
+		fprintf (stderr, "report: a sound that isn't MenuSounds' first, or too many\n");
+		exit (3);
+	}
+	clicks_len += snprintf (clicks + clicks_len, sizeof clicks - clicks_len, "%s%d", clicks_n++ ? ", " : "", calls_n);
+}
+
 SoundPosition NotPositional (void) { SoundPosition p; memset (&p, 0, sizeof p); return p; }
 
 BOOLEAN
@@ -455,8 +477,8 @@ static long released = -1;
 static void
 finish (void)
 {
-	printf ("{\"end_string\": %d, \"calls\": [%s], \"restored\": %d, \"released\": %ld}\n", END_STRING_INDEX, out,
-			restored, released);
+	printf ("{\"end_string\": %d, \"calls\": [%s], \"clicks\": [%s], \"restored\": %d, \"released\": %ld}\n",
+			END_STRING_INDEX, out, clicks, restored, released);
 }
 
 static size_t

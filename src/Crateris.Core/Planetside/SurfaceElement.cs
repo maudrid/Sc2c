@@ -177,6 +177,9 @@ public sealed class SurfaceElement
     /// <summary>The lander that took it (or whose bolt did), when <see cref="Disappearing"/>.</summary>
     internal Lander? TakenBy { get; set; }
 
+    /// <summary>The lander whose bolt last hit a creature: the one that hears it canned as its flash ends (LIFEFORM_CANNED).</summary>
+    internal Lander? HitBy { get; set; }
+
     /// <summary>
     /// How it was drawn this frame (UQM draws after everything moves and
     /// before anything touches): its sheet and frame then, and the colour it

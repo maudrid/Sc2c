@@ -271,6 +271,7 @@ public sealed class Lander
         {
             Phase = LanderPhase.TakingOff;
             _phaseFrame = 0;
+            Play(LanderSound.Returns);
         }
         else if (Phase == LanderPhase.Ground && Crew == 0 && DamageIndex == 0)
         {
@@ -292,6 +293,7 @@ public sealed class Lander
                     TurnWait = 0x22,   // MAKE_BYTE (2, 2): a new frame every 3
                     LifeSpan = ExplosionLife * 3, Sheet = SurfaceSheet.Lander, Frame = ExplosionFrame,
                 });
+                Play(LanderSound.Destroyed);
                 ExplosionIndex++;
             }
         }
@@ -361,9 +363,13 @@ public sealed class Lander
         {
             ShieldHit = false;
             Crew--;
+            Play(LanderSound.Injured);
         }
         DamageIndex = DamageCycle;
     }
+
+    // A sound of the lander's (PlaySound with LanderSounds), its player's to hear (co-op rule 14).
+    private void Play(LanderSound sound) => _surface.PlaySound(this, sound);
 
     // KillLanderCrewSeq's run (gensol.c's Fwiffo): how many to lose, the
     // ticks between them, how many are lost, the frames since it began, and
@@ -462,6 +468,7 @@ public sealed class Lander
         ShieldHit = false;
         Crew--;
         DamageIndex = DamageCycle;
+        Play(LanderSound.Injured);
     }
 
     /// <summary>For tests of rules UQM has no recording for: puts the lander at a place.</summary>
@@ -478,7 +485,11 @@ public sealed class Lander
     internal bool PickUpBioData(int amount)
     {
         if (BioData >= ShipHold.MaxScrounged)
+        {
+            Play(LanderSound.Full);
             return false;
+        }
+        Play(LanderSound.Pickup);   // FillLanderHold
         BioData += Math.Min(amount, ShipHold.MaxScrounged - BioData);
         return true;
     }
@@ -564,6 +575,7 @@ public sealed class Lander
         bolt.Velocity.SetComponents((short)(UqmMath.Cosine(angle, Velocity.WorldToVelocity(BoltSpeed)) + wdx),
             (short)(UqmMath.Sine(angle, Velocity.WorldToVelocity(BoltSpeed)) + wdy));
         _surface.AddFirst(bolt);
+        Play(LanderSound.Shoots);
     }
 
     // ScrollPlanetSide: the lander moves, stopping at a pole (where its
@@ -600,7 +612,11 @@ public sealed class Lander
     internal bool PickUpMinerals(SurfaceElement deposit, int amount, int dx, int dy)
     {
         if (MineralMass >= MineralCapacity)
+        {
+            Play(LanderSound.Full);
             return false;
+        }
+        Play(LanderSound.Pickup);   // FillLanderHold
         amount = Math.Min(amount, MineralCapacity - MineralMass);
         MineralMass += amount;
         _minerals[deposit.Category] += amount;

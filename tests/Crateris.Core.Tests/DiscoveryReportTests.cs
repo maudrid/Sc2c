@@ -103,7 +103,7 @@ public class DiscoveryReportTests
         return (keys, stop);
     }
 
-    private sealed record Result(List<string> Calls, long Restored, long Done);
+    private sealed record Result(List<string> Calls, IReadOnlyList<int> Clicks, long Restored, long Done);
 
     /// <summary>
     /// The port's report from <paramref name="start"/>, run a frame (a
@@ -130,7 +130,7 @@ public class DiscoveryReportTests
             if (report.Done || now >= end)
                 break;
         }
-        return new Result(calls, report.Restored ? report.RestoredAt - start : -1, report.Done ? report.DoneAt - start : -1);
+        return new Result(calls, report.Clicks, report.Restored ? report.RestoredAt - start : -1, report.Done ? report.DoneAt - start : -1);
     }
 
     private static void Same(JsonElement sc, Texts texts, Result got, string where)
@@ -139,6 +139,7 @@ public class DiscoveryReportTests
         for (int i = 0; i < Math.Max(want.Count, got.Calls.Count); ++i)
             Assert.True(i < want.Count && i < got.Calls.Count && want[i] == got.Calls[i],
                 $"{where}, call {i}:\n UQM  {(i < want.Count ? want[i] : "(none)")}\n port {(i < got.Calls.Count ? got.Calls[i] : "(none)")}");
+        Assert.Equal(sc.GetProperty("clicks").Ints(), got.Clicks);   // PlaySound (ReadOutSounds), stage 6c item 7
         Assert.Equal(sc.GetProperty("restored").GetInt64(), got.Restored);
         Assert.Equal(sc.GetProperty("released").GetInt64(), got.Done);
     }

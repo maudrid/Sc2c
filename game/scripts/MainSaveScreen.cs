@@ -177,6 +177,7 @@ public partial class Main
         if (_saveScreen is not { } screen || _loadPending)
             return;
         var r = screen.Press(key, typed);
+        HearMenu(screen.Screen.Sounds);
         if (r == SaveScreenResult.Save)
         {
             var (pick, name) = screen.Screen.Pending;

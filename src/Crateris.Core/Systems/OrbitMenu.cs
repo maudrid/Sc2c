@@ -145,6 +145,15 @@ public sealed class OrbitMenu : ShipMenu
     public DispatchRefusal LastRefusal { get; private set; }
 
     /// <summary>
+    /// The menu sounds in force (stage 6c item 7): select alone while a
+    /// landing site is picked (scan.c's PickPlanetSide), none for the key
+    /// that cuts a scan's sweep short (WaitForAnyButtonUntil), else as any
+    /// ship menu's.
+    /// </summary>
+    public override Session.MenuPair SoundPair =>
+        Picking ? Session.MenuPair.SelectOnly : Scan.Sweeping ? Session.MenuPair.None : base.SoundPair;
+
+    /// <summary>
     /// One key press. <paramref name="taken"/> gives the host's current
     /// taken-node mask for a scan type of this world; it's read when a scan
     /// starts. <paramref name="kit"/> gives the ship's fuel, landers and

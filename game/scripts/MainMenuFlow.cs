@@ -250,6 +250,7 @@ public partial class Main
         var join = menu.Join!;
         var before = join.State;
         var did = menu.PressJoin(key, typed);
+        HearMenu(menu.TakeSounds());
         switch (did)
         {
             case JoinPress.Connect:
@@ -363,6 +364,7 @@ public partial class Main
     {
         var before = (menu.Phase, menu.Box, menu.Selected);
         var did = menu.Press(key);
+        HearMenu(menu.TakeSounds());
         if (did == MainMenuPress.None)
             return;
         if (before.Phase == MainMenuPhase.Title)

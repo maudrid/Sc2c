@@ -147,6 +147,13 @@ public sealed class PlayerStarMap
     }
 
     /// <summary>
+    /// The menu sounds the last frame played, in order (stage 6c item 7:
+    /// <see cref="StarMapScreen.Sounds"/>); none while the spheres walk,
+    /// whose keys only cut it short (AnyButtonPress).
+    /// </summary>
+    public IReadOnlyList<MenuSound> Sounds { get; private set; } = Array.Empty<MenuSound>();
+
+    /// <summary>
     /// A frame of the open map (the clock <see cref="StarMapClock.FrameTicks"/>
     /// on), the world as it is now: during the walk its next redraw, any
     /// key held or pressed cutting it short (AnyButtonPress), and at its end
@@ -157,6 +164,7 @@ public sealed class PlayerStarMap
     /// </summary>
     public StarMapStep Frame(StarMapState state)
     {
+        Sounds = Array.Empty<MenuSound>();
         if (!IsOpen)
             return StarMapStep.None;
         long now = Clock.Tick();
@@ -176,6 +184,7 @@ public sealed class PlayerStarMap
             return StarMapStep.None;
         }
         var step = Screen.Step(now);
+        Sounds = Screen.Sounds.ToArray();
         Paint(Screen.Draws);
         return step;
     }

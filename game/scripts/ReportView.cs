@@ -47,6 +47,11 @@ public partial class ReportView : Node2D
     /// <summary>A report couldn't be drawn: its text, to show another way.</summary>
     public event Action<string>? Failed;
 
+    /// <summary>The report typed a letter: its click (stage 6c item 7: <see cref="DiscoveryReport.Clicks"/>), once each.</summary>
+    public event Action? Clicked;
+
+    private int _clicked;
+
     public ReportView() => TextureFilter = TextureFilterEnum.Nearest;
 
     /// <summary>The client's clock, in UQM's ticks (ONE_SECOND 840).</summary>
@@ -94,6 +99,7 @@ public partial class ReportView : Node2D
             }, new Dictionary<string, int> { [DiscoveryReport.Font] = _font!.Leading });
             _report = new DiscoveryReport(canvas, text, _endPage, Now);
             _raster = new ScreenRaster(Frame, _ => _font!);
+            _clicked = 0;
             _changed = true;
         }
         catch (Exception e)
@@ -138,6 +144,8 @@ public partial class ReportView : Node2D
                 _raster.Paint(call);
             if (drawn.Count > 0)
                 _changed = true;
+            for (; _clicked < _report.Clicks.Count; ++_clicked)
+                Clicked?.Invoke();
         }
         catch (Exception e)
         {

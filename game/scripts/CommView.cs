@@ -161,13 +161,18 @@ public partial class CommView : Node2D
     /// A key in the talk (UQM's: skip, replay, summary);
     /// <see cref="CommKeyResult.Replies"/> if the replies' (the session's).
     /// Watching a story talk, the replier pages it: the keys do nothing.
+    /// <paramref name="sound"/> is the menu sound the key plays here (stage
+    /// 6c item 7: <see cref="CommScreen.SoundOf"/>, at the
+    /// <paramref name="closing"/> lines or not), null for none.
     /// </summary>
-    public CommKeyResult Press(MenuKey key)
+    public CommKeyResult Press(MenuKey key, bool closing, out MenuSound? sound)
     {
+        sound = null;
         if (_screen is null)
             return CommKeyResult.Replies;
         if (_watching)
             return CommKeyResult.Used;
+        sound = _screen.SoundOf(key, closing);
         var result = _screen.Press(key, out var paged);
         // Sent in any talk: the host keeps it only in a story talk (whether this is one comes with
         // the snapshot, which can be a moment behind the talk).

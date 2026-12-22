@@ -76,6 +76,8 @@ public sealed class DiscoveryReport
     private readonly IEnumerator<long> _run;
     private readonly List<(long At, UqmDraw Call)> _drawn = new();
     private readonly AnyButton _input = new();
+    private int _calls;   // drawn before this step, less what the canvas held at its start
+    private readonly List<int> _clicks = new();
     private long _clock, _wake;
     private bool _finished;
     private bool _result;    // the last wait's
@@ -135,10 +137,12 @@ public sealed class DiscoveryReport
         while (!_finished && _wake <= now)
         {
             int from = _canvas.Drawn.Count;
+            _calls -= from;
             long at = _clock;
             bool more = _run.MoveNext();
             for (int i = from; i < _canvas.Drawn.Count; ++i)
                 _drawn.Add((at, _canvas.Drawn[i]));
+            _calls += _canvas.Drawn.Count;
             _canvas.Drawn.RemoveRange(from, _canvas.Drawn.Count - from);
             if (!more)
             {
@@ -150,6 +154,14 @@ public sealed class DiscoveryReport
         }
         return new List<(long, UqmDraw)>(_drawn);
     }
+
+    /// <summary>
+    /// The report's clicks so far (PlaySound (ReadOutSounds): MenuSounds'
+    /// first), one for each letter typed (not those drawn at once after a
+    /// key): each the number of calls drawn when it played, the letter's
+    /// own the last of them.
+    /// </summary>
+    public IReadOnlyList<int> Clicks => _clicks;
 
     private static (int[] Chars, int[] At) CodePoints(string s)
     {
@@ -337,6 +349,7 @@ public sealed class DiscoveryReport
                         _canvas.Text(baselineX, baselineY, TextAlign.Left, TextFrom(pStr), 1);
                         if (sleepy)
                         {
+                            _clicks.Add(_calls + _canvas.Drawn.Count);
                             if (c == ',')
                                 timeOut += OneSecond / 4;
                             if (c == '.' || c == '!' || c == '?')

@@ -15,6 +15,7 @@
 using System.Text;
 using Crateris.Core.Comm;
 using Crateris.Core.Data;
+using Crateris.Core.Session;
 using Crateris.Core.Systems;
 
 namespace Crateris.Presentation;
@@ -187,6 +188,7 @@ public sealed class CommScreen
         _pages = _lines.SelectMany((l, i) => CommText.SplitPages(l).Select(p => (p.Page, p.Millis * 840 / 1000,
             speakers is not null && i < speakers.Count && speakers[i].Length > 0 ? speakers[i] : null, i))).ToList();
         _summary = null;
+        _replayed = false;
         Play(now, segue: true);
     }
 
@@ -370,6 +372,21 @@ public sealed class CommScreen
             ? CommKeyResult.Replies : CommKeyResult.Ignored;
     }
 
+    // Whether the lines have been played again once they were over (SelectReplay, whose TalkSegue sets no menu sounds;
+    // DoCommunication sets them again only at the replies).
+    private bool _replayed;
+
+    /// <summary>
+    /// The menu sound of a key the screen has (stage 6c item 7), as it is
+    /// before the key does anything: DoCommunication's pair (up and down,
+    /// and select) over the summary, and with the lines over at the
+    /// <paramref name="closing"/> ones (DoLastReplay), but not once they've
+    /// been played again there; none while the lines play (TalkSegue's
+    /// NONE). At the replies the session sounds the replies' keys.
+    /// </summary>
+    public MenuSound? SoundOf(MenuKey key, bool closing) =>
+        _talking || closing && _replayed || !closing && _summary is null ? null : MenuPair.Vertical.Of(key);
+
     /// <summary>
     /// What a key does to the lines now: while they play, Cancel skips and
     /// Left plays them again (UQM's Right, a page on, isn't ported: row
@@ -407,6 +424,7 @@ public sealed class CommScreen
                 break;
             case TalkPage.Replay when _pages.Count > 0:
                 _summary = null;
+                _replayed |= !_talking;
                 Play(_now);
                 break;
             case TalkPage.Summary:

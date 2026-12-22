@@ -612,6 +612,20 @@ public sealed record StarbaseView(StarbaseScreen Screen, byte State, byte Outfit
     public bool CrewMode => YardMode == YardMode.Crew;
 
     /// <summary>
+    /// The menu sounds in force on the screen (stage 6c item 7): while fuel
+    /// is bought or sold DoOutfit's, while a ship's crew is changed
+    /// DMS_SetMode's, none on the commander's talk (the communication
+    /// screen's own), else arrows and select.
+    /// </summary>
+    public Session.MenuPair SoundPair => Screen switch
+    {
+        StarbaseScreen.Talk => Session.MenuPair.None,
+        StarbaseScreen.Outfit when OutfitState == OutfitMenu.DoFuel => Session.MenuPair.Fuel,
+        StarbaseScreen.Shipyard when CrewMode => Session.MenuPair.Crew,
+        _ => Session.MenuPair.Menu,
+    };
+
+    /// <summary>
     /// The race whose ship is lit in the shipyard's list to build
     /// (<see cref="YardMode.Build"/>: the host's own screen, as guests never
     /// build), or null (otherwise, or past the list's end). Encoded since

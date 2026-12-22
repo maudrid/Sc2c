@@ -75,6 +75,8 @@ public interface IEffectBanks
 /// the element as it moves (UpdateSoundPositions, the port's by the element's
 /// number in the snapshots) and staying where it last was while the element
 /// isn't there (RemoveSoundsForObject: gone, or not in the player's view).
+/// The player's lander's sounds and their report's clicks go on the game's
+/// channels too, not placed; their menu sounds on the menus' own (stage 6c item 7).
 /// Everything played is told to the output (if any) and the
 /// <see cref="Log"/>. Each frame: <see cref="Hear"/> the cues taken, then
 /// <see cref="Frame"/>.
@@ -119,7 +121,9 @@ public sealed class ClientAudio
     /// window's centre as the player's view places it, if positional
     /// effects are on and it has one); a stop, or the battle's end, every
     /// effect stopped (StopSound); a ditty and the battle's end told to the
-    /// music. A lander's sound waits for stage 6c item 7.
+    /// music; the lander's sounds and the report's clicks as any game sound
+    /// that isn't placed (PlaySound, NotPositional), a menu sound on the
+    /// menus' channel, in place of the one playing there (PlayMenuSound).
     /// </summary>
     public void Hear(long now, SoundCue cue, (int X, int Y)? place = null)
     {
@@ -127,7 +131,7 @@ public sealed class ClientAudio
         switch (cue.Kind)
         {
             case SoundCueKind.Sound:
-                PlayBattleSound(now, cue, place);
+                PlaySound(now, cue.Sound.Sound, cue.Sound.Placed ? cue.Sound.Element : 0, place);
                 break;
             case SoundCueKind.Stop:
                 StopEffects();
@@ -140,7 +144,15 @@ public sealed class ClientAudio
                 Music.Hear(now, cue);
                 break;
             case SoundCueKind.Lander:
-                Log.Note($"lander {cue.Lander} (not played until stage 6c item 7)");
+                if (PlaySound(now, new SoundRef(LanderBank, (int)cue.Lander), 0, null))
+                    Log.LanderSound(cue.Lander);
+                break;
+            case SoundCueKind.ReportClick:
+                if (PlaySound(now, new SoundRef(MenuBank, 0), 0, null))
+                    Log.ReportClick();
+                break;
+            case SoundCueKind.Menu:
+                PlayMenuSound(now, cue.Menu);
                 break;
         }
     }
@@ -185,23 +197,47 @@ public sealed class ClientAudio
 
     // ------------------------------------------------------------ effects
 
-    private void PlayBattleSound(long now, SoundCue cue, (int X, int Y)? place)
+    /// <summary>LANDER_SOUNDS and MENU_SOUNDS (isndres.h): the lander's bank and the menus'.</summary>
+    public const string LanderBank = "sounds.lander", MenuBank = "sounds.menu";
+
+    // PlaySound: on a game channel, placed at an element's place (0: none, not placed) if positional effects are on.
+    private bool PlaySound(long now, SoundRef asked, int element, (int X, int Y)? place)
     {
-        var asked = cue.Sound.Sound;
-        if (_banks.Count(asked.Bank) is not int count || count <= 0)
-        {
-            Log.Note($"no sound {asked}: its bank isn't in the content");
-            return;   // PlaySound (0, ...): nothing
-        }
-        // SetAbsSoundIndex: the index (a COUNT) taken round the bank's count.
-        var sound = new SoundRef(asked.Bank, (ushort)asked.Index % count);
+        if (InBank(asked) is not { } sound)
+            return false;
         int channel = Channels.Play(sound, now, _banks.Ticks(sound));
-        bool positional = Positional && cue.Sound.Placed;
-        _following[channel] = positional ? cue.Sound.Element : 0;
+        bool positional = Positional && element != 0;
+        _following[channel] = positional ? element : 0;
         _placed[channel] = positional ? place : null;
-        var mix = Positional ? EffectMix.Of(place) : EffectMix.Centre;
+        Start(channel, sound, Positional ? EffectMix.Of(place) : EffectMix.Centre, element, positional && place is not null);
+        return true;
+    }
+
+    // PlayMenuSound: on the menus' channel, not placed.
+    private void PlayMenuSound(long now, MenuSound menu)
+    {
+        if (InBank(new SoundRef(MenuBank, (int)menu)) is not { } sound)
+            return;
+        int channel = Channels.PlayMenu(now, _banks.Ticks(sound));
+        _following[channel] = 0;
+        _placed[channel] = null;
+        Start(channel, sound, Positional ? EffectMix.Of(null) : EffectMix.Centre, 0, false);
+        Log.MenuSound(menu);
+    }
+
+    // SetAbsSoundIndex: the index (a COUNT) taken round the bank's count; null for a bank the content hasn't got.
+    private SoundRef? InBank(SoundRef asked)
+    {
+        if (_banks.Count(asked.Bank) is int count && count > 0)
+            return new SoundRef(asked.Bank, (ushort)asked.Index % count);
+        Log.Note($"no sound {asked}: its bank isn't in the content");
+        return null;   // PlaySound (0, ...): nothing
+    }
+
+    private void Start(int channel, SoundRef sound, EffectMix mix, int element, bool placed)
+    {
         _mix[channel] = mix;
-        Log.Effect(channel, sound, mix, cue.Sound.Element, positional && place is not null);
+        Log.Effect(channel, sound, mix, element, placed);
         _output?.PlayEffect(channel, sound, mix);
     }
 
@@ -317,6 +353,15 @@ public sealed class AudioLog
     /// <summary>Each channel's effects played (0 the menus').</summary>
     public int[] ByChannel { get; } = new int[EffectChannels.Count];
 
+    /// <summary>The menu sounds played, by name (stage 6c item 7).</summary>
+    public Dictionary<string, int> MenuSounds { get; } = new();
+
+    /// <summary>The player's lander's sounds played, by name (stage 6c item 7).</summary>
+    public Dictionary<string, int> LanderSounds { get; } = new();
+
+    /// <summary>The lander reports' clicks played (stage 6c item 7).</summary>
+    public int ReportClicks { get; private set; }
+
     /// <summary>The music's cues played, by kind and voice (<c>Music play</c>, <c>Ditty fade</c>).</summary>
     public Dictionary<string, int> MusicCues { get; } = new();
 
@@ -340,6 +385,14 @@ public sealed class AudioLog
             PlacedEffects++;
         Line($"{Now} effect {channel} play {sound}{(element != 0 ? $" at element {element}" : "")} gain {mix.Gain:0.###} pan {mix.Pan:0.###}");
     }
+
+    public void MenuSound(MenuSound sound) =>
+        MenuSounds[sound.ToString()] = MenuSounds.GetValueOrDefault(sound.ToString()) + 1;
+
+    public void LanderSound(Planetside.LanderSound sound) =>
+        LanderSounds[sound.ToString()] = LanderSounds.GetValueOrDefault(sound.ToString()) + 1;
+
+    public void ReportClick() => ReportClicks++;
 
     public void Moved(int channel, EffectMix mix)
     {

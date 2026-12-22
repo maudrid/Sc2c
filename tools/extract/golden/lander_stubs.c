@@ -1,6 +1,6 @@
 /*
  * Attack on Crateris: do-nothing stand-ins for the parts of UQM that
- * lander.c links but doesn't need to move the lander: drawing, sound,
+ * lander.c links but doesn't need to move the lander: drawing, loading sounds,
  * fonts, the scan map, ship queues and the game's resources.
  *
  * Copyright (C) 2026 Attack on Crateris contributors.
@@ -37,7 +37,6 @@ long InitSISContexts () { return 0; }
 long LoadGraphicInstance () { return 0; }
 long LoadSoundInstance () { return 0; }
 long NotPositional () { return 0; }
-long PlaySound () { return 0; }
 long ReleaseDrawable () { return 0; }
 long ReleaseStringTable () { return 0; }
 long RepairBackRect () { return 0; }

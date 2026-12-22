@@ -303,7 +303,7 @@ def record_lander(uqm, exe):
                         "src/libs/math/random.c"], [
         "UQM 0.8.0's own lander, recorded by running lander.c's PlanetSide "
         "(the warm-up, InitPlanetSide's jitter, the landing, DoPlanetSide "
-        "under DoInput, the take-off) with drawing and sound stubbed, a "
+        "under DoInput, the take-off) with drawing stubbed, a "
         "clock that each sleep moves on (so every frame takes no time), "
         "TFB_Random seeded and the input scripted (tools/extract/golden/"
         "lander.c). Code only, no content.",
@@ -319,7 +319,12 @@ def record_lander(uqm, exe):
         "lander, TFB_Random's seed after the frame, the element queue's "
         "[x, y, life_span, playerNr] in order (the lander's bolts), the "
         "nodes left (0), the lander's hold, the mineral text and the nodes "
-        "taken (all empty here; see lander-pickups.json)]. crew_left, ship_crew and "
+        "taken (all empty here; see lander-pickups.json), the flash's and the "
+        "explosion's frames (damage_index, explosion_index), and last the "
+        "sounds played since the frame before (stage 6c item 7: PlaySound "
+        "with LanderSounds, each its place in planets.h's enum: 0 to 3 the "
+        "disasters, 4 LANDER_INJURED, 5 SHOOTS, 6 HITS, 7 LIFEFORM_CANNED, "
+        "8 PICKUP, 9 FULL, 10 DEPARTS, 11 RETURNS, 12 DESTROYED)]. crew_left, ship_crew and "
         "landers: after PlanetSide returns.",
     ])
     data["landings"] = landings
@@ -342,7 +347,7 @@ def record_lander_killcrew(uqm, exe):
         "UQM 0.8.0's KillLanderCrewSeq (lander.c), as GenerateSol_pickupEnergy "
         "calls it when a lander runs into Fwiffo on Pluto (FWIFFO_FRAGS 8, "
         "ONE_SECOND / 20 = 42 ticks apart), recorded by running it on a "
-        "lander with so many crew and LANDER_SHIELDS set, drawing and sound "
+        "lander with so many crew and LANDER_SHIELDS set, drawing "
         "stubbed and a clock that each sleep moves on (tools/extract/golden/"
         "lander.c's killcrew mode). Code only, no content.",
         "runs: crew (crew_left before), shields (LANDER_SHIELDS: 15 every "
@@ -352,7 +357,8 @@ def record_lander_killcrew(uqm, exe):
         "after a DeltaLanderCrew (-1, LANDER_INJURED): [the clock then, "
         "crew_left then, the tick it sleeps to]) and seed_same (TFB_Random's "
         "seed unchanged: LANDER_INJURED's shield bit lies past the four "
-        "shields, so no shield is asked about and nothing is drawn).",
+        "shields, so no shield is asked about and nothing is drawn), and "
+        "sounds (stage 6c item 7: those played, as lander.json's).",
     ])
     data["runs"] = json.loads(out)
     return data
@@ -679,7 +685,7 @@ def record_lander_drawing(uqm, lander_exe, strings_exe, images_exe, package):
                         "src/uqm/planets/lander.c", "src/libs/graphics/frame.c"], [
         "What UQM 0.8.0's own lander draws, frame by frame, recorded as "
         "lander-hazards.json is (and with its masks) with the drawing "
-        "recorded: each frame adds two lists after the explosion, what was "
+        "recorded: each frame adds two lists before the sounds, what was "
         "drawn on the surface view (PlanetContext: ScrollPlanetSide's map, "
         "DrawBatch's display list from its head, the lander, its shadow and "
         "shield, the mineral text) and in the lander's gauges (RadarContext: "
@@ -13555,7 +13561,7 @@ def record_report(uqm, exe, strings_exe, package):
         else:
             keys, got = after_pages(text, keys(text) if callable(keys) else keys)
         scenarios.append({"name": f"{name}/{pattern}", "text": ref, "keys": keys, "calls": got["calls"],
-                          "restored": got["restored"], "released": got["released"]})
+                          "clicks": got["clicks"], "restored": got["restored"], "released": got["released"]})
 
     for table, i in content:
         if table == "text.moonbase":
@@ -13593,7 +13599,9 @@ def record_report(uqm, exe, strings_exe, package):
         "and the entry, the first being 0, as UQM's _GetStringData reads it, "
         "or a literal of ours), the keys (\"d:T\" down at T, \"u:T\" up at "
         "T; \"stop:T\" the recording stopped once the clock passed T, the "
-        "report waiting for a key), the calls as [time, call], when "
+        "report waiting for a key), the calls as [time, call], clicks (stage "
+        "6c item 7: the number of calls drawn when each PlaySound "
+        "(ReadOutSounds) came, a letter typed as its text call before it), when "
         "DoDiscoveryReport put the screen back (restored) and when its "
         "WaitForNoInput saw every key up (released), -1 if not.",
         "A call: [\"s\", resource, frame, x, y] DrawStamp, [\"c\", x, y, width, "

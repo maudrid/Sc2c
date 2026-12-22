@@ -182,6 +182,18 @@ public sealed class JoinScreen
     public bool Connecting => State == JoinState.Connecting;
 
     /// <summary>
+    /// The menu sounds in force (stage 6c item 7), as Setup's
+    /// (<see cref="SetupScreen.SoundPair"/>), whose widgets these are: the
+    /// lines', select alone while one is typed in, none under a popup.
+    /// </summary>
+    public MenuPair SoundPair => State switch
+    {
+        JoinState.Lines => MenuPair.Menu,
+        JoinState.Editing => MenuPair.SelectOnly,
+        _ => MenuPair.None,
+    };
+
+    /// <summary>
     /// A key (UQM's menu keys and the text entry's, as <see cref="TextKey"/>;
     /// null for none) and the characters typed with it (only a text entry
     /// being typed in takes them).

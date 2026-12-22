@@ -115,6 +115,40 @@ public class HazardTests
     }
 
     [ContentFact]
+    public void AHazardsSoundIsTheLandersItCameRound()
+    {
+        // Stage 6c item 7: each start of lava and lightning, and each quake at its height, sounds for the lander it
+        // came round, not for the other: no more than UQM's one lander hears.
+        var surface = new PlanetsideSurface(new TfbRandom(11), shapes: TestContent.Shapes,
+            hazards: new HazardChances(20, 20, 20));
+        var a = SendDown(surface, 50, 200, 150);
+        var b = SendDown(surface, 50, 700, 150);
+        Assert.Equal(new[] { (a, LanderSound.Departs), (b, LanderSound.Departs) }, surface.Sounds);
+        surface.ClearSounds();
+        var seen = new HashSet<SurfaceElement>();
+        var heard = new List<(Lander, LanderSound)>();
+        for (int frame = 0; frame < 200 && a.Crew > 0 && b.Crew > 0; ++frame)
+        {
+            surface.Step(_ => LanderInput.None);
+            var bolts = surface.Elements.Where(e => e.Kind == SurfaceElementKind.Lightning && seen.Add(e)).ToList();
+            foreach (var l in surface.Landers)
+            {
+                int Of(LanderSound s) => surface.Sounds.Count(x => x == (l, s));
+                Assert.Equal(bolts.Count(e => e.Owner == l), Of(LanderSound.LightningDisaster));
+                Assert.InRange(Of(LanderSound.EarthquakeDisaster), 0, surface.Elements.Count(e => e.Kind == SurfaceElementKind.Quake && e.Owner == l));
+                Assert.InRange(Of(LanderSound.LavaspotDisaster), 0, surface.Elements.Count(e => e.Kind == SurfaceElementKind.Lava && e.Owner == l));
+            }
+            heard.AddRange(surface.Sounds);
+            surface.ClearSounds();
+        }
+        foreach (var sound in new[] { LanderSound.EarthquakeDisaster, LanderSound.LightningDisaster, LanderSound.LavaspotDisaster })
+        {
+            Assert.Contains((a, sound), heard);
+            Assert.Contains((b, sound), heard);
+        }
+    }
+
+    [ContentFact]
     public void TwoLandersDrawARollEachAFrame()
     {
         // With every chance 0 the hazards draw nothing but their rolls: one

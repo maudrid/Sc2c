@@ -321,6 +321,36 @@ public sealed class MainMenu
         _t = 0;
     }
 
+    private readonly List<MenuSound> _sounds = new();
+
+    /// <summary>
+    /// The menu sounds played since the last take, in order (stage 6c item
+    /// 7): the menu's pair (restart.c: up, down and select), the New Game
+    /// choice's (the port's box, as any menu's), Setup's and the join
+    /// screen's (<see cref="SetupScreen.SoundPair"/>), and one failure for
+    /// each character their text entries refuse. The title, the popups and
+    /// the host screen have none (WaitForAnyButton; DoPopupWindow's NONE).
+    /// </summary>
+    public IReadOnlyList<MenuSound> TakeSounds()
+    {
+        var taken = _sounds.ToArray();
+        _sounds.Clear();
+        return taken;
+    }
+
+    private void Sound(MenuSound? sound)
+    {
+        if (sound is { } s)
+            _sounds.Add(s);
+    }
+
+    // A text entry's failures for the key just taken (null: no entry was typed in).
+    private void SoundRefusals(TextEntry? entry)
+    {
+        for (int i = 0; i < (entry?.Refusals ?? 0); ++i)
+            _sounds.Add(MenuSound.Failure);
+    }
+
     /// <summary>
     /// A key: a menu key, or null for any other key (only the title takes
     /// one: WaitForAnyButton). Nothing while the screen fades.
@@ -366,6 +396,7 @@ public sealed class MainMenu
                 Close();
                 return MainMenuPress.Closed;
             case MainMenuBox.NewGame:
+                Sound(MenuPair.Menu.Of(k));
                 switch (k)
                 {
                     case MenuKey.Cancel:
@@ -385,6 +416,7 @@ public sealed class MainMenu
                 }
                 return MainMenuPress.None;
         }
+        Sound(MenuPair.Vertical.Of(k));   // RestartMenu's: left and right have none
         switch (k)
         {
             case MenuKey.Up:
@@ -462,7 +494,10 @@ public sealed class MainMenu
     {
         if (Phase != MainMenuPhase.Menu || Box != MainMenuBox.Join || Join is not { } join)
             return JoinPress.None;
+        Sound(join.SoundPair.Of(key));   // DoInput's, by the pair as it was before the key
+        var entry = join.Entry;
         var did = join.Press(key, typed);
+        SoundRefusals(entry);
         if (did == JoinPress.Leave)
         {
             KeepJoinLines(join);
@@ -482,7 +517,10 @@ public sealed class MainMenu
     {
         if (Phase != MainMenuPhase.Menu || Box != MainMenuBox.Setup || Setup is not { } setup)
             return SetupPress.None;
+        Sound(setup.SoundPair.Of(key));
+        var entry = setup.Entry;
         var did = setup.Press(key, typed);
+        SoundRefusals(entry);
         if (did == SetupPress.Leave)
             Close();
         return did;

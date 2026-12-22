@@ -12,6 +12,8 @@
 // the Free Software Foundation; either version 2 of the License, or
 // (at your option) any later version.
 
+using Crateris.Core.Session;
+
 namespace Crateris.Core.Systems;
 
 /// <summary>
@@ -40,6 +42,17 @@ public abstract class ShipMenu
 
     /// <summary>The highlighted entry.</summary>
     public OrbitMenuItem Selected => Items[Cursor];
+
+    /// <summary>
+    /// The menu sounds in force (stage 6c item 7), as each of UQM's menus
+    /// sets them: the Devices list's (devices.c: its page keys move too), a
+    /// roster ship's crew being changed (roster.c), else arrows and select
+    /// (the cargo display's and the roster's own as well).
+    /// </summary>
+    public virtual MenuPair SoundPair =>
+        Devices is not null ? MenuPair.List
+        : Roster is { ModifyingCrew: true } ? MenuPair.Crew
+        : MenuPair.Menu;
 
     /// <summary>
     /// Whether an entry does something in this stage for anyone. The others

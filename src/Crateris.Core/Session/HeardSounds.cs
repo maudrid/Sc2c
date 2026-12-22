@@ -31,8 +31,14 @@ public enum SoundCueKind
     /// </summary>
     BattleOver,
 
-    /// <summary>The player's lander played a sound (<see cref="SoundCue.Lander"/>, from the centre).</summary>
+    /// <summary>The player's lander played a sound (<see cref="SoundCue.Lander"/>, not placed).</summary>
     Lander,
+
+    /// <summary>A menu sound (<see cref="SoundCue.Menu"/>) of the player's own keys, or of a refusal of theirs (stage 6c item 7).</summary>
+    Menu,
+
+    /// <summary>A lander report's click as a letter is typed (stage 6c item 7: PlaySound with MenuSounds' first).</summary>
+    ReportClick,
 }
 
 /// <summary>
@@ -44,10 +50,11 @@ public enum SoundCueKind
 /// and whether it was played at once (<see cref="AtOnce"/>: placed by the
 /// player's view of the frame before <see cref="Frame"/>, a flushed one by
 /// its view of <see cref="Frame"/> itself: the presentation's
-/// <c>BattleView.SoundPlace</c>); a ditty's resource; a lander's sound.
+/// <c>BattleView.SoundPlace</c>); a ditty's resource; a lander's sound; a menu
+/// sound (the client's own, never sent: rule 14).
 /// </summary>
 public sealed record SoundCue(SoundCueKind Kind, int Battle = 0, long Frame = 0, BattleSoundSnapshot Sound = default,
-    bool AtOnce = false, string? Ditty = null, LanderSound Lander = default)
+    bool AtOnce = false, string? Ditty = null, LanderSound Lander = default, MenuSound Menu = default)
 {
     public override string ToString() => Kind switch
     {
@@ -55,6 +62,8 @@ public sealed record SoundCue(SoundCueKind Kind, int Battle = 0, long Frame = 0,
         SoundCueKind.Stop => $"battle {Battle} frame {Frame}: stop",
         SoundCueKind.Ditty => $"battle {Battle} frame {Frame}: ditty {Ditty}",
         SoundCueKind.BattleOver => $"battle {Battle} over",
+        SoundCueKind.Menu => $"menu {Menu}",
+        SoundCueKind.ReportClick => "report click",
         _ => $"lander frame {Frame}: {Lander}",
     };
 }
@@ -73,7 +82,9 @@ public sealed record SoundCue(SoundCueKind Kind, int Battle = 0, long Frame = 0,
 /// another game in the session or the game ending to the main menu:
 /// <see cref="PlayerSession.HearTheGameEnd"/>), is a cue of its own,
 /// <see cref="SoundCueKind.BattleOver"/>, so nothing waits on the battle's
-/// last stops reaching the client.
+/// last stops reaching the client. The player's menu sounds and their
+/// lander report's clicks (stage 6c item 7), which no snapshot carries, go
+/// in the same line (<see cref="Menu"/>, <see cref="ReportClick"/>).
 /// </summary>
 public sealed class HeardSounds
 {
@@ -151,6 +162,16 @@ public sealed class HeardSounds
             }
         _landerFrame = heard;
     }
+
+    /// <summary>
+    /// A menu sound of the player's own (stage 6c item 7): their key's on a
+    /// screen of theirs (<see cref="MenuPair"/>), or a refusal of theirs
+    /// (PlayMenuSound). Local, whoever hosts: another player's never sounds here.
+    /// </summary>
+    public void Menu(MenuSound sound) => Add(new SoundCue(SoundCueKind.Menu, Menu: sound));
+
+    /// <summary>The player's own lander report typed a letter (stage 6c item 7).</summary>
+    public void ReportClick() => Add(new SoundCue(SoundCueKind.ReportClick));
 
     /// <summary>The cues waiting, oldest first, taken (none wait after).</summary>
     public IReadOnlyList<SoundCue> Take()

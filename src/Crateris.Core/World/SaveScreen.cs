@@ -10,6 +10,7 @@
 // the Free Software Foundation; either version 2 of the License, or
 // (at your option) any later version.
 
+using Crateris.Core.Session;
 using Crateris.Core.Systems;
 
 namespace Crateris.Core.World;
@@ -148,9 +149,24 @@ public sealed class SaveScreen
     /// <summary>Whether the screen closed with a save made or a game to load (PickGame's success).</summary>
     public bool Success { get; private set; }
 
+    private readonly List<MenuSound> _sounds = new();
+
+    /// <summary>
+    /// The menu sounds the last key played, in order (stage 6c item 7):
+    /// the list's pair, which stays while a name is typed (the arrows and
+    /// page keys move, <see cref="MenuPair.SaveList"/>); select's own:
+    /// success on a slot to save in or a save to load, and once the name is
+    /// done, failure on an empty slot; and one failure for each character
+    /// or change the name refuses. "Unable to save game!" and the waits have none.
+    /// </summary>
+    public IReadOnlyList<MenuSound> Sounds => _sounds;
+
     /// <summary>A key (and the characters typed with it, for the name), as UQM's input takes a frame's.</summary>
     public SaveScreenResult Press(SaveKey? key, string? typed = null)
     {
+        _sounds.Clear();
+        if (State is SaveScreenState.List or SaveScreenState.Naming && MenuPair.SaveList.Of(TextKeyOf(key)) is { } moved)
+            _sounds.Add(moved);
         switch (State)
         {
             case SaveScreenState.List:
@@ -178,7 +194,11 @@ public sealed class SaveScreen
                 return SaveScreenResult.Closed;
             case SaveKey.Select:
                 if (!Saving && Selected is null)
+                {
+                    _sounds.Add(MenuSound.Failure);
                     return SaveScreenResult.Refused;   // an empty slot: MENU_SOUND_FAILURE, nothing drawn
+                }
+                _sounds.Add(MenuSound.Success);
                 LastUsed = Cursor;
                 if (!Saving)
                 {
@@ -211,25 +231,12 @@ public sealed class SaveScreen
 
     private SaveScreenResult NameKey(SaveKey? key, string? typed)
     {
-        TextKey? textKey = key switch
-        {
-            SaveKey.Up => TextKey.Up,
-            SaveKey.Down => TextKey.Down,
-            SaveKey.Left => TextKey.Left,
-            SaveKey.Right => TextKey.Right,
-            SaveKey.PageUp => TextKey.PageUp,
-            SaveKey.PageDown => TextKey.PageDown,
-            SaveKey.Home => TextKey.Home,
-            SaveKey.End => TextKey.End,
-            SaveKey.Delete => TextKey.Delete,
-            SaveKey.Backspace => TextKey.Backspace,
-            SaveKey.Select => TextKey.Select,
-            SaveKey.Escape => TextKey.Cancel,
-            _ => null,   // KEY_MENU_CANCEL alone does nothing here
-        };
-        var step = Name!.Step(typed, textKey);
+        var step = Name!.Step(typed, TextKeyOf(key));
+        for (int i = 0; i < Name.Refusals; ++i)
+            _sounds.Add(MenuSound.Failure);
         if ((step & TextEntryStep.Done) != 0)
         {
+            _sounds.Add(MenuSound.Success);   // SaveLoadGame, NameSaveGame's name taken
             State = SaveScreenState.Saving;
             return SaveScreenResult.Save;
         }
@@ -242,6 +249,23 @@ public sealed class SaveScreen
             return SaveScreenResult.NameChanged;
         return (step & TextEntryStep.Refused) != 0 ? SaveScreenResult.Refused : SaveScreenResult.None;
     }
+
+    private static TextKey? TextKeyOf(SaveKey? key) => key switch
+    {
+        SaveKey.Up => TextKey.Up,
+        SaveKey.Down => TextKey.Down,
+        SaveKey.Left => TextKey.Left,
+        SaveKey.Right => TextKey.Right,
+        SaveKey.PageUp => TextKey.PageUp,
+        SaveKey.PageDown => TextKey.PageDown,
+        SaveKey.Home => TextKey.Home,
+        SaveKey.End => TextKey.End,
+        SaveKey.Delete => TextKey.Delete,
+        SaveKey.Backspace => TextKey.Backspace,
+        SaveKey.Select => TextKey.Select,
+        SaveKey.Escape => TextKey.Cancel,
+        _ => null,   // KEY_MENU_CANCEL alone does nothing while a name is typed
+    };
 
     /// <summary>The slot being saved in or loaded, and the name typed for a save.</summary>
     public (SavePick Pick, string Name) Pending => (LastUsed, Name?.Text ?? "");

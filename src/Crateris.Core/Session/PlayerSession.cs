@@ -299,6 +299,10 @@ public sealed partial class PlayerSession
         }
         _deviceAsked = false;
         Log($"Device used: {outcome}");
+        // DoManipulateDevices: MENU_SOUND_INVOKED on a use (the Sun Device's played by InvokeDevice, before its flash),
+        // MENU_SOUND_FAILURE else; the co-op's own refusals too (stage 6c item 7).
+        Sound(outcome is DeviceOutcome.Used or DeviceOutcome.Portal or DeviceOutcome.Flash or DeviceOutcome.ChmmrFreed
+            ? MenuSound.Invoked : MenuSound.Failure);
         if (outcome == DeviceOutcome.Portal && FlightMenu is not null)
         {
             FlightMenu = null;
@@ -681,6 +685,7 @@ public sealed partial class PlayerSession
     {
         OrbitMessage = RefusalMessage(refusal);
         _landingAsked = false;
+        Sound(MenuSound.Failure);   // scan.c's Dispatch refused, said by the host
         Log($"Landing refused: {refusal}");
     }
 
@@ -1018,9 +1023,11 @@ public sealed partial class PlayerSession
     // and choose (select), as UQM's PlayerResponseInput.
     private void PressTalk(MenuKey key)
     {
-        // One reply a set: the next waits for the host's next set.
+        // One reply a set: the next waits for the host's next set. (At the closing lines, which have none, the
+        // communication screen has the keys' sounds: CommScreen.SoundOf.)
         if (Talk is not { Replies.Count: > 0 } talk || _reply is not null || _answered == talk.Round)
             return;
+        Sound(MenuPair.Vertical.Of(key));   // DoCommunication's
         int n = talk.Replies.Count;
         switch (key)
         {
@@ -1200,16 +1207,17 @@ public sealed partial class PlayerSession
             Log($"Encounter: {key} while the red alert holds the screen, not taken");
             return;   // InitEncounter's WaitForSoundEnd: no choice until the sting is over (rule 18)
         }
+        Sound(MenuPair.Menu.Of(key));   // encount.c's
         var entries = EncounterEntries;
         if (!entries.Contains(EncounterCursor))
             EncounterCursor = EncounterEntry.Hail;   // an entry no longer this player's (not the host now): back to Hail
         int at = Array.IndexOf(entries, EncounterCursor);
         switch (key)
         {
-            case MenuKey.Up:
+            case MenuKey.Up or MenuKey.Left:
                 EncounterCursor = entries[(at + entries.Length - 1) % entries.Length];
                 break;
-            case MenuKey.Down:
+            case MenuKey.Down or MenuKey.Right:
                 EncounterCursor = entries[(at + 1) % entries.Length];
                 break;
             case MenuKey.Select when EncounterCursor == EncounterEntry.GameMenu:
@@ -1269,9 +1277,9 @@ public sealed partial class PlayerSession
     public void ShowStarbase(StarbaseView? view)
     {
         if (view is not null && view.Refusals > (Starbase?.Refusals ?? int.MaxValue))
-            Notify(view.Screen == StarbaseScreen.Shipyard ? "The shipyard can't do that." : "That can't be done.");
+            Refused(view.Screen == StarbaseScreen.Shipyard ? "The shipyard can't do that." : "That can't be done.");
         if (view is { Busy.Length: > 0 } && view.Busy != Starbase?.Busy)
-            Notify($"The commander is talking with {view.Busy}.");
+            Refused($"The commander is talking with {view.Busy}.");
         if (view is null && Starbase is not null)
             _starbaseKeys.Clear();
         bool gameMenu = view is not null && view.GameMenus > (Starbase?.GameMenus ?? int.MaxValue);
@@ -1326,31 +1334,31 @@ public sealed partial class PlayerSession
             return;
         }
         if (GameMenu is not null || QuitBox is not null)
-            Notify("Close the menu first.");   // the game menu or "Really Quit?" (the solo host's world held under it)
+            Refused("Close the menu first.");   // the game menu or "Really Quit?" (the solo host's world held under it)
         else if (HostPaused)
-            Notify(Gift.Why(TradeRefusal.HostPaused));
+            Refused(Gift.Why(TradeRefusal.HostPaused));
         else if (StoryPaused)
-            Notify(Gift.Why(TradeRefusal.Paused));
+            Refused(Gift.Why(TradeRefusal.Paused));
         else if (TalkShown)
-            Notify("Not during a talk.");
+            Refused("Not during a talk.");
         else if (FlashHolding)
             return;   // the Sun Device's flash holds the screen (SleepThreadUntil), its keys too
         else if (JourneyShown is not null)
             return;   // on the hypnosis's journey (or its log still up as it ends: review round 2): nobody to give to, nothing to give (stage 3c item 10)
         else if (FlightMenu is not null)
-            Notify("Close the menu first.");
+            Refused("Close the menu first.");
         else if (OrbitMenu?.CargoOpen == true)
-            Notify("Close the cargo display first.");
+            Refused("Close the cargo display first.");
         else if (OrbitMenu?.DeviceList is not null)
-            Notify("Close the Devices list first.");
+            Refused("Close the Devices list first.");
         else if (OrbitMenu?.Roster is not null)
-            Notify("Close the roster first.");
+            Refused("Close the roster first.");
         else if (Rescue is not null)
-            Notify("Close the rescue first.");
+            Refused("Close the rescue first.");
         else if (Me?.Wrecked == true)
-            Notify(Gift.Why(TradeRefusal.Wrecked));
+            Refused(Gift.Why(TradeRefusal.Wrecked));
         else if (TradeScreen.Others(Snapshot, PlayerId).Count == 0)
-            Notify(Gift.Why(TradeRefusal.NoOne));
+            Refused(Gift.Why(TradeRefusal.NoOne));
         else
         {
             Trade = new TradeScreen();
@@ -1407,8 +1415,23 @@ public sealed partial class PlayerSession
         return all;
     }
 
+    // A refusal of this player's own, as a notice, with the menus' failure sound (stage 6c item 7, rule 14: other
+    // players' doings are notices without one).
+    private void Refused(string why)
+    {
+        Sound(MenuSound.Failure);
+        Notify(why);
+    }
+
+    // A menu sound of the player's own (null: none).
+    private void Sound(MenuSound? sound)
+    {
+        if (sound is { } s)
+            Heard.Menu(s);
+    }
+
     /// <summary>The host refused this player's gift: why, as a notice.</summary>
-    public void TradeRefused(TradeRefusal refusal) => Notify(Gift.Why(refusal));
+    public void TradeRefused(TradeRefusal refusal) => Refused(Gift.Why(refusal));
 
     /// <summary>
     /// The battle this player's ship is in, as the host last sent it (stage
@@ -1642,7 +1665,7 @@ public sealed partial class PlayerSession
     }
 
     /// <summary>The host refused a revival.</summary>
-    public void RescueRefused(RescueRefusal refusal) => Notify(RescueWhy(refusal));
+    public void RescueRefused(RescueRefusal refusal) => Refused(RescueWhy(refusal));
 
     /// <summary>Why a revival was refused, in words.</summary>
     public static string RescueWhy(RescueRefusal refusal) => refusal switch
@@ -1720,6 +1743,7 @@ public sealed partial class PlayerSession
             return;   // on the hypnosis's journey: the log takes no keys, nor does the ship (a story talk over it does)
         if (Rescue is { } rescue)
         {
+            Sound(MenuPair.List.Of(key));   // the port's own screen: its page keys move, as the Devices list's
             if (key == MenuKey.Cancel)
                 CloseRescue();
             else if (rescue.Press(key, Snapshot, PlayerId) is { } revival)
@@ -1731,6 +1755,7 @@ public sealed partial class PlayerSession
         }
         if (Trade is { } trade)
         {
+            Sound(MenuPair.List.Of(key));   // as the rescue screen's
             if (key == MenuKey.Cancel)
                 CloseTrade();
             else if (trade.Press(key, Snapshot, PlayerId) is { } gift)
@@ -1745,7 +1770,10 @@ public sealed partial class PlayerSession
         {
             // The host's pick screen in a battle (stage 4b item 8): the host's own world runs it.
             var picked = PickScreen.Lit;
-            if (PickScreen.Press(key) == PickOutcome.Chosen && picked is not null)
+            var did = PickScreen.Press(key);
+            // DoPickBattleShip has no pair: it plays its own, a move as the cursor moves, success for a ship taken.
+            Sound(did switch { PickOutcome.Moved => MenuSound.Move, PickOutcome.Chosen => MenuSound.Success, _ => null });
+            if (did == PickOutcome.Chosen && picked is not null)
                 Log((picked.Slot is int slot ? $"Picked the {picked.Ship} in slot {slot + 1}" : "Picked the flagship") + $", crew {picked.Crew}");
             return;
         }
@@ -1753,6 +1781,10 @@ public sealed partial class PlayerSession
         // shows the talk lost): the talk's keys, as the screen is the talk's (audit finding F52).
         if (Me?.Activity == Activity.Starbase && !StoryPaused && !TalkShown)
         {
+            // The pair by the screen as this client has it (none under the host's pause, which takes no key); a
+            // refusal's failure comes with the host's answer (ShowStarbase).
+            if (!HostPaused)
+                Sound(Starbase?.SoundPair.Of(key));
             _starbaseKeys.Enqueue(key);
             return;
         }
@@ -1779,6 +1811,7 @@ public sealed partial class PlayerSession
             return;   // the menu waits for the host's pause to lift, as the world does, and for a device's answer
         OrbitMenuItem item = OrbitMenu.Selected;
         bool roster = OrbitMenu.Roster is not null;
+        Sound(OrbitMenu.SoundPair.Of(key));   // DoInput's, by the pair as it was before the key
         MenuOutcome outcome = OrbitMenu.Press(key, Taken, Kit);
         OrbitMessage = outcome switch
         {
@@ -1794,16 +1827,9 @@ public sealed partial class PlayerSession
             _ => "",
         };
         _rosterSaid = OrbitMenu.Roster;   // the key's message is for the roster as it left it
+        SoundRefusal(outcome);
         if (outcome == MenuOutcome.DiscardCargo)
-        {
-            // DoDiscardCargo: only if there's some of it (a failure sound otherwise).
-            int category = OrbitMenu.CargoSelected;
-            if (Me?.Hold is { } hold && hold.Minerals[category] > 0)
-            {
-                _discards.Enqueue(category);
-                Log($"Discarding a unit of category {category}");
-            }
-        }
+            DiscardCargo(OrbitMenu.CargoSelected);
         if (outcome == MenuOutcome.UseDevice)
             AskDevice(OrbitMenu);
         if (outcome == MenuOutcome.ScanStarted)
@@ -1851,7 +1877,9 @@ public sealed partial class PlayerSession
         var menu = FlightMenu;
         OrbitMenuItem item = menu.Selected;
         bool roster = menu.Roster is not null;
+        Sound(menu.SoundPair.Of(key));
         MenuOutcome outcome = menu.Press(key);
+        SoundRefusal(outcome);
         FlightMessage = outcome switch
         {
             _ when menu.Roster is { } open => RosterMessage(open, outcome),
@@ -1874,16 +1902,32 @@ public sealed partial class PlayerSession
                 Log("Back to flight");
                 break;
             case MenuOutcome.DiscardCargo:
-                if (Me?.Hold is { } hold && hold.Minerals[menu.CargoSelected] > 0)
-                {
-                    _discards.Enqueue(menu.CargoSelected);
-                    Log($"Discarding a unit of category {menu.CargoSelected}");
-                }
+                DiscardCargo(menu.CargoSelected);
                 break;
             case MenuOutcome.UseDevice:
                 AskDevice(menu);
                 break;
         }
+    }
+
+    // DoDiscardCargo: a unit of the category dropped, only if there's some of it (a failure sound otherwise).
+    private void DiscardCargo(int category)
+    {
+        if (Me?.Hold is { } hold && hold.Minerals[category] > 0)
+        {
+            _discards.Enqueue(category);
+            Log($"Discarding a unit of category {category}");
+        }
+        else
+            Sound(MenuSound.Failure);
+    }
+
+    // A ship menu's own failure sound: a shielded world's scan, a dispatch refused (scan.c), a crew that can't move
+    // (roster.c); and a guest's Roster, which isn't there for them yet.
+    private void SoundRefusal(MenuOutcome outcome)
+    {
+        if (outcome is MenuOutcome.Refused or MenuOutcome.NotYet)
+            Sound(MenuSound.Failure);
     }
 
     // The Devices list's select: the device lit, asked of the host once; the list waits for the answer.

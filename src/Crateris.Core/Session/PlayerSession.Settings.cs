@@ -80,6 +80,7 @@ public sealed partial class PlayerSession
     {
         if (repeat && key is MenuKey.Select or MenuKey.Cancel)
             return;
+        Sound(MenuPair.Menu.Of(key));   // the game menu's still
         var outcome = menu.Press(key);
         if (outcome != SettingsOutcome.None)
             SettingsMessage = "";
@@ -116,7 +117,10 @@ public sealed partial class PlayerSession
     {
         if (NameEntry is not { } entry)
             return TextEntryStep.None;
+        Sound(MenuPair.Menu.Of(key));   // the game menu's still: the cursor's keys and Enter
         var step = entry.Step(typed, key);
+        for (int i = 0; i < entry.Refusals; ++i)
+            Sound(MenuSound.Failure);   // one for each character or change refused (DoTextEntry)
         string what = NamingCaptain ? "captain" : "flagship";
         if ((step & TextEntryStep.Done) != 0)
         {
@@ -127,6 +131,7 @@ public sealed partial class PlayerSession
                 // snapshot can come before its talk): said here, nothing sent.
                 SettingsMessage = StoryPaused ? "The story is paused: the name stays as it was."
                     : "The game is paused: the name stays as it was.";
+                Sound(MenuSound.Failure);
                 Log($"The {what}'s name \"{entry.Text}\" refused: the {(StoryPaused ? "story" : "game")} is paused");
             }
             else
