@@ -380,11 +380,20 @@ public sealed class MeleeHost : IHosted
             return;
         }
         _soundWait = false;
+        if (pick.State == MeleePickState.Ended)
+        {   // given up in a pick, its Yes heard to its end
+            BattleEnds(battle, pick.Outcome);
+            return;
+        }
         _picked |= battle.Picking.Count > 0;
         pick.Step(_time);
         _sounds.AddRange(pick.Sounds);
         switch (pick.State)
         {
+            case MeleePickState.Ended when _picked && pick.Outcome == MeleePickOutcome.GivenUp:
+                _soundWait = true;   // GetMeleeStarShips waits whether a ship was picked or not
+                _due = Math.Max(pick.Due, _time);
+                break;
             case MeleePickState.Ended:
                 BattleEnds(battle, pick.Outcome);
                 break;
@@ -478,8 +487,8 @@ public sealed class MeleeHost : IHosted
     public bool Paused { get; private set; }
 
     /// <summary>
-    /// The pause key: the pause, or its end. UQM's setup screen and "Really
-    /// Quit?" can't be paused: false, nothing changed. As it ends the keys
+    /// The pause key: the pause, or its end. UQM's setup screen, the fades
+    /// round a battle and "Really Quit?" can't be paused: false, nothing changed. As it ends the keys
     /// held are waited for to be let go, for a quarter of a second at most,
     /// then forgotten.
     /// </summary>
@@ -491,7 +500,7 @@ public sealed class MeleeHost : IHosted
             _resumeBy = _time + ResumeTime;
             return true;
         }
-        if (_resumeBy >= 0 || Phase is not (MeleePhase.ToBattle or MeleePhase.Battle) || Quit is not null)
+        if (_resumeBy >= 0 || Phase != MeleePhase.Battle || Quit is not null)
             return false;
         return Paused = true;
     }

@@ -138,6 +138,42 @@ public sealed class MeleeAudioTests
     }
 
     [Fact]
+    public void AYesThatGivesUpInAPickIsHeardToItsEnd()
+    {
+        Play("select,until:pick,none:40,f10,none:3,menuleft,none:20,select");
+        Until(() => _m.Pick!.State == MeleePickState.Ended, limit: 5);
+        Assert.Equal(MeleePhase.Battle, _m.Phase);
+        Assert.True(_sound.Playing(all: false));
+        long yes = _m.Now;
+        Until(() => _m.Phase == MeleePhase.FromBattle);
+        Assert.InRange(_m.Now - yes, 600 - 70, 600 + 70);
+        Assert.Equal(MeleePickOutcome.GivenUp, Assert.Single(_m.Results).Outcome);
+        Until(() => _m.Phase == MeleePhase.Setup);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WithoutSoundNothingIsWaitedFor(bool off)
+    {
+        // Sound off in the Settings, or no sound on this computer at all.
+        MeleeAudio sound = _sound;
+        if (off)
+            _audio.Hear(0, new SoundCue(SoundCueKind.SoundSwitch, On: false));
+        else
+            sound = new MeleeAudio(_m, null, () => _m.Now, _tally);
+        Play("none:5,select");
+        Until(() => _m.Phase == MeleePhase.ToBattle, limit: 5);
+        long confirmed = _m.Now;
+        Until(() => _m.Phase == MeleePhase.Battle);
+        Assert.InRange(_m.Now - confirmed, MeleeHost.FadeTime - 70, MeleeHost.FadeTime + 70);
+        Play("until:pick,fire");
+        Until(() => _m.Battle!.Picking.Count == 0);
+        Until(() => _m.BattleSoFar.Frames > 0, limit: 5);
+        Assert.False(sound.Playing(all: true));
+    }
+
+    [Fact]
     public void ItsSoundsArePlacedWhereTheScreenHasThem()
     {
         _audio.Positional = true;

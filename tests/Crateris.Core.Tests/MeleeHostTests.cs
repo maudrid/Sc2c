@@ -596,16 +596,11 @@ public sealed class MeleeHostTests
     [Fact]
     public void F10BeforeThePauseOrAsItsKeysAreWaitedForIsAskedAfterIt()
     {
-        foreach (bool pick in new[] { false, true })
+        foreach (bool pick in new[] { true, false })
         {
             foreach (bool before in new[] { true, false })
             {
-                var m = pick ? InPick() : Host(Sides(MeleeControl.Standard, MeleeControl.Human));
-                if (!pick)
-                {
-                    Play(m, "select");
-                    Until(m, () => m.Phase == MeleePhase.ToBattle);
-                }
+                var m = pick ? InPick() : InBattle();
                 if (before)
                     m.AskQuit();
                 Assert.True(m.TogglePause());
@@ -713,17 +708,23 @@ public sealed class MeleeHostTests
     }
 
     [Fact]
-    public void APauseInTheFadeHoldsTheBattlesStart()
+    public void TheFadesRoundABattleCantBePaused()
     {
+        // (The screen would stay black, the pause's picture under it.)
         var m = Host(Sides(MeleeControl.Standard, MeleeControl.Human));
         Play(m, "select");
         Until(m, () => m.Phase == MeleePhase.ToBattle);
-        Assert.True(m.TogglePause());
-        Run(m, 60);
-        Assert.Equal(MeleePhase.ToBattle, m.Phase);
+        Assert.False(m.TogglePause());
+        Assert.False(m.Paused);
+        Until(m, () => m.Phase == MeleePhase.Battle, 20);
+        Assert.Equal(MeleePickState.FadeIn, m.Pick!.State);
+        Assert.True(m.TogglePause());   // the first picks' own, which goes on to the boxes
+        Run(m, 20);
+        Assert.Equal((true, 0.0), (m.Paused, m.Black));
         m.TogglePause();
-        Run(m, 1);
-        Assert.Equal(MeleePhase.Battle, m.Phase);
+        Play(m, "until:pick,f10,none:3,menuleft,select");
+        Until(m, () => m.Phase == MeleePhase.FromBattle, 5);
+        Assert.False(m.TogglePause());
     }
 
     // ------------------------------------------------------------ the setup kept
@@ -893,13 +894,6 @@ public sealed class MeleeHostTests
         Assert.InRange(m.Black, 0.9, 1);
         Run(m, 12);
         Black(0);
-        // A pause doesn't hold one.
-        Play(m, "select");
-        Until(m, () => m.Phase == MeleePhase.ToBattle);
-        Assert.True(m.TogglePause());
-        Run(m, 20);
-        Black(1);
-        Assert.Equal(MeleePhase.ToBattle, m.Phase);
     }
 
     [Fact]

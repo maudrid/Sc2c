@@ -2036,15 +2036,16 @@ def scenario_melee(t):
 @scenario("melee-menu", procs=1, seconds=30)
 def scenario_melee_menu(t):
     # Super Melee from the main menu (stage 6d item 7): its host screen, a
-    # setup from the settings (a Shofixti a side) with the top side's control
-    # changed, the picks, the player's Glory Device, the game over, and out;
+    # setup from the settings (an Ur-Quan, whom the blast can't kill, against a
+    # Shofixti) with the top side's control changed, the picks, the player's
+    # Glory Device, the game over, and out;
     # then the menu's cursor still on Super Melee, the same again in the same
     # program, the setup as it was left, then Quit.
     out, PORT, check = t.out, t.port, t.check
     settings = os.path.join(out, "melee-menu-settings.json")
-    side = lambda control, name: {"control": control, "name": name, "ships": ["shofixti"] + [None] * 13}
+    side = lambda control, name, ship: {"control": control, "name": name, "ships": [ship] + [None] * 13}
     with open(settings, "w") as f:
-        json.dump({"melee": {"top": side("standard", "Tops"), "bottom": side("human", "Bottoms")}}, f)
+        json.dump({"melee": {"top": side("standard", "Tops", "urquan"), "bottom": side("human", "Bottoms", "shofixti")}}, f)
     glory = "special:3,none:3,special:3,none:3,special:3"
     run = start(out, "melee-menu", "--no-upnp", "--port", PORT, "--settings", settings,
                 "--menu-script", "key,down,down,select,select,select,select,down,down,select",
@@ -2082,7 +2083,7 @@ def scenario_melee_menu(t):
     # none); in each melee the control's three Ups and its Select, three Downs and Battle!, both picks, "Really Quit?"'s two.
     audio = r.get("audio") or {}
     check(audio.get("menu_sounds") == {"Move": 16, "Success": 12}, f"melee-menu: the menus' keys sounded ({audio.get('menu_sounds')})")
-    check(audio.get("music") == ["music.battle"] * 2 and audio.get("ditties") == ["ship.shofixti.ditty"] * 2
+    check(audio.get("music") == ["music.battle"] * 2 and audio.get("ditties") == ["ship.urquan.ditty"] * 2
           and (audio.get("effects") or 0) > 28 and (audio.get("stops") or 0) >= 2,
           f"melee-menu: each battle's music, its winner's ditty and the effects ({audio.get('music')}, {audio.get('ditties')}, "
           f"{audio.get('effects')} effects)")

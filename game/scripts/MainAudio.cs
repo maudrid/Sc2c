@@ -35,8 +35,13 @@ public partial class Main
     private string? _spokenLines;
     private VoiceClips? _voices;   // the voice add-on's clips (stage 6c item 8), null without it
 
-    /// <summary>The audio's clock: UQM's ticks (840 a second), as the slide shows', credits' and talks' screens count them.</summary>
-    private static long AudioNow => (long)(Time.GetTicksMsec() * (ulong)MusicDirector.OneSecond / 1000);
+    /// <summary>
+    /// The audio's clock: UQM's ticks (840 a second), as the slide shows', credits' and talks' screens count them.
+    /// Headless, where nobody listens, the game's frames count it: with Godot's --fixed-fps they go by faster than
+    /// time does, and what waits for a sound to end (a melee: stage 6d item 7) waits as many as at a game's own pace.
+    /// </summary>
+    private long AudioNow => Headless ? _frames * MusicDirector.OneSecond / Engine.PhysicsTicksPerSecond
+        : (long)(Time.GetTicksMsec() * (ulong)MusicDirector.OneSecond / 1000);
 
     /// <summary>
     /// The 3DO add-ons, as UQM's LoadKernel loads them (setup.c), as the
