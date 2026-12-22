@@ -241,18 +241,22 @@ internal static class BattleReplay
         Battle battle, BattleCamera before)
     {
         // Each placed sound's world place (what a player's own view places
-        // it by, item 4's) gives UQM's place from the view's centre: at the
-        // frame's camera (PostProcessQueue set it this frame, or the view
-        // has stood still since it did), or, for a sound played at once,
-        // before the frame's PostProcessQueue, at the last frame's.
+        // it by, item 4's) gives UQM's place from the view's centre: a
+        // flushed sound's at the frame's camera (PostProcessQueue set its
+        // element's primitive this frame, or the view has stood still since
+        // it did); a sound played at once, before the frame's
+        // PostProcessQueue, at the last frame's.
         var camera = battle.Camera;
-        foreach (var s in n == 0 ? new List<BattleSound>() : battle.Sounds.Where(s => s.Placed).ToList())
+        for (int i = 0; n > 0 && i < battle.Sounds.Count; ++i)
         {
-            var at = Pan(camera, s.X, s.Y);
-            if (at != (s.PanX, s.PanY) && !SameView(before, camera))
-                at = Pan(before, s.X, s.Y);
+            var s = battle.Sounds[i];
+            if (!s.Placed)
+                continue;
+            bool atOnce = i < battle.SoundsPlayedAtOnce;
+            var at = Pan(atOnce ? before : camera, s.X, s.Y);
             Assert.True(at == (s.PanX, s.PanY),
-                $"{name} frame {n}: {s} from its world place at ({at.X}, {at.Y}), UQM's at ({s.PanX}, {s.PanY})");
+                $"{name} frame {n}: {s}, {(atOnce ? "played at once, at the last frame's view" : "flushed, at the frame's view")}: " +
+                $"its world place gives ({at.X}, {at.Y}), UQM's place ({s.PanX}, {s.PanY})");
         }
         var stopped = n == 0 ? new List<string>() : battle.SoundStops.Select(s => s.ToString()).ToList();
         Assert.True(stops.SequenceEqual(stopped),
@@ -268,9 +272,6 @@ internal static class BattleReplay
     // CalcSoundPosition's place for a world place: CalcDisplayCoord's, less half the space window.
     private static (int X, int Y) Pan(BattleCamera c, short x, short y) =>
         (c.Display(x, c.OrgX) - (Units.SpaceWidth >> 1), c.Display(y, c.OrgY) - (Units.SpaceHeight >> 1));
-
-    private static bool SameView(BattleCamera a, BattleCamera b) =>
-        (a.ZoomOut, a.OrgX, a.OrgY, a.Step) == (b.ZoomOut, b.OrgX, b.OrgY, b.Step);
 
     // The side's ship in the battle.
     private static Element InBattle(Battle battle, int side) => battle.Fleet(side).First(s => s.Ship != null).Ship!;

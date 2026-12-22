@@ -171,6 +171,7 @@ public partial class RaceShipCoopTests
         if (!battle.DeltaCrew(dead, (short)-dead.CrewLevel))
             dead.LifeSpan = 0;
         var boom = new SoundRef("sounds.battle", (int)BattleSoundEffect.ShipExplodes);
+        var gun = new SoundRef("ship.flagship.sounds", 0);
         bool wrapped = false;
         for (int frame = 0; frame < 200; ++frame)
         {
@@ -184,6 +185,9 @@ public partial class RaceShipCoopTests
                 Assert.Equal(1, battle.Sounds.Count(s => s.Sound == boom && s.Element == dead));
                 Assert.Equal(battle.Sounds.ToList().FindIndex(s => s.Sound == boom && s.Element == dead) + 1, n);
                 Assert.True(n >= 1);
+                // The sound queued just after the pick plays after the stop, with the frame's queue.
+                Assert.Equal(n, battle.SoundsPlayedAtOnce);
+                Assert.Contains(battle.Sounds.Skip(n), s => s.Sound == gun && s.Element == players[0].Ship);
                 return;
             }
             if (!wrapped && dead.DeathFunc is { } pick && pick.Method.Name == "NewShip")
@@ -192,6 +196,7 @@ public partial class RaceShipCoopTests
                 {
                     battle.PlaySound(boom, e);
                     pick(e);
+                    battle.ProcessSound(gun, players[0].Ship);
                 };
                 wrapped = true;
             }
@@ -202,14 +207,14 @@ public partial class RaceShipCoopTests
     [ContentFact]
     public void ABattleEndedBetweenFramesStopsItsSounds()
     {
-        // UninitShips' StopSound: a battle given up between frames (the
-        // recordings end theirs within a frame) stops every sound at once,
-        // after the last frame's.
+        // A side's last ship leaving between frames (a disconnect: Leave)
+        // ends the battle there and then, which stops every sound at once,
+        // after the last frame's (the recordings end theirs within a frame).
         var (battle, spathi, _) = Lab("spathi", 30);
         battle.Step(ship => ship == spathi ? BattleInput.Weapon : BattleInput.None);
         Assert.NotEmpty(battle.Sounds);
         Assert.Empty(battle.SoundStops);
-        battle.UninitShips();
+        battle.Leave(spathi);
         Assert.False(battle.InBattle);
         Assert.Equal(new[] { battle.Sounds.Count }, battle.SoundStops);
     }

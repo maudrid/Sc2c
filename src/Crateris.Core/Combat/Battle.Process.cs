@@ -834,6 +834,7 @@ public sealed partial class Battle
         ScrolledX += scrollX;
         ScrolledY += scrollY;
         PostProcessQueue(viewState, scrollX, scrollY);
+        SoundsPlayedAtOnce = _sounds.Count;
         FlushSounds();
     }
 

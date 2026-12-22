@@ -359,7 +359,9 @@ public sealed partial class Battle
     /// ship left. As it's cleared every battle sound stops, as UQM's Battle
     /// stops them after the battle's last frame (and UninitShips): a stop
     /// after the frame's sounds when it's cleared in a frame (<see cref="Step"/>),
-    /// at once when it's cleared between frames (<see cref="SoundStops"/>).
+    /// at once when it's cleared between frames (a side's last ship
+    /// leaving), into a list that may have been read already: the battle's
+    /// end itself stops its sounds for every player in it (<see cref="SoundStops"/>).
     /// </summary>
     public bool InBattle
     {

@@ -510,6 +510,15 @@ public class WreckTests
         Assert.Throws<InvalidOperationException>(() => HostSave.ToJson(world));
         int frames = 1;
         var clock = (0, 0, 0, 0);
+        // g1, flying on, queues a sound every frame.
+        var g1 = Fighter(wb, "g1").Starship.RaceDesc!;
+        var own = g1.Postprocess;
+        var hum = new SoundRef("ship.flagship.sounds", 0);
+        g1.Postprocess = e =>
+        {
+            own?.Invoke(e);
+            wb.Battle.ProcessSound(hum, e);
+        };
         while (!world.GameOver && frames < 300)
         {
             Assert.True(wb.Battle.InBattle);
@@ -524,6 +533,10 @@ public class WreckTests
         Assert.Equal(36 + 72 + 2, frames);
         Assert.True(world.GameOver);
         Assert.Null(wb.Outcome);   // the battle stops with the others still fighting in it
+        // As UQM's flagship's death ends its battle, every sound stops: the
+        // pick's stop before the frame's queue, the game over's after it.
+        Assert.Contains(wb.Battle.Sounds, s => s.Sound == hum);
+        Assert.Equal(new[] { 0, wb.Battle.Sounds.Count }, wb.Battle.SoundStops);
         Assert.Equal((true, 0), (world.Host.Ship.Destroyed, world.Host.Ship.Hold.Crew));
         Assert.Null(Fighter(wb, "g1").Exit);
 

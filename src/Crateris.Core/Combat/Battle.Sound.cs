@@ -99,6 +99,16 @@ public sealed partial class Battle
     public IReadOnlyList<BattleSound> Sounds => _sounds;
 
     /// <summary>
+    /// How many of <see cref="Sounds"/> came first, played at once (a ship's
+    /// explosion, the Glory Device: in the frame's processing, before its
+    /// PostProcessQueue), the rest being the queue flushed after it. A sound
+    /// played at once is placed by its element's display primitive as the
+    /// last frame left it, so at the last frame's view; a flushed one at
+    /// this frame's (<see cref="BattleSound"/>).
+    /// </summary>
+    public int SoundsPlayedAtOnce { get; private set; }
+
+    /// <summary>
     /// The victory ditties the last frame started (PlayDitty), by their
     /// MUSICRES resource (<c>ship.spathi.ditty</c>): a ship's, as a ship
     /// it fought finished dying (cleanup_dead_ship). The battle's, heard by
@@ -113,15 +123,20 @@ public sealed partial class Battle
     /// Each StopSound the last frame called (new_ship's, as a dead ship's
     /// side picks its next ship; and the battle's end's, after the frame's
     /// sounds, as UQM's Battle and UninitShips stop them after the last
-    /// frame, or at once when it ends between frames, <see cref="InBattle"/>):
-    /// every sound then playing stops, those of the battle (UQM's five
-    /// channels; the player's, stage 6c item 6), the ditty and the music
-    /// aside. Each is the number of <see cref="Sounds"/> played in the frame
-    /// before it: those after it (the frame's queue, flushed at its end) play
-    /// on. A stop with nothing played since the one before it stops nothing
-    /// more, and is kept once. In co-op the pick can come while others fight,
-    /// and their sounds then playing stop as UQM's would (<c>differences.md</c>
-    /// row 123).
+    /// frame, <see cref="InBattle"/>; and the world's at a co-op game over,
+    /// which stops the battle with others still in it): every sound then
+    /// playing stops, those of the battle (UQM's five channels; the
+    /// player's, stage 6c item 6), the ditty and the music aside. Each is
+    /// the number of <see cref="Sounds"/> played in the frame before it:
+    /// those after it (the frame's queue, flushed at its end) play on. A
+    /// stop with nothing played since the one before it stops nothing more,
+    /// and is kept once. In co-op the pick can come while others fight, and
+    /// their sounds then playing stop as UQM's would (<c>differences.md</c>
+    /// row 123). A battle that ends between frames (the last ship of a side
+    /// leaving, <see cref="Leave"/>, <see cref="LeaveArmada"/>) adds its stop
+    /// to the last frame's list, which may have been read already: whoever
+    /// plays the battle's sounds treats the battle's end itself, however it
+    /// comes (and the game's), as stopping them for every player in it.
     /// </summary>
     public IReadOnlyList<int> SoundStops => _soundStops;
 
@@ -131,10 +146,13 @@ public sealed partial class Battle
         _sounds.Clear();
         _ditties.Clear();
         _soundStops.Clear();
+        SoundsPlayedAtOnce = 0;
     }
 
-    // StopSound: every sound playing stopped (once, if nothing played since the last).
-    private void StopSound()
+    // StopSound: every sound playing stopped (once, if nothing played since the last). Also the
+    // world's, as a co-op game over stops the battle with others still in it (UQM's flagship's
+    // death ends its battle, stopping every sound: differences.md row 123).
+    internal void StopSound()
     {
         if (_soundStops.Count == 0 || _soundStops[^1] != _sounds.Count)
             _soundStops.Add(_sounds.Count);

@@ -594,6 +594,9 @@ public sealed partial class GameWorld
         if (wb.Fighters.FirstOrDefault(f => f.Exit == BattleExit.Destroyed && f.Player.Ship.Kind == ShipKind.Flagship
                 && f.OwnStarship.RaceDesc is null && f.Player.Ship.Battle == wb) is { } flagship && wb.Battle.InBattle)
         {
+            // UQM's flagship's death ends its battle, Battle and UninitShips
+            // stopping every sound after the frame's: so here, the others in it too.
+            wb.Battle.StopSound();
             EndGame(flagship);
             return;
         }
