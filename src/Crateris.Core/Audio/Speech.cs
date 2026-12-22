@@ -66,7 +66,8 @@ public readonly record struct SpeechNow(SpeechStream Stream, int Run, long At);
 /// off the caller's thread, from when this is made; a clip's length is read
 /// from its file the first time it's asked for, and kept. A clip whose file
 /// isn't in the content, or isn't Ogg Vorbis, is one the client hasn't got
-/// (UQM plays silence for it, at its text's pace).
+/// (UQM plays silence for it, its pages at its timestamps, the last for its
+/// text's length).
 /// </summary>
 public sealed class VoiceClips : IVoiceClips
 {

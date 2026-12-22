@@ -20,8 +20,8 @@ namespace Crateris.Presentation;
 
 /// <summary>
 /// A piece of the speech as UQM's track player cuts it (TFB_SoundChunk):
-/// part of a clip (null: one the client hasn't got, silence at its text's
-/// pace), from <see cref="ClipFrom"/> seconds into it, starting
+/// part of a clip (null: one the client hasn't got, silence at its
+/// timestamps, or its text's pace past them), from <see cref="ClipFrom"/> seconds into it, starting
 /// <see cref="Start"/> seconds from the lines' start and lasting
 /// <see cref="Length"/>. A <see cref="Tagged"/> one starts a page of
 /// subtitles (<see cref="Text"/>; null: none, a page of no words) and runs
@@ -212,17 +212,18 @@ public readonly record struct SpeechPage(byte[] Text, int Ticks, int Line);
 /// the voices, silence in the speech meanwhile.
 /// </para>
 /// <para>
-/// The text shown is the base content's (question 28), and 11 voiced lines
+/// The text shown is the base content's (question 28), and 10 voiced lines
 /// have more pages than their clips are timed for (the voice add-on's own
 /// text for them, reworded to its recordings, is cut otherwise). Eight have
 /// timestamps for fewer pages than they have: UQM's track player drops the
-/// pages past them and stops the clip short. Three have no timestamps and
+/// pages past them and stops the clip short. Two have no timestamps and
 /// more text than their clips have time for: UQM's keeps each page at its
 /// text's pace, and those past the clip's end pass unseen. Here the pages
 /// the timestamps don't reach (with none, all of them) share what's left of
 /// the clip, each as much of it as its text is of theirs, so every page is
 /// shown, the port's choice (docs/differences.md row 133). A line without
-/// timestamps whose pages fit its clip is paged as UQM's.
+/// timestamps whose last page still starts within its clip is paged as
+/// UQM's: each at its text's pace, the last to the clip's end.
 /// </para>
 /// </summary>
 public sealed class SpeechTrack
@@ -314,15 +315,16 @@ public sealed class SpeechTrack
 
     // The clip's timestamps; or, if its text has more pages than they reach, those and the rest of the clip shared out among
     // the pages past them by their text's length (at least a millisecond each), or for a clip that isn't here, which is as
-    // long as its pages, their text's length itself. With none at all, and pages that fit the clip at their text's pace, none.
+    // long as its pages, their text's length itself. With none at all, and the clip long enough at the text's pace for the last
+    // page to start in it, none.
     private static IReadOnlyList<int> Stamps(VoiceClip? clip, IReadOnlyList<int> stamps, ReadOnlySpan<byte> text)
     {
         var past = CommText.SplitPages(text).Skip(stamps.Count).ToList();
         if (past.Count <= 1)
             return stamps;
+        if (stamps.Count == 0 && (clip is null || past.SkipLast(1).Sum(p => (double)p.Millis) < clip.Length * 1000.0))
+            return stamps;   // (the last page runs to the clip's end, whatever its text's length)
         double share = clip is null ? 1 : Math.Max(0, clip.Length * 1000.0 - stamps.Sum(t => (double)t)) / past.Sum(p => (double)p.Millis);
-        if (stamps.Count == 0 && share >= 1)
-            return stamps;
         return stamps.Concat(past.SkipLast(1).Select(p => Math.Max(1, (int)(share * p.Millis)))).ToList();
     }
 }

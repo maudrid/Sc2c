@@ -310,10 +310,16 @@ public class SpeechTests
                     Assert.All(t.Pages, p => Assert.True(p.Ticks > 0, $"{id} {e.Name}: a page of {p.Ticks} ticks"));
                     if (stamps.Length == 0 && pages.Count > 1)
                     {
+                        Assert.Equal(pages.Count, t.Pages.Count);
+                        if (texts.SkipLast(1).Sum(p => p.Millis) < clip.Length * 1000)
+                        {
+                            // No timestamps, but every page starts within the clip: UQM's, each at its text's pace, the last to the clip's end.
+                            Assert.All(t.Pages.SkipLast(1).Zip(texts), p => Assert.InRange(p.First.Ticks, (int)(p.Second.Millis * .84) - 1, (int)(p.Second.Millis * .84) + 1));
+                            unstamped.Add($"{clip.Name} as UQM's, {string.Join(" ", t.Pages.Select(p => p.Ticks))} ticks");
+                            continue;
+                        }
                         // No timestamps, and more text than the clip has time for: each page's share as its text's length is.
                         double share = clip.Length * 1000 / texts.Sum(p => p.Millis);
-                        Assert.True(share < 1, $"{id} {e.Name}: its pages fit the clip");
-                        Assert.Equal(pages.Count, t.Pages.Count);
                         Assert.All(t.Pages.Zip(texts), p => Assert.InRange(p.First.Ticks, (int)(p.Second.Millis * share * .84) - 2, (int)(p.Second.Millis * share * .84) + 2 + pages.Count));
                         unstamped.Add($"{clip.Name} {pages.Count} pages, {t.Pages.Min(p => p.Ticks)} ticks at least");
                     }
@@ -322,7 +328,7 @@ public class SpeechTests
                 {
                 Assert.Equal((2219, 8, 30), (voiced, reworded, silent));   // two clips are two lines' each
                 // The shortest pages of the worst are far too short to read (35 ticks: 0.04 s); the summary has them.
-                Assert.Equal(new[] { "melnorme-013.ogg 17 pages, 52 ticks at least", "syreen-069.ogg 3 pages, 745 ticks at least", "utwig-040.ogg 12 pages, 35 ticks at least" },
+                Assert.Equal(new[] { "melnorme-013.ogg 17 pages, 52 ticks at least", "syreen-069.ogg as UQM's, 873 1210 1415 ticks", "utwig-040.ogg 12 pages, 35 ticks at least" },
                     unstamped.Order(StringComparer.Ordinal));
             }
             return 0;
