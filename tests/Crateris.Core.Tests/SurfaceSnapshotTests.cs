@@ -244,7 +244,7 @@ public class SurfaceSnapshotTests
         var theirs = host.World.Find("host")!.Ship.Lander!;
         var receiver = new SnapshotReceiver();
         var heard = new HeardSounds();
-        var played = new List<(long Frame, LanderSound Sound)>();
+        var played = new List<(long Frame, LanderSound Sound)> { (host.World.Frame + 1, LanderSound.Departs) };   // its launch (stage 6c item 7)
         for (int frame = 0; frame < 24 * 10; ++frame)
         {
             if (frame % 4 == 0)
