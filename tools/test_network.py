@@ -861,24 +861,26 @@ def scenario_pause(t):
           "the host's ship stayed where it stopped, for P as for the host")
 
 
-@scenario("battle", procs=2, seconds=18)
+@scenario("battle", procs=2, seconds=23)
 def scenario_battle(t):
     out, PORT, RELAY_PORT, check, say = t.out, t.port, t.relay_port, t.check, t.say
     # Stage 4a, item 11: the host starts in a battle by Earth; guest Q
     # joins through the lossy relay, into the battle (put by the marker as
     # it joins, --guests-in-battle), and fires and uses its special. Q is
     # told it joined, sees its battle every frame (its own ship, the
-    # enemy's status), and what that costs is measured. It stays long
-    # enough for the enemy to reach a ship wherever its entry put it (at
-    # 240 frames it sometimes hadn't, and Q never heard it).
+    # enemy's status), and what that costs is measured. The battle
+    # is the same every run but for the host's frame Q joins at (its seed is
+    # the frame it starts at), and Q stays long enough to hear the enemy
+    # whichever that is: joining at 46 it's heard from 478, at 45 to 52 not
+    # by 260 or so. No battle was over before 565.
     relay = LossyRelay(RELAY_PORT, PORT, 0.2)
     host9 = start(out, "host9", "--host", "--no-upnp", "--port", PORT,
                   "--name", "Host", "--id", "host", "--save", os.path.join(out, "save9.json"),
                   "--start-battle", "ilwrath", "--guests-in-battle",
-                  "--script", "left:4,thrust:520", "--quit-after", "420")
+                  "--script", "left:4,thrust:640", "--quit-after", "540")
     time.sleep(1)
     q = start(out, "q", "--join", f"127.0.0.1:{RELAY_PORT}", "--name", "Q",
-              "--id", "guest-q", "--script", "special+fire:520", "--quit-after", "360")
+              "--id", "guest-q", "--script", "special+fire:640", "--quit-after", "480")
     for proc in (q, host9):
         proc.wait(timeout=90)
     relay.close()
