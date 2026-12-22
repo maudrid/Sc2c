@@ -117,7 +117,7 @@ logs "The star map opened, its spheres walking" (or "The star map opened" with n
 godot --path game -- --host --skip-intro --start-quasispace 4300:4300 --saves /tmp/crateris-saves
 ```
 
-The map in QuasiSpace is green with its 16 stars (the Arilou's homeworld bigger), the portal home while it's open; no spheres, no walk, no fuel circle (the fuel line says 0.0), and no search (UQM's plays its failure sound, which waits for the audio stage). The autopilot flies there with no fuel and is cleared as the ship crosses out.
+The map in QuasiSpace is green with its 16 stars (the Arilou's homeworld bigger), the portal home while it's open; no spheres, no walk, no fuel circle (the fuel line says 0.0), and no search (the failure sound plays, as UQM's, since stage 6c item 7). The autopilot flies there with no fuel and is cleared as the ship crosses out.
 
 ## The title, message and status boxes (item 6)
 

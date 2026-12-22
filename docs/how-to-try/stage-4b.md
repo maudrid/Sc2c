@@ -181,7 +181,7 @@ Each is a row of `docs/differences.md`:
 - **The roster** is in the Manifest of the orbit menu and, since stage 3c item 8, of the hyperspace and system menus; the flight screens show the status in words otherwise (row 64).
 - **Infinite fleets** (3b's homeworlds) and the enemy's crews left after a battle lost are built for 3b, with no shortcut.
 - **The Shofixti** is the recruited one; Tanaka's damaged scout comes with 3b's encounter.
-- **No sound:** no battle sounds, music, victory ditties or the Pkunk's insults.
+- **No sound:** no battle sounds, music, victory ditties or the Pkunk's insults. *[since stage 6c the game has its sound: `docs/how-to-try/audio.md`]*
 - **Visual fidelity:** the smooth zoom's stamps are sharper than UQM's (row 58), and the minimap's place may move.
 - **The Sa-Matra** and the final battle come with the endgame, after stage 3c.
 

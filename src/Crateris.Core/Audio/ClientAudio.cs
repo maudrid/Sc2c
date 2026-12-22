@@ -41,6 +41,9 @@ public interface IAudioOutput
     /// <summary>The voice's gain from now (0 to 1, before the Music bus's volume).</summary>
     void MusicGain(MusicVoice voice, float gain);
 
+    /// <summary>The player's volumes from now: a gain of its own (0 to 1) on all the music, all the effects and the speech.</summary>
+    void Volumes(AudioVolumes volumes);
+
     /// <summary>The sound from its start on the channel, in place of what it played.</summary>
     void PlayEffect(int channel, SoundRef sound, EffectMix mix);
 
@@ -61,6 +64,22 @@ public interface IAudioOutput
     void PauseSpeech();
 
     void ResumeSpeech();
+}
+
+/// <summary>
+/// The player's volumes (stage 6c item 9), in percent of UQM's own:
+/// musicVolumeScale, sfxVolumeScale and speechVolumeScale (libs/sound), which
+/// scale every volume the game sets.
+/// </summary>
+public readonly record struct AudioVolumes(int Music, int Effects, int Speech)
+{
+    /// <summary>uqm.c's defaults.</summary>
+    public static readonly AudioVolumes Full = new(ClientSettings.MostVolume, ClientSettings.MostVolume, ClientSettings.MostVolume);
+
+    /// <summary>A volume's gain, 0 to 1.</summary>
+    public static float Gain(int percent) => Math.Clamp(percent, 0, ClientSettings.MostVolume) / (float)ClientSettings.MostVolume;
+
+    public override string ToString() => $"music {Music}%, effects {Effects}%, speech {Speech}%";
 }
 
 /// <summary>
@@ -127,6 +146,42 @@ public sealed class ClientAudio
     /// <summary>Positional effects (UQM's optStereoSFX): off by default (rule 19).</summary>
     public bool Positional { get; set; }
 
+    /// <summary>Whether the player's effects play (stage 6c item 9: the in-game Settings' Sound, UQM's SOUND_DISABLED not set); switched by a cue (<see cref="SoundCueKind.SoundSwitch"/>).</summary>
+    public bool SoundOn { get; private set; } = true;
+
+    /// <summary>The player's volumes, as last set (<see cref="Use"/>).</summary>
+    public AudioVolumes Volumes { get; private set; } = AudioVolumes.Full;
+
+    /// <summary>
+    /// The player's sound settings taken up at <paramref name="now"/> (rule
+    /// 19: as the program starts, and as Setup is left): the volumes, on
+    /// what plays too (setupmenu.c's PropagateResults: SetMusicVolume,
+    /// SetSpeechVolume), positional effects from the next sound,
+    /// and the in-game Settings' Sound and Music. The 3DO music and speech
+    /// aren't here: they load as the program starts.
+    /// </summary>
+    /// <param name="positional">Positional effects (the setting's, or the command line's).</param>
+    public void Use(long now, ClientSettings settings, bool positional)
+    {
+        Log.Now = now;
+        var volumes = new AudioVolumes(settings.MusicVolume, settings.EffectsVolume, settings.SpeechVolume);
+        if (volumes != Volumes)
+        {
+            Volumes = volumes;
+            Log.Note($"volumes {volumes}");
+            _output?.Volumes(volumes);
+        }
+        if (positional != Positional)
+        {
+            Positional = positional;
+            Log.Note($"positional sound {(positional ? "on" : "off")}");
+        }
+        if (settings.SoundOn != SoundOn)
+            Hear(now, new SoundCue(SoundCueKind.SoundSwitch, On: settings.SoundOn));
+        if (settings.MusicOn != Music.MusicOn)
+            Hear(now, new SoundCue(SoundCueKind.MusicSwitch, On: settings.MusicOn));
+    }
+
     /// <summary>The music voice's volume at <paramref name="now"/> as played (0 to 255).</summary>
     public int VolumeAt(MusicVoice voice, long now) => _volumes[(int)voice].At(now);
 
@@ -138,7 +193,10 @@ public sealed class ClientAudio
     /// effect stopped (StopSound); a ditty and the battle's end told to the
     /// music; the lander's sounds and the report's clicks as any game sound
     /// that isn't placed (PlaySound, NotPositional), a menu sound on the
-    /// menus' channel, in place of the one playing there (PlayMenuSound).
+    /// menus' channel, in place of the one playing there (PlayMenuSound);
+    /// the player's Sound or Music switched on or off (stage 6c item 9:
+    /// ToggleSoundEffect, ToggleMusic). With Sound off no effect plays,
+    /// a menu's, a lander's or a report's neither (PlaySoundEffect).
     /// </summary>
     public void Hear(long now, SoundCue cue, (int X, int Y)? place = null)
     {
@@ -168,6 +226,16 @@ public sealed class ClientAudio
                 break;
             case SoundCueKind.Menu:
                 PlayMenuSound(now, cue.Menu);
+                break;
+            case SoundCueKind.SoundSwitch:
+                // ToggleSoundEffect: the flag alone; a sound playing plays out.
+                SoundOn = cue.On;
+                Log.Note($"sound {(cue.On ? "on" : "off")}");
+                break;
+            case SoundCueKind.MusicSwitch:
+                Log.Note($"music {(cue.On ? "on" : "off")}");
+                Music.Switch(now, cue.On);
+                PlayMusicCues(now);
                 break;
         }
     }
@@ -221,6 +289,11 @@ public sealed class ClientAudio
     {
         if (InBank(asked) is not { } sound)
             return false;
+        if (!SoundOn)
+        {
+            Log.EffectOff();
+            return false;
+        }
         int channel = Channels.Play(sound, now, _banks.Ticks(sound));
         bool positional = Positional && element != 0;
         _following[channel] = positional ? element : 0;
@@ -234,6 +307,11 @@ public sealed class ClientAudio
     {
         if (InBank(new SoundRef(MenuBank, (int)menu)) is not { } sound)
             return;
+        if (!SoundOn)
+        {
+            Log.EffectOff();
+            return;
+        }
         int channel = Channels.PlayMenu(now, _banks.Ticks(sound));
         _following[channel] = 0;
         _placed[channel] = null;
@@ -436,6 +514,9 @@ public sealed class AudioLog
     /// <summary>The effects played at a place (positional, placed by the player's view).</summary>
     public int PlacedEffects { get; private set; }
 
+    /// <summary>The effects asked for with the player's Sound off, not played (stage 6c item 9).</summary>
+    public int EffectsOff { get; private set; }
+
     /// <summary>The effects moved as their elements moved.</summary>
     public int Moves { get; private set; }
 
@@ -486,6 +567,8 @@ public sealed class AudioLog
             PlacedEffects++;
         Line($"{Now} effect {channel} play {sound}{(element != 0 ? $" at element {element}" : "")} gain {mix.Gain:0.###} pan {mix.Pan:0.###}");
     }
+
+    public void EffectOff() => EffectsOff++;
 
     public void MenuSound(MenuSound sound) =>
         MenuSounds[sound.ToString()] = MenuSounds.GetValueOrDefault(sound.ToString()) + 1;

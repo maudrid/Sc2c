@@ -51,8 +51,8 @@ namespace Crateris.Game;
 /// such as --start-at, starts with UQM's intro on the host's screen, the game waiting under the host's pause until it
 /// ends, and a player's first join in a game plays it on their screen alone before their ship joins, a rejoin not;
 /// Esc ends it; with --skip-intro a host starts without it, and a guest's first join is at once, as before the intro),
-/// --positional-sound (stage 6c item 6: the battle's effects placed by where they are on the player's screen, UQM's
-/// positional sound, off by default; a stand-in until stage 6c item 9's options),
+/// --positional-sound (the battle's effects placed by where they are on the player's screen, UQM's positional sound,
+/// for this run over the player's settings, where Setup's Sound page has it off by default: stage 6c items 6 and 9),
 /// --seconds-per-day N, --start-orbit STAR:PLANET[:MOON] (at a world whose orbit starts a
 /// race's talk, the Ilwrath homeworld 220:0, the talk starts instead, the ship by the world),
 /// --start-visit [STEP] (host: a new game starts in the commander's talk at Earth's starbase: his first, or with base-report
@@ -225,7 +225,7 @@ public sealed class Options
     /// <summary>--skip-intro: no intro, at a new game's start (host) or at a first join (guest) (testing; the endgame plan's item 9).</summary>
     public bool SkipIntro { get; private set; }
 
-    /// <summary>--positional-sound: the battle's effects placed on the player's screen (UQM's positional sound, off by default: stage 6c item 6; item 9's options take it over).</summary>
+    /// <summary>--positional-sound: the battle's effects placed on the player's screen for the run, over the settings (UQM's positional sound: stage 6c items 6 and 9).</summary>
     public bool PositionalSound { get; private set; }
 
     /// <summary>

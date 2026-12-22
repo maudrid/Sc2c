@@ -160,6 +160,8 @@ public sealed partial class PlayerSession
             Status = Status,
             NameFits = NameFits,
             Joystick = Joystick,
+            SoundOn = SoundOn,
+            MusicOn = MusicOn,
             StarMapMessageFits = StarMapMessageFits,
             BattleRaceName = BattleRaceName,
         };

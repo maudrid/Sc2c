@@ -15,7 +15,11 @@ using Crateris.Core.World;
 
 namespace Crateris.Core.Session;
 
-/// <summary>The in-game Settings (stage 6a item 8), the local player's own: renaming their captain and flagship.</summary>
+/// <summary>
+/// The in-game Settings (stage 6a item 8), the local player's own: their
+/// sound and music on or off (stage 6c item 9), and renaming their captain
+/// and flagship.
+/// </summary>
 public sealed partial class PlayerSession
 {
     /// <summary>
@@ -50,15 +54,34 @@ public sealed partial class PlayerSession
     /// <summary>The joystick alphabet for naming (Up, Down, PageUp and PageDown at the cursor), set by the game from the content.</summary>
     public JoystickAlphabet? Joystick { get; set; }
 
+    /// <summary>
+    /// Whether the player's sound effects play (SOUND_DISABLED not set),
+    /// set by the game from their settings as the session starts, changed by
+    /// the Settings' Sound; the game keeps it in their settings. Never sent.
+    /// </summary>
+    public bool SoundOn { get; set; } = true;
+
+    /// <summary>Whether the player's music plays (MUSIC_DISABLED not set), as <see cref="SoundOn"/>.</summary>
+    public bool MusicOn { get; set; } = true;
+
     /// <summary>What the Settings last said that isn't UQM's status message (a name refused under the host's pause).</summary>
     public string SettingsMessage { get; private set; } = "";
 
     /// <summary>
-    /// The status message the Settings put up (FeedbackSetting): "Enter
-    /// name" (NAMING_STRING_BASE + 0) while Change Captain or Change Ship
-    /// is lit or a name is typed; none otherwise.
+    /// The status message the Settings put up (FeedbackSetting): "Sound ON"
+    /// or "Sound OFF" while Sound is lit, and Music's the same
+    /// (OPTION_STRING_BASE's words); "Enter name" (NAMING_STRING_BASE + 0)
+    /// while Change Captain or Change Ship is lit or a name is typed; none
+    /// otherwise (null).
     /// </summary>
-    public bool SettingsSayEnterName => NameEntry is not null || Settings is { SaysEnterName: true };
+    public string? SettingsFeedback =>
+        NameEntry is not null || Settings is { SaysEnterName: true } ? "Enter name"
+        : Settings?.Selected switch
+        {
+            SettingsItem.Sound => $"Sound {(SoundOn ? "ON" : "OFF")}",
+            SettingsItem.Music => $"Music {(MusicOn ? "ON" : "OFF")}",
+            _ => null,
+        };
 
     private void OpenSettings()
     {
@@ -89,6 +112,16 @@ public sealed partial class PlayerSession
             case SettingsOutcome.Closed:
                 CloseSettings();
                 Log("Settings left");
+                break;
+            case SettingsOutcome.ToggleSound:
+                SoundOn = !SoundOn;
+                Heard.Switch(sound: true, SoundOn);
+                Log($"Settings: {SettingsFeedback}");
+                break;
+            case SettingsOutcome.ToggleMusic:
+                MusicOn = !MusicOn;
+                Heard.Switch(sound: false, MusicOn);
+                Log($"Settings: {SettingsFeedback}");
                 break;
             case SettingsOutcome.NameCaptain:
             case SettingsOutcome.NameShip:
@@ -183,8 +216,8 @@ public sealed partial class PlayerSession
                 i == menu.Selected ? $"> {SettingsLabel(i)} <" : SettingsLabel(i)));
             yield return "Arrows: choose; Enter: select; Esc: back";
         }
-        if (SettingsSayEnterName)
-            yield return "Enter name";
+        if (SettingsFeedback is { } feedback)
+            yield return feedback;
         if (SettingsMessage != "")
             yield return SettingsMessage;
     }

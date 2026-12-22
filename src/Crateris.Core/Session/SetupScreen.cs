@@ -3,8 +3,8 @@
 // Follows The Ur-Quan Masters 0.8.0 (src/uqm/setupmenu.c SetupMenu,
 // DoSetupMenu, quit_sub_menu, rebind_control and clear_control;
 // src/libs/graphics/widgets.c Widget_HandleEventMenuScreen,
-// Widget_HandleEventChoice, Widget_ReceiveFocusChoice and
-// Widget_HandleEventControlEntry), Copyright Michael Martin 2004 and the UQM
+// Widget_HandleEventChoice, Widget_ReceiveFocusChoice,
+// Widget_HandleEventSlider and Widget_HandleEventControlEntry), Copyright Michael Martin 2004 and the UQM
 // contributors.
 //
 // This program is free software; you can redistribute it and/or modify
@@ -20,15 +20,17 @@ using Crateris.Core.World;
 namespace Crateris.Core.Session;
 
 /// <summary>Setup's pages: the first (the others' buttons), then one a part of the settings.</summary>
-public enum SetupPage { Main, Display, Controls, Player, Network }
+public enum SetupPage { Main, Display, Sound, Controls, Player, Network }
 
 /// <summary>Setup's lines, page by page (<see cref="SetupScreen.Lines"/>).</summary>
 public enum SetupLine
 {
     // The first page: a button a page, then Quit Setup.
-    Display, Controls, Player, Network, Quit,
+    Display, Sound, Controls, Player, Network, Quit,
     // Display: choices.
     Fullscreen, WindowScale, ShowFps,
+    // Sound: sliders, then choices.
+    MusicVolume, EffectsVolume, SpeechVolume, PositionalSound, Music3do, Speech,
     // Controls: a control entry a flight control, then the defaults' button.
     Thrust, Left, Right, Weapon, Special, Escape, DefaultKeys,
     // Player: text entries.
@@ -52,6 +54,19 @@ public enum SetupState
     Message,
 }
 
+/// <summary>Where a 3DO add-on stands in this run (stage 6c item 9), for the notes on its Sound line (<see cref="SetupScreen.NoteOf"/>).</summary>
+public enum AddonState
+{
+    /// <summary>Not in the user folder.</summary>
+    Missing,
+    /// <summary>There, not loaded: turned off as the program started, or got since.</summary>
+    NotLoaded,
+    /// <summary>Loaded as the program started.</summary>
+    Loaded,
+    /// <summary>There as the program started, but it wouldn't open.</summary>
+    Failed,
+}
+
 /// <summary>What a key did on Setup.</summary>
 public enum SetupPress { None, Changed, Leave }
 
@@ -60,15 +75,17 @@ public enum SetupPress { None, Changed, Leave }
 /// drawing: the main menu's Setup entry opens it over the menu, and leaving
 /// it gives back <see cref="Settings"/>, which the client applies and keeps.
 /// UQM's setup menu's keys and widgets (setupmenu.c), its pages the port's:
-/// the first page's buttons open Display, Controls, Player and Network
-/// (the sound page with stage 6c), and Quit Setup leaves. On a page Up and
+/// the first page's buttons open Display, Sound, Controls, Player and
+/// Network, and Quit Setup leaves. On a page Up and
 /// Down move the focus, wrapping (Widget_HandleEventMenuScreen), and Cancel
 /// goes to the page's last line and selects it: Done, back to the first page
 /// with its focus where it was (quit_sub_menu), or, on the first, Quit Setup.
 /// A choice (fullscreen, the window's scale, FPS shown, UPnP): Left and
 /// Right move its highlight, wrapping, and Select chooses it; the highlight
 /// starts on the choice each time the focus comes to it
-/// (Widget_HandleEventChoice, Widget_ReceiveFocusChoice). A control entry
+/// (Widget_HandleEventChoice, Widget_ReceiveFocusChoice). A volume
+/// (stage 6c item 9): Left and Right turn it down and up by 5, to 0 and to
+/// 100, at once (Widget_HandleEventSlider), Select nothing. A control entry
 /// (a flight control's keys, <see cref="FlightKeys.Slots"/> slots): Left
 /// and Right move between its slots (the slot kept as the focus moves to
 /// another control), Select waits for the slot's new key
@@ -91,6 +108,7 @@ public sealed class SetupScreen
     public const int MaxSize = Protocol.MostNameChars + 1;
 
     private readonly JoystickAlphabet? _joystick;
+    private readonly Func<SetupLine, AddonState>? _addons;
     private readonly Func<string, bool> _knownKey;   // whether a key's name can be bound (the settings file can name it again)
     private readonly Dictionary<SetupPage, SetupLine> _lastFocus = new();
 
@@ -98,9 +116,11 @@ public sealed class SetupScreen
     /// <param name="systemName">The system's user name, which an empty name stands for.</param>
     /// <param name="overrides">The command line's options that hold for this run over a setting, by line (--name, --id, --port, --no-upnp).</param>
     /// <param name="problem">Why the settings file wasn't taken, if it wasn't.</param>
+    /// <param name="addons">Where the 3DO music's add-on (<see cref="SetupLine.Music3do"/>) and the voices' (<see cref="SetupLine.Speech"/>) stand in this run, for their lines' notes (none: no notes).</param>
     /// <param name="joystick">The joystick alphabet for the text entries (text.joyalpha; none: Up and Down do nothing in them).</param>
     public SetupScreen(ClientSettings settings, string systemName = "", IReadOnlyDictionary<SetupLine, string>? overrides = null,
-                       string? problem = null, JoystickAlphabet? joystick = null, Func<string, bool>? knownKey = null)
+                       string? problem = null, JoystickAlphabet? joystick = null, Func<string, bool>? knownKey = null,
+                       Func<SetupLine, AddonState>? addons = null)
     {
         Settings = Opened = settings;
         _knownKey = knownKey ?? (_ => true);
@@ -108,6 +128,7 @@ public sealed class SetupScreen
         Overrides = overrides ?? new Dictionary<SetupLine, string>();
         FileProblem = problem;
         _joystick = joystick;
+        _addons = addons;
     }
 
     /// <summary>The settings as Setup opened.</summary>
@@ -158,8 +179,14 @@ public sealed class SetupScreen
     /// <summary>The lines of a page, top to bottom.</summary>
     public static IReadOnlyList<SetupLine> Lines(SetupPage page) => page switch
     {
-        SetupPage.Main => new[] { SetupLine.Display, SetupLine.Controls, SetupLine.Player, SetupLine.Network, SetupLine.Quit },
+        SetupPage.Main => new[] { SetupLine.Display, SetupLine.Sound, SetupLine.Controls, SetupLine.Player, SetupLine.Network, SetupLine.Quit },
         SetupPage.Display => new[] { SetupLine.Fullscreen, SetupLine.WindowScale, SetupLine.ShowFps, SetupLine.Done },
+        // setupmenu.c's audio_widgets, without the sound driver (choice 15, on another page) and the UQM remixes (not offered).
+        SetupPage.Sound => new[]
+        {
+            SetupLine.MusicVolume, SetupLine.EffectsVolume, SetupLine.SpeechVolume, SetupLine.PositionalSound,
+            SetupLine.Music3do, SetupLine.Speech, SetupLine.Done,
+        },
         SetupPage.Controls => new[]
         {
             SetupLine.Thrust, SetupLine.Left, SetupLine.Right, SetupLine.Weapon, SetupLine.Special, SetupLine.Escape,
@@ -173,6 +200,7 @@ public sealed class SetupScreen
     private static SetupPage? PageOf(SetupLine line) => line switch
     {
         SetupLine.Display => SetupPage.Display,
+        SetupLine.Sound => SetupPage.Sound,
         SetupLine.Controls => SetupPage.Controls,
         SetupLine.Player => SetupPage.Player,
         SetupLine.Network => SetupPage.Network,
@@ -184,6 +212,7 @@ public sealed class SetupScreen
     {
         SetupPage.Main => Title,
         SetupPage.Display => "Display",
+        SetupPage.Sound => "Sound",
         SetupPage.Controls => "Controls",
         SetupPage.Player => "Player",
         _ => "Network",
@@ -193,6 +222,7 @@ public sealed class SetupScreen
     public static string Label(SetupLine line) => line switch
     {
         SetupLine.Display => "Display",
+        SetupLine.Sound => "Sound",
         SetupLine.Controls => "Controls",
         SetupLine.Player => "Player",
         SetupLine.Network => "Network",
@@ -200,6 +230,12 @@ public sealed class SetupScreen
         SetupLine.Fullscreen => "Display",
         SetupLine.WindowScale => "Window scale",
         SetupLine.ShowFps => "Show FPS",
+        SetupLine.MusicVolume => "Music volume",
+        SetupLine.EffectsVolume => "Effects volume",
+        SetupLine.SpeechVolume => "Speech volume",
+        SetupLine.PositionalSound => "Positional sound",
+        SetupLine.Music3do => "3DO music",
+        SetupLine.Speech => "Speech",
         SetupLine.Thrust => "Thrust",
         SetupLine.Left => "Turn left",
         SetupLine.Right => "Turn right",
@@ -215,7 +251,65 @@ public sealed class SetupScreen
     };
 
     /// <summary>What a line is.</summary>
-    public static bool IsChoice(SetupLine line) => line is SetupLine.Fullscreen or SetupLine.WindowScale or SetupLine.ShowFps or SetupLine.Upnp;
+    public static bool IsChoice(SetupLine line) => line is SetupLine.Fullscreen or SetupLine.WindowScale or SetupLine.ShowFps or SetupLine.Upnp
+        or SetupLine.PositionalSound or SetupLine.Music3do or SetupLine.Speech;
+
+    /// <summary>Whether a line is a volume, a slider from 0 to <see cref="ClientSettings.MostVolume"/>.</summary>
+    public static bool IsSlider(SetupLine line) => line is SetupLine.MusicVolume or SetupLine.EffectsVolume or SetupLine.SpeechVolume;
+
+    /// <summary>A slider's volume as the settings stand (0 for a line that isn't one).</summary>
+    public int Volume(SetupLine line) => line switch
+    {
+        SetupLine.MusicVolume => Settings.MusicVolume,
+        SetupLine.EffectsVolume => Settings.EffectsVolume,
+        SetupLine.SpeechVolume => Settings.SpeechVolume,
+        _ => 0,
+    };
+
+    // Widget_HandleEventSlider: a step down or up, held at the ends, from the nearest step (GetGlobalOptions' rounding,
+    // for a file's volume between two).
+    private ClientSettings WithStep(SetupLine line, int d)
+    {
+        const int step = ClientSettings.VolumeStep;
+        int volume = Math.Clamp((Volume(line) + step / 2) / step * step + d * step, 0, ClientSettings.MostVolume);
+        return line switch
+        {
+            SetupLine.MusicVolume => Settings with { MusicVolume = volume },
+            SetupLine.EffectsVolume => Settings with { EffectsVolume = volume },
+            _ => Settings with { SpeechVolume = volume },
+        };
+    }
+
+    /// <summary>
+    /// What holds for this run over a line's setting, or what it waits for
+    /// (stage 6c item 9), or null: the command line's option; on the
+    /// 3DO music and the speech, which load as the program starts (as
+    /// UQM's), the next start a change waits for, or their add-on missing;
+    /// on the music's and effects' volumes, the in-game Settings' Music or
+    /// Sound turned off.
+    /// </summary>
+    public string? NoteOf(SetupLine line)
+    {
+        if (Overrides.TryGetValue(line, out string? option))
+            return $"{option} holds for this run";
+        switch (line)
+        {
+            case SetupLine.MusicVolume when !Settings.MusicOn:
+                return "Music is OFF in the game's Settings";
+            case SetupLine.EffectsVolume when !Settings.SoundOn:
+                return "Sound is OFF in the game's Settings";
+            case SetupLine.Music3do or SetupLine.Speech when _addons is not null:
+                bool on = Chosen(line) == 1;
+                return _addons(line) switch
+                {
+                    AddonState.Loaded => on ? null : "from the game's next start",
+                    AddonState.NotLoaded => on ? "from the game's next start" : null,
+                    AddonState.Failed => on ? "its add-on couldn't be opened" : null,
+                    _ => on ? "its add-on isn't here: F1" : null,
+                };
+        }
+        return null;
+    }
 
     public static bool IsText(SetupLine line) => line is SetupLine.Name or SetupLine.PlayerId or SetupLine.Port;
 
@@ -237,6 +331,7 @@ public sealed class SetupScreen
         SetupLine.Fullscreen => new[] { "Windowed", "Fullscreen" },
         SetupLine.WindowScale => ClientSettings.Scales.Select(s => $"{s}%").ToArray(),
         SetupLine.ShowFps or SetupLine.Upnp => new[] { "No", "Yes" },
+        SetupLine.PositionalSound or SetupLine.Music3do or SetupLine.Speech => new[] { "Off", "On" },
         _ => Array.Empty<string>(),
     };
 
@@ -247,6 +342,9 @@ public sealed class SetupScreen
         SetupLine.WindowScale => Math.Max(0, ClientSettings.Scales.ToList().IndexOf(Settings.WindowScale)),
         SetupLine.ShowFps => Settings.ShowFps ? 1 : 0,
         SetupLine.Upnp => Settings.Upnp ? 1 : 0,
+        SetupLine.PositionalSound => Settings.PositionalSound ? 1 : 0,
+        SetupLine.Music3do => Settings.Music3do ? 1 : 0,
+        SetupLine.Speech => Settings.Speech ? 1 : 0,
         _ => 0,
     };
 
@@ -256,6 +354,9 @@ public sealed class SetupScreen
         SetupLine.WindowScale => Settings with { WindowScale = ClientSettings.Scales[option] },
         SetupLine.ShowFps => Settings with { ShowFps = option == 1 },
         SetupLine.Upnp => Settings with { Upnp = option == 1 },
+        SetupLine.PositionalSound => Settings with { PositionalSound = option == 1 },
+        SetupLine.Music3do => Settings with { Music3do = option == 1 },
+        SetupLine.Speech => Settings with { Speech = option == 1 },
         _ => Settings,
     };
 
@@ -320,6 +421,12 @@ public sealed class SetupScreen
                 int n = Options(Focus).Count, d = key == TextKey.Left ? -1 : 1;
                 Highlight = (Highlight + d + n) % n;
                 return SetupPress.Changed;
+            }
+            case TextKey.Left or TextKey.Right when IsSlider(Focus):
+            {
+                var before = Settings;
+                Settings = WithStep(Focus, key == TextKey.Left ? -1 : 1);
+                return Settings == before ? SetupPress.None : SetupPress.Changed;
             }
             case TextKey.Left or TextKey.Right when ControlOf(Focus) is not null:
                 // Widget_HandleEventControlEntry: between its slots (UQM's two), wrapping.
@@ -497,11 +604,13 @@ public sealed class SetupScreen
         return sb.ToString();
     }
 
-    /// <summary>The words a line shows after its label (a choice's chosen option, a control's keys, a text's value), or null for a button.</summary>
+    /// <summary>The words a line shows after its label (a choice's chosen option, a slider's volume, a control's keys, a text's value), or null for a button.</summary>
     public string? ValueText(SetupLine line)
     {
         if (IsChoice(line))
             return Options(line)[Chosen(line)];
+        if (IsSlider(line))
+            return $"{Volume(line)}%";
         if (ControlOf(line) is FlightControl c)
             return Settings.Keys[c].Count == 0 ? "none" : string.Join(", ", Settings.Keys[c]);
         if (line == SetupLine.Name && Text(line) is "" && !(State == SetupState.Editing && Focus == line))

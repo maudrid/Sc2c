@@ -117,7 +117,7 @@ Each is a row of `docs/differences.md`:
 - **What isn't drawn.** The encounter screen's menu and message line, and the battle-won screen's status area (its frame, the resource units counting up), are the status lines'; the host's fleet ships aren't drawn in the battle-won screen's pick frame; the groups' radar blips weren't drawn (no hyperspace radar) *[drawn since stage 6b item 8]*; the talk's opening fade (`SetCommIntroMode`) isn't sent (since stage 3c item 2 it is, and a fade-in is drawn: `docs/how-to-try/stage-3c.md`; the crossfades still cut).
 - **The game menu** at the host's encounter screen came with stage 6a item 3 (`docs/how-to-try/menus.md`).
 - **Nothing moves the spheres** in 3b-1: the races' growth and missions are 3c's events (they run since its items 1, 3 and 4: `docs/how-to-try/stage-3c.md`).
-- **No sound or music**, as before.
+- **No sound or music**, as before. *[since stage 6c the game has its sound: `docs/how-to-try/audio.md`]*
 
 ## Bugs
 

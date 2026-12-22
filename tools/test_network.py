@@ -1404,10 +1404,11 @@ def scenario_menu_guests(t):
                    "--quit-after", "2400")
     time.sleep(1.5)
     # G's script starts as it joins; its escort undocks for 48 frames first. After its refusals it names its
-    # captain through the game menu's Settings (stage 6a item 8), in hyperspace, then leaves them and the menu.
+    # captain through the game menu's Settings (stage 6a item 8), in hyperspace, their first entry, Sound, turned off on
+    # the way (stage 6c item 9), then leaves them and the menu.
     guestg = start(out, "menu-guest", "--join", "127.0.0.1", "--port", PORT, "--name", "G", "--id", "guest-g",
                    "--script", "none:96,cancel:2,down:2,down:2,select:2,select:2,down:2,select:2,"
-                               "down:2,down:2,select:2,select:2,type:Gee,select:2,cancel:2,cancel:2,"
+                               "down:2,down:2,select:2,select:2,down:2,down:2,select:2,type:Gee,select:2,cancel:2,cancel:2,"
                                "f10:2,menuleft:2,select:2",
                    "--quit-after", "2400")
     hostq.wait(timeout=180)
@@ -1425,6 +1426,15 @@ def scenario_menu_guests(t):
     say(f"     audio: menus {menus}")
     check((menus["G"] or {}).get("Failure") == 2 and menus["host"] and "Failure" not in menus["host"] and menus["H"] == {},
           f"G's refused Save and Load sounded their failure to G alone ({menus})")
+    # Stage 6c item 9: G's Settings' Sound off silences G alone from there on, kept in G's settings file.
+    sound = {name: ((r.get("audio") or {}).get("sound_on"), (r.get("audio") or {}).get("effects_off"), r["settings"]["sound_on"])
+             for name, r in (("host", report(out, "menu-host")), ("G", rg), ("H", rh))}
+    with open(os.path.join(out, "menu-guest-settings.json")) as f:
+        g_kept = json.load(f)
+    check("Settings: Sound OFF" in gq and sound["G"][0] is False and sound["G"][1] > 0 and g_kept["sound_on"] is False
+          and g_kept["music_on"] is True and sound["host"] == (True, 0, True) and sound["H"] == (True, 0, True),
+          f"G turned its Sound off in the game menu's Settings: its later keys silent, kept in its settings, the others' "
+          f"sound on ({sound})")
     check(any(l.startswith("The game menu, from ") for l in hq) and not any(l.startswith("The game waits while the host has") for l in hq),
           "the host's game menu held nothing with guests in")
     menu_autosaves = [f for f in os.listdir(menu_saves) if f.startswith("auto-")] if os.path.isdir(menu_saves) else []
@@ -1645,16 +1655,18 @@ def scenario_menu_idle(t):
 def scenario_setup(t):
     out, PORT, SETUP_PORT, check = t.out, t.port, t.setup_port, t.check
     # Setup (stage 6a item 7): menu-setup, a start at the menu with no --port,
-    # --no-upnp, --name or --id, opens Setup from the main menu and changes a
-    # control's key (Thrust to W), the name, the port and UPnP (off); leaving
-    # it writes its settings file (the player id made at the start kept in
+    # --no-upnp, --name or --id, opens Setup from the main menu and changes the
+    # sound (stage 6c item 9: the music at 90%, the effects at 95%, positional
+    # sound on, the 3DO music off), a control's key (Thrust to W), the name,
+    # the port and UPnP (off); leaving it writes its settings file (the player id made at the start kept in
     # it), and New Game's Host then listens on the port set, UPnP off, under
     # the name set; the game quit, then Quit. setup-cli hosts with that file
     # and --port, --no-upnp and --name: the command line holds for its run,
     # the file unchanged, its id the player's.
     setup_settings = os.path.join(out, "menu-setup-settings.json")
     menu_setup = start(out, "menu-setup", "--saves", os.path.join(out, "menu-setup-saves"), "--menu-script",
-                       "key,down,down,down,select,down,select,select,bind:W,cancel,down,select,select,type:Setter,select,"
+                       "key,down,down,down,select,down,select,left,left,down,left,down,down,right,select,down,left,select,"
+                       "cancel,down,select,select,bind:W,cancel,down,select,select,type:Setter,select,"
                        "cancel,down,select,select,backspace,backspace,backspace,backspace,backspace,type:" + SETUP_PORT
                        + ",select,down,left,select,cancel,cancel,up,up,up,select,select,select,up,select",
                        "--script", QUIT_GAME, "--quit-after", "2400",
@@ -1672,6 +1684,13 @@ def scenario_setup(t):
           and len(saved["id"] or "") == 32 and rs["settings"]["setup_visits"] == 1 and rs["settings"]["saves"] == 2,
           "menu-setup: Setup from the main menu changed the thrust key, the name, the port and UPnP, written to its "
           "settings file with the player id made")
+    # Stage 6c item 9: Setup's Sound page, heard as Setup is left, and by setup-cli's from its start.
+    volumes = {"music": 90, "effects": 95, "speech": 100}
+    check((saved["music_volume"], saved["effects_volume"], saved["speech_volume"], saved["positional_sound"], saved["music_3do"],
+           saved["speech"]) == (90, 95, 100, True, False, True)
+          and rs["audio"]["volumes"] == volumes and rs["audio"]["positional"] is True,
+          f"menu-setup: the Sound page's volumes, positional sound and 3DO music written, the sound taking them up "
+          f"({rs['audio']['volumes']})")
     setup_screen = next((l for l in sl if l.startswith("The host screen: ")), "")
     check(setup_screen.startswith(f"The host screen: Hosting on port {SETUP_PORT}. / ") and " / UPnP is off: " in setup_screen
           and rs["settings"]["run"] == {"name": "Setter", "id": saved["id"], "port": int(SETUP_PORT), "upnp": False}
@@ -1689,6 +1708,8 @@ def scenario_setup(t):
           and rc["settings"]["run"] == {"name": "Cli", "id": saved["id"], "port": int(PORT), "upnp": False}
           and rc["player_id"] == saved["id"] and before == after,
           "setup-cli: --port, --no-upnp and --name held for the run over the settings, the file unchanged, its id the player's")
+    check(rc["audio"]["volumes"] == volumes and rc["audio"]["positional"] is True and rc["audio"]["music_3do"] is False,
+          "setup-cli: the settings' volumes and positional sound held from the start, the 3DO music not loaded")
 
 
 @scenario("join-cancel", procs=2, seconds=67)

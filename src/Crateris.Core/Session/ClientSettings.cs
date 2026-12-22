@@ -244,8 +244,11 @@ public sealed class FlightKeys : IEquatable<FlightKeys>
 /// kept in <c>user://settings.json</c> (<see cref="ClientSettingsFile"/>),
 /// never sent but the name at a join: the display (windowed or fullscreen,
 /// the window's scale, the frames a second shown), the flight and battle
-/// keys, the player's name and id, the network port and UPnP, and the last
-/// join's address and port. The sound page's settings come with stage 6c.
+/// keys, the player's name and id, the network port and UPnP, the last
+/// join's address and port, and the sound (stage 6c item 9, rule 19: UQM's
+/// config.musicvol, sfxvol, speechvol, positionalsfx, 3domusic and speech with
+/// uqm.c's defaults, and the in-game Settings' Sound and Music, which UQM
+/// keeps in its save).
 /// </summary>
 public sealed record ClientSettings
 {
@@ -279,6 +282,33 @@ public sealed record ClientSettings
     /// <summary>The join screen's Port as the last join left it, or null for <see cref="Port"/>.</summary>
     public int? JoinPort { get; init; }
 
+    /// <summary>A volume's highest, and the step Setup's sliders move by (setupmenu.c: 0 to 100 by 5).</summary>
+    public const int MostVolume = 100, VolumeStep = 5;
+
+    /// <summary>The music's volume in percent of UQM's (config.musicvol), 0 to <see cref="MostVolume"/>.</summary>
+    public int MusicVolume { get; init; } = MostVolume;
+
+    /// <summary>The effects' volume (config.sfxvol): the battle's, the menus', the lander's and the reports' sounds.</summary>
+    public int EffectsVolume { get; init; } = MostVolume;
+
+    /// <summary>The speech's volume (config.speechvol).</summary>
+    public int SpeechVolume { get; init; } = MostVolume;
+
+    /// <summary>Positional effects (config.positionalsfx, off by default: question 33).</summary>
+    public bool PositionalSound { get; init; }
+
+    /// <summary>The 3DO music preferred when its add-on is there (config.3domusic, on by default), as the program starts.</summary>
+    public bool Music3do { get; init; } = true;
+
+    /// <summary>The aliens' lines spoken when the voice add-on is there (config.speech, on by default), as the program starts.</summary>
+    public bool Speech { get; init; } = true;
+
+    /// <summary>The in-game Settings' Sound: the effects played (UQM's glob_flags without SOUND_DISABLED).</summary>
+    public bool SoundOn { get; init; } = true;
+
+    /// <summary>The in-game Settings' Music: the music played (UQM's glob_flags without MUSIC_DISABLED).</summary>
+    public bool MusicOn { get; init; } = true;
+
     /// <summary>The flight and battle keys.</summary>
     public FlightKeys Keys { get; init; } = FlightKeys.Defaults;
 
@@ -296,6 +326,14 @@ public sealed record ClientSettings
             ["upnp"] = Upnp,
             ["join_address"] = JoinAddress,
             ["join_port"] = JoinPort,
+            ["music_volume"] = MusicVolume,
+            ["effects_volume"] = EffectsVolume,
+            ["speech_volume"] = SpeechVolume,
+            ["positional_sound"] = PositionalSound,
+            ["music_3do"] = Music3do,
+            ["speech"] = Speech,
+            ["sound_on"] = SoundOn,
+            ["music_on"] = MusicOn,
             ["keys"] = Keys.ToJson(),
         };
         return o.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
@@ -354,6 +392,22 @@ public sealed record ClientSettings
             s = s with { JoinAddress = Text(address, "join_address") };
         if (o.TryGetPropertyValue("join_port", out var joinPort) && joinPort is not null)
             s = s with { JoinPort = PortOf(joinPort, "join_port") };
+        if (o.TryGetPropertyValue("music_volume", out var musicVolume))
+            s = s with { MusicVolume = Volume(musicVolume, "music_volume") };
+        if (o.TryGetPropertyValue("effects_volume", out var effectsVolume))
+            s = s with { EffectsVolume = Volume(effectsVolume, "effects_volume") };
+        if (o.TryGetPropertyValue("speech_volume", out var speechVolume))
+            s = s with { SpeechVolume = Volume(speechVolume, "speech_volume") };
+        if (o.TryGetPropertyValue("positional_sound", out var positional))
+            s = s with { PositionalSound = Bool(positional, "positional_sound") };
+        if (o.TryGetPropertyValue("music_3do", out var music3do))
+            s = s with { Music3do = Bool(music3do, "music_3do") };
+        if (o.TryGetPropertyValue("speech", out var speech))
+            s = s with { Speech = Bool(speech, "speech") };
+        if (o.TryGetPropertyValue("sound_on", out var soundOn))
+            s = s with { SoundOn = Bool(soundOn, "sound_on") };
+        if (o.TryGetPropertyValue("music_on", out var musicOn))
+            s = s with { MusicOn = Bool(musicOn, "music_on") };
         if (o.TryGetPropertyValue("keys", out var keys))
             s = s with { Keys = FlightKeys.FromJson(keys, knownKey, warnings) };
         return s;
@@ -368,6 +422,12 @@ public sealed record ClientSettings
 
     private static string Text(JsonNode node, string field) =>
         node is JsonValue v && v.TryGetValue(out string? t) ? t : throw new ArgumentException($"{field} is a string or null");
+
+    private static int Volume(JsonNode? node, string field)
+    {
+        int v = Int(node, field);
+        return v is >= 0 and <= MostVolume ? v : throw new ArgumentException($"{field} is a volume, 0 to {MostVolume}, not {v}");
+    }
 
     private static int PortOf(JsonNode? node, string field)
     {

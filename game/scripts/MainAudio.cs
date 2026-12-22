@@ -29,7 +29,7 @@ public partial class Main
     private ClientAudio? _audio;
     private AudioBackend? _audioBackend;
     private bool _encounterUp;   // (the log's: whether the encounter screen was last shown, not held)
-    private AddonsLoaded _addons;
+    private AddonsLoaded _addons, _addonsFailed;   // the add-ons loaded, and those there that wouldn't open
     // A headless run's talk lines taken as spoken once, on the frame they're first shown (no screen plays them).
     private string? _spokenLines;
     private VoiceClips? _voices;   // the voice add-on's clips (stage 6c item 8), null without it
@@ -38,32 +38,72 @@ public partial class Main
     private static long AudioNow => (long)(Time.GetTicksMsec() * (ulong)MusicDirector.OneSecond / 1000);
 
     /// <summary>
-    /// The 3DO add-ons, as UQM's LoadKernel loads them (setup.c): with
-    /// UQM's defaults until stage 6c item 9's options (uqm.c: the 3DO music
-    /// preferred, use3doMusic; speech on, useSpeech), each from where the
-    /// game keeps it beside the content in the user folder, only if it's
-    /// there. One that won't open (not the official file, or damaged) is
-    /// said and left out, the game going on with the base content.
+    /// The 3DO add-ons, as UQM's LoadKernel loads them (setup.c), as the
+    /// player's settings have them (stage 6c item 9: the 3DO music
+    /// preferred, speech on; both on by default, as uqm.c's), once, as the
+    /// program starts, each from where the game keeps it beside the content
+    /// in the user folder, only if it's there. One that won't open (not the
+    /// official file, or damaged) is said and left out, the game going on
+    /// with the other and the base content.
     /// </summary>
     private void LoadAddons(ContentPackage content, string userFolder)
     {
-        try
+        _addons = default;
+        _addonsFailed = default;
+        foreach (var addon in new[] { OfficialPackages.Music, OfficialPackages.Voice })   // LoadKernel's order
         {
-            _addons = content.LoadAddons(new AddonOptions(
-                OfficialPackages.StoredPath(userFolder, OfficialPackages.Music), Prefer3doMusic: true,
-                OfficialPackages.StoredPath(userFolder, OfficialPackages.Voice), Speech: true));
+            bool music = addon == OfficialPackages.Music;
+            bool wanted = music ? _settings.Music3do : _settings.Speech, failed = false;
+            try
+            {
+                var loaded = content.LoadAddons(new AddonOptions(
+                    OfficialPackages.StoredPath(userFolder, OfficialPackages.Music), Prefer3doMusic: music && wanted,
+                    OfficialPackages.StoredPath(userFolder, OfficialPackages.Voice), Speech: !music && wanted));
+                _addons = music ? _addons with { Music = loaded.Music } : _addons with { Speech = loaded.Speech };
+            }
+            catch (ContentPackageException e)
+            {
+                failed = true;
+                _addonsFailed = music ? _addonsFailed with { Music = true } : _addonsFailed with { Speech = true };
+                Log($"{addon.Title} couldn't be loaded, so the game plays without: {e.Message}");
+                GD.PrintErr(e.Message);
+            }
+            bool here = OfficialPackages.IsInstalled(userFolder, addon);
+            Log($"{addon.Title}: {((music ? _addons.Music : _addons.Speech) ? "loaded" : !here ? "not here" : failed ? "here, not loaded" : "here, turned off in Setup")}");
         }
-        catch (ContentPackageException e)
-        {
-            _addons = default;
-            Log($"The 3DO add-ons couldn't be loaded, so the game plays without them: {e.Message}");
-            GD.PrintErr(e.Message);
-        }
-        foreach (var addon in OfficialPackages.Addons)
-        {
-            bool loaded = addon == OfficialPackages.Music ? _addons.Music : _addons.Speech;
-            Log($"{addon.Title}: {(loaded ? "loaded" : OfficialPackages.IsInstalled(userFolder, addon) ? "here, not loaded" : "not here")}");
-        }
+    }
+
+    /// <summary>Where a Sound line's add-on stands in this run (Setup's notes: a change waits for the next start).</summary>
+    private AddonState AddonStateOf(SetupLine line)
+    {
+        bool music = line == SetupLine.Music3do;
+        return (music ? _addons.Music : _addons.Speech) ? AddonState.Loaded
+            : (music ? _addonsFailed.Music : _addonsFailed.Speech) ? AddonState.Failed
+            : OfficialPackages.IsInstalled(ProjectSettings.GlobalizePath("user://"), music ? OfficialPackages.Music : OfficialPackages.Voice) ? AddonState.NotLoaded
+            : AddonState.Missing;
+    }
+
+    /// <summary>
+    /// The player's sound settings taken up (stage 6c item 9), as the
+    /// program starts and as Setup is left: --positional-sound holding for
+    /// the run over theirs.
+    /// </summary>
+    private void ApplySound()
+    {
+        _audio?.Use(AudioNow, _settings, _options.PositionalSound || _settings.PositionalSound);
+    }
+
+    /// <summary>
+    /// The in-game Settings' Sound and Music (heard by their cues,
+    /// <see cref="TakeSoundCues"/>) kept in the settings as they're
+    /// switched: UQM keeps them in its save; here each player's own (rule 19).
+    /// </summary>
+    private void KeepSoundSwitches(PlayerSession player)
+    {
+        if (player.SoundOn == _settings.SoundOn && player.MusicOn == _settings.MusicOn)
+            return;
+        _settings = _settings with { SoundOn = player.SoundOn, MusicOn = player.MusicOn };
+        KeepSettings("the game's Settings");
     }
 
     /// <summary>The client's sound over the content (once it's read), and the views' calls to its music.</summary>
@@ -76,10 +116,8 @@ public partial class Main
             _audioBackend.Problem += message => Log(message);
             AddChild(_audioBackend);
         }
-        _audio = new ClientAudio(new MusicLengths(content), banks, _audioBackend)
-        {
-            Positional = _options.PositionalSound,
-        };
+        _audio = new ClientAudio(new MusicLengths(content), banks, _audioBackend);
+        ApplySound();
         _audio.Music.Speech = _addons.Speech;
         _creditsView.Voices = _commView.Voices = _voices = _addons.Speech ? new VoiceClips(content) : null;
         if (_audioBackend is { } backend)
@@ -88,7 +126,7 @@ public partial class Main
         _audio.Music.OutTakeSong = _creditsView.OutTakeSong;
         _introView.Called = _endingView.Called = (time, name, arg) => _audio.Music.Slide(time, name, arg);
         _creditsView.Called = (time, name, arg) => _audio.Music.CreditsCall(time, name, arg);
-        Log($"Sound: {(_audioBackend is null ? "logged only (headless)" : "played")}, positional effects {(_audio.Positional ? "on" : "off")}");
+        Log($"Sound: {(_audioBackend is null ? "logged only (headless)" : "played")}, {SoundWords(_settings)}, positional effects {(_audio.Positional ? "on" : "off")}");
     }
 
     /// <summary>
@@ -201,6 +239,10 @@ public partial class Main
     {
         ["backend"] = _audioBackend is null ? "log" : "godot",
         ["positional"] = a.Positional,
+        ["volumes"] = new { music = a.Volumes.Music, effects = a.Volumes.Effects, speech = a.Volumes.Speech },
+        ["sound_on"] = a.SoundOn,
+        ["music_on"] = a.Music.MusicOn,
+        ["effects_off"] = a.Log.EffectsOff,
         ["music_3do"] = _addons.Music,
         ["speech"] = _addons.Speech,
         ["music"] = a.Log.MusicTracks.ToList(),

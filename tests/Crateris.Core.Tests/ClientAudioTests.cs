@@ -210,6 +210,7 @@ public class ClientAudioTests
         public void PauseMusic(MusicVoice voice) => Calls.Add($"{voice} pause");
         public void ResumeMusic(MusicVoice voice) => Calls.Add($"{voice} resume");
         public void MusicGain(MusicVoice voice, float gain) => Calls.Add($"{voice} gain {gain * 255:0}");
+        public void Volumes(AudioVolumes volumes) => Calls.Add($"volumes {volumes}");
         public void PlayEffect(int channel, SoundRef sound, EffectMix mix) => Calls.Add($"effect {channel} {sound} {mix.Gain:0.###} {mix.Pan:0.###}");
         public void MoveEffect(int channel, EffectMix mix) => Calls.Add($"move {channel} {mix.Gain:0.###} {mix.Pan:0.###}");
         public void StopEffect(int channel) => Calls.Add($"stop {channel}");

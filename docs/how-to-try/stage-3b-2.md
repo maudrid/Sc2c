@@ -99,7 +99,7 @@ Each is a row of `docs/differences.md`: Spathiwa's moon's talk with several play
 
 - **The password** is bought from the Melnorme (item 4) or had from Fwiffo (stage 3c item 7); `--start-state` reaches the council without it.
 - **The Spathi never shield themselves** (their event is stage 3c's, run since its item 1), so Spathiwa's moon keeps talking after the alliance.
-- **The alternate "Safe Ones" song** is chosen but nothing plays music yet.
+- **The alternate "Safe Ones" song** is chosen but nothing plays music yet. *[since stage 6c item 6 it plays: the Spathi's own song, as the content has it]*
 
 ## Item 3: Melnorme credits, fuel between players, the rainbow worlds
 
@@ -393,7 +393,7 @@ Tried headless, each with `--host --no-upnp --id host --name Host --save FILE`:
 - **The Ultron's repairs** (the Rosy Sphere, the Clear Spindle and the Aqua Helix put into it) are stage 3c's device use: `--start-devices ULTRON_1_DEVICE`, `ULTRON_2_DEVICE` or `ULTRON_3_DEVICE` set its state until then. In play before 3c only the broken Ultron can be had (from the Supox), so the Utwig can be shown it (a sick trick), not given it.
 - **The mission never starts** (its event is stage 3c's; run since its item 3): the Utwig and the Supox never fly at the Kohr-Ah, their spheres stay, and as allies they talk as UQM's do when the Ultron came too late: their 4 ships at each visit home, a greeting alone in space. `--start-state UTWIG_SUPOX_MISSION=N` (1 to 5) gives the mission's talks.
 - **The bomb** on its moon is picked up since stage 3c item 5, and with it the Druuge's hostility (`DRUUGE_MANNER`); the Supox's and the Utwig's ruins, and the Ultron found in the Supox's once they're gone, are there since stage 3c item 6 (`--start-extinct supox` reaches them).
-- **The Utwig's other song** with their Ultron back is asked for but nothing plays (the audio stage), and the base content has no file for it.
+- **The Utwig's other song** with their Ultron back is asked for but nothing plays (the audio stage), and the base content has no file for it. *[since stage 6c the Utwig's own song plays: neither the content nor the 3DO music has the other]*
 
 ## Item 10: the Thraddash, the Umgah and the Talking Pet
 

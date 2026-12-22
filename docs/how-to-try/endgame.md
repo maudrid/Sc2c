@@ -380,7 +380,7 @@ Row 6: another player's own camera in the last battle keeps the battle's zoom li
 ### Known limits of item 4
 
 - **Not reached through the game**: only `--start-battle lastbat` starts it (item 5 brings it from the world). The logs and status lines still call it "the lastbat". *[Both since item 5: reached from the world, and called "the Sa-Matra".]*
-- **No sounds**: the Sa-Matra's sounds are the audio stage's, as every battle's.
+- **No sounds**: the Sa-Matra's sounds are the audio stage's, as every battle's. *[since stage 6c the game has its sound: `docs/how-to-try/audio.md`]*
 
 ## Item 5: the last battle in the world
 
@@ -471,7 +471,7 @@ Row 2 (the cavalry and the pep talk as story pauses for everyone, their closing 
 
 - **The victory** is item 6's: through the gate the host's log and a notice say the battle is won, and the game goes on as before, nothing saved of the win; a later touch of the Sa-Matra by the bomb ship meets the six again, and destroying them starts the finale again. *[Since item 6 the gate is the victory, the game over for everyone, below.]*
 - **The screen's game menu** opens the host's game menu, as on every encounter screen (since stage 6a item 3: `docs/how-to-try/menus.md`); a save made there is the finale's, loading back at this screen.
-- **No sounds or music**: the finale's are the audio stage's.
+- **No sounds or music**: the finale's are the audio stage's. *[since stage 6c the game has its sound: `docs/how-to-try/audio.md`]*
 
 ## Item 6: the victory
 
@@ -520,8 +520,8 @@ Row 97 (the victory with several players: everyone's game over, won; nothing sav
 ### Known limits of item 6
 
 - **The ending's screens** are items 7 (the slides' pictures), 8 (their text) and 10 (the credits and the out-takes): until then the victory's words on the game over's screen. *[Since items 7 and 8 the slides play, pictures and words; since item 10 the credits and the out-takes follow them.]*
-- **The out-takes' Utwig song field** (`UTWIG_HAVE_ULTRON`, for the audio stage) isn't sent with the victory.
-- **No sounds or music**: the ending's are the audio stage's.
+- **The out-takes' Utwig song field** (`UTWIG_HAVE_ULTRON`, for the audio stage) isn't sent with the victory. *[nor needs to be: the song it picks is in neither the content nor the 3DO music, so the Utwig's own plays either way]*
+- **No sounds or music**: the ending's are the audio stage's. *[since stage 6c the game has its sound: `docs/how-to-try/audio.md`]*
 
 ## Item 7: the ending's pictures
 
@@ -561,7 +561,7 @@ Row 97 (the victory with several players): each client plays its own ending, on 
 
 ### Known limits of item 7
 
-- **No music**: `MUSIC` is noted (each sequence's file is logged in the player's calls) and left for the audio stage.
+- **No music**: `MUSIC` is noted (each sequence's file is logged in the player's calls) and left for the audio stage. *[since stage 6c the game has its sound: `docs/how-to-try/audio.md`]*
 - **Scaling** is checked by eye: nearest (the flagship) and bilinear (the small craft) are canvas.c's sizes and hot spots and its sampling, but the pixels laid on the screen use the port's blending; exact scaling waits for the visual-fidelity pass with the battle's smooth zoom. The rotation's pixels are UQM's exactly (checked against `RotateFrame`'s).
 - **The credits and the out-takes** (item 10) and the intro (item 9) aren't built. *[since item 9 the intro is, and since item 10 the credits and the out-takes, below]*
 
@@ -606,7 +606,7 @@ Nothing new in the rules: the words, their places, colours and timing are UQM's,
 ### Known limits of item 8
 
 - **The look** is checked by eye: the words are drawn on the 320 by 240 screen in UQM's font and colours, and that screen scaled up whole (nearest); the visual-fidelity pass may change how it's scaled.
-- **No music**: `MUSIC` is still the audio stage's.
+- **No music**: `MUSIC` is still the audio stage's. *[since stage 6c the game has its sound: `docs/how-to-try/audio.md`]*
 - **The intro** (item 9), whose slides have words too, and **the credits and the out-takes** (item 10) aren't built. *[since item 9 the intro is, and since item 10 the credits and the out-takes, below]*
 
 ## Item 9: the intro
@@ -671,7 +671,7 @@ Row 98 (the intro with several players): the host's intro holds the game under t
 
 ### Known limits of item 9
 
-- **No music**: the intro's `MUSIC` is still the audio stage's.
+- **No music**: the intro's `MUSIC` is still the audio stage's. *[since stage 6c the game has its sound: `docs/how-to-try/audio.md`]*
 - **The look** is checked by eye, as the ending's.
 - **The intro can't be watched again**: UQM's main menu has no way to replay it either (the main menu is the port's own).
 - **The credits and the out-takes** (item 10) aren't built. *[since item 10 they are, below]*
@@ -718,7 +718,7 @@ Row 99 (the credits and the out-takes with several players: each client's own af
 
 ### Known limits of item 10
 
-- **No music or voices**: the credits' music and the out-takes' speech are the audio stage's; the lines last as their subtitles' pages show them.
+- **No music or voices**: the credits' music and the out-takes' speech are the audio stage's; the lines last as their subtitles' pages show them. *[since stage 6c the music plays; the out-takes have no voices in UQM either]*
 - **The out-takes' window crossfade** (`CIM_CROSSFADE_WINDOW`) keeps its time with no picture, as the talks' crossfades: the visual-fidelity pass's.
 - **The look** is checked by eye: the credits' layout and scroll are checked call for call against UQM's own (`tests/golden/credits.json`), their pixels not.
 - **The credits can't be watched again**: the port has no main menu to idle in. *[Since stage 6a item 5 the main menu plays them, without the out-takes, after 20 s idle.]*
@@ -729,4 +729,4 @@ Each item's section names its rows of `docs/differences.md`. For the stage as a 
 
 ## Left for the later stages
 
-The plan's "Left for the later stages" has it whole. In short: the music and sounds (the ending's tunes, the credits' music, the out-takes' voices, the Sa-Matra's sounds: the audio stage); the out-takes' window crossfade, the slides' exact scaling and the alien window's pacing (the visual-fidelity pass); the star map and the hyperspace radar (Delta Crateris is found by its coordinates meanwhile) *[the star map since stage 6b item 7, the radar since item 8]*; the game menu (the encounter screens' game menu entry, the last battle's among them, says it comes in a later stage; the finale is saved by the autosave and the save on quitting meanwhile) and a main menu (the program ends after the credits, and the intro and the credits can't be watched again) *[the main menu since stage 6a item 5: the game ends back at it, and it plays the credits when idle]*. Items 8's, 9's and 10's readings, item 9's last review's two findings and `tools/test_network.py`'s flaky check wait on the owner (`docs/handoff.md`).
+The plan's "Left for the later stages" has it whole. In short: the music and sounds (the ending's tunes, the credits' music, the out-takes' voices, the Sa-Matra's sounds: the audio stage) *[built in stage 6c: `docs/how-to-try/audio.md`; UQM's out-takes have no voices]*; the out-takes' window crossfade, the slides' exact scaling and the alien window's pacing (the visual-fidelity pass); the star map and the hyperspace radar (Delta Crateris is found by its coordinates meanwhile) *[the star map since stage 6b item 7, the radar since item 8]*; the game menu (the encounter screens' game menu entry, the last battle's among them, says it comes in a later stage; the finale is saved by the autosave and the save on quitting meanwhile) and a main menu (the program ends after the credits, and the intro and the credits can't be watched again) *[the main menu since stage 6a item 5: the game ends back at it, and it plays the credits when idle]*. Items 8's, 9's and 10's readings, item 9's last review's two findings and `tools/test_network.py`'s flaky check wait on the owner (`docs/handoff.md`).

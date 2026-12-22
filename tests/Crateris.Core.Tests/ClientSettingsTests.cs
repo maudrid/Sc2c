@@ -40,6 +40,9 @@ public sealed class ClientSettingsTests : IDisposable
         var s = new ClientSettings();
         Assert.Equal((false, 100, false, (string?)null, (string?)null, Protocol.DefaultPort, true, "", (int?)null),
             (s.Fullscreen, s.WindowScale, s.ShowFps, s.Name, s.PlayerId, s.Port, s.Upnp, s.JoinAddress, s.JoinPort));
+        // The sound's (stage 6c item 9): uqm.c's, positional sound off (question 33), the 3DO music and speech on.
+        Assert.Equal((100, 100, 100, false, true, true, true, true),
+            (s.MusicVolume, s.EffectsVolume, s.SpeechVolume, s.PositionalSound, s.Music3do, s.Speech, s.SoundOn, s.MusicOn));
         Assert.Equal(new[] { "Up" }, s.Keys[FlightControl.Thrust]);
         Assert.Equal(new[] { "Left" }, s.Keys[FlightControl.Left]);
         Assert.Equal(new[] { "Right" }, s.Keys[FlightControl.Right]);
@@ -57,6 +60,8 @@ public sealed class ClientSettingsTests : IDisposable
         {
             Fullscreen = true, WindowScale = 175, ShowFps = true, Name = "Zoë \"Z\" Ann", PlayerId = "abc-123", Port = 30000,
             Upnp = false, JoinAddress = "[::1]:4000", JoinPort = 4000, Keys = keys,
+            MusicVolume = 85, EffectsVolume = 0, SpeechVolume = 43, PositionalSound = true, Music3do = false, Speech = false,
+            SoundOn = false, MusicOn = false,
         };
         var back = ClientSettings.Parse(s.ToJson(), KnownKey);
         Assert.Equal(s, back);
@@ -80,6 +85,23 @@ public sealed class ClientSettingsTests : IDisposable
         Assert.Equal(new ClientSettings(), ClientSettings.Parse("{ \"name\": null, \"id\": null, \"join_port\": null }", KnownKey));
         // A key's name kept as the file writes it.
         Assert.Equal(new[] { "w" }, ClientSettings.Parse("{ \"keys\": { \"thrust\": [\"w\"] } }", KnownKey).Keys[FlightControl.Thrust]);
+    }
+
+    [Fact]
+    public void AFileFromBeforeTheSoundPageKeepsItsSettingsWithTheSoundsDefaults()
+    {
+        // Each of the sound's fields read by its own name, the others' defaults kept.
+        const string old = "{ \"fullscreen\": true, \"id\": \"me\", \"port\": 25000, \"upnp\": false";
+        var before = new ClientSettings { Fullscreen = true, PlayerId = "me", Port = 25000, Upnp = false };
+        Assert.Equal(before, ClientSettings.Parse(old + " }", KnownKey));
+        foreach (var (field, with) in new (string, ClientSettings)[]
+                 {
+                     ("\"music_volume\": 0", before with { MusicVolume = 0 }), ("\"effects_volume\": 55", before with { EffectsVolume = 55 }),
+                     ("\"speech_volume\": 7", before with { SpeechVolume = 7 }), ("\"positional_sound\": true", before with { PositionalSound = true }),
+                     ("\"music_3do\": false", before with { Music3do = false }), ("\"speech\": false", before with { Speech = false }),
+                     ("\"sound_on\": false", before with { SoundOn = false }), ("\"music_on\": false", before with { MusicOn = false }),
+                 })
+            Assert.Equal(with, ClientSettings.Parse($"{old}, {field} }}", KnownKey));
     }
 
     [Fact]
@@ -136,6 +158,15 @@ public sealed class ClientSettingsTests : IDisposable
     [InlineData("{ \"port\": \"24642\" }", "port is a whole number")]
     [InlineData("{ \"join_port\": -1 }", "join_port is a port")]
     [InlineData("{ \"upnp\": null }", "upnp is true or false")]
+    [InlineData("{ \"music_volume\": 101 }", "music_volume is a volume, 0 to 100, not 101")]
+    [InlineData("{ \"effects_volume\": -5 }", "effects_volume is a volume, 0 to 100, not -5")]
+    [InlineData("{ \"speech_volume\": \"loud\" }", "speech_volume is a whole number")]
+    [InlineData("{ \"music_volume\": 0.5 }", "music_volume is a whole number")]
+    [InlineData("{ \"positional_sound\": 1 }", "positional_sound is true or false")]
+    [InlineData("{ \"music_3do\": \"yes\" }", "music_3do is true or false")]
+    [InlineData("{ \"speech\": null }", "speech is true or false")]
+    [InlineData("{ \"sound_on\": 0 }", "sound_on is true or false")]
+    [InlineData("{ \"music_on\": \"off\" }", "music_on is true or false")]
     [InlineData("{ \"id\": \"\" }", "id: A player id has 1 to 64 characters, not 0.")]
     [InlineData("{ \"id\": 5 }", "id is a string or null")]
     [InlineData("{ \"name\": \"a\\u0007b\" }", "name: A player id or name has a control character.")]

@@ -39,6 +39,12 @@ public enum SoundCueKind
 
     /// <summary>A lander report's click as a letter is typed (stage 6c item 7: PlaySound with MenuSounds' first).</summary>
     ReportClick,
+
+    /// <summary>The player turned their sound effects on or off (<see cref="SoundCue.On"/>; stage 6c item 9: gameopt.c's ToggleSoundEffect), in its place among the sounds.</summary>
+    SoundSwitch,
+
+    /// <summary>The player turned their music on or off (<see cref="SoundCue.On"/>; gameopt.c's ToggleMusic).</summary>
+    MusicSwitch,
 }
 
 /// <summary>
@@ -51,10 +57,11 @@ public enum SoundCueKind
 /// player's view of the frame before <see cref="Frame"/>, a flushed one by
 /// its view of <see cref="Frame"/> itself: the presentation's
 /// <c>BattleView.SoundPlace</c>); a ditty's resource; a lander's sound; a menu
-/// sound (the client's own, never sent: rule 14).
+/// sound (the client's own, never sent: rule 14); whether a switch turns it on.
 /// </summary>
 public sealed record SoundCue(SoundCueKind Kind, int Battle = 0, long Frame = 0, BattleSoundSnapshot Sound = default,
-    bool AtOnce = false, string? Ditty = null, LanderSound Lander = default, MenuSound Menu = default)
+    bool AtOnce = false, string? Ditty = null, LanderSound Lander = default, MenuSound Menu = default,
+    bool On = false)
 {
     public override string ToString() => Kind switch
     {
@@ -64,6 +71,8 @@ public sealed record SoundCue(SoundCueKind Kind, int Battle = 0, long Frame = 0,
         SoundCueKind.BattleOver => $"battle {Battle} over",
         SoundCueKind.Menu => $"menu {Menu}",
         SoundCueKind.ReportClick => "report click",
+        SoundCueKind.SoundSwitch => $"sound {(On ? "on" : "off")}",
+        SoundCueKind.MusicSwitch => $"music {(On ? "on" : "off")}",
         _ => $"lander frame {Frame}: {Lander}",
     };
 }
@@ -172,6 +181,13 @@ public sealed class HeardSounds
 
     /// <summary>The player's own lander report typed a letter (stage 6c item 7).</summary>
     public void ReportClick() => Add(new SoundCue(SoundCueKind.ReportClick));
+
+    /// <summary>
+    /// The player's Sound (else their Music) switched on or off (stage 6c
+    /// item 9), in its place in the line: the sound of the key that switched
+    /// it, before it, is still heard as it goes off, and not as it comes on.
+    /// </summary>
+    public void Switch(bool sound, bool on) => Add(new SoundCue(sound ? SoundCueKind.SoundSwitch : SoundCueKind.MusicSwitch, On: on));
 
     /// <summary>The cues waiting, oldest first, taken (none wait after).</summary>
     public IReadOnlyList<SoundCue> Take()

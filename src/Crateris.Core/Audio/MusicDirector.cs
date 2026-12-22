@@ -298,6 +298,52 @@ public sealed class MusicDirector
     /// </summary>
     public bool Speech { get; set; }
 
+    /// <summary>
+    /// Whether the player's music plays (stage 6c item 9: the in-game
+    /// Settings' Music, UQM's MUSIC_DISABLED not set). Off, no track plays on
+    /// either voice, and nothing waits for one (settings.c's PlayMusic plays
+    /// nothing, so encount.c's WaitForSoundEnd has no red alert to wait for).
+    /// </summary>
+    public bool MusicOn { get; private set; } = true;
+
+    /// <summary>
+    /// The player's music turned on or off at <paramref name="now"/>
+    /// (settings.c's ToggleMusic): off, what plays stops, a ditty played on
+    /// too; on, the screen's own music starts from the top (PLRPlaySong of
+    /// the last PlayMusic's), but a red alert or ditty missed meanwhile, or
+    /// a battle's already over.
+    /// </summary>
+    public void Switch(long now, bool on)
+    {
+        Advance(now);
+        if (on == MusicOn)
+            return;
+        if (on)
+        {
+            MusicOn = true;
+            if (_scene.Place != MusicPlace.Battle || _scene.Key != _endedBattle)
+                StartScreenMusic();
+            return;
+        }
+        if (_ditty is not null)
+        {
+            Cue(MusicVoice.Ditty, MusicCueKind.Stop);
+            _ditty = null;
+            _dittyCarried = _dittyHeld = false;
+            _dittyToken++;
+        }
+        StopMusic();
+        _pending = false;
+        _alertToken++;
+        _holdUntil = 0;
+        MusicOn = false;
+    }
+
+    // The content's track, if the player's music is on.
+    private bool Has(string track) => MusicOn && _tracks.Has(track);
+
+    private long? TimedTicks(string track) => MusicOn ? _tracks.Ticks(track) : null;
+
     /// <summary>The song of an out-take over the credits, by its conversation (the "outtake" call's): its talk's (TalkView.Song).</summary>
     public Func<string, string?>? OutTakeSong { get; set; }
 
@@ -510,7 +556,7 @@ public sealed class MusicDirector
         switch (name)
         {
             case "music":
-                _creditsTrack = arg is not null && _tracks.Has(arg) ? arg : null;
+                _creditsTrack = arg is not null && Has(arg) ? arg : null;
                 break;
             case "outtake":
                 _outTakeSong = arg is null ? null : OutTakeSong?.Invoke(arg);
@@ -646,7 +692,7 @@ public sealed class MusicDirector
     // they're done).
     private void StartScreenMusic()
     {
-        if (TrackOf(_scene) is not { } track || !_tracks.Has(track))
+        if (TrackOf(_scene) is not { } track || !Has(track))
             return;
         if (_dittyCarried && _ditty is not null || _paused || _saveOpen)
         {
@@ -712,7 +758,7 @@ public sealed class MusicDirector
     // then StopMusic: silence. It cuts short a ditty played on.
     private void RedAlert()
     {
-        if (_tracks.Ticks(RedAlertMusic) is not { } ticks)
+        if (TimedTicks(RedAlertMusic) is not { } ticks)
             return;
         CutDitty();
         Play(RedAlertMusic, loop: false);
@@ -732,7 +778,7 @@ public sealed class MusicDirector
     // after it. A ditty played over another takes its place (PlayMusic).
     private void PlayDitty(string ditty)
     {
-        if (_tracks.Ticks(ditty) is not { } ticks)
+        if (TimedTicks(ditty) is not { } ticks)
             return;
         Cue(MusicVoice.Ditty, MusicCueKind.Play, ditty);
         _ditty = ditty;
@@ -876,7 +922,7 @@ public sealed class MusicDirector
     // PlayMusic: the track from the top in place of the voice's; nothing if the content hasn't got it.
     private bool Play(string track, bool loop)
     {
-        if (!_tracks.Has(track))
+        if (!Has(track))
             return false;
         Cue(MusicVoice.Music, MusicCueKind.Play, track, loop);
         _track = track;

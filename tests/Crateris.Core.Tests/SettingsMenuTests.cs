@@ -17,8 +17,9 @@ namespace Crateris.Core.Tests;
 
 /// <summary>
 /// The in-game Settings (stage 6a item 8): UQM's SettingsMenu and DoSettings
-/// over the entries shown (Change Captain, Change Ship, Exit: Sound and
-/// Music hidden until 6c, no Cyborg), NameCaptainOrShip's naming through
+/// over the entries shown (Sound, Music, Change Captain, Change Ship, Exit;
+/// no Cyborg), Sound and Music turned off and on (their effect in
+/// SoundOptionsTests), NameCaptainOrShip's naming through
 /// <see cref="PlayerSession"/> (the buffer empty, the box's width, Enter
 /// sending one rename, Esc none), the host taking a rename wherever the game
 /// menu opens, and a guest's rename reaching the other clients in the snapshot.
@@ -33,23 +34,31 @@ public class SettingsMenuTests
     // ------------------------------------------------------------ the menu's model
 
     [Fact]
-    public void TheEntriesShownAreTheNamesAndExitTheCursorOnTheFirstRoundBothWays()
+    public void TheEntriesShownAreUqmsButCyborgTheCursorOnSoundRoundBothWays()
     {
-        Assert.Equal(new[] { SettingsItem.ChangeCaptain, SettingsItem.ChangeShip, SettingsItem.Exit }, SettingsMenu.Shown);
+        Assert.Equal(new[] { SettingsItem.Sound, SettingsItem.Music, SettingsItem.ChangeCaptain, SettingsItem.ChangeShip, SettingsItem.Exit },
+            SettingsMenu.Shown);
         var menu = new SettingsMenu();
-        Assert.Equal(SettingsItem.ChangeCaptain, menu.Selected);   // UQM's opens on Sound, hidden here
-        Assert.True(menu.SaysEnterName);
+        Assert.Equal(SettingsItem.Sound, menu.Selected);   // SettingsMenu's SOUND_ON_SETTING
+        Assert.False(menu.SaysEnterName);
         Assert.Equal(SettingsOutcome.Moved, menu.Press(MenuKey.Up));
         Assert.Equal(SettingsItem.Exit, menu.Selected);
         Assert.False(menu.SaysEnterName);   // FeedbackSetting has nothing for Exit
         Assert.Equal(SettingsOutcome.Moved, menu.Press(MenuKey.Down));
+        Assert.Equal(SettingsItem.Sound, menu.Selected);
+        Assert.Equal(SettingsOutcome.Moved, menu.Press(MenuKey.Down));
+        Assert.Equal(SettingsItem.Music, menu.Selected);
+        Assert.False(menu.SaysEnterName);
+        Assert.Equal(SettingsOutcome.Moved, menu.Press(MenuKey.Down));
         Assert.Equal(SettingsItem.ChangeCaptain, menu.Selected);
+        Assert.True(menu.SaysEnterName);
         Assert.Equal(SettingsOutcome.Moved, menu.Press(MenuKey.Right));
         Assert.Equal(SettingsItem.ChangeShip, menu.Selected);
         Assert.True(menu.SaysEnterName);
         menu.Press(MenuKey.Left);
         Assert.Equal(SettingsItem.ChangeCaptain, menu.Selected);
-        menu.Press(MenuKey.Left);
+        for (int i = 0; i < 3; ++i)
+            menu.Press(MenuKey.Left);
         Assert.Equal(SettingsItem.Exit, menu.Selected);
         // DoMenuChooser has no page keys.
         Assert.Equal(SettingsOutcome.None, menu.Press(MenuKey.PageUp));
@@ -58,7 +67,7 @@ public class SettingsMenuTests
     }
 
     [Fact]
-    public void SelectNamesTheCaptainOrTheShipExitAndCancelGoBack()
+    public void SelectTurnsSoundAndMusicNamesTheCaptainOrTheShipExitAndCancelGoBack()
     {
         SettingsOutcome Chosen(SettingsItem item)
         {
@@ -67,6 +76,8 @@ public class SettingsMenuTests
                 menu.Press(MenuKey.Down);
             return menu.Press(MenuKey.Select);
         }
+        Assert.Equal(SettingsOutcome.ToggleSound, Chosen(SettingsItem.Sound));
+        Assert.Equal(SettingsOutcome.ToggleMusic, Chosen(SettingsItem.Music));
         Assert.Equal(SettingsOutcome.NameCaptain, Chosen(SettingsItem.ChangeCaptain));
         Assert.Equal(SettingsOutcome.NameShip, Chosen(SettingsItem.ChangeShip));
         Assert.Equal(SettingsOutcome.Closed, Chosen(SettingsItem.Exit));
@@ -108,7 +119,8 @@ public class SettingsMenuTests
         var me = At(Ship(host ? "h" : "g", host));
         Press(me, MenuKey.Cancel, MenuKey.Down, MenuKey.Down, MenuKey.Select);   // the game menu, on Save
         Press(me, MenuKey.Down, MenuKey.Down, MenuKey.Down, MenuKey.Select);     // Settings
-        Assert.NotNull(me.Settings);
+        Assert.Equal(SettingsItem.Sound, me.Settings!.Selected);
+        Press(me, MenuKey.Down, MenuKey.Down);   // Change Captain
         return me;
     }
 
@@ -119,18 +131,49 @@ public class SettingsMenuTests
     }
 
     [Fact]
-    public void TheGameMenusSettingsOpenOnChangeCaptainSayingEnterNameTheShipWaiting()
+    public void SoundAndMusicTurnOffAndOnSayingWhichTheCursorStaying()
+    {
+        var me = InSettings();
+        var log = new List<string>();
+        me.Logged += log.Add;
+        Press(me, MenuKey.Up, MenuKey.Up);
+        Assert.Contains("Settings: > Sound <  Music  Change Captain  Change Ship  Exit", me.StatusLines());
+        Assert.Contains("Sound ON", me.StatusLines());
+        me.PressMenu(MenuKey.Select);
+        Assert.Equal((false, true, SettingsItem.Sound), (me.SoundOn, me.MusicOn, me.Settings!.Selected));
+        Assert.Contains("Sound OFF", me.StatusLines());
+        me.PressMenu(MenuKey.Select, repeat: true);   // held: nothing more
+        Assert.False(me.SoundOn);
+        me.PressMenu(MenuKey.Down);
+        Assert.Contains("Music ON", me.StatusLines());
+        me.PressMenu(MenuKey.Select);
+        Assert.Equal((false, false, SettingsItem.Music), (me.SoundOn, me.MusicOn, me.Settings.Selected));
+        Assert.Contains("Music OFF", me.StatusLines());
+        // Kept by a load in the session, and by the Settings opened again.
+        var fresh = me.ForLoadedGame(2);
+        Assert.Equal((false, false), (fresh.SoundOn, fresh.MusicOn));
+        me.PressMenu(MenuKey.Select);
+        Press(me, MenuKey.Up, MenuKey.Select);
+        Assert.Equal((true, true), (me.SoundOn, me.MusicOn));
+        Assert.Equal(new[] { "Settings: Sound OFF", "Settings: Music OFF", "Settings: Music ON", "Settings: Sound ON" },
+            log.Where(l => l.StartsWith("Settings: ")));
+        Press(me, MenuKey.Up);
+        Assert.Null(me.SettingsFeedback);   // Exit: none
+    }
+
+    [Fact]
+    public void TheGameMenusSettingsSayEnterNameOnChangeCaptainTheShipWaiting()
     {
         var me = InSettings();
         Assert.Equal(SettingsItem.ChangeCaptain, me.Settings!.Selected);
         Assert.Equal(GameMenuItem.Settings, me.GameMenu!.Selected);
         var lines = me.StatusLines();
-        Assert.Contains("Settings: > Change Captain <  Change Ship  Exit", lines);
+        Assert.Contains("Settings: Sound  Music  > Change Captain <  Change Ship  Exit", lines);
         Assert.Contains("Enter name", lines);
         Assert.DoesNotContain(lines, l => l.StartsWith("The game menu:"));
         Assert.Equal(ShipInput.None, me.NextInput(ShipInput.Thrust));
         Assert.True(me.HoldsWorld);
-        me.PressMenu(MenuKey.Up);
+        Press(me, MenuKey.Up, MenuKey.Up, MenuKey.Up);
         Assert.Equal(SettingsItem.Exit, me.Settings.Selected);
         Assert.DoesNotContain("Enter name", me.StatusLines());
         // Exit back to the game menu, its cursor on Settings; Cancel there closes it.
@@ -198,7 +241,7 @@ public class SettingsMenuTests
         Assert.Null(me.NameEntry);
         me.PressMenu(MenuKey.Up);
         me.PressMenu(MenuKey.Select, repeat: true);
-        Assert.NotNull(me.Settings);
+        Assert.True(me.MusicOn);
         me.PressMenu(MenuKey.Cancel, repeat: true);
         Assert.NotNull(me.Settings);
         // The menu keys reach the name typed as its own (a script's): Select keeps it, Cancel leaves it.
@@ -272,15 +315,15 @@ public class SettingsMenuTests
         orbit.NextInput(ShipInput.None);
         Press(orbit, MenuKey.Down, MenuKey.Down, MenuKey.Down, MenuKey.Select);   // the orbit menu's Game menu
         Press(orbit, MenuKey.Down, MenuKey.Down, MenuKey.Down, MenuKey.Select);   // Settings
-        Press(orbit, MenuKey.Down);
+        Press(orbit, MenuKey.Down, MenuKey.Down, MenuKey.Down);
         Assert.Equal(SettingsItem.ChangeShip, orbit.Settings!.Selected);
         Observe(orbit, Ship("h", true, Activity.InnerSystem) with { SystemStar = Sol, InnerPlanet = Earth, ZoomRadius = 1024 });
         Assert.Null(orbit.GameMenu);
         Assert.Null(orbit.Settings);
-        // Opened again, they start afresh: on Change Captain.
+        // Opened again, they start afresh: on Sound.
         Press(orbit, MenuKey.Cancel, MenuKey.Down, MenuKey.Down, MenuKey.Select, MenuKey.Down, MenuKey.Down, MenuKey.Down,
             MenuKey.Select);
-        Assert.Equal(SettingsItem.ChangeCaptain, orbit.Settings!.Selected);
+        Assert.Equal(SettingsItem.Sound, orbit.Settings!.Selected);
     }
 
     [Fact]
@@ -334,11 +377,12 @@ public class SettingsMenuTests
     [Fact]
     public void AScriptsTypeStepTypesIntoTheNameItsSelectKeepingIt()
     {
-        var script = InputScript.Parse("cancel:1,down:1,down:1,select:1,down:1,down:1,down:1,select:1,select:1,type:Gee,"
+        var script = InputScript.Parse("cancel:1,down:1,down:1,select:1,down:1,down:1,down:1,select:1,"
+            + "down:1,down:1,select:1,type:Gee,"
             + "menuleft:1,type:h,select:1,none:2");
-        Assert.Equal("Gee", script.Steps[9].Typed);
+        Assert.Equal("Gee", script.Steps[11].Typed);
         var me = At(Ship("g", false), script);
-        for (int i = 0; i < 16; ++i)
+        for (int i = 0; i < 18; ++i)
             me.NextInput(ShipInput.None);
         Assert.Equal(new[] { (true, "Gehe") }, me.TakeRenames());
         Assert.Throws<ArgumentException>(() => InputScript.Parse("type:"));
@@ -442,7 +486,7 @@ public class SettingsMenuTests
         var guest = new PlayerSession(Systems, null, "guest", 32);
         guest.Observe(world.Snapshot());
         Press(guest, MenuKey.Cancel, MenuKey.Down, MenuKey.Down, MenuKey.Select, MenuKey.Down, MenuKey.Down, MenuKey.Down,
-            MenuKey.Select, MenuKey.Select);
+            MenuKey.Select, MenuKey.Down, MenuKey.Down, MenuKey.Select);
         Assert.NotNull(guest.NameEntry);
         Type(guest, "Dallas");
         guest.PressName(TextKey.Select, null);

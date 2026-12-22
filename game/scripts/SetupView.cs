@@ -19,14 +19,16 @@ namespace Crateris.Game;
 /// opaque panel over the main menu with the heading, the settings file's
 /// problem, the page's lines as <see cref="SetupDrawing"/> has them (the
 /// line with the focus lit, the highlighted option or slot marked), the
-/// keys' help and a popup (a message, or the binding's prompt). The keys
-/// are the main menu's (<see cref="Main"/>); the view only shows.
+/// line's explanation on the Sound page, the keys' help and a popup (a
+/// message, or the binding's prompt). The keys are the main menu's
+/// (<see cref="Main"/>); the view only shows.
 /// </summary>
 public partial class SetupView : PanelContainer
 {
     private readonly Label _heading = NoticeLabels.Heading("");
     private readonly Label _problem = NoticeLabels.Paragraph("");
     private readonly VBoxContainer _rows = new();
+    private readonly Label _about = NoticeLabels.Heading("");
     private readonly Label _help = NoticeLabels.Heading("");
     private readonly PanelContainer _popup = new() { Visible = false };
     private readonly Label _popupText = NoticeLabels.Heading("");
@@ -47,6 +49,11 @@ public partial class SetupView : PanelContainer
         box.AddChild(_problem);
         _rows.AddThemeConstantOverride("separation", 6);
         box.AddChild(_rows);
+        // Two lines' room, so nothing moves as the focus goes to a line that has none.
+        _about.CustomMinimumSize = new Vector2(760, 56);
+        _about.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _about.AddThemeColorOverride("font_color", Ink(SetupInk.Label));
+        box.AddChild(_about);
         _help.AddThemeColorOverride("font_color", Ink(SetupInk.Note));
         box.AddChild(_help);
         // The popup over the lines, centred.
@@ -85,7 +92,8 @@ public partial class SetupView : PanelContainer
             _shown = null;
             return;
         }
-        string key = $"{setup.Page}|{setup.State}|{setup.Focus}|{setup.Highlight}|{setup.Slot}|{setup.Describe()}|{setup.Entry?.Cursor}";
+        string key = $"{setup.Page}|{setup.State}|{setup.Focus}|{setup.Highlight}|{setup.Slot}|{setup.Describe()}|{setup.Entry?.Cursor}|"
+            + string.Join("|", SetupScreen.Lines(setup.Page).Select(setup.NoteOf));
         if (key == _shown)
             return;
         _shown = key;
@@ -112,6 +120,8 @@ public partial class SetupView : PanelContainer
             line.Text = text.ToString();
             _rows.AddChild(line);
         }
+        _about.Visible = SetupScreen.Lines(setup.Page).Any(l => SetupDrawing.About(l) is not null);
+        _about.Text = SetupDrawing.About(setup.Focus) ?? "";
         _help.Text = SetupDrawing.Help(setup);
         _popupText.Text = SetupDrawing.Popup(setup) ?? "";
         _popup.Visible = SetupDrawing.Popup(setup) is not null;

@@ -164,15 +164,16 @@ public class OrbitScreenTextTests
             new[] { SettingsItem.Sound, SettingsItem.Music, SettingsItem.ChangeCaptain, SettingsItem.ChangeShip, SettingsItem.Exit }
                 .Select(text.SettingsEntry).Select(w => w.ToLowerInvariant()));
         var menu = text.SettingsMenu(SettingsItem.ChangeCaptain);
-        // Three entries centred in the menu area: (64 - 24) / 2 down, 3 * 8 + 4 high.
-        Assert.Equal(new DrawnRect(2, 193, 59, 28, OrbitScreenText.MenuTopLeftBorder, true), menu.Rects[1]);
-        Assert.Equal(new DrawnRect(4, 195, 55, 7, OrbitScreenText.MenuSelectedBackground), menu.Rects[4]);
-        Assert.Equal(3, menu.Texts.Count);
-        Assert.Equal(OrbitScreenText.MenuSelectedText, menu.Texts[0].Color);
-        Assert.Equal(201, menu.Texts[0].Layout.Glyphs[0].Y);
+        // Five entries centred in the menu area: (64 - 40) / 2 down, 5 * 8 + 4 high.
+        Assert.Equal(new DrawnRect(2, 185, 59, 44, OrbitScreenText.MenuTopLeftBorder, true), menu.Rects[1]);
+        Assert.Equal(new DrawnRect(4, 187 + 16, 55, 7, OrbitScreenText.MenuSelectedBackground), menu.Rects[4]);
+        Assert.Equal(5, menu.Texts.Count);
+        Assert.Equal(OrbitScreenText.MenuSelectedText, menu.Texts[2].Color);
+        Assert.Equal(193 + 16, menu.Texts[2].Layout.Glyphs[0].Y);
+        Assert.Equal(OrbitScreenText.MenuSelectedText, text.SettingsMenu(SettingsItem.Sound).Texts[0].Color);
         var exit = text.SettingsMenu(SettingsItem.Exit);
-        Assert.Equal(OrbitScreenText.MenuSelectedText, exit.Texts[2].Color);
-        Assert.Equal(new DrawnRect(4, 195 + 16, 55, 7, OrbitScreenText.MenuSelectedBackground), exit.Rects[4]);
+        Assert.Equal(OrbitScreenText.MenuSelectedText, exit.Texts[4].Color);
+        Assert.Equal(new DrawnRect(4, 187 + 32, 55, 7, OrbitScreenText.MenuSelectedBackground), exit.Rects[4]);
     }
 
     [ContentFact]

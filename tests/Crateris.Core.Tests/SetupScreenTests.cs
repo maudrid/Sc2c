@@ -18,7 +18,7 @@ namespace Crateris.Core.Tests;
 /// line and selecting it, Done back to the first page with its focus kept,
 /// a choice's highlight moved by Left and Right and chosen by Select, a
 /// control entry's slots, its rebinding and clearing, the text entries),
-/// the port's pages (display, controls, player, network), the values
+/// the volumes' sliders, the port's pages (display, sound, controls, player, network), the values
 /// checked as they're typed, and the rows, help and popup drawn.
 /// </summary>
 [Trait("Topic", "world")]
@@ -55,22 +55,23 @@ public class SetupScreenTests
     {
         var s = Screen();
         Assert.Equal((SetupPage.Main, SetupState.Lines, SetupLine.Display), (s.Page, s.State, s.Focus));
-        Assert.Equal(new[] { SetupLine.Display, SetupLine.Controls, SetupLine.Player, SetupLine.Network, SetupLine.Quit },
+        Assert.Equal(new[] { SetupLine.Display, SetupLine.Sound, SetupLine.Controls, SetupLine.Player, SetupLine.Network, SetupLine.Quit },
             SetupScreen.Lines(SetupPage.Main));
         // Up and Down wrap round the page's lines.
         var seen = new List<SetupLine>();
-        for (int i = 0; i < 5; ++i)
+        for (int i = 0; i < 6; ++i)
         {
             Assert.Equal(SetupPress.Changed, s.Press(TextKey.Down));
             seen.Add(s.Focus);
         }
-        Assert.Equal(new[] { SetupLine.Controls, SetupLine.Player, SetupLine.Network, SetupLine.Quit, SetupLine.Display }, seen);
+        Assert.Equal(new[] { SetupLine.Sound, SetupLine.Controls, SetupLine.Player, SetupLine.Network, SetupLine.Quit, SetupLine.Display }, seen);
         Assert.Equal(SetupPress.Changed, s.Press(TextKey.Up));
         Assert.Equal(SetupLine.Quit, s.Focus);
         // A button's page opens on its first line; its Done comes back on that button.
         foreach (var (button, page, first) in new[]
                  {
-                     (SetupLine.Display, SetupPage.Display, SetupLine.Fullscreen), (SetupLine.Controls, SetupPage.Controls, SetupLine.Thrust),
+                     (SetupLine.Display, SetupPage.Display, SetupLine.Fullscreen), (SetupLine.Sound, SetupPage.Sound, SetupLine.MusicVolume),
+                     (SetupLine.Controls, SetupPage.Controls, SetupLine.Thrust),
                      (SetupLine.Player, SetupPage.Player, SetupLine.Name), (SetupLine.Network, SetupPage.Network, SetupLine.Port),
                  })
         {
@@ -211,6 +212,125 @@ public class SetupScreenTests
         Assert.True(m.Changed && !m.Settings.Fullscreen && m.Opened.Fullscreen);
     }
 
+    // ------------------------------------------------------------ the sound page (stage 6c item 9)
+
+    [Fact]
+    public void AVolumesLeftAndRightTurnItByFiveHeldAtZeroAndAHundred()
+    {
+        var s = OnPage(SetupLine.Sound);
+        Assert.Equal(new[]
+        {
+            SetupLine.MusicVolume, SetupLine.EffectsVolume, SetupLine.SpeechVolume, SetupLine.PositionalSound, SetupLine.Music3do,
+            SetupLine.Speech, SetupLine.Done,
+        }, SetupScreen.Lines(SetupPage.Sound));
+        Assert.Equal(SetupPress.None, s.Press(TextKey.Right));   // at 100
+        Assert.False(s.Changed);
+        Assert.Equal(SetupPress.None, s.Press(TextKey.Select));   // a slider takes no Select
+        Assert.Equal(SetupPress.Changed, s.Press(TextKey.Left));
+        Assert.Equal(new ClientSettings { MusicVolume = 95 }, s.Settings);   // at once, no Select
+        Assert.True(s.Changed);
+        for (int i = 0; i < 18; ++i)
+            s.Press(TextKey.Left);
+        Assert.Equal(5, s.Settings.MusicVolume);
+        Assert.Equal(SetupPress.Changed, s.Press(TextKey.Left));
+        Assert.Equal(SetupPress.None, s.Press(TextKey.Left));
+        Assert.Equal((0, 100, 100), (s.Settings.MusicVolume, s.Settings.EffectsVolume, s.Settings.SpeechVolume));
+        s.Press(TextKey.Down);
+        s.Press(TextKey.Left);
+        s.Press(TextKey.Down);
+        s.Press(TextKey.Left);
+        s.Press(TextKey.Left);
+        s.Press(TextKey.Right);
+        Assert.Equal((0, 95, 95), (s.Settings.MusicVolume, s.Settings.EffectsVolume, s.Settings.SpeechVolume));
+        // A file's volume between two steps goes on from the nearest (GetGlobalOptions' rounding).
+        foreach (var (at, left, right) in new[] { (42, 35, 45), (43, 40, 50), (98, 95, 100), (1, 0, 5) })
+        {
+            var l = OnPage(SetupLine.Sound, new ClientSettings { MusicVolume = at });
+            Assert.Equal($"{at}%", l.ValueText(SetupLine.MusicVolume));
+            l.Press(TextKey.Left);
+            var r = OnPage(SetupLine.Sound, new ClientSettings { MusicVolume = at });
+            r.Press(TextKey.Right);
+            Assert.Equal((left, right), (l.Settings.MusicVolume, r.Settings.MusicVolume));
+        }
+    }
+
+    [Fact]
+    public void PositionalSoundThe3doMusicAndSpeechAreChosenAsAnyChoice()
+    {
+        var s = OnPage(SetupLine.Sound);
+        To(s, SetupLine.PositionalSound);
+        Assert.Equal(0, s.Highlight);   // off by default (question 33)
+        s.Press(TextKey.Right);
+        s.Press(TextKey.Select);
+        s.Press(TextKey.Down);
+        Assert.Equal((SetupLine.Music3do, 1), (s.Focus, s.Highlight));
+        s.Press(TextKey.Left);
+        s.Press(TextKey.Select);
+        s.Press(TextKey.Down);
+        Assert.Equal((SetupLine.Speech, 1), (s.Focus, s.Highlight));
+        s.Press(TextKey.Left);
+        s.Press(TextKey.Select);
+        Assert.Equal(new ClientSettings { PositionalSound = true, Music3do = false, Speech = false }, s.Settings);
+    }
+
+    [Fact]
+    public void TheSoundPageShowsBarsWhatEachLineDoesAndWhatWaitsForTheNextStart()
+    {
+        var states = new Dictionary<SetupLine, AddonState> { [SetupLine.Music3do] = AddonState.Loaded, [SetupLine.Speech] = AddonState.Missing };
+        SetupScreen Page(ClientSettings settings, IReadOnlyDictionary<SetupLine, string>? overrides = null)
+        {
+            var p = new SetupScreen(settings, "sysname", overrides, addons: l => states[l]);
+            p.Press(TextKey.Down);
+            p.Press(TextKey.Select);
+            return p;
+        }
+        var s = Page(new ClientSettings { EffectsVolume = 40, SpeechVolume = 0 });
+        var rows = SetupDrawing.Rows(s);
+        Assert.Equal(new[]
+        {
+            $"Music volume: {new string('|', 20)}  100%", $"Effects volume: {new string('|', 20)}  40%", $"Speech volume: {new string('|', 20)}  0%",
+            "Positional sound: Off  On", "3DO music: Off  On", "Speech: Off  On   (its add-on isn't here: F1)", "Done",
+        }, rows.Select(r => r.Text));
+        Assert.Equal((SetupInk.Lit, SetupInk.Highlight), (rows[0].Pieces[0].Ink, rows[0].Pieces[1].Ink));
+        Assert.Equal((new string('|', 8), SetupInk.Value), (rows[1].Pieces[1].Text, rows[1].Pieces[1].Ink));
+        Assert.Equal((new string('|', 12), SetupInk.Option), (rows[1].Pieces[2].Text, rows[1].Pieces[2].Ink));
+        Assert.Equal(SetupDrawing.SliderHelp, SetupDrawing.Help(s));
+        Assert.StartsWith("Setup: Sound: > Music volume: 100% <  Effects volume: 40%", s.Describe());
+        // What each line does; those that load as the program starts say so. Another page's lines say enough.
+        foreach (var line in SetupScreen.Lines(SetupPage.Sound))
+            Assert.Equal(line switch
+            {
+                SetupLine.Done => null,
+                SetupLine.Music3do or SetupLine.Speech => "Takes effect from the game's next start.",
+                _ => "Heard once Setup is left.",
+            }, SetupDrawing.About(line)?.Split('\n')[^1]);
+        Assert.Null(SetupDrawing.About(SetupLine.Fullscreen));
+        // The add-ons' notes: a change waits for the next start, both ways; missing or broken, said only while it's on.
+        string? Note(SetupLine line, bool on, AddonState state)
+        {
+            states[line] = state;
+            return Page(new ClientSettings { Music3do = on, Speech = on }).NoteOf(line);
+        }
+        foreach (var line in new[] { SetupLine.Music3do, SetupLine.Speech })
+        {
+            Assert.Null(Note(line, true, AddonState.Loaded));
+            Assert.Equal("from the game's next start", Note(line, false, AddonState.Loaded));
+            Assert.Equal("from the game's next start", Note(line, true, AddonState.NotLoaded));
+            Assert.Null(Note(line, false, AddonState.NotLoaded));
+            Assert.Equal("its add-on isn't here: F1", Note(line, true, AddonState.Missing));
+            Assert.Null(Note(line, false, AddonState.Missing));
+            Assert.Equal("its add-on couldn't be opened", Note(line, true, AddonState.Failed));
+            Assert.Null(Note(line, false, AddonState.Failed));
+        }
+        // The in-game Settings' Sound and Music off, and the command line's positional sound.
+        var off = Page(new ClientSettings { SoundOn = false, MusicOn = false },
+            new Dictionary<SetupLine, string> { [SetupLine.PositionalSound] = "--positional-sound" });
+        Assert.Equal(new[]
+        {
+            "Music is OFF in the game's Settings", "Sound is OFF in the game's Settings", null, "--positional-sound holds for this run",
+        }, SetupScreen.Lines(SetupPage.Sound).Take(4).Select(off.NoteOf));
+    }
+
     // ------------------------------------------------------------ controls
 
     [Fact]
@@ -277,6 +397,7 @@ public class SetupScreenTests
     {
         // Review round 1: a name the settings file couldn't take back (a typo, or a key Godot names but can't find by that name).
         var s = new SetupScreen(new ClientSettings(), "sysname", knownKey: k => k != "Kp8" && k != "Ö");
+        s.Press(TextKey.Down);
         s.Press(TextKey.Down);
         s.Press(TextKey.Select);   // Controls, on Thrust
         s.Press(TextKey.Select);
@@ -469,7 +590,7 @@ public class SetupScreenTests
     public void DescribeMarksTheFocusTheHighlightAndTheSlot()
     {
         var s = Screen(problem: "bad");
-        Assert.Equal("Setup: > Display <  Controls  Player  Network  Quit Setup", s.Describe());
+        Assert.Equal("Setup: > Display <  Sound  Controls  Player  Network  Quit Setup", s.Describe());
         Assert.Equal("bad", s.FileProblem);
         s.Press(TextKey.Select);
         s.Press(TextKey.Right);

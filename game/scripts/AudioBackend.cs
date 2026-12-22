@@ -18,8 +18,7 @@ namespace Crateris.Game;
 /// <summary>
 /// The Godot audio backend (stage 6c item 6): plays what the client's
 /// <see cref="ClientAudio"/> asks. Three buses under the master, Music,
-/// Effects and Speech (each at full volume until stage 6c item 9's options
-/// set them); the master at UQM's default
+/// Effects and Speech, each at the player's volume (stage 6c item 9); the master at UQM's default
 /// mixer's gain (MIX_GAIN_ADJ, 0.75: the SDL mixer UQM 0.8.0 plays through
 /// by default scales every source by it). Two music voices (UQM's music
 /// stream and the ditty's), each a player on the Music bus: a module
@@ -176,6 +175,13 @@ public partial class AudioBackend : Node, IAudioOutput
     public void ResumeMusic(MusicVoice voice) => _voices[(int)voice].Player.StreamPaused = false;
 
     public void MusicGain(MusicVoice voice, float gain) => _voices[(int)voice].Player.VolumeDb = Db(gain);
+
+    /// <summary>The player's volumes, each on its bus.</summary>
+    public void Volumes(AudioVolumes volumes)
+    {
+        foreach (var (bus, percent) in new[] { (MusicBus, volumes.Music), (EffectsBus, volumes.Effects), (SpeechBus, volumes.Speech) })
+            AudioServer.SetBusVolumeDb(AudioServer.GetBusIndex(bus), Db(AudioVolumes.Gain(percent)));
+    }
 
     private static float Db(float gain) => gain <= 0.0001f ? -80f : Mathf.LinearToDb(gain);
 

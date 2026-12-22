@@ -26,9 +26,11 @@ namespace Crateris.Game;
 /// command line's --name, --id, --port and --no-upnp hold for the run over
 /// the settings, which they don't change. Setup, from the main menu, edits a
 /// copy, given back as it's left: written if changed, and applied (the
-/// display, the FPS shown, the keys, and the name, id, port and UPnP for the
-/// next game where the command line doesn't hold). F11 toggles fullscreen
-/// for the run anywhere (UQM's, not saved; Setup shows the window as it is,
+/// display, the FPS shown, the keys, the sound's volumes and positional
+/// effects, and the name, id, port and UPnP for the next game where the
+/// command line doesn't hold; the 3DO music and speech from the program's
+/// next start). The in-game Settings' Sound and Music are kept as they're
+/// switched. F11 toggles fullscreen for the run anywhere (UQM's, not saved; Setup shows the window as it is,
 /// and its leaving with a change keeps what it shows). The join screen's
 /// Connect keeps the join, not over a bad file. The ship's keys are read through
 /// the settings' <see cref="FlightKeys"/>.
@@ -152,6 +154,7 @@ public partial class Main
         _fps.Visible = _settings.ShowFps && !Headless;
         if (before is null || before.Fullscreen != _settings.Fullscreen || before.WindowScale != _settings.WindowScale)
             ApplyWindow(_settings.Fullscreen);
+        ApplySound();
         if (before is not null)
         {
             _name = _options.Name ?? _settings.Name ?? SystemName();
@@ -226,13 +229,15 @@ public partial class Main
             overrides[SetupLine.Port] = $"--port {port}";
         if (!_options.UseUpnp)
             overrides[SetupLine.Upnp] = "--no-upnp";
+        if (_options.PositionalSound)
+            overrides[SetupLine.PositionalSound] = "--positional-sound";
         // What's wrong with the file, until Setup has written it (review rounds 1 and 2: the keys left out are said
         // until then, though the player id's or the join's save has written the file without them).
         string? note = _setupSaved ? null
             : _settingsFile.Problem ?? (_settingsFile.Warnings.Count > 0
                 ? $"The settings in {_settingsFile.Path}: {string.Join("; ", _settingsFile.Warnings)} (the settings saved leave them out)." : null);
         return new SetupScreen(Headless ? _settings : _settings with { Fullscreen = fullscreen }, SystemName(), overrides,
-            note, _saveView.Joystick, KnownKey);
+            note, _saveView.Joystick, KnownKey, AddonStateOf);
     }
 
     /// <summary>
@@ -279,17 +284,28 @@ public partial class Main
         if (kept == _settings)
             return;
         _settings = kept;
-        if (_settingsFile.StillBad)
-            Log("The join kept for this run only (the settings file isn't settings, and isn't written over unasked: Setup writes it).");
-        else
-            SaveSettings("the join");
+        KeepSettings("the join");
     }
+
+    /// <summary>The settings changed outside Setup written, but not over a file that isn't settings (only Setup writes over that).</summary>
+    private void KeepSettings(string what)
+    {
+        if (_settingsFile.StillBad)
+            Log($"Kept for this run only: {what} (the settings file isn't settings, and isn't written over unasked: Setup writes it).");
+        else
+            SaveSettings(what);
+    }
+
+    /// <summary>The sound's settings as words, for the log.</summary>
+    private static string SoundWords(ClientSettings s) =>
+        $"volumes music {s.MusicVolume}% effects {s.EffectsVolume}% speech {s.SpeechVolume}%, 3DO music {(s.Music3do ? "on" : "off")}, "
+        + $"speech {(s.Speech ? "on" : "off")}{(s.SoundOn ? "" : ", Sound OFF")}{(s.MusicOn ? "" : ", Music OFF")}";
 
     /// <summary>The settings as words, for the log.</summary>
     private static string SettingsWords(ClientSettings s) =>
         $"{(s.Fullscreen ? "fullscreen" : "windowed")} {s.WindowScale}%, FPS {(s.ShowFps ? "shown" : "hidden")}, "
         + $"name {(s.Name is { } n ? $"\"{n}\"" : "(the system's)")}, id {s.PlayerId ?? "(none)"}, port {s.Port}, "
-        + $"UPnP {(s.Upnp ? "on" : "off")}, keys {s.Keys}";
+        + $"UPnP {(s.Upnp ? "on" : "off")}, {SoundWords(s)}, positional sound {(s.PositionalSound ? "on" : "off")}, keys {s.Keys}";
 
     /// <summary>
     /// A key (and the characters typed with it, or the key a slot waits for
@@ -363,6 +379,14 @@ public partial class Main
         upnp = _settings.Upnp,
         join_address = _settings.JoinAddress,
         join_port = _settings.JoinPort,
+        music_volume = _settings.MusicVolume,
+        effects_volume = _settings.EffectsVolume,
+        speech_volume = _settings.SpeechVolume,
+        positional_sound = _settings.PositionalSound,
+        music_3do = _settings.Music3do,
+        speech = _settings.Speech,
+        sound_on = _settings.SoundOn,
+        music_on = _settings.MusicOn,
         keys = FlightKeys.Controls.ToDictionary(FlightKeys.ControlName, c => _settings.Keys[c].ToArray()),
         run = new { name = _name, id = _ownPlayerId, port = HostPort, upnp = UseUpnp },
         // Setup, if it's up.

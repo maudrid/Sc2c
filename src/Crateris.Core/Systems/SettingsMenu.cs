@@ -14,8 +14,7 @@ namespace Crateris.Core.Systems;
 
 /// <summary>
 /// The in-game Settings' entries, in UQM's order (PM_SOUND_ON's, without
-/// Cyborg: the port has no computer-flown flagship). Sound and Music are
-/// hidden until stage 6c adds them (<see cref="SettingsMenu.Shown"/>).
+/// Cyborg: the port has no computer-flown flagship).
 /// </summary>
 public enum SettingsItem { Sound, Music, ChangeCaptain, ChangeShip, Exit }
 
@@ -28,6 +27,10 @@ public enum SettingsOutcome
     Moved,
     /// <summary>Cancel, or Exit chosen: back to the game menu (DoGameOptions, its cursor on Settings).</summary>
     Closed,
+    /// <summary>Sound chosen: turned off, or on again (ToggleSoundEffect).</summary>
+    ToggleSound,
+    /// <summary>Music chosen: turned off, or on again (ToggleMusic).</summary>
+    ToggleMusic,
     /// <summary>Change Captain chosen: the captain's name is typed (NameCaptainOrShip (TRUE)).</summary>
     NameCaptain,
     /// <summary>Change Ship chosen: the flagship's name is typed (NameCaptainOrShip (FALSE)).</summary>
@@ -37,18 +40,18 @@ public enum SettingsOutcome
 /// <summary>
 /// The in-game Settings (stage 6a item 8): UQM's <c>SettingsMenu</c> and
 /// <c>DoSettings</c> (gameopt.c) without their drawing, over the entries
-/// shown: Change Captain, Change Ship and Exit (Sound and Music hidden
-/// until 6c, question 12; no Cyborg). It opens on the first entry shown
-/// (UQM's on Sound); Up and Left one back, Down and Right one on, round the
-/// entries shown (DoMenuChooser's NextMenuState and PreviousMenuState for
-/// PM_SOUND_ON); Cancel, or Select on Exit, goes back to the game menu;
-/// Select on Change Captain or Change Ship names it. Each player's own.
+/// shown: Sound and Music (stage 6c item 9), Change Captain, Change Ship and
+/// Exit (no Cyborg). It opens on Sound; Up and Left one back, Down and Right
+/// one on, round the entries shown (DoMenuChooser's NextMenuState and
+/// PreviousMenuState for PM_SOUND_ON); Cancel, or Select on Exit, goes back
+/// to the game menu; Select on Sound or Music turns it off or on, the cursor
+/// staying; on Change Captain or Change Ship it names it. Each player's own.
 /// </summary>
 public sealed class SettingsMenu
 {
     /// <summary>The entries shown, in order.</summary>
     public static readonly IReadOnlyList<SettingsItem> Shown =
-        new[] { SettingsItem.ChangeCaptain, SettingsItem.ChangeShip, SettingsItem.Exit };
+        new[] { SettingsItem.Sound, SettingsItem.Music, SettingsItem.ChangeCaptain, SettingsItem.ChangeShip, SettingsItem.Exit };
 
     /// <summary>The entry lit (MenuState.CurState): the first shown as it opens.</summary>
     public SettingsItem Selected { get; private set; } = Shown[0];
@@ -70,7 +73,13 @@ public sealed class SettingsMenu
             case MenuKey.Select when Selected == SettingsItem.Exit:
                 return SettingsOutcome.Closed;
             case MenuKey.Select:
-                return Selected == SettingsItem.ChangeCaptain ? SettingsOutcome.NameCaptain : SettingsOutcome.NameShip;
+                return Selected switch
+                {
+                    SettingsItem.Sound => SettingsOutcome.ToggleSound,
+                    SettingsItem.Music => SettingsOutcome.ToggleMusic,
+                    SettingsItem.ChangeCaptain => SettingsOutcome.NameCaptain,
+                    _ => SettingsOutcome.NameShip,
+                };
             case MenuKey.Up:
             case MenuKey.Left:
                 Selected = Shown[(at + Shown.Count - 1) % Shown.Count];

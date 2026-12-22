@@ -583,6 +583,8 @@ public partial class Main : Node2D
             SiteStart = fromMenu ? null : _options.StartSite,   // a testing option: the command line's game's alone
             NameFits = _nameText is { } nameText ? nameText.NameFits : null,   // the Settings' names' boxes (stage 6a item 8)
             Joystick = _saveView.Joystick,
+            SoundOn = _settings.SoundOn,   // the Settings' Sound and Music (stage 6c item 9)
+            MusicOn = _settings.MusicOn,
             StarMapMessageFits = _mapMessageFits,   // the star map's search (stage 6b item 7)
             BattleRaceName = ship => _battleView.RaceLook(ship)?.Name ?? ship,
         };
@@ -1685,6 +1687,7 @@ public partial class Main : Node2D
                     RpcId(1, MethodName.UndockShown);
             }
             FollowIntro(_player);
+            KeepSoundSwitches(_player);
             FollowGameMenu(_player);   // a quit answered Yes ends the game, back to the main menu (stage 6a item 5)
             // The game's views stay hidden while the main menu is up over the game (stage 6a item 6).
             if (_player != null && _menu is null)

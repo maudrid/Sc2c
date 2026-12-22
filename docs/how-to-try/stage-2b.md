@@ -106,7 +106,7 @@ Measured on a 4-core machine: every topic together 37 s (it was 56 s before the 
 - **No energy nodes on the surface:** they show on scans, but only story worlds have them and picking them up is a story event (stage 3, decision 4).
 - **Nothing to spend it on:** minerals and bio data can't be sold, and lander upgrades and shields can't be had, until the starbase and the Melnorme (stage 3). The rules for upgrades and shields are in and tested.
 - **No boarding or launch animations:** UQM shows the crew boarding and the lander launching before the landing, and the lander coming back after it. They take no time here, so the gauges show the crew aboard at once (`docs/differences.md` row 35).
-- **No sound,** as in every stage so far.
+- **No sound,** as in every stage so far. *[since stage 6c the game has its sound: `docs/how-to-try/audio.md`]*
 - **The scan map's dots at its very edges** can spill a few pixels past it; with many players the status lines can reach the gauges.
 
 ## Bugs

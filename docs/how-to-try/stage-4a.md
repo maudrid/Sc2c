@@ -134,7 +134,7 @@ Each is a row of `docs/differences.md`:
 ## Known limits of stage 4a
 
 - **One enemy, one race:** only the Ilwrath can be fought; the other 24 race ships, the enemy's fleets and the host's AI fleet (the shipyard's fleet ships, the Arilou's gift) come with stage 4b. Nothing in space but the Ilwrath at Earth starts a battle before stage 3b.
-- **No sound:** no battle sounds, music or victory ditties.
+- **No sound:** no battle sounds, music or victory ditties. *[since stage 6c the game has its sound: `docs/how-to-try/audio.md`]*
 - **Visual fidelity:** the smooth zoom's stamps are sharper than UQM's (row 58), and the minimap's place may move.
 - **The Sa-Matra** and the final battle come with the endgame, after stage 3c.
 

@@ -43,9 +43,11 @@ public sealed record SetupRow(IReadOnlyList<SetupPiece> Pieces, bool Focused)
 /// look, not UQM's setup widgets): the title and the page's, the settings
 /// file's problem if it wasn't taken, a row a line (the label lit on the
 /// line with the focus; a choice's options, the chosen one as a value and
-/// the highlighted one marked; a control's slots, its keys and the slot
+/// the highlighted one marked; a volume's bar and its percent; a control's slots, its keys and the slot
 /// highlighted; a text's value, with the cursor while it's typed in), each
-/// setting's note of a command-line option holding for the run, the keys'
+/// setting's note (a command-line option holding for the run, the next start
+/// it waits for: <see cref="SetupScreen.NoteOf"/>), what the Sound page's
+/// lines do (<see cref="About"/>), the keys'
 /// help, and the popup (a message, or the binding's prompt).
 /// </summary>
 public static class SetupDrawing
@@ -53,6 +55,7 @@ public static class SetupDrawing
     /// <summary>The keys' help under the lines, by what the keys act on.</summary>
     public const string LinesHelp = "Up/Down: choose a line   Enter: select   Esc: back",
         ChoiceHelp = "Left/Right: an option   Enter: choose it   Esc: back",
+        SliderHelp = "Left/Right: quieter, louder   Esc: back",
         ControlHelp = "Left/Right: a slot   Enter: a new key   Delete: clear the slot   Esc: back",
         TextHelp = "Enter: type in it   Esc: back",
         EditingHelp = "Type, then Enter to keep it or Esc to put it back",
@@ -60,6 +63,25 @@ public static class SetupDrawing
 
     /// <summary>The marks round the highlighted option or slot.</summary>
     public const string HighlightOpen = "[", HighlightClose = "]";
+
+    /// <summary>A volume's bar: a mark each step of 5, as many lit as it's at.</summary>
+    public const char BarMark = '|';
+
+    /// <summary>
+    /// What a line of the Sound page does and when it's heard (UQM's
+    /// tooltips, Widget_DrawToolTips; the port's words), or null for a line
+    /// that says enough by itself.
+    /// </summary>
+    public static string? About(SetupLine line) => line switch
+    {
+        SetupLine.MusicVolume => "The music's volume.\nHeard once Setup is left.",
+        SetupLine.EffectsVolume => "The volume of the battles', the menus' and the landers' sounds.\nHeard once Setup is left.",
+        SetupLine.SpeechVolume => "The volume of the aliens' voices.\nHeard once Setup is left.",
+        SetupLine.PositionalSound => "Battle sounds to the left or right, louder near and quieter far, as they are on your screen.\nHeard once Setup is left.",
+        SetupLine.Music3do => "The 3DO version's music in place of the original where it has a track. Needs its add-on (F1).\nTakes effect from the game's next start.",
+        SetupLine.Speech => "The aliens' lines spoken, as in the 3DO version. Needs the voiceovers' add-on (F1).\nTakes effect from the game's next start.",
+        _ => null,
+    };
 
     /// <summary>The page's heading: Setup, and the page's title past the first.</summary>
     public static string Heading(SetupScreen s) =>
@@ -86,6 +108,14 @@ public static class SetupDrawing
                 pieces.Add(new SetupPiece(marked ? $"{HighlightOpen}{options[i]}{HighlightClose}" : options[i], ink));
             }
         }
+        else if (SetupScreen.IsSlider(line))
+        {
+            const int step = ClientSettings.VolumeStep;
+            int lit = (s.Volume(line) + step / 2) / step;
+            pieces.Add(new SetupPiece(new string(BarMark, lit), focused ? SetupInk.Highlight : SetupInk.Value));
+            pieces.Add(new SetupPiece(new string(BarMark, ClientSettings.MostVolume / step - lit), SetupInk.Option));
+            pieces.Add(new SetupPiece($"  {s.ValueText(line)}", focused ? SetupInk.Highlight : SetupInk.Value));
+        }
         else if (SetupScreen.ControlOf(line) is FlightControl control)
         {
             for (int slot = 0; slot < FlightKeys.Slots; ++slot)
@@ -111,8 +141,8 @@ public static class SetupDrawing
             else
                 pieces.Add(new SetupPiece(value, SetupInk.Value));
         }
-        if (s.Overrides.TryGetValue(line, out string? note))
-            pieces.Add(new SetupPiece($"   ({note} holds for this run)", SetupInk.Note));
+        if (s.NoteOf(line) is { } note)
+            pieces.Add(new SetupPiece($"   ({note})", SetupInk.Note));
         return new SetupRow(pieces, focused);
     }
 
@@ -123,6 +153,7 @@ public static class SetupDrawing
         SetupState.Message => PopupHelp,
         SetupState.Binding => "",
         _ when SetupScreen.IsChoice(s.Focus) => ChoiceHelp,
+        _ when SetupScreen.IsSlider(s.Focus) => SliderHelp,
         _ when SetupScreen.ControlOf(s.Focus) is not null => ControlHelp,
         _ when SetupScreen.IsText(s.Focus) => TextHelp,
         _ => LinesHelp,

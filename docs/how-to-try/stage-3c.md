@@ -396,7 +396,7 @@ Row 93 (QuasiSpace with several players: each ship's side, every place check com
 ### Known limits of item 9
 
 - **No star map or radar** in QuasiSpace either (their own stage): the vortices are found by flying, the markers and the status panel's places *[since stage 6b item 7 the star map opens in QuasiSpace too, with its 16 stars; the radar since 6b item 8, with QuasiSpace's stars and portals]*.
-- **No QuasiSpace music** (`QUASISPACE_MUSIC`, the audio stage).
+- **No QuasiSpace music** (`QUASISPACE_MUSIC`, the audio stage). *[it plays since stage 6c item 6]*
 - **The spawner's user touches its portal a frame later** than UQM's would (the menus don't stop the game: the ship flies a frame before the portal's first element is made), so at speed it's a frame's flight further from it; it still spins in at once.
 
 ## Item 10: the Talking Pet's world

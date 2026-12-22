@@ -183,14 +183,15 @@ logs "The host screen: Hosting on port 24900. / Friends on your network join wit
 
 ## Setup and the settings (item 7)
 
-At the main menu choose **Setup**: it opens at once over the menu, with five lines, Display, Controls, Player, Network and Quit Setup. Up and Down move (wrapping), Enter opens a page, Esc goes to Quit Setup and takes it; leaving puts you back on the menu's Setup. Each page ends with Done (Esc takes it), back on the main page.
+At the main menu choose **Setup**: it opens at once over the menu, with six lines, Display, Sound, Controls, Player, Network and Quit Setup. Up and Down move (wrapping), Enter opens a page, Esc goes to Quit Setup and takes it; leaving puts you back on the menu's Setup. Each page ends with Done (Esc takes it), back on the main page.
 
 - **Display**: windowed or fullscreen, the window's scale (100% to 200% of 1024 by 768: the window's size, the game laying itself out in it as in a maximised window), show FPS (the frame rate in the top right corner). Left and Right move the highlight, Enter chooses it, as UQM's. **F11** toggles fullscreen anywhere for the run, as UQM's, without saving it; Setup shows the window as it is, and leaving Setup with a change keeps that too (F11 alone isn't a change; a Display choice made in Setup stays one while it differs from what Setup opened with, F11 after it or not). Leaving Setup sets the window to what its Display line shows, changed or not.
+- **Sound** (stage 6c item 9): the music's, effects' and speech's volumes (Left and Right, 5 at a time), positional sound, the 3DO music and speech; a line under them says what the lit one does and when it's heard. `docs/how-to-try/audio.md` has it.
 - **Controls**: thrust, turn left, turn right, weapon, special and escape, three keys each (`-` an empty one). Left and Right choose a key, Enter waits for the new key (the next you press: it leaves any control that had it), Delete clears it. F1, F10, F11, P, Pause and T are the game's own and are refused, and so is a key Godot can't name back (some layouts' letters, Ö or ß). **Default keys** puts back Up, Left, Right, Enter Space Ctrl, Shift and Escape. The keys apply in flight, on a planet and in battle; the menus keep theirs.
 - **Player**: the name (empty: your system's user name) and the player id; Enter types in them as on the join screen.
 - **Network**: the port you host on (and the join screen's Port) and UPnP.
 
-Leaving Setup applies what changed and writes it to the settings file, `settings.json` in Godot's user folder (on Linux `~/.local/share/godot/app_userdata/Attack on Crateris/settings.json`; `--settings FILE` uses another, for testing). The file also keeps the player id (made at the first start: it used to be `player-id.txt`) and the join screen's last address and port. `--name`, `--id`, `--port` and `--no-upnp` hold for their run over the settings and are never written into them; Setup says so beside the line ("--port 24714 holds for this run").
+Leaving Setup applies what changed and writes it to the settings file, `settings.json` in Godot's user folder (on Linux `~/.local/share/godot/app_userdata/Attack on Crateris/settings.json`; `--settings FILE` uses another, for testing). The file also keeps the player id (made at the first start: it used to be `player-id.txt`) and the join screen's last address and port. `--name`, `--id`, `--port`, `--no-upnp` and `--positional-sound` hold for their run over the settings and are never written into them; Setup says so beside the line ("--port 24714 holds for this run").
 
 A settings file that can't be read (not JSON, or a field out of range: try `echo '{"port": 0}' > /tmp/crateris-bad.json` and `--settings /tmp/crateris-bad.json`) leaves the defaults for the run: the log says why, a box over the main menu says "The settings couldn't be read: the defaults are used. Setup says why.", and Setup shows the reason at the top. The file isn't written over until you leave Setup with a change (the join screen's Connect keeps its address and port for the run only meanwhile); then it is kept beside as `settings.json.STAMP.bad`, and Setup stops showing the reason. A key in the file that can't be taken (an unknown name, a game's own key, a key given twice, a key another control has) is only left out, said in the log and at the top of Setup (until Setup writes the settings), the rest of the file kept; the next save (the player id made at the first start, a Connect, Setup) writes the file without it.
 
@@ -198,7 +199,7 @@ Headless, `--menu-script` drives Setup with the same steps as the join screen, a
 
 ```
 XDG_DATA_HOME=/tmp/crateris-xdg godot --headless --path game -- --settings /tmp/crateris-settings.json --saves /tmp/crateris-saves \
-  --skip-intro --menu-script "key,down,down,down,select,down,select,select,bind:W,cancel,down,select,select,type:Tester,select,cancel,down,select,select,backspace,backspace,backspace,backspace,backspace,type:24713,select,down,left,select,cancel,cancel,down,select" \
+  --skip-intro --menu-script "key,down,down,down,select,down,down,select,select,bind:W,cancel,down,select,select,type:Tester,select,cancel,down,select,select,backspace,backspace,backspace,backspace,backspace,type:24713,select,down,left,select,cancel,cancel,down,select" \
   --report /tmp/crateris-setup.json
 ```
 
@@ -213,8 +214,9 @@ says "Hosting on port 24713." as Tester; with `--port 24714 --name Cli` it hosts
 
 ## The in-game Settings (item 8)
 
-Open the game menu (Esc, Down twice, Enter in hyperspace; or from the system or orbit menu, the host's encounter screen, or the starbase's Save/Load) and choose **Settings**, its fourth entry: UQM's Settings open in its place with **captain**, **flagship** and **exit menu** (UQM's PC words; Sound and Music come with the audio, stage 6c; there's no Cyborg). The cursor starts on captain; Up and Down (or Left and Right) move round the three; while captain or flagship is lit the status says "Enter name", as UQM's. **Esc**, or Enter on exit menu, goes back to the game menu on Settings.
+Open the game menu (Esc, Down twice, Enter in hyperspace; or from the system or orbit menu, the host's encounter screen, or the starbase's Save/Load) and choose **Settings**, its fourth entry: UQM's Settings open in its place with **sound**, **music**, **captain**, **flagship** and **exit menu** (UQM's PC words; there's no Cyborg). The cursor starts on sound; Up and Down (or Left and Right) move round the five; while captain or flagship is lit the status says "Enter name", and on sound and music "Sound ON", "Music OFF" and so on, as UQM's. **Esc**, or Enter on exit menu, goes back to the game menu on Settings.
 
+- **Enter** on sound or music turns your own off or on (since stage 6c item 9: `docs/how-to-try/audio.md`).
 - **Enter** on captain or flagship names it as UQM's does: the box starts empty and you type the new name (in the starbase's status area it's drawn in the captain's or the flagship's box, in UQM's colours with its cursor; elsewhere the port doesn't draw that status area, so the status lines show the name as you type, the cursor a `|`). A character that would make the name wider than its box (or past UQM's 15 bytes) isn't taken. **Enter** keeps the name, an empty one too (as UQM's); **Esc** leaves the old name; either goes back to the Settings. Arrows, Home, End, Delete and Backspace edit; Up, Down, PageUp and PageDown work UQM's joystick alphabet at the cursor, as on the save screen.
 - The name goes to the host, which renames your own ship's captain or flagship wherever you are (hyperspace, a system, orbit, an encounter, the starbase); every player sees it (the talks use it, the battle's status shows it). At the starbase's outfitting or shipyard the status area's box shows the new name, and outfitting's title over the ship too.
 - While the host has paused the game (P), or the story is paused (a time skip with no talk leaves the menus up), a name kept is refused, said in the status lines (a pause starting while the name is on its way to the host refuses it unsaid: the old name stays); a solo host's own menu (the game waiting while it's up) doesn't stop it. A story talk shown to everyone, the ship leaving what the game menu was opened from, or the game's end closes the game menu, the Settings and the name with it, nothing sent.
@@ -225,7 +227,7 @@ Headless, a `--script` step `type:TEXT` types into the name the Settings have up
 
 ```
 godot --headless --path game -- --join 127.0.0.1 --name G --id guest-g --skip-intro \
-  --script "none:96,cancel:2,down:2,down:2,select:2,down:2,down:2,down:2,select:2,select:2,type:Gee,select:2,cancel:2,cancel:2" --quit-after 400
+  --script "none:96,cancel:2,down:2,down:2,select:2,down:2,down:2,down:2,select:2,down:2,down:2,select:2,type:Gee,select:2,cancel:2,cancel:2" --quit-after 400
 ```
 
 logs `Naming the captain` and `The captain renamed "Gee"`, and the host `guest-g renamed: captain "Gee"`.
@@ -233,7 +235,7 @@ logs `Naming the captain` and `The captain renamed "Gee"`, and the host `guest-g
 ## Left for later
 
 - **Super Melee** at the main menu says it comes in a later stage: stage 6d (`differences.md` row 108).
-- **Sound:** the main menu's music fade waits in silence (the content has no `music.mainmenu`), and Setup's sound page and the Settings' Sound and Music come with the audio, stage 6c.
+- **Sound:** the main menu's music fade waits in silence (the content has no `music.mainmenu`). Setup's Sound page and the Settings' Sound and Music came with stage 6c.
 - **The look:** the main menu's lit entry is its plain lit frame, without UQM's flashing (row 108); Setup is drawn as the content screens are, a plain panel; the status area (where a name typed in the Settings shows, and "Enter name") is drawn only at the starbase, the status lines saying it elsewhere (rows 110, 111). All are the visual-fidelity pass's.
 - **Starmap** in the flight and orbit menus still says it comes later: stage 6b. *[since stage 6b item 7 it opens the star map: `docs/how-to-try/star-map.md`; the map takes UQM's `menu.key` keys, where these menus take Space as Select, a difference waiting on the owner (`docs/handoff.md`)]*
 - **Waiting on the owner:** an empty name kept in the Settings stays empty, as UQM's text entry keeps it (the stage 6 plan's item 8, reading (fb)); whether to ignore empty names instead is the owner's to say. *[the owner kept it as UQM's, 2026-12-19: the plan's item 8 row]*

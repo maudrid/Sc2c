@@ -302,7 +302,8 @@ public class MenuSoundTests
         Assert.Equal("Move", ear.Hear(me));
         // Settings, Change Captain: the arrows and Enter by the menu's pair still, a letter silent, one failure for each refused.
         Assert.Equal(GameMenuItem.Settings, me.GameMenu!.Selected);
-        Assert.Equal("Success, Move, Move, Success", ear.Keys(me, MenuKey.Select, MenuKey.Down, MenuKey.Up, MenuKey.Select));
+        Assert.Equal("Success, Move, Move, Move, Move, Success", ear.Keys(me, MenuKey.Select, MenuKey.Down, MenuKey.Up, MenuKey.Down,
+            MenuKey.Down, MenuKey.Select));
         Assert.NotNull(me.NameEntry);
         me.PressName(null, "A");
         Assert.Equal("", ear.Hear(me));
@@ -604,7 +605,13 @@ public class MenuSoundTests
         while (menu.Selected != MainMenuItem.Setup)
             menu.Press(MenuKey.Down);
         menu.TakeSounds();
+        // The Sound page (stage 6c item 9): its sliders' and choices' arrows and Enter, whether or not they do anything.
         Assert.Equal("Success, Move, -, Move, Success", Keys(ear, menu, MenuKey.Select, MenuKey.Left, MenuKey.PageUp, MenuKey.Down, MenuKey.Select));
+        Assert.Equal((SetupPage.Sound, SetupLine.MusicVolume), (menu.Setup!.Page, menu.Setup.Focus));
+        Assert.Equal("Move, Move, Success, Move, Move, Move, Move, Success", Keys(ear, menu, MenuKey.Left, MenuKey.Right, MenuKey.Select,
+            MenuKey.Down, MenuKey.Down, MenuKey.Down, MenuKey.Right, MenuKey.Select));
+        Assert.True(menu.Setup.Settings.PositionalSound);
+        Assert.Equal("-, Move, Success", Keys(ear, menu, MenuKey.Cancel, MenuKey.Down, MenuKey.Select));
         Assert.Equal(SetupPage.Controls, menu.Setup!.Page);
         // A control's slot waiting for its key: none.
         Assert.Equal("Success, -, -", Keys(ear, menu, MenuKey.Select, MenuKey.Down, MenuKey.Select));

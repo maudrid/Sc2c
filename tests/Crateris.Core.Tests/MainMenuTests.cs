@@ -497,6 +497,7 @@ public class MainMenuTests
     public void SetupsQuitThroughTheMenusPressClosesItAndAControlsKeyIsBoundThroughTheMenu()
     {
         var menu = AtSetup();
+        menu.PressSetup(TextKey.Down);
         menu.PressSetup(TextKey.Down);   // Controls
         menu.PressSetup(TextKey.Select);
         Assert.Equal((SetupPage.Controls, SetupLine.Thrust), (menu.Setup!.Page, menu.Setup.Focus));

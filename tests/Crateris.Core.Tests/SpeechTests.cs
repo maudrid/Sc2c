@@ -628,6 +628,7 @@ public class SpeechTests
         public void PauseMusic(MusicVoice voice) { }
         public void ResumeMusic(MusicVoice voice) { }
         public void MusicGain(MusicVoice voice, float gain) { }
+        public void Volumes(AudioVolumes volumes) { }
         public void PlayEffect(int channel, SoundRef sound, EffectMix mix) { }
         public void MoveEffect(int channel, EffectMix mix) { }
         public void StopEffect(int channel) { }
