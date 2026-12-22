@@ -430,7 +430,7 @@ public class ClientAudioTests
         audio.Frame(0, MusicScene.Silence);
         output.Take();   // the voices' first gains
         audio.Hear(0, Sound(A, element: 5), (160, 0));
-        audio.Hear(0, Sound(new SoundRef(SoundRef.BattleBank, 0)), null);   // from the centre
+        audio.Hear(0, Sound(new SoundRef(SoundRef.BattleBank, 0)), null);   // not placed: straight ahead at distance 1
         Assert.Equal(new[] { "effect 1 a 0 0.249 1", "effect 2 sounds.battle 0 0.352 0" }, output.Take());
         Assert.Equal(1, audio.Log.PlacedEffects);
         audio.Frame(10, MusicScene.Silence, PlaceOf);
