@@ -198,6 +198,49 @@ public sealed class MeleeHostTests
         Assert.InRange(m.Now - moved, MeleeSetupScreen.AttractDelay - 2 * Frame, MeleeSetupScreen.AttractDelay + 4 * Frame);
     }
 
+    /// <summary>Each of UQM's loops at its own pace, whatever the time comes in.</summary>
+    [Theory]
+    [InlineData(Frame)]
+    [InlineData(1)]
+    [InlineData(1000)]
+    public void EachLoopTakesItsTurnsAtUqmsRates(int ticks)
+    {
+        List<long> Turns(MeleeHost m, int count)
+        {
+            var at = new List<long>();
+            void Turned() => at.Add(m.Now);
+            m.Turned += Turned;
+            for (int i = 0; at.Count < count; ++i)
+            {
+                Assert.True(i < 20000, "no turns");
+                m.Advance(ticks);
+            }
+            m.Turned -= Turned;
+            return at;
+        }
+        void Paced(int sleep, MeleeHost m)
+        {
+            var at = Turns(m, 10);
+            Assert.All(at.Skip(1).Zip(at, (next, turn) => next - turn), gap => Assert.Equal(sleep, gap));
+        }
+
+        var m = Host(Sides(MeleeControl.Standard, MeleeControl.Human));
+        Paced(28, m);
+        Play(m, "f10,none:3");
+        Assert.NotNull(m.Quit);
+        Paced(28, m);
+        m = Host(Sides(MeleeControl.Standard, MeleeControl.Human));
+        Play(m, "up,up,select,none:2");
+        Assert.Equal(MeleeSetupState.SaveProblem, m.Setup.State);
+        Paced(21, m);
+        Paced(7, InPick(Sides(MeleeControl.Human, MeleeControl.Human)));
+        m = InBattle();
+        Paced(35, m);
+        m.AskQuit();
+        Run(m, 3);
+        Paced(28, m);
+    }
+
     /// <summary>The battle is the one a <see cref="MeleeBattle"/> run by hand from the seed is: a frame each 35 ticks, nothing else in it.</summary>
     [Fact]
     public void TheBattleIsTheSeedsAFrameAt24ASecond()

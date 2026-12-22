@@ -173,7 +173,7 @@ public sealed class MeleeHost : IHosted
         long until = _time + ticks;
         while (Phase != MeleePhase.Closed && !Paused && _due <= until)
         {
-            _time = Math.Max(_time, _due);
+            _time = Math.Max(_time, _due);   // (one due in a pause: now, once, not as often as it was missed)
             Turn();
             Turned?.Invoke();
         }
@@ -379,7 +379,6 @@ public sealed class MeleeHost : IHosted
         {
             Paused = false;
             _resumeBy = _time + ResumeTime;
-            _due = Math.Max(_due, _time);
             return true;
         }
         if (_resumeBy >= 0 || Phase is not (MeleePhase.ToBattle or MeleePhase.Battle) || Quit is not null)
