@@ -206,7 +206,7 @@ public sealed class MeleeSetupDrawingTests : IDisposable
             putBack = null;
             if (screen.SavingShown && screen.State != MeleeSetupState.SaveProblem)
             {   // a save that went well: UQM's box is only up while it writes, the port's until the next turn
-                int at = want.FindIndex(c => c.StartsWith("[\"restore\"", StringComparison.Ordinal));
+                int at = want.FindLastIndex(c => c.StartsWith("[\"restore\"", StringComparison.Ordinal));
                 putBack = want[at];
                 want.RemoveAt(at);
             }

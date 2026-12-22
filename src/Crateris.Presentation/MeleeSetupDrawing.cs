@@ -73,6 +73,11 @@ public sealed class MeleeSetupDrawing
     private bool _lit, _teamLit;
     private URect? _saving, _problem;   // what's kept under each box
 
+    /// <summary>
+    /// A drawing for a screen just made, before its first
+    /// <see cref="MeleeSetupScreen.Step"/>, which draws it whole: put on a
+    /// later one it draws only what changes, until a battle is over.
+    /// </summary>
     /// <param name="canvas">What the screen is drawn on: its own.</param>
     /// <param name="screen">The screen; its <see cref="MeleeSetupScreen.Drawing"/> is set here.</param>
     /// <param name="ships">The ships: their icons, costs, crews and energies.</param>

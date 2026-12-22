@@ -15061,6 +15061,8 @@ def melee_draw_cases():
         # The flash due in the turn a save fails: after its box.
         ["a save that fails as the flash is due", ". Up Up ~28:. ~200:Return ~200:. . ~200:Down ~200:. ~200:Return ~200:. ~1:Up . "
          "Down Down Down Down Down Down Return", unsaved],
+        # Two saves with no turn between them: the key held long enough to repeat.
+        ["two saves in two turns", ". Up Up ~200:. ~9000:+Return ~9000:. -Return . Down Down Down Down Down Down Return", config],
     ]
     return [[name, {}, config, [s | {"events": [ev[1:] if ev.startswith("=n:") else ev for ev in s["events"]]}
                                 for s in melee_menu_steps(spec)]] for name, spec, config in cases]
