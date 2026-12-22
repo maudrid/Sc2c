@@ -8,6 +8,7 @@
 
 using Crateris.Core.Combat;
 using Crateris.Core.Melee;
+using Crateris.Core.Uqm;
 
 namespace Crateris.Core.Tests;
 
@@ -282,6 +283,98 @@ public class MeleePickTests
         }
         Assert.True(b.Over);
         Assert.Same(b.Sides[picker], b.Winner);
+    }
+
+    // As above, but the other's last ship is a Pkunk with its phoenix, which dies to be reborn: its side isn't out of
+    // ships, so the pick is asked for, and the Pkunk comes back, not crossed out, its side picking nothing.
+    [Fact]
+    public void ARebornPkunkDyingInThePicksFrameIsntItsSidesEnd()
+    {
+        MeleeBattle b;
+        uint seed = 0;
+        do
+        {
+            Assert.True(++seed < 50, "no Pkunk had a phoenix");
+            b = Start(Team(MeleeShip.Pkunk), Team(MeleeShip.Syreen, MeleeShip.Orz), seed);
+            b.Pick(Top, 0);
+            b.Pick(Bottom, 0);
+            Settle(b);
+        } while (!b.Sides[Bottom].Flying!.Ship.RebirthPending!());
+        Kill(b, Top);
+        var wreck = b.Sides[Top].Flying!.Ship.Ship!;
+        while (!(wreck.LifeSpan == 1 && (wreck.StateFlags & ElementFlags.PlayerShip) == 0))
+            Assert.True(Step(b));
+        var pkunk = b.Sides[Bottom].Flying!.Ship;
+        // Killed as the frame ends, as a shot kills it: its phoenix has already had its step.
+        var postprocess = pkunk.Ship!.PostprocessFunc;
+        pkunk.Ship.PostprocessFunc = e =>
+        {
+            e.PostprocessFunc = postprocess;
+            pkunk.RaceDesc!.CrewLevel = 0;
+            e.StateFlags |= ElementFlags.NonSolid;
+            e.LifeSpan = 0;
+        };
+        Assert.True(Step(b));
+        Assert.True(pkunk.RebirthPending!());
+        Assert.Equal(new[] { Top }, b.Picking);
+        Assert.True(b.Pick(Top, 1));
+        for (int i = 0; i < 60; ++i)
+        {
+            Assert.True(Step(b));
+            Assert.Empty(b.Picking);
+        }
+        Assert.False(b.Sides[Bottom].Fleet[0].CrossedOut);
+        Assert.Equal(8, pkunk.RaceDesc!.CrewLevel);
+        Assert.Equal(MeleeShip.Orz, b.Sides[Top].Flying!.Kind);
+    }
+
+    // Row B5: a dead ship's shot and a rock found touching, the dead ship's element (after them in the list) cleaned up as
+    // the elements after them are stepped: the shot has no collision any more, which UQM calls and crashes. Only the rock's is.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ADeadShipsShotClearedAsItTouchesARock(bool shotFirst)
+    {
+        var b = Start(Team(MeleeShip.Syreen, MeleeShip.Orz), Team(MeleeShip.Mycon));
+        b.PickRandom(Top);
+        b.Pick(Bottom, 0);
+        Settle(b);
+        Kill(b, Bottom);
+        var dead = b.Sides[Bottom].Flying!.Ship;
+        do
+            Assert.True(Step(b));
+        while (dead.Ship!.LifeSpan > 0);   // its explosion's last frame
+        var list = b.Battle.List;
+        Element Rock(int x, short velocity)
+        {
+            var e = list.Alloc()!;
+            e.PlayerNr = Battle.NeutralPlayerNum;
+            e.MassPoints = 3;
+            e.LifeSpan = Battle.NormalLife;
+            e.Current.FrameArray = b.Battle.Arena.Asteroid;
+            e.Current.Frame = b.Battle.Arena.Asteroid[0];
+            e.Current.X = (short)x;
+            e.Current.Y = 400;
+            e.Next = e.Current;
+            e.Velocity.SetComponents((short)Velocity.WorldToVelocity(velocity), 0);
+            Battle.InitIntersectStartPoint(e);
+            Battle.InitIntersectEndPoint(e);
+            Battle.InitIntersectFrame(e);
+            return e;
+        }
+        // The first moves onto the second, touching it partway through the frame.
+        Element first = Rock(400, 64), second = Rock(400 + Battle.DisplayToWorld(18), 0);
+        var (shot, rock) = shotFirst ? (first, second) : (second, first);
+        shot.PlayerNr = Bottom;
+        shot.Parent = dead;
+        int shots = 0, rocks = 0;
+        shot.CollisionFunc = (_, _, _, _) => ++shots;
+        rock.CollisionFunc = (_, _, other, _) => rocks += other == shot ? 1 : 100;
+        list.Insert(second, list.Head);
+        list.Insert(first, list.Head);
+        Assert.True(Step(b));
+        Assert.Null(shot.CollisionFunc);
+        Assert.Equal((0, 1), (shots, rocks));
     }
 
     [Fact]
