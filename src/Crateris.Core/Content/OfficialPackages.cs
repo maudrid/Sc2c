@@ -64,4 +64,17 @@ public static class OfficialPackages
         var file = new FileInfo(StoredPath(userFolder, package));
         return file.Exists && file.Length == package.Size;
     }
+
+    /// <summary>
+    /// Which file is where the game keeps a package (null: none), to tell
+    /// whether it's still the one that was there earlier in the run.
+    /// </summary>
+    public static FileStamp? StampOf(string userFolder, OfficialPackage package)
+    {
+        var file = new FileInfo(StoredPath(userFolder, package));
+        return file.Exists ? new FileStamp(file.Length, file.LastWriteTimeUtc) : null;
+    }
 }
+
+/// <summary>A file's size and when it was last written (<see cref="OfficialPackages.StampOf"/>).</summary>
+public readonly record struct FileStamp(long Length, DateTime Written);

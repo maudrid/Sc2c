@@ -14,6 +14,7 @@
 
 using System.Globalization;
 using System.Text;
+using Crateris.Core.Content;
 using Crateris.Core.Net;
 using Crateris.Core.World;
 
@@ -63,8 +64,23 @@ public enum AddonState
     NotLoaded,
     /// <summary>Loaded as the program started.</summary>
     Loaded,
-    /// <summary>There as the program started, but it wouldn't open.</summary>
+    /// <summary>There as the program started, but it wouldn't open, and the same file still is.</summary>
     Failed,
+}
+
+/// <summary>Finds an add-on's <see cref="AddonState"/>.</summary>
+public static class AddonStates
+{
+    /// <summary>
+    /// Where an add-on stands now: whether it was loaded as the program
+    /// started, and the file that wouldn't open then (null: none). Another
+    /// file put in its place since (F1's download) is one for the next start.
+    /// </summary>
+    public static AddonState Of(string userFolder, OfficialPackage package, bool loaded, FileStamp? failed) =>
+        loaded ? AddonState.Loaded
+        : failed is not null && OfficialPackages.StampOf(userFolder, package) == failed ? AddonState.Failed
+        : OfficialPackages.IsInstalled(userFolder, package) ? AddonState.NotLoaded
+        : AddonState.Missing;
 }
 
 /// <summary>What a key did on Setup.</summary>

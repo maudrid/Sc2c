@@ -29,7 +29,8 @@ public partial class Main
     private ClientAudio? _audio;
     private AudioBackend? _audioBackend;
     private bool _encounterUp;   // (the log's: whether the encounter screen was last shown, not held)
-    private AddonsLoaded _addons, _addonsFailed;   // the add-ons loaded, and those there that wouldn't open
+    private AddonsLoaded _addons;   // the add-ons loaded
+    private FileStamp? _musicFailed, _voiceFailed;   // the files there as the program started that wouldn't open
     // A headless run's talk lines taken as spoken once, on the frame they're first shown (no screen plays them).
     private string? _spokenLines;
     private VoiceClips? _voices;   // the voice add-on's clips (stage 6c item 8), null without it
@@ -49,11 +50,12 @@ public partial class Main
     private void LoadAddons(ContentPackage content, string userFolder)
     {
         _addons = default;
-        _addonsFailed = default;
+        _musicFailed = _voiceFailed = null;
         foreach (var addon in new[] { OfficialPackages.Music, OfficialPackages.Voice })   // LoadKernel's order
         {
             bool music = addon == OfficialPackages.Music;
             bool wanted = music ? _settings.Music3do : _settings.Speech, failed = false;
+            var file = OfficialPackages.StampOf(userFolder, addon);
             try
             {
                 var loaded = content.LoadAddons(new AddonOptions(
@@ -64,12 +66,15 @@ public partial class Main
             catch (ContentPackageException e)
             {
                 failed = true;
-                _addonsFailed = music ? _addonsFailed with { Music = true } : _addonsFailed with { Speech = true };
+                if (music)
+                    _musicFailed = file;
+                else
+                    _voiceFailed = file;
                 Log($"{addon.Title} couldn't be loaded, so the game plays without: {e.Message}");
                 GD.PrintErr(e.Message);
             }
             bool here = OfficialPackages.IsInstalled(userFolder, addon);
-            Log($"{addon.Title}: {((music ? _addons.Music : _addons.Speech) ? "loaded" : !here ? "not here" : failed ? "here, not loaded" : "here, turned off in Setup")}");
+            Log($"{addon.Title}: {((music ? _addons.Music : _addons.Speech) ? "loaded" : failed ? "here, not loaded" : !here ? "not here" : "here, turned off in Setup")}");
         }
     }
 
@@ -77,10 +82,8 @@ public partial class Main
     private AddonState AddonStateOf(SetupLine line)
     {
         bool music = line == SetupLine.Music3do;
-        return (music ? _addons.Music : _addons.Speech) ? AddonState.Loaded
-            : (music ? _addonsFailed.Music : _addonsFailed.Speech) ? AddonState.Failed
-            : OfficialPackages.IsInstalled(ProjectSettings.GlobalizePath("user://"), music ? OfficialPackages.Music : OfficialPackages.Voice) ? AddonState.NotLoaded
-            : AddonState.Missing;
+        return AddonStates.Of(ProjectSettings.GlobalizePath("user://"), music ? OfficialPackages.Music : OfficialPackages.Voice,
+            music ? _addons.Music : _addons.Speech, music ? _musicFailed : _voiceFailed);
     }
 
     /// <summary>

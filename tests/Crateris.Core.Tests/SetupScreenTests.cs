@@ -6,6 +6,7 @@
 // the Free Software Foundation; either version 2 of the License, or
 // (at your option) any later version.
 
+using Crateris.Core.Content;
 using Crateris.Core.Session;
 using Crateris.Core.World;
 using Crateris.Presentation;
@@ -603,4 +604,42 @@ public class SetupScreenTests
     }
 
     private static SetupScreen Screen(string problem) => new(new ClientSettings(), "sysname", null, problem);
+
+    [Fact]
+    public void AnAddonThatWouldNotOpenIsFailedOnlyWhileTheSameFileIsThere()
+    {
+        string dir = Directory.CreateTempSubdirectory("crateris-addon-state-").FullName;
+        try
+        {
+            var addon = new OfficialPackage("test", "uqm-0.8.0-test.uqm", 10, "", "", "test");
+            string where = OfficialPackages.StoredPath(dir, addon);
+            Directory.CreateDirectory(Path.GetDirectoryName(where)!);
+            AddonState State(FileStamp? failed, bool loaded = false) => AddonStates.Of(dir, addon, loaded, failed);
+            Assert.Null(OfficialPackages.StampOf(dir, addon));
+            Assert.Equal(AddonState.Missing, State(null));
+            // Cut short as the program started: it failed, whether or not its size is the official one's.
+            var start = new DateTime(2026, 12, 22, 8, 0, 0, DateTimeKind.Utc);
+            File.WriteAllBytes(where, new byte[4]);
+            File.SetLastWriteTimeUtc(where, start);
+            var cut = OfficialPackages.StampOf(dir, addon);
+            Assert.Equal(AddonState.Failed, State(cut));
+            // The official file in its place (F1's download): the next start's.
+            File.WriteAllBytes(where, new byte[10]);
+            File.SetLastWriteTimeUtc(where, start);
+            Assert.Equal(AddonState.NotLoaded, State(cut));
+            // One of the right size that failed, then another of that size.
+            var damaged = OfficialPackages.StampOf(dir, addon);
+            Assert.Equal(AddonState.Failed, State(damaged));
+            File.SetLastWriteTimeUtc(where, start.AddMinutes(1));
+            Assert.Equal(AddonState.NotLoaded, State(damaged));
+            Assert.Equal(AddonState.NotLoaded, State(null));   // turned off as the program started
+            Assert.Equal(AddonState.Loaded, State(null, loaded: true));
+            File.Delete(where);
+            Assert.Equal(AddonState.Missing, State(damaged));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
 }
