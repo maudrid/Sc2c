@@ -243,12 +243,14 @@ public class SpeechTests
         Assert.All(t.Pages.Zip(want), p => Assert.InRange(p.First.Ticks, p.Second - 2, p.Second + 2));
         Assert.Equal((int)(9.24f * 840), t.Pages.Sum(p => p.Ticks));
         Assert.Equal(new[] { (0L, 7761L) }, t.Speech!.Pieces.Select(p => (p.Start, p.End)));
-        // With no timestamps at all UQM's: each page at its text's pace till the clip runs out, the last to its end.
+        // With no timestamps at all and pages that fit the clip, UQM's: each at its text's pace, the last to the clip's end.
         var none = Track(new Voices(Voice("a.ogg", 9.24f)), new[] { Say("a.ogg", text) });
         Assert.Equal(new[] { 840, 26 * 80 * 840 / 1000, 52 * 80 * 840 / 1000, 7761 - 840 - 1747 - 3494 }, none.Pages.Select(p => p.Ticks));
+        // Pages that don't fit it (8.24 s of text) share it out by their text's length: none passes unseen.
         var brief = Track(new Voices(Voice("a.ogg", 2.5f)), new[] { Say("a.ogg", text) });
-        Assert.Equal(new[] { 840, 1260, 0, 0 }, brief.Pages.Select(p => p.Ticks));
-        Assert.Equal(4, brief.Pages.Count(p => p.Text.Length > 0));
+        int[] shared = { 1000, 26 * 80, 52 * 80, 1000 };
+        Assert.All(brief.Pages.Zip(shared, (p, millis) => (p.Ticks, Want: millis * 2100 / 8240)), p => Assert.InRange(p.Ticks, p.Want - 2, p.Want + 2));
+        Assert.Equal((4, 2100), (brief.Pages.Count(p => p.Text.Length > 0), brief.Pages.Sum(p => p.Ticks)));
         // More timestamps than pages: a page of no words to the end, as UQM's.
         var more = Track(new Voices(Voice("a.ogg", 10, 2000, 3000)), new[] { Say("a.ogg", "One.\nTwo.") });
         Assert.Equal(new[] { ("One.", 1680, 0), ("Two.", 2520, 0), ("", 4200, 0) }, Pages(more));
@@ -278,7 +280,8 @@ public class SpeechTests
         {
             var voices = new VoiceClips(package);
             Assert.Equal(2217, voices.Count);
-            int voiced = 0, reworded = 0, unstamped = 0, silent = 0;
+            int voiced = 0, reworded = 0, silent = 0;
+            var unstamped = new List<string>();
             foreach (string id in Golden.Load("speech").GetProperty("conversations").EnumerateObject().Select(p => p.Name).Sample())
                 foreach (var e in Conversation.Load(package, id).Entries.Where(e => e.Clip is not null && e.Text.Length > 0))
                 {
@@ -302,22 +305,26 @@ public class SpeechTests
                     reworded += stamps.Length > 0 && pages.Count > stamps.Length + 1 ? 1 : 0;
                     var piece = Assert.Single(t.Speech!.Pieces);
                     Assert.Equal((0L, 0.0, t.Speech.Ticks), (piece.Start, piece.From, piece.End));
-                    // (Without timestamps UQM gives each page past the clip's end the part of a millisecond its offset cuts off.)
-                    Assert.InRange(piece.End, (long)(clip.Length * 840) - 1, (long)(clip.Length * 840) + (stamps.Length == 0 ? pages.Count : 1));
-                    if (stamps.Length > 0 || pages.Count == 1)
-                        Assert.All(t.Pages, p => Assert.True(p.Ticks > 0, $"{id} {e.Name}: a page of {p.Ticks} ticks"));
-                    else
+                    Assert.InRange(piece.End, (long)(clip.Length * 840) - 1, (long)(clip.Length * 840) + 1);
+                    // Every page is shown for a time.
+                    Assert.All(t.Pages, p => Assert.True(p.Ticks > 0, $"{id} {e.Name}: a page of {p.Ticks} ticks"));
+                    if (stamps.Length == 0 && pages.Count > 1)
                     {
-                        // No timestamps: UQM's cutting, each page's text's length till the clip runs out.
-                        ++unstamped;
-                        var uqm = new SpeechSplicer();
-                        uqm.SpliceTrack(clip, TextOf(e), null);
-                        Assert.Equal(uqm.Chunks.Select((c, i) => c.EndTicks - (i > 0 ? uqm.Chunks[i - 1].EndTicks : 0)), t.Pages.Select(p => p.Ticks));
-                        Assert.Equal(texts[0].Millis * 840 / 1000, t.Pages[0].Ticks);
+                        // No timestamps, and more text than the clip has time for: each page's share as its text's length is.
+                        double share = clip.Length * 1000 / texts.Sum(p => p.Millis);
+                        Assert.True(share < 1, $"{id} {e.Name}: its pages fit the clip");
+                        Assert.Equal(pages.Count, t.Pages.Count);
+                        Assert.All(t.Pages.Zip(texts), p => Assert.InRange(p.First.Ticks, (int)(p.Second.Millis * share * .84) - 2, (int)(p.Second.Millis * share * .84) + 2 + pages.Count));
+                        unstamped.Add($"{clip.Name} {pages.Count} pages, {t.Pages.Min(p => p.Ticks)} ticks at least");
                     }
                 }
             if (!Golden.Mapping)
-                Assert.Equal((2219, 8, 3, 30), (voiced, reworded, unstamped, silent));   // two clips are two lines' each
+                {
+                Assert.Equal((2219, 8, 30), (voiced, reworded, silent));   // two clips are two lines' each
+                // The shortest pages of the worst are far too short to read (35 ticks: 0.04 s); the summary has them.
+                Assert.Equal(new[] { "melnorme-013.ogg 17 pages, 52 ticks at least", "syreen-069.ogg 3 pages, 745 ticks at least", "utwig-040.ogg 12 pages, 35 ticks at least" },
+                    unstamped.Order(StringComparer.Ordinal));
+            }
             return 0;
         });
     }

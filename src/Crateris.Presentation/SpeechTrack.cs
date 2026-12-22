@@ -212,14 +212,17 @@ public readonly record struct SpeechPage(byte[] Text, int Ticks, int Line);
 /// the voices, silence in the speech meanwhile.
 /// </para>
 /// <para>
-/// The text shown is the base content's (question 28), and three voiced
-/// lines have several pages and no timestamps: paged as UQM's, each page at
-/// its text's pace until the clip runs out, any left then not seen. Eight
-/// have timestamps for fewer pages than they have (the voice add-on's own
-/// text for them, reworded to its recordings, is cut otherwise). UQM's track
-/// player drops the pages past the timestamps and stops the clip short: here
-/// they share what's left of the clip, each as much of it as its text is of
-/// theirs, the port's choice (docs/differences.md row 133).
+/// The text shown is the base content's (question 28), and 11 voiced lines
+/// have more pages than their clips are timed for (the voice add-on's own
+/// text for them, reworded to its recordings, is cut otherwise). Eight have
+/// timestamps for fewer pages than they have: UQM's track player drops the
+/// pages past them and stops the clip short. Three have no timestamps and
+/// more text than their clips have time for: UQM's keeps each page at its
+/// text's pace, and those past the clip's end pass unseen. Here the pages
+/// the timestamps don't reach (with none, all of them) share what's left of
+/// the clip, each as much of it as its text is of theirs, so every page is
+/// shown, the port's choice (docs/differences.md row 133). A line without
+/// timestamps whose pages fit its clip is paged as UQM's.
 /// </para>
 /// </summary>
 public sealed class SpeechTrack
@@ -309,15 +312,17 @@ public sealed class SpeechTrack
         return from;
     }
 
-    // The clip's timestamps; or, if there are some but its text has more pages than they reach, those and the rest of the
-    // clip shared out among the pages past them by their text's length (at least a millisecond each), or for a clip that
-    // isn't here, which is as long as its pages, their text's length itself.
+    // The clip's timestamps; or, if its text has more pages than they reach, those and the rest of the clip shared out among
+    // the pages past them by their text's length (at least a millisecond each), or for a clip that isn't here, which is as
+    // long as its pages, their text's length itself. With none at all, and pages that fit the clip at their text's pace, none.
     private static IReadOnlyList<int> Stamps(VoiceClip? clip, IReadOnlyList<int> stamps, ReadOnlySpan<byte> text)
     {
         var past = CommText.SplitPages(text).Skip(stamps.Count).ToList();
-        if (stamps.Count == 0 || past.Count <= 1)
+        if (past.Count <= 1)
             return stamps;
         double share = clip is null ? 1 : Math.Max(0, clip.Length * 1000.0 - stamps.Sum(t => (double)t)) / past.Sum(p => (double)p.Millis);
+        if (stamps.Count == 0 && share >= 1)
+            return stamps;
         return stamps.Concat(past.SkipLast(1).Select(p => Math.Max(1, (int)(share * p.Millis)))).ToList();
     }
 }
