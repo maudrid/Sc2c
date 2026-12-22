@@ -55,6 +55,23 @@ public sealed class PlanetsideSurface
 
     private readonly List<SurfaceElement> _elements = new();
     private readonly List<Lander> _landers = new();
+    private readonly List<(Lander Lander, LanderSound Sound)> _sounds = new();
+
+    /// <summary>
+    /// The sounds its landers played since the world last took them
+    /// (<see cref="ClearSounds"/>), in order: each UQM's
+    /// <c>PlaySound (SetAbsSoundIndex (LanderSounds, ...))</c>, which plays
+    /// at once and from the centre, with the lander whose it is. The wire
+    /// carries them to that lander's player (stage 6c item 4); the call
+    /// sites are stage 6c item 7's, with the lander recorder's sounds.
+    /// </summary>
+    public IReadOnlyList<(Lander Lander, LanderSound Sound)> Sounds => _sounds;
+
+    /// <summary>A lander's sound played (PlaySound with LanderSounds' <paramref name="sound"/>).</summary>
+    internal void PlaySound(Lander lander, LanderSound sound) => _sounds.Add((lander, sound));
+
+    /// <summary>The sounds taken (<see cref="Sounds"/> empty again).</summary>
+    internal void ClearSounds() => _sounds.Clear();
     private readonly List<(ScanType Scan, int Node)> _taken = new();
     private readonly ContactShapes? _shapes;
     private readonly Lifeforms? _lifeforms;

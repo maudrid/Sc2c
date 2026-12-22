@@ -288,7 +288,15 @@ public static class Protocol
     /// snapshot carries the viewer's own known spheres (a part of its own,
     /// WorldSnapshot.Spheres, sent only to that player when they change);
     /// the map-opened message updates them on the host outside QuasiSpace.
-    public const int Version = 54;
+    /// 55: the sounds on the wire (stage 6c item 4): a battle's elements
+    /// carry their numbers in the battle (BattleElementSnapshot.Id, each from
+    /// the last's), and the battle the sounds, stops and ditties of its last
+    /// few frames (BattleSnapshot.Sounds, after the elements: the banks, then
+    /// each frame's, by its number from the camera's); a surface its
+    /// viewer's lander's sounds (SurfaceSnapshot.Sounds, after its
+    /// elements); a talk's view its song and each line's voice clips
+    /// (TalkView.Song and Clips, after its screen).
+    public const int Version = 55;
     public const int DefaultPort = 24642;
 
     /// <summary>

@@ -544,6 +544,14 @@ public sealed partial class PlayerSession
     private readonly SnapshotReceiver _snapshots = new();
 
     /// <summary>
+    /// The sounds the snapshots carry for this player, each heard once
+    /// (stage 6c item 4): their battle's (in their view) and their lander's,
+    /// and their battle's end, however it comes, as cues for the player's
+    /// sounds to take (<see cref="HeardSounds.Take"/>).
+    /// </summary>
+    public HeardSounds Heard { get; } = new();
+
+    /// <summary>
     /// A snapshot arrived (or the host made one). Older ones than the one
     /// held are ignored. Logs each ship's activity when it changes, and
     /// keeps the orbit menu and star entries up to date.
@@ -554,6 +562,9 @@ public sealed partial class PlayerSession
             return;
         Snapshot = snapshot;
         Me = snapshot.Ships.FirstOrDefault(s => s.Id == PlayerId);
+        // The battle's and the lander's sounds not yet heard (stage 6c item 4); none once the game is over.
+        Heard.Observe(GameOver ? null : Battle, PlayerId);
+        Heard.Observe(GameOver ? null : SnapshotCodec.SurfaceSeen(snapshot, PlayerId), PlayerId);
         if (Me is not null && Journey is null)
             _lastJourney = null;   // the ship back in the world: the log is over (JourneyShown)
         // A tally waits for the player out of its battle (or, a talk's instant victory, out of its talk); a talk,
@@ -1522,6 +1533,12 @@ public sealed partial class PlayerSession
                 break;
         }
         FollowRescue();
+        if (GameOver)
+        {
+            // The game's end ends the player's battle (its sounds stop, stage 6c item 4) and their lander's sounds.
+            Heard.Observe((BattleSnapshot?)null, PlayerId);
+            Heard.Observe((SurfaceSnapshot?)null, PlayerId);
+        }
         // The other player by name, as the snapshot has it.
         string name = Snapshot?.Ships.FirstOrDefault(s => s.Id == notice.Other)?.Name ?? notice.Other;
         string text = (notice with { Other = name }).Describe();

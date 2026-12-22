@@ -65,9 +65,12 @@ public enum BattleSoundEffect
 /// (<c>UpdateSoundPositions</c>): the player's sound does that by the
 /// element (stage 6c items 4 and 6). <see cref="Element"/> is the element
 /// as it was then: the list reuses its elements, so it is the one meant
-/// only until the next frame.
+/// only until the next frame; <see cref="ElementId"/> is its number in the
+/// battle as it played (<see cref="Combat.Element.Serial"/>, 0 for none),
+/// which the snapshot sends (stage 6c item 4).
 /// </summary>
-public readonly record struct BattleSound(SoundRef Sound, Element? Element, short X, short Y, short PanX, short PanY)
+public readonly record struct BattleSound(SoundRef Sound, Element? Element, short X, short Y, short PanX, short PanY,
+    int ElementId = 0)
 {
     /// <summary>Whether it's placed at an element (UQM's positional sound; else it plays from the centre).</summary>
     public bool Placed => Element != null;
@@ -240,7 +243,7 @@ public sealed partial class Battle
         if (sound is not { } s)
             return;
         _sounds.Add(at == null ? new BattleSound(s, null, 0, 0, 0, 0)
-            : new BattleSound(s, at, at.PrimPointX, at.PrimPointY, at.PanX, at.PanY));
+            : new BattleSound(s, at, at.PrimPointX, at.PrimPointY, at.PanX, at.PanY, at.Serial));
     }
 
     // RemoveSoundsForObject, as RemoveElement calls it with positional sound

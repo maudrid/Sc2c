@@ -49,11 +49,25 @@ namespace Crateris.Core.Comm;
 /// commander's mouth still through the scientist's report, and since
 /// protocol 32 the Talking Pet's mind-control strobe, a one-shot
 /// animation started); null before the talk's screen is loaded.
+/// Since stage 6c item 4 (protocol 55), for the client's music and speech
+/// (stage 6c items 5 and 8): <see cref="Song"/>, the music the talk whose
+/// screen it is plays (<see cref="SongChosen"/>, HailAlien's: a MUSICRES
+/// resource; null before its hail), and <see cref="Clips"/>, each line's
+/// voice clips in the order they play (the conversation's clip names, as
+/// <see cref="LineQueued.Clip"/> gives them: the track's own, then those
+/// spliced onto it, a number's spoken parts, <see cref="MultiTrackQueued"/>,
+/// and a track joined to it), one list a line; null with no lines.
 public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<string> Lines, IReadOnlyList<string> Replies,
     int Round = 0, string Replier = "", string Said = "", IReadOnlyList<TalkPage>? Paging = null, MineralSale? Sale = null,
     uint? Credits = null, BioSale? BioSale = null, IReadOnlyList<string>? Speakers = null, TalkScreen? Screen = null,
-    int LinesRound = -1)
+    int LinesRound = -1, string? Song = null, IReadOnlyList<IReadOnlyList<string>>? Clips = null)
 {
+    /// <summary>The most voice clips a line has on the wire (a number's spoken parts are a handful).</summary>
+    public const int MostLineClips = 64;
+
+    /// <summary>The longest name a song or clip has on the wire.</summary>
+    public const int MostSoundName = 256;
+
     /// <summary>The longest name a speaker's callback has on the wire.</summary>
     public const int MostSpeakerName = 64;
 
@@ -103,7 +117,7 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
     /// </summary>
     public TalkView Over() => this with
     {
-        Step = VisitStep.Done, Lines = Array.Empty<string>(), Speakers = null, Screen = Screen?.AfterChanges(),
+        Step = VisitStep.Done, Lines = Array.Empty<string>(), Speakers = null, Screen = Screen?.AfterChanges(), Clips = null,
     };
 
     /// <summary>
@@ -144,6 +158,7 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
         }
         var lines = new List<string>();
         var speakers = new List<string>();
+        var clips = new List<List<string>>();
         MineralSale? sale = null;
         World.Player? seller = null;
         // The screen is the last talk's (its script's), its lines after the others' (another talk's closing lines).
@@ -157,7 +172,7 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
                     (sale, seller) = (sold, visit.SellerOf(t, at));
             bool join = false;   // each talk's tracks its own
             foreach (var e in visit.Talks[t].Events.Skip(t == talkFrom ? eventFrom : 0))
-                AddLine(lines, speakers, e, ref join);
+                AddLine(lines, speakers, clips, e, ref join);
         }
         var talk = visit.Talk;
         string script = (talk ?? visit.Talks.LastOrDefault())?.Script.Phrases.Name ?? "";
@@ -167,7 +182,8 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
             // replies passed on to another player since, nobody's).
             Sale: seller is not null && seller == visit.Replier ? sale : null, Speakers: SpeakersOf(speakers),
             Screen: screenTalk >= 0 ? TalkScreen.Of(visit.Talks[screenTalk], screenTalk == talkFrom ? eventFrom : 0, screenLine) : null,
-            LinesRound: linesRound < 0 ? round : linesRound);
+            LinesRound: linesRound < 0 ? round : linesRound,
+            Song: screenTalk >= 0 ? SongOf(visit.Talks[screenTalk]) : null, Clips: ClipsOf(clips));
         return visit.Paging is { } paging && paging.Key == view.LinesKey ? view with { Paging = paging.Pages.ToList() } : view;
     }
 
@@ -180,17 +196,20 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
     // NPCNumber between SOLD_LIFE_DATA1 and 2) joins the last line, its
     // first page appended to the last subtitle (trackplayer.c's last_sub,
     // audit finding F30); <paramref name="join"/> carries that between events.
-    private static void AddLine(List<string> lines, List<string> speakers, TalkEvent e, ref bool join)
+    // Each line's clips (stage 6c item 4): its track's, then those spliced onto it and a track joined to it.
+    private static void AddLine(List<string> lines, List<string> speakers, List<List<string>> clips, TalkEvent e, ref bool join)
     {
         switch (e)
         {
             case LineQueued { Clip: not null } l when join && lines.Count > 0:
                 lines[^1] += l.Text;
+                clips[^1].Add(l.Clip);
                 join = false;
                 break;
             case LineQueued { Clip: not null } l:
                 lines.Add(l.Text);
                 speakers.Add(l.Callback ?? "");
+                clips.Add(new List<string> { l.Clip });
                 join = false;
                 break;
             case LineQueued l when lines.Count > 0:
@@ -198,10 +217,24 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
                 break;
             case MultiTrackQueued m when lines.Count > 0:
                 lines[^1] += System.Text.Encoding.UTF8.GetString(m.TextBytes);
+                clips[^1].AddRange(m.ClipNames);
                 join |= m.ClipNames.Count > 0;
                 break;
         }
     }
+
+    // The song a talk plays (its hail's), or null before it's hailed.
+    private static string? SongOf(Talk talk)
+    {
+        string? song = null;
+        foreach (var e in talk.Events)
+            if (e is SongChosen chosen)
+                song = chosen.Resource;
+        return song;
+    }
+
+    // The lines' clips, or null with no lines.
+    private static IReadOnlyList<IReadOnlyList<string>>? ClipsOf(List<List<string>> clips) => clips.Count == 0 ? null : clips;
 
     // The lines' speakers, or null when none has one.
     private static IReadOnlyList<string>? SpeakersOf(List<string> speakers) =>
@@ -243,9 +276,10 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
         }
         var lines = new List<string>();
         var speakers = new List<string>();
+        var clips = new List<List<string>>();
         bool join = false;
         for (int i = from; i < events.Count; ++i)
-            AddLine(lines, speakers, events[i], ref join);
+            AddLine(lines, speakers, clips, events[i], ref join);
         // The bio data the player's last reply sold (the Melnorme's), counted down on their screen.
         BioSale? bioSale = null;
         foreach (var (at, sold) in talk.BioSales)
@@ -254,7 +288,8 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
         return new TalkView(VisitStep.Meeting, talk.Script.Phrases.Name, lines,
             talk.Ended ? new List<string>() : talk.Replies.Select(r => r.Text).ToList(), round, meeting.Player.Id, said,
             Credits: talk.ShowsCredits ? meeting.Player.Ship.Hold.Credits : null, BioSale: bioSale,
-            Speakers: SpeakersOf(speakers), Screen: TalkScreen.Of(talk, from), LinesRound: linesRound < 0 ? round : linesRound);
+            Speakers: SpeakersOf(speakers), Screen: TalkScreen.Of(talk, from), LinesRound: linesRound < 0 ? round : linesRound,
+            Song: SongOf(talk), Clips: ClipsOf(clips));
     }
 
     /// <summary>
@@ -266,11 +301,12 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
     {
         var lines = new List<string>();
         var speakers = new List<string>();
+        var clips = new List<List<string>>();
         bool join = false;
         foreach (var e in talk.Events)
-            AddLine(lines, speakers, e, ref join);
+            AddLine(lines, speakers, clips, e, ref join);
         return new TalkView(VisitStep.Meeting, talk.Script.Phrases.Name, lines, new List<string>(),
-            Speakers: SpeakersOf(speakers), Screen: TalkScreen.Of(talk, 0));
+            Speakers: SpeakersOf(speakers), Screen: TalkScreen.Of(talk, 0), Song: SongOf(talk), Clips: ClipsOf(clips));
     }
 
     public byte[] Encode()
@@ -310,6 +346,23 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
         // The screen (0 for none), its changes at the lines.
         w.Byte(Screen is null ? (byte)0 : (byte)1);
         Screen?.Encode(w, Lines.Count);
+        // The song (0 for none, else 1 and its name) and each line's clips (0 for none, else 1 and for each line its
+        // clips' count and names), protocol 55.
+        w.Byte(Song is null ? (byte)0 : (byte)1);
+        if (Song is { } song)
+            w.String(song);
+        w.Byte(Clips is null ? (byte)0 : (byte)1);
+        if (Clips is { } clips)
+        {
+            if (clips.Count != Lines.Count)
+                throw new InvalidOperationException("a talk's view has clips for each line");
+            foreach (var line in clips)
+            {
+                w.UInt((ulong)line.Count);
+                foreach (var clip in line)
+                    w.String(clip);
+            }
+        }
         return w.Written.ToArray();
     }
 
@@ -382,11 +435,38 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
             1 => TalkScreen.Decode(ref r, lines.Count),
             var b => throw new InvalidDataException($"Bad talk screen {b}."),
         };
+        string? song = r.Byte() switch
+        {
+            0 => null,
+            1 => SoundName(r.String()),
+            var b => throw new InvalidDataException($"Bad talk song {b}."),
+        };
+        List<IReadOnlyList<string>>? clips = null;
+        switch (r.Byte())
+        {
+            case 0:
+                break;
+            case 1:
+                clips = new List<IReadOnlyList<string>>();
+                for (int n = 0; n < lines.Count; ++n)
+                {
+                    var line = new List<string>();
+                    for (ulong k = Count(r.UInt(), MostLineClips); k > 0; --k)
+                        line.Add(SoundName(r.String()));
+                    clips.Add(line);
+                }
+                break;
+            case var b:
+                throw new InvalidDataException($"Bad talk clips {b}.");
+        }
         if (!r.AtEnd)
             throw new InvalidDataException("A talk has bytes after its end.");
         return new TalkView((VisitStep)(int)(step - 1), script, lines, replies, (int)round, replier, said,
-            paging.Count == 0 ? null : paging, sale, credits, bioSale, speakers, screen, (int)linesRound);
+            paging.Count == 0 ? null : paging, sale, credits, bioSale, speakers, screen, (int)linesRound, song, clips);
     }
+
+    private static string SoundName(string? name) =>
+        name is { Length: > 0 and <= MostSoundName } ? name : throw new InvalidDataException("Bad talk song or clip name.");
 
     private static ulong Count(ulong n, int most) =>
         n <= (ulong)most ? n : throw new InvalidDataException($"A talk has {n} of what it has at most {most} of.");
@@ -396,5 +476,9 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
         && Lines.SequenceEqual(other.Lines) && Replies.SequenceEqual(other.Replies) && PagingSoFar.SequenceEqual(other.PagingSoFar)
         && Equals(Sale, other.Sale) && Credits == other.Credits && Equals(BioSale, other.BioSale)
         && (Speakers ?? Array.Empty<string>()).SequenceEqual(other.Speakers ?? Array.Empty<string>())
-        && (Screen is null ? other.Screen is null : Screen.Same(other.Screen));
+        && (Screen is null ? other.Screen is null : Screen.Same(other.Screen))
+        && Song == other.Song && SameClips(Clips, other.Clips);
+
+    private static bool SameClips(IReadOnlyList<IReadOnlyList<string>>? a, IReadOnlyList<IReadOnlyList<string>>? b) =>
+        a is null || b is null ? a is null && b is null : a.Count == b.Count && a.Zip(b).All(p => p.First.SequenceEqual(p.Second));
 }

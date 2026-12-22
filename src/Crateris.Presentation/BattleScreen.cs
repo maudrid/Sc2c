@@ -50,10 +50,69 @@ public sealed class BattleView
     /// <summary>Whether the camera is the player's own rather than the battle's.</summary>
     public bool Own => _own;
 
+    /// <summary>How many of its last frames' views a camera keeps (<see cref="ViewOf"/>): more than a sound is repeated for.</summary>
+    public const int KeptViews = 4 * BattleSoundFrame.RepeatFrames;
+
+    // The views of the last frames drawn, by the battle's frame number (stage 6c item 4), oldest first.
+    private readonly List<(int Frame, int OffsetX, int OffsetY, BattleCamera Camera)> _views = new();
+
+    /// <summary>
+    /// This camera's view of a battle frame it drew (<see cref="BattleCamera.Frame"/>):
+    /// its offset and camera then; for a frame it never drew (its snapshot
+    /// lost), the nearest earlier one it kept, else the earliest it kept
+    /// (none before <see cref="Follow"/>: null).
+    /// </summary>
+    public (int OffsetX, int OffsetY, BattleCamera Camera)? ViewOf(int frame)
+    {
+        if (_views.Count == 0)
+            return null;
+        for (int i = _views.Count - 1; i >= 0; --i)
+            if (_views[i].Frame <= frame)
+                return (_views[i].OffsetX, _views[i].OffsetY, _views[i].Camera);
+        return (_views[0].OffsetX, _views[0].OffsetY, _views[0].Camera);
+    }
+
+    /// <summary>
+    /// Where a battle's sound is for this player (stage 6c item 4, for
+    /// positional effects: stage 6c item 6): CalcSoundPosition's place,
+    /// display pixels from the space window's centre at this camera's zoom,
+    /// by this camera's view of the frame the place is in: a sound played
+    /// at once (<paramref name="atOnce"/>) was placed in the coordinates of
+    /// the frame before its own (<paramref name="frame"/> - 1), a flushed one
+    /// in its own frame's (<see cref="ViewOf"/>: the nearest earlier view
+    /// kept for one never drawn); null for a sound from the centre, or before
+    /// any frame was drawn.
+    /// </summary>
+    public (int X, int Y)? SoundPlace(BattleSoundSnapshot sound, int frame, bool atOnce, int width, int height)
+    {
+        if (!sound.Placed || ViewOf(atOnce ? frame - 1 : frame) is not { } view)
+            return null;
+        var c = view.Camera;
+        int x = Wrap(sound.X + view.OffsetX, width), y = Wrap(sound.Y + view.OffsetY, height);
+        return (c.Display(x, c.OrgX) - (Core.Uqm.Units.SpaceWidth >> 1), c.Display(y, c.OrgY) - (Core.Uqm.Units.SpaceHeight >> 1));
+    }
+
+    // The frame's view kept (after Follow), a battle's own afresh.
+    private void KeepView(int frame, bool fresh)
+    {
+        if (fresh)
+            _views.Clear();
+        _views.RemoveAll(v => v.Frame >= frame);   // a frame seen again (the battle held) is its latest view
+        _views.Add((frame, OffsetX, OffsetY, _cam));
+        if (_views.Count > KeptViews)
+            _views.RemoveAt(0);
+    }
+
     /// <summary>The frame's camera for <paramref name="viewer"/> in <paramref name="b"/>, after its last.</summary>
     public void Follow(BattleSnapshot b, string viewer)
     {
         bool fresh = _battle != b.Id;
+        FollowCamera(b, viewer, fresh);
+        KeepView(b.Camera.Frame, fresh);
+    }
+
+    private void FollowCamera(BattleSnapshot b, string viewer, bool fresh)
+    {
         _battle = b.Id;
         var me = b.FighterOf(viewer);
         var host = b.Camera;

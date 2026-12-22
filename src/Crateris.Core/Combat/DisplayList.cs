@@ -73,15 +73,23 @@ public sealed class DisplayList
         }
     }
 
-    /// <summary>AllocElement: a cleared element not yet in the list, or null when every slot is taken.</summary>
+    /// <summary>
+    /// AllocElement: a cleared element not yet in the list, or null when
+    /// every slot is taken; with the next of the list's numbers
+    /// (<see cref="Element.Serial"/>, from 1).
+    /// </summary>
     public Element? Alloc()
     {
         if (_free.Count == 0)
             return null;
         var e = _free.Pop();
         e.Clear();
+        e.Serial = ++_serial;
         return e;
     }
+
+    // The last element's number given (Element.Serial): never reset, so a number is never given twice in the list's battle.
+    private int _serial;
 
     /// <summary>FreeElement: the slot is free again.</summary>
     public void Free(Element e)

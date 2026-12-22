@@ -517,6 +517,10 @@ public sealed partial class GameWorld
         if (stepped)
             battle.Step(ship => ship.PlayerNr == 0 ? PlayerBattleInput(wb, ship) : battle.ComputerIntelligence(ship));
         AfterBattleFrame(wb, stepped);
+        // What the frame played, for the snapshots (stage 6c item 4): after AfterBattleFrame, which stops the battle's
+        // sounds at a co-op game over. A battle that ended in it is gone from the snapshot, its end a stop itself.
+        if (stepped)
+            wb.KeepSounds(Frame);
     }
 
     // The battle whose flagship's crew has run out (it's exploding: its
@@ -846,13 +850,14 @@ public sealed partial class GameWorld
     /// <summary>
     /// An element as it's drawn after the frame, as the snapshot sends it: a
     /// line from its start as drawn (<see cref="Element.LineStartX"/>) to its
-    /// end (its place), anything else at its place.
+    /// end (its place), anything else at its place; with its number in the
+    /// battle (<see cref="Element.Serial"/>, stage 6c item 4).
     /// </summary>
     internal static BattleElementSnapshot ElementSnapshot(Element e) =>
         new(e.Prim, e.Prim == PrimType.Line ? e.LineStartX : e.Current.X, e.Prim == PrimType.Line ? e.LineStartY : e.Current.Y,
             e.Prim == PrimType.Line ? e.Current.X : (short)0, e.Prim == PrimType.Line ? e.Current.Y : (short)0,
             e.Current.FrameArray is { } views ? views[0].Sheet!.Id : e.Current.Frame.Sheet?.Id ?? "",
-            e.Current.Frame.Index, e.PrimColor);
+            e.Current.Frame.Index, e.PrimColor, e.Serial);
 
     /// <summary>
     /// A ship's status panel as the snapshot sends it (<paramref name="ship"/>
@@ -912,7 +917,7 @@ public sealed partial class GameWorld
         var elements = wb.Battle.List.Elements.Where(wb.Battle.Drawn).Select(ElementSnapshot).ToList();
         var enemyNow = wb.Enemy;
         return new BattleSnapshot(wb.Id, wb.Battle.Size.Width, wb.Battle.Size.Height, Status(wb.EnemyShipOf(enemyNow).Id, enemyNow),
-            ex, ey, fighters, elements, wb.Battle.Camera, wb.Battle.StarSeed);
+            ex, ey, fighters, elements, wb.Battle.Camera, wb.Battle.StarSeed, wb.SoundsAt(Frame));
     }
 
     // The host's fleet ships in the battle and the pick screen, as the

@@ -532,4 +532,34 @@ public sealed class WorldBattle
 
     // The enemy ship's last place (the snapshot's, once it's gone).
     internal short EnemyLastX, EnemyLastY;
+
+    // The battle's frames that played, stopped or started anything, each with the world frame it was stepped in
+    // (stage 6c item 4): those of the last BattleSoundFrame.RepeatFrames world frames go in the snapshot.
+    private readonly List<(long WorldFrame, BattleSoundFrame Sounds)> _sounds = new();
+
+    /// <summary>
+    /// The battle's frame just stepped, in world frame <paramref name="worldFrame"/>:
+    /// what it played, stopped and started, kept for the snapshots of the
+    /// next <see cref="BattleSoundFrame.RepeatFrames"/> world frames.
+    /// </summary>
+    internal void KeepSounds(long worldFrame)
+    {
+        if (BattleSoundFrame.Of(Battle) is { } frame)
+            _sounds.Add((worldFrame, frame));
+        Forget(worldFrame);
+    }
+
+    /// <summary>
+    /// What the battle's frames played in the last <see cref="BattleSoundFrame.RepeatFrames"/>
+    /// world frames to <paramref name="worldFrame"/>, oldest first (none: an
+    /// empty list, shared).
+    /// </summary>
+    internal IReadOnlyList<BattleSoundFrame> SoundsAt(long worldFrame)
+    {
+        Forget(worldFrame);
+        return _sounds.Count == 0 ? Array.Empty<BattleSoundFrame>() : _sounds.Select(s => s.Sounds).ToArray();
+    }
+
+    private void Forget(long worldFrame) =>
+        _sounds.RemoveAll(s => worldFrame - s.WorldFrame >= BattleSoundFrame.RepeatFrames);
 }

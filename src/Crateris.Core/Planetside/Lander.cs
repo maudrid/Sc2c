@@ -35,6 +35,28 @@ public enum LanderDisaster { Biological = 0, Earthquake, Lightning, Lavaspot }
 /// <summary>How a lander is drawn after a hit (ScrollPlanetSide).</summary>
 public enum LanderFlash { None, Damage, Shield }
 
+/// <summary>
+/// The lander's sounds (planets.h's enum), each its place in
+/// <c>sounds.lander</c> (LANDER_SOUNDS): the four disasters, then the
+/// lander's own.
+/// </summary>
+public enum LanderSound
+{
+    BiologicalDisaster = 0,
+    EarthquakeDisaster,
+    LightningDisaster,
+    LavaspotDisaster,
+    Injured,
+    Shoots,
+    Hits,
+    LifeformCanned,
+    Pickup,
+    Full,
+    Departs,
+    Returns,
+    Destroyed,
+}
+
 /// <summary>Where a lander is in its visit to the surface.</summary>
 public enum LanderPhase
 {

@@ -224,6 +224,59 @@ public class SurfaceSnapshotTests
         Assert.True(total / n < 200 && most < 600, $"deltas {total / n} on average, {most} at most");
     }
     [ContentFact]
+    public void ALandersSoundsGoToItsPlayerOnceThoughSnapshotsAreLost()
+    {
+        // Stage 6c item 4: the host and a guest on Luna; each lander plays a sound now and then (stage 6c item 7 plays
+        // them where UQM does); the guest is sent its own, each for RepeatFrames world frames, and hears each once.
+        var systems = SystemCatalog.Load(DataDir);
+        var host = HostSession.New(new GameSettings(), NewGameData.Load(DataDir, systems.Map), "host", "Zelnick",
+            systems, TestContent.Shapes);
+        host.Hello(1, "guest", "Guest", Protocol.Version);
+        host.World.UndockShown("guest");
+        host.World.PutInOrbit("host", 82, 2, 1);
+        host.World.PutInOrbit("guest", 82, 2, 1);
+        host.World.Story!.Set("MOONBASE_DESTROYED", 1);
+        host.World.Planets.SetRetrieved(new WorldId(82, 2, 1), ScanType.Energy, 0);
+        Assert.Equal(DispatchRefusal.None, host.Dispatch("host", 484, 148));
+        Assert.Equal(DispatchRefusal.None, host.GuestDispatch(1, 600, 150));
+        var surface = host.World.SurfaceOf(new WorldId(82, 2, 1))!;
+        var mine = host.World.Find("guest")!.Ship.Lander!;
+        var theirs = host.World.Find("host")!.Ship.Lander!;
+        var receiver = new SnapshotReceiver();
+        var heard = new HeardSounds();
+        var played = new List<(long Frame, LanderSound Sound)>();
+        for (int frame = 0; frame < 24 * 10; ++frame)
+        {
+            if (frame % 4 == 0)
+            {
+                var sound = (LanderSound)(frame / 4 % 13);
+                surface.PlaySound(mine, sound);
+                played.Add((host.World.Frame + 1, sound));
+                surface.PlaySound(theirs, LanderSound.Shoots);   // the host's: not the guest's to hear
+            }
+            var snap = host.Step(ShipInput.None);
+            // The world's snapshot has both landers' sounds of the last frames.
+            var all = SnapshotCodec.SurfaceSeen(snap, "guest")!.LanderSounds;
+            Assert.All(all, s => Assert.True(snap.Frame - s.Frame < BattleSoundFrame.RepeatFrames));
+            Assert.Contains(all, s => s.PlayerId == "host");
+            var bytes = host.SnapshotFor(1)!;
+            if (frame % 3 == 1)
+                continue;   // lost
+            var got = receiver.Receive(bytes)!;
+            host.GuestInput(1, host.World.Frame + 1, 0, got.Frame);
+            var seen = Assert.Single(got.Surfaces!);
+            Assert.Equal(all.Where(s => s.PlayerId == "guest"), seen.LanderSounds);
+            heard.Observe(seen, "guest");
+        }
+        var cues = heard.Take();
+        Assert.Equal(played.Where(p => p.Frame <= host.World.Frame), cues.Select(c => (c.Frame, c.Lander)));
+        Assert.All(cues, c => Assert.Equal(SoundCueKind.Lander, c.Kind));
+        // Off the surface: none, and a landing after starts afresh.
+        heard.Observe((SurfaceSnapshot?)null, "guest");
+        Assert.Empty(heard.Take());
+    }
+
+    [ContentFact]
     public void ACrowdedSurfacesSnapshotSize()
     {
         // The world with every hazard at its worst (star 240 planet 1), a

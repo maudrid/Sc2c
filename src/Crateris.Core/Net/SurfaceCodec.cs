@@ -55,7 +55,10 @@ public static partial class SnapshotCodec
         return null;
     }
 
-    private static void WriteSurface(WireWriter w, SurfaceSnapshot? surface, SurfaceSnapshot? old)
+    /// <summary>The most lander sounds a surface's message holds (a few world frames' of one lander's).</summary>
+    public const int MostLanderSounds = 256;
+
+    private static void WriteSurface(WireWriter w, SurfaceSnapshot? surface, SurfaceSnapshot? old, string? viewer, long frame)
     {
         if (surface is null)
         {
@@ -139,9 +142,62 @@ public static partial class SnapshotCodec
                     w.Int(enow[f] - ewas[f]);
             }
         }
+        WriteLanderSounds(w, surface, viewer, frame);
     }
 
-    private static IReadOnlyList<SurfaceSnapshot>? ReadSurface(ref WireReader r, SurfaceSnapshot? old)
+    // The viewer's own lander's sounds (stage 6c item 4, protocol 55; co-op rule 14: another's are silent), written
+    // whole: how many, then each one's lander (its place among the surface's), how many frames before the snapshot's it
+    // played, and the sound. Only those the decoder takes: of the snapshot's frame or before, in their frames' order.
+    private static void WriteLanderSounds(WireWriter w, SurfaceSnapshot surface, string? viewer, long frame)
+    {
+        int lander = -1;
+        for (int i = 0; i < surface.Landers.Count; ++i)
+            if (surface.Landers[i].PlayerId == viewer)
+                lander = i;
+        int count = 0;
+        long last = long.MinValue;
+        foreach (var s in surface.LanderSounds)
+            if (lander >= 0 && s.PlayerId == viewer && s.Frame <= frame && s.Frame >= last && count < MostLanderSounds)
+            {
+                ++count;
+                last = s.Frame;
+            }
+        w.UInt((ulong)count);
+        last = long.MinValue;
+        int written = 0;
+        foreach (var s in surface.LanderSounds)
+            if (lander >= 0 && s.PlayerId == viewer && s.Frame <= frame && s.Frame >= last && written < count)
+            {
+                w.UInt((ulong)lander);
+                w.UInt((ulong)(frame - s.Frame));
+                w.Byte((byte)s.Sound);
+                last = s.Frame;
+                ++written;
+            }
+    }
+
+    private static IReadOnlyList<LanderSoundSnapshot> ReadLanderSounds(ref WireReader r, LanderSnapshot[] landers, long frame)
+    {
+        var sounds = new LanderSoundSnapshot[Count(r.UInt(), MostLanderSounds)];
+        for (int i = 0; i < sounds.Length; ++i)
+        {
+            ulong lander = r.UInt();
+            if (lander >= (ulong)landers.Length)
+                throw new InvalidDataException("A lander's sound isn't a lander's on the surface.");
+            ulong back = r.UInt();
+            if (back > (ulong)frame)
+                throw new InvalidDataException("A lander's sound is of a frame before the first.");
+            var sound = (LanderSound)r.Byte();
+            if (!Enum.IsDefined(sound))
+                throw new InvalidDataException("Bad lander sound.");
+            sounds[i] = new LanderSoundSnapshot(frame - (long)back, landers[lander].PlayerId, sound);
+            if (i > 0 && sounds[i].Frame < sounds[i - 1].Frame)
+                throw new InvalidDataException("A surface's lander sounds aren't in their frames' order.");
+        }
+        return sounds;
+    }
+
+    private static IReadOnlyList<SurfaceSnapshot>? ReadSurface(ref WireReader r, SurfaceSnapshot? old, long frame)
     {
         byte mode = r.Byte();
         if (mode == SurfaceNone)
@@ -233,7 +289,8 @@ public static partial class SnapshotCodec
                     throw new InvalidDataException($"Two landers are {landers[i].PlayerId}'s.");
             }
         }
-        return new[] { new SurfaceSnapshot(star, planet, moon, landers, elements, taken) };
+        var sounds = ReadLanderSounds(ref r, landers, frame);
+        return new[] { new SurfaceSnapshot(star, planet, moon, landers, elements, taken, sounds.Count == 0 ? null : sounds) };
     }
 
     // An element by its id, looking on from where the last one was found:

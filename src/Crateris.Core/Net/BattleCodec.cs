@@ -14,7 +14,11 @@ namespace Crateris.Core.Net;
 // The snapshot's battle and markers (stage 4a item 11, protocol 21): a
 // guest's own battle, sent whole every frame it's in one (its elements move
 // every frame), with only the elements near its ship; and every battle's
-// marker, sent when they change.
+// marker, sent when they change. Since protocol 55 (stage 6c item 4) each
+// element with its number in the battle, and the battle's last few frames'
+// sounds, stops and ditties in the guest's view (each frame's repeated in the
+// snapshots of BattleSoundFrame.RepeatFrames world frames, the client hearing
+// each once by its number).
 public static partial class SnapshotCodec
 {
     private const byte PartBattle = 64, PartMarkers = 128;
@@ -299,6 +303,7 @@ public static partial class SnapshotCodec
         w.UInt(b.StarSeed);
         var sent = b.Elements.Where(e => sheets.ContainsKey(e.Sheet)).Take(MostBattleElements).ToList();
         w.UInt((ulong)sent.Count);
+        int lastId = 0;
         foreach (var e in sent)
         {
             w.Byte((byte)e.Prim);
@@ -312,7 +317,113 @@ public static partial class SnapshotCodec
             w.UInt((ulong)sheets[e.Sheet]);
             w.UInt(e.Frame);
             w.Int(e.Color);
+            w.Int((long)e.Id - lastId);   // its number, from the last element's (protocol 55)
+            lastId = e.Id;
         }
+        WriteSounds(w, b.Camera.Frame, b.SoundFrames);
+    }
+
+    /// <summary>The most of a battle's frames' sounds a message holds (<see cref="BattleSoundFrame.RepeatFrames"/> world frames' worth, a battle frame each).</summary>
+    public const int MostSoundFrames = 64;
+
+    /// <summary>The most sounds, stops and ditties one battle frame holds in a message (UQM's queue holds 8; the sounds played at once and the stops are few).</summary>
+    public const int MostFrameSounds = 256;
+
+    /// <summary>The most sound banks a battle's sounds name in a message (the battle's own and its ships').</summary>
+    public const int MostSoundBanks = 256;
+
+    // The battle's last frames' sounds (stage 6c item 4, protocol 55), after its elements: the banks they name, then
+    // each frame (oldest first): how many frames before the camera's it is, its sounds (each its bank's place among the
+    // banks, its index, its element's number, 0 for none, and for one placed, its place), how many of them were played
+    // at once, its stops (each the sounds before it), and its ditties. Frames past the limits (none in practice) are left
+    // out, the newest kept; a frame's sounds past them too, with its stops and at-once count kept within them.
+    private static void WriteSounds(WireWriter w, int cameraFrame, IReadOnlyList<BattleSoundFrame> frames)
+    {
+        // Those the decoder takes: each after the last, none after the camera's frame, the newest within the limit.
+        var sent = new List<BattleSoundFrame>(frames.Count);
+        foreach (var f in frames)
+            if (f.Frame <= cameraFrame && f.Frame >= 0 && (sent.Count == 0 || f.Frame > sent[^1].Frame))
+                sent.Add(f);
+        if (sent.Count > MostSoundFrames)
+            sent.RemoveRange(0, sent.Count - MostSoundFrames);
+        var banks = new Dictionary<string, int>();
+        foreach (var f in sent)
+            foreach (var s in f.Sounds.Take(MostFrameSounds))
+                if (banks.Count < MostSoundBanks && s.Sound.Bank.Length > 0)
+                    banks.TryAdd(s.Sound.Bank, banks.Count);
+        w.UInt((ulong)banks.Count);
+        foreach (var bank in banks.Keys)
+            w.String(bank);
+        w.UInt((ulong)sent.Count);
+        foreach (var f in sent)
+        {
+            w.UInt((ulong)(cameraFrame - f.Frame));
+            var sounds = f.Sounds.Take(MostFrameSounds).Where(s => banks.ContainsKey(s.Sound.Bank)).ToList();
+            w.UInt((ulong)sounds.Count);
+            foreach (var s in sounds)
+            {
+                w.UInt((ulong)banks[s.Sound.Bank]);
+                w.UInt((ulong)Math.Clamp(s.Sound.Index, 0, ushort.MaxValue));
+                w.UInt((ulong)Math.Max(0, s.Element));
+                if (s.Element > 0)
+                {
+                    w.Int(s.X);
+                    w.Int(s.Y);
+                }
+            }
+            w.UInt((ulong)Math.Clamp(f.AtOnce, 0, sounds.Count));
+            var stops = f.Stops.Take(MostFrameSounds).ToList();
+            w.UInt((ulong)stops.Count);
+            int last = 0;
+            foreach (int stop in stops)
+            {
+                int at = Math.Clamp(stop, last, sounds.Count);
+                w.UInt((ulong)(at - last));   // from the last stop's
+                last = at;
+            }
+            var ditties = f.Ditties.Where(d => d.Length > 0).Take(MostFrameSounds).ToList();
+            w.UInt((ulong)ditties.Count);
+            foreach (var d in ditties)
+                w.String(d);
+        }
+    }
+
+    private static IReadOnlyList<BattleSoundFrame> ReadSounds(ref WireReader r, int cameraFrame)
+    {
+        var banks = new string[Count(r.UInt(), MostSoundBanks)];
+        for (int i = 0; i < banks.Length; ++i)
+            banks[i] = r.String() is { Length: > 0 } bank ? bank : throw new InvalidDataException("A battle's sound bank has no name.");
+        var frames = new BattleSoundFrame[Count(r.UInt(), MostSoundFrames)];
+        for (int i = 0; i < frames.Length; ++i)
+        {
+            ulong back = r.UInt();
+            if (back > (ulong)cameraFrame)
+                throw new InvalidDataException("A battle's sounds are of a frame before its first.");
+            int frame = cameraFrame - (int)back;
+            if (i > 0 && frame <= frames[i - 1].Frame)
+                throw new InvalidDataException("A battle's sounds' frames aren't in their order.");
+            var sounds = new BattleSoundSnapshot[Count(r.UInt(), MostFrameSounds)];
+            for (int j = 0; j < sounds.Length; ++j)
+            {
+                ulong bank = r.UInt();
+                if (bank >= (ulong)banks.Length)
+                    throw new InvalidDataException("A battle's sound's bank isn't in the battle's.");
+                var sound = new SoundRef(banks[bank], Small(r.UInt(), ushort.MaxValue, "sound index"));
+                int element = Small(r.UInt(), int.MaxValue, "sound's element");
+                sounds[j] = element == 0 ? new BattleSoundSnapshot(sound, 0, 0, 0)
+                    : new BattleSoundSnapshot(sound, element, ToShort(r.Int()), ToShort(r.Int()));
+            }
+            int atOnce = Small(r.UInt(), sounds.Length, "sounds played at once");
+            var stops = new int[Count(r.UInt(), MostFrameSounds)];
+            int last = 0;
+            for (int j = 0; j < stops.Length; ++j)
+                stops[j] = last += Small(r.UInt(), sounds.Length - last, "sound stop");
+            var ditties = new string[Count(r.UInt(), MostFrameSounds)];
+            for (int j = 0; j < ditties.Length; ++j)
+                ditties[j] = r.String() is { Length: > 0 } ditty ? ditty : throw new InvalidDataException("A battle's ditty has no name.");
+            frames[i] = new BattleSoundFrame(frame, sounds, atOnce, stops, ditties);
+        }
+        return frames;
     }
 
     private static IReadOnlyList<BattleSnapshot>? ReadBattle(ref WireReader r)
@@ -347,6 +458,7 @@ public static partial class SnapshotCodec
         if (seed > uint.MaxValue)
             throw new InvalidDataException("Bad star seed.");
         var elements = new BattleElementSnapshot[Count(r.UInt(), MostBattleElements)];
+        long lastId = 0;
         for (int i = 0; i < elements.Length; ++i)
         {
             var prim = (PrimType)r.Byte();
@@ -362,8 +474,14 @@ public static partial class SnapshotCodec
             ulong frame = r.UInt();
             if (frame > ushort.MaxValue)
                 throw new InvalidDataException("Bad element frame.");
-            elements[i] = new BattleElementSnapshot(prim, x, y, x2, y2, sheets[sheet], (ushort)frame, ToInt(r.Int()));
+            int color = ToInt(r.Int());
+            long elementId = Add(lastId, r.Int());
+            if (elementId is < 0 or > int.MaxValue)
+                throw new InvalidDataException("Bad element number.");
+            lastId = elementId;
+            elements[i] = new BattleElementSnapshot(prim, x, y, x2, y2, sheets[sheet], (ushort)frame, color, (int)elementId);
         }
-        return new[] { new BattleSnapshot(id, width, height, enemy, ex, ey, fighters, elements, camera, (uint)seed) };
+        var sounds = ReadSounds(ref r, camera.Frame);
+        return new[] { new BattleSnapshot(id, width, height, enemy, ex, ey, fighters, elements, camera, (uint)seed, sounds) };
     }
 }

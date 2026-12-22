@@ -136,9 +136,108 @@ public sealed record BattlePickSnapshot(int Row, int Column)
 /// drawn, its end in <see cref="X2"/>, <see cref="Y2"/>), a stamp's
 /// sheet (the big size's, the client picking its zoom's size) and frame,
 /// and a point's, line's or filled stamp's colour. A cloaked or undrawn
-/// element (no prim) isn't sent.
+/// element (no prim) isn't sent. Since stage 6c item 4 its number in the
+/// battle (<see cref="Element.Serial"/>: the same while it lives, never
+/// another's in the battle; 0 for none), which a sound placed at it names
+/// (<see cref="BattleSoundSnapshot.Element"/>), for a client's sound to
+/// follow it as it moves.
 /// </summary>
-public sealed record BattleElementSnapshot(PrimType Prim, short X, short Y, short X2, short Y2, string Sheet, ushort Frame, int Color);
+public sealed record BattleElementSnapshot(PrimType Prim, short X, short Y, short X2, short Y2, string Sheet, ushort Frame, int Color,
+    int Id = 0);
+
+/// <summary>
+/// A sound a battle played (<see cref="BattleSound"/>), as the snapshot
+/// sends it (stage 6c item 4): the sound (its bank and index), the number
+/// of the element UQM places it at (<see cref="Combat.Element.Serial"/>; 0
+/// for none: it plays from the centre), and that element's place as the
+/// sound played (<see cref="BattleSound.X"/>: its display primitive's
+/// point, a line's start; world units, in the coordinates of the frame
+/// whose view it's placed by, <see cref="BattleSoundFrame"/>; 0 for none).
+/// </summary>
+public readonly record struct BattleSoundSnapshot(SoundRef Sound, int Element, short X, short Y)
+{
+    /// <summary>Whether it's placed at an element (else it plays from the centre).</summary>
+    public bool Placed => Element != 0;
+
+    public static BattleSoundSnapshot Of(BattleSound s) =>
+        s.Placed ? new(s.Sound, s.ElementId, s.X, s.Y) : new(s.Sound, 0, 0, 0);
+}
+
+/// <summary>
+/// What one of a battle's frames played (stage 6c item 4), for a client to
+/// hear: the frame's number (<see cref="Battle.Frames"/>, as the frame's
+/// <see cref="BattleCamera.Frame"/>), its sounds in the order they played
+/// (<see cref="Battle.Sounds"/>), how many of them came first, played at
+/// once (<see cref="Battle.SoundsPlayedAtOnce"/>: placed by the client's
+/// view of the frame before, the rest by its view of this frame), its
+/// stops (<see cref="Battle.SoundStops"/>: each the number of the sounds
+/// played before it, every battle sound then playing stopped), and the
+/// victory ditties it started (<see cref="Battle.Ditties"/>, everyone's in
+/// the battle). Equal by value.
+/// </summary>
+public sealed record BattleSoundFrame(int Frame, IReadOnlyList<BattleSoundSnapshot> Sounds, int AtOnce, IReadOnlyList<int> Stops,
+    IReadOnlyList<string> Ditties)
+{
+    /// <summary>
+    /// How many world frames a battle frame's sounds are sent for (the
+    /// snapshot goes unreliably, so each is repeated in the snapshots
+    /// after its own; a client hears each frame's once, by its number).
+    /// </summary>
+    public const int RepeatFrames = 4;
+
+    /// <summary>Whether the frame played, stopped or started nothing.</summary>
+    public bool Empty => Sounds.Count == 0 && Stops.Count == 0 && Ditties.Count == 0;
+
+    /// <summary>A battle's last frame's sounds, stops and ditties; null when it had none.</summary>
+    public static BattleSoundFrame? Of(Battle battle)
+    {
+        if (battle.Sounds.Count == 0 && battle.SoundStops.Count == 0 && battle.Ditties.Count == 0)
+            return null;
+        return new BattleSoundFrame(battle.Frames, battle.Sounds.Select(BattleSoundSnapshot.Of).ToArray(), battle.SoundsPlayedAtOnce,
+            battle.SoundStops.ToArray(), battle.Ditties.ToArray());
+    }
+
+    /// <summary>
+    /// The frame as a player is sent it (the view filter): its sounds placed
+    /// at an element out of <paramref name="inView"/> left out (those from
+    /// the centre all kept), its at-once count and its stops counting the
+    /// sounds kept; null when nothing is left. Itself when nothing is left out.
+    /// </summary>
+    public BattleSoundFrame? Seen(Func<BattleSoundSnapshot, bool> inView)
+    {
+        int kept = 0;
+        foreach (var s in Sounds)
+            if (!s.Placed || inView(s))
+                ++kept;
+        if (kept == Sounds.Count)
+            return this;
+        var sounds = new List<BattleSoundSnapshot>(kept);
+        var keptBefore = new int[Sounds.Count + 1];   // of the first i sounds, how many are kept
+        for (int i = 0; i < Sounds.Count; ++i)
+        {
+            bool keep = !Sounds[i].Placed || inView(Sounds[i]);
+            if (keep)
+                sounds.Add(Sounds[i]);
+            keptBefore[i + 1] = keptBefore[i] + (keep ? 1 : 0);
+        }
+        // A stop with no sound kept since the one before it stops nothing more: kept once, as the battle keeps them.
+        var stops = new List<int>(Stops.Count);
+        foreach (int stop in Stops)
+        {
+            int at = keptBefore[Math.Clamp(stop, 0, Sounds.Count)];
+            if (stops.Count == 0 || stops[^1] != at)
+                stops.Add(at);
+        }
+        var seen = new BattleSoundFrame(Frame, sounds, keptBefore[Math.Clamp(AtOnce, 0, Sounds.Count)], stops, Ditties);
+        return seen.Empty ? null : seen;
+    }
+
+    public bool Equals(BattleSoundFrame? other) =>
+        other is not null && Frame == other.Frame && AtOnce == other.AtOnce && Sounds.SequenceEqual(other.Sounds)
+        && Stops.SequenceEqual(other.Stops) && Ditties.SequenceEqual(other.Ditties);
+
+    public override int GetHashCode() => HashCode.Combine(Frame, Sounds.Count, AtOnce, Stops.Count, Ditties.Count);
+}
 
 /// <summary>
 /// A battle as the snapshot holds it (stage 4a item 11): its arena's size,
@@ -149,12 +248,19 @@ public sealed record BattleElementSnapshot(PrimType Prim, short X, short Y, shor
 /// draws), and every ship's place and crew for the minimap. To draw it
 /// (stage 4a item 12): the battle's camera this frame (<see cref="Camera"/>,
 /// the one following <see cref="BattleFighterSnapshot.Followed"/>), and the
-/// seed its stars come from (<see cref="Battle.Galaxy(uint)"/>).
+/// seed its stars come from (<see cref="Battle.Galaxy(uint)"/>). Since
+/// stage 6c item 4 what its last few frames played (<see cref="Sounds"/>:
+/// those of the last <see cref="BattleSoundFrame.RepeatFrames"/> world
+/// frames that played, stopped or started anything, oldest first; a guest
+/// is sent those in its view, <see cref="SeenBy"/>).
 /// </summary>
 public sealed record BattleSnapshot(int Id, int Width, int Height, BattleShipStatus Enemy, short EnemyX, short EnemyY,
     IReadOnlyList<BattleFighterSnapshot> Fighters, IReadOnlyList<BattleElementSnapshot> Elements,
-    BattleCamera Camera = default, uint StarSeed = 0)
+    BattleCamera Camera = default, uint StarSeed = 0, IReadOnlyList<BattleSoundFrame>? Sounds = null)
 {
+    /// <summary>The sounds' frames (<see cref="Sounds"/>), none for null.</summary>
+    public IReadOnlyList<BattleSoundFrame> SoundFrames => Sounds ?? Array.Empty<BattleSoundFrame>();
+
     /// <summary>The player's own ship in it, or null.</summary>
     public BattleFighterSnapshot? FighterOf(string id) => Fighters.FirstOrDefault(f => f.PlayerId == id);
 
@@ -183,22 +289,53 @@ public sealed record BattleSnapshot(int Id, int Width, int Height, BattleShipSta
         return d;
     }
 
-    /// <summary>The battle as one player is sent it: every ship, and the elements within <see cref="ViewWidth"/> and <see cref="ViewHeight"/> of their own (of the enemy's for a player not in it).</summary>
+    /// <summary>
+    /// The battle as one player is sent it: every ship, and the elements
+    /// within <see cref="ViewWidth"/> and <see cref="ViewHeight"/> of their
+    /// own (of the enemy's for a player not in it); and the sounds by the
+    /// same rule (stage 6c item 4, the view filter): a sound placed at an
+    /// element is sent if its place is within that reach, one from the
+    /// centre always, as are the stops and ditties
+    /// (<see cref="BattleSoundFrame.Seen"/>).
+    /// </summary>
     public BattleSnapshot SeenBy(string id)
     {
         var me = FighterOf(id);
         short cx = me?.X ?? EnemyX, cy = me?.Y ?? EnemyY;
         return this with
         {
-            Elements = Elements.Where(e => Math.Abs(Wrap(e.X - cx, Width)) <= ViewWidth && Math.Abs(Wrap(e.Y - cy, Height)) <= ViewHeight)
-                .ToList(),
+            Elements = Elements.Where(e => Near(e.X, e.Y, cx, cy)).ToList(),
+            Sounds = Sounds is null ? null : SoundsSeenFrom(cx, cy),
         };
     }
+
+    /// <summary>The sounds' frames as <paramref name="id"/> is sent them (<see cref="SeenBy"/>'s view filter).</summary>
+    public IReadOnlyList<BattleSoundFrame> SoundsSeenBy(string id)
+    {
+        var me = FighterOf(id);
+        return SoundsSeenFrom(me?.X ?? EnemyX, me?.Y ?? EnemyY);
+    }
+
+    private IReadOnlyList<BattleSoundFrame> SoundsSeenFrom(short cx, short cy)
+    {
+        var frames = SoundFrames;
+        if (frames.Count == 0)
+            return frames;
+        var seen = new List<BattleSoundFrame>(frames.Count);
+        foreach (var f in frames)
+            if (f.Seen(s => Near(s.X, s.Y, cx, cy)) is { } kept)
+                seen.Add(kept);
+        return seen;
+    }
+
+    private bool Near(short x, short y, short cx, short cy) =>
+        Math.Abs(Wrap(x - cx, Width)) <= ViewWidth && Math.Abs(Wrap(y - cy, Height)) <= ViewHeight;
 
     public bool Equals(BattleSnapshot? other) =>
         other is not null && (Id, Width, Height, Enemy, EnemyX, EnemyY, Camera, StarSeed)
         == (other.Id, other.Width, other.Height, other.Enemy, other.EnemyX, other.EnemyY, other.Camera, other.StarSeed)
-        && Fighters.SequenceEqual(other.Fighters) && Elements.SequenceEqual(other.Elements);
+        && Fighters.SequenceEqual(other.Fighters) && Elements.SequenceEqual(other.Elements)
+        && SoundFrames.SequenceEqual(other.SoundFrames);
 
     public override int GetHashCode() => HashCode.Combine(Id, Fighters.Count, Elements.Count);
 }

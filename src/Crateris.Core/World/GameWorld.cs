@@ -141,6 +141,9 @@ public sealed partial class GameWorld
     private readonly HashSet<string> _actionHeld = new();   // the action key was down last frame
     // Each world with landers on it has one surface, in the order they were made.
     private readonly List<(WorldId World, PlanetsideSurface Surface)> _surfaces = new();
+
+    // The landers' sounds of the last BattleSoundFrame.RepeatFrames world frames, by world (stage 6c item 4).
+    private readonly List<(WorldId World, LanderSoundSnapshot Sound)> _landerSounds = new();
     private readonly Dictionary<Lander, Player> _landerPlayers = new();
     private readonly Dictionary<Lander, LanderInput> _landerInput = new();
     private StorySnapshot? _storySnapshot;
@@ -902,6 +905,7 @@ public sealed partial class GameWorld
     /// </summary>
     private void StepSurfaces()
     {
+        _landerSounds.RemoveAll(s => Frame - s.Sound.Frame >= BattleSoundFrame.RepeatFrames);
         int frames = SurfaceFramesIn(Frame);
         for (int k = 0; k < _surfaces.Count; ++k)
         {
@@ -909,6 +913,11 @@ public sealed partial class GameWorld
             for (int i = 0; i < frames && surface.Landers.Count > 0; ++i)
             {
                 surface.Step(l => _landerInput.GetValueOrDefault(l));
+                // Its landers' sounds, each its player's, for the snapshots (stage 6c item 4): before a lander gone is let go.
+                foreach (var (lander, sound) in surface.Sounds)
+                    if (_landerPlayers.TryGetValue(lander, out var played))
+                        _landerSounds.Add((world, new LanderSoundSnapshot(Frame, played.Id, sound)));
+                surface.ClearSounds();
                 foreach (var (scan, node) in surface.Taken)
                 {
                     if (node >= PlanetWorldState.MaxNodes)
@@ -2326,10 +2335,12 @@ public sealed partial class GameWorld
                 Planets.RetrieveMask(w, ScanType.Biological)))
             .ToList();
 
+        _landerSounds.RemoveAll(s => Frame - s.Sound.Frame >= BattleSoundFrame.RepeatFrames);
         var surfaces = _surfaces.Select(s => new SurfaceSnapshot(s.World.Star, s.World.Planet, s.World.Moon,
                 s.Surface.Landers.Select(l => LanderSnapshot.Of(_landerPlayers[l].Id, l)).ToList(),
                 s.Surface.Elements.Where(e => e.Kind != SurfaceElementKind.Mineral).Select(SurfaceElementSnapshot.Of).ToList(),
-                s.Surface.Taken.Where(t => t.Scan == ScanType.Mineral).Select(t => t.Node).Distinct().ToList()))
+                s.Surface.Taken.Where(t => t.Scan == ScanType.Mineral).Select(t => t.Node).Distinct().ToList(),
+                _landerSounds.Count == 0 ? null : _landerSounds.Where(l => l.World == s.World).Select(l => l.Sound).ToList()))
             .ToList();
         // Made again when the story changed, or is another story state altogether.
         if (Story is { } story && (_storySnapshot is null || _storyVersion != story.Version || !ReferenceEquals(_storyOf, story)))

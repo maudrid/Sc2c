@@ -349,6 +349,23 @@ public class SlylandroMeetingTests
         Assert.Equal(tracks, view.Lines.Count);
         Assert.Contains(view.Lines, l => l.Contains("956.2"));
         Assert.True(view.Screen is null || view.Screen.Changes.All(c => c.Line <= view.Lines.Count));
+        // Each line's voice clips (stage 6c item 4): its track's, the number's words spliced on, and the track joined
+        // to it, in the order they play; the talk's song, its hail's.
+        Assert.Equal(view.Lines.Count, view.Clips!.Count);
+        var played = events.Skip(from).SelectMany(e => e switch
+        {
+            LineQueued { Clip: { } clip } => new[] { clip },
+            MultiTrackQueued multi => multi.ClipNames.ToArray(),
+            _ => Array.Empty<string>(),
+        });
+        Assert.Equal(played, view.Clips.SelectMany(c => c));
+        int numberLine = view.Lines.ToList().FindIndex(l => l.Contains("956.2"));
+        Assert.True(view.Clips[numberLine].Count > 4, $"{view.Clips[numberLine].Count} clips on the number's line");
+        Assert.Equal(m.Talk.Events.OfType<SongChosen>().Single().Resource, view.Song);
+        var sent = TalkView.Decode(view.Encode())!;
+        Assert.True(view.Same(sent));
+        Assert.Equal(view.Song, sent.Song);
+        Assert.Equal(view.Clips.SelectMany(c => c), sent.Clips!.SelectMany(c => c));
 
         // In hyperspace, the answerer's own place (a guest's).
         var hyper = NewGame("g");

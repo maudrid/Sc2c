@@ -106,7 +106,7 @@ public static partial class SnapshotCodec
         if (orbitedChanged)
             WriteWorlds(writer, snapshot.OrbitedWorlds);
         if (surfaceChanged)
-            WriteSurface(writer, surface, baseSurface);
+            WriteSurface(writer, surface, baseSurface, viewer, snapshot.Frame);
         if (storyChanged)
             WriteStory(writer, snapshot.Story, baseSnapshot?.Story);
         if (pauseChanged)
@@ -340,7 +340,7 @@ public static partial class SnapshotCodec
             day = ToInt(day + r.Int());
         }
         var worlds = (parts & PartOrbited) != 0 ? ReadWorlds(ref r) : baseSnapshot!.OrbitedWorlds;
-        var surfaces = (parts & PartSurface) != 0 ? ReadSurface(ref r, baseSnapshot?.Surfaces?.FirstOrDefault())
+        var surfaces = (parts & PartSurface) != 0 ? ReadSurface(ref r, baseSnapshot?.Surfaces?.FirstOrDefault(), frame)
             : baseSnapshot?.Surfaces;
         var story = (parts & PartStory) != 0 ? ReadStory(ref r, baseSnapshot?.Story) : baseSnapshot?.Story;
         var pause = (parts & PartPause) != 0 ? r.String() : baseSnapshot?.StoryPause;

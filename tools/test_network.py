@@ -657,6 +657,16 @@ def main():
     check(battle is not None and battle["enemy"] == "ilwrath" and battle["ships"] >= 2 and battle["elements"] > 0,
           "Q's battle has the enemy, both ships and their elements")
     check(per < 1500, f"a battle's snapshot costs under 1,500 bytes ({per:.0f})")
+    # Stage 6c item 4: the battle's sounds on the wire. Q hears what its snapshots carried, each frame's once and in
+    # order (a lost snapshot's with a later one: the last few frames repeated), placed at their elements.
+    snd = rq.get("sounds") or {}
+    cues = snd.get("cues") or {}
+    played = cues.get("flushed", 0) + cues.get("at_once", 0)
+    print(f"     sounds: Q heard {played} ({cues.get('placed', 0)} placed, {cues.get('Stop', 0)} stops), "
+          f"{snd.get('late_frames')} frames from a later snapshot, banks {', '.join(snd.get('banks') or [])}")
+    check(played > 20 and cues.get("placed", 0) > 0 and snd.get("banks") and snd.get("out_of_order") == 0,
+          f"Q heard its battle's sounds, placed, in order ({played} played)")
+    check((snd.get("late_frames") or 0) > 0, f"Q heard a lost snapshot's sounds with a later one ({snd.get('late_frames')} frames)")
 
     # Stage 4b, item 9: the host starts in a battle with two fleet ships
     # and picks the Arilou; guest R joins into the battle (once the host

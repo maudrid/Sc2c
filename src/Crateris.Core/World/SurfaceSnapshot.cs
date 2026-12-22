@@ -46,13 +46,27 @@ public sealed record SurfaceElementSnapshot(int Id, SurfaceElementKind Kind, int
 }
 
 /// <summary>
+/// A sound a lander played (<see cref="PlanetsideSurface.Sounds"/>, stage
+/// 6c item 4): the world frame it played in (the snapshot's
+/// <see cref="WorldSnapshot.Frame"/>), the lander's player, and the sound.
+/// </summary>
+public readonly record struct LanderSoundSnapshot(long Frame, string PlayerId, LanderSound Sound);
+
+/// <summary>
 /// A world's surface: its landers in the order they came, what's on it in
 /// UQM's queue order but the deposits, and the deposits (mineral nodes)
 /// taken in its last frame, which were still drawn in it (UQM draws
-/// before the lander touches).
+/// before the lander touches). Since stage 6c item 4 the sounds its landers
+/// played in the last <see cref="BattleSoundFrame.RepeatFrames"/> world
+/// frames, oldest first (<see cref="Sounds"/>: the snapshot goes
+/// unreliably, so each is repeated; a player is sent their own lander's).
 /// </summary>
 public sealed record SurfaceSnapshot(int Star, int Planet, int? Moon, IReadOnlyList<LanderSnapshot> Landers,
-    IReadOnlyList<SurfaceElementSnapshot> Elements, IReadOnlyList<int>? DepositsTaken = null)
+    IReadOnlyList<SurfaceElementSnapshot> Elements, IReadOnlyList<int>? DepositsTaken = null,
+    IReadOnlyList<LanderSoundSnapshot>? Sounds = null)
 {
     public WorldId World => new(Star, Planet, Moon);
+
+    /// <summary>The sounds (<see cref="Sounds"/>), none for null.</summary>
+    public IReadOnlyList<LanderSoundSnapshot> LanderSounds => Sounds ?? Array.Empty<LanderSoundSnapshot>();
 }

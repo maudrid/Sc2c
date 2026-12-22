@@ -1731,10 +1731,46 @@ public partial class Main : Node2D
         }
     }
 
+    // The sounds the snapshots carried (stage 6c item 4), taken each frame and counted for the report (stage 6c item 6
+    // plays them): by kind, the banks heard, and any heard out of their battle's frames' order (none should be).
+    private readonly Dictionary<string, int> _soundCues = new();
+    private readonly SortedSet<string> _soundBanks = new();
+    private int _soundsOutOfOrder;
+    private (int Battle, long Frame) _lastSoundCue = (-1, -1);
+
+    private void TakeSoundCues()
+    {
+        if (_player is null)
+            return;
+        foreach (var cue in _player.Heard.Take())
+        {
+            string kind = cue.Kind switch
+            {
+                SoundCueKind.Sound when cue.AtOnce => "at_once",
+                SoundCueKind.Sound => "flushed",
+                _ => cue.Kind.ToString(),
+            };
+            _soundCues[kind] = _soundCues.GetValueOrDefault(kind) + 1;
+            if (cue.Kind == SoundCueKind.Sound)
+            {
+                _soundBanks.Add(cue.Sound.Sound.Bank);
+                if (cue.Sound.Placed)
+                    _soundCues["placed"] = _soundCues.GetValueOrDefault("placed") + 1;
+            }
+            if (cue.Kind is SoundCueKind.Sound or SoundCueKind.Stop or SoundCueKind.Ditty)
+            {
+                if (cue.Battle == _lastSoundCue.Battle && cue.Frame < _lastSoundCue.Frame)
+                    _soundsOutOfOrder++;
+                _lastSoundCue = (cue.Battle, cue.Frame);
+            }
+        }
+    }
+
     public override void _Process(double delta)
     {
         if (!_running)
             return;
+        TakeSoundCues();
         _player?.Advance(delta, _player.Scripted || _about.Visible || ReportHasKeys || SellingHasKeys ? HeldKeys.None : HeldArrows());
         _orbitView.Advance(delta);
         if (_player != null)
@@ -2406,6 +2442,14 @@ public partial class Main : Node2D
                 }).ToList(),
             }
             : null,
+        // The sounds heard of what the snapshots carried (stage 6c item 4): each kind's count, the banks, any out of order.
+        ["sounds"] = new
+        {
+            cues = new Dictionary<string, int>(_soundCues),
+            banks = _soundBanks.ToList(),
+            out_of_order = _soundsOutOfOrder,
+            late_frames = _player?.Heard.LateFrames ?? 0,
+        },
         ["battle_notices"] = _player?.BattleNotices.Select(n => n.Kind.ToString()).ToList(),
         // The game over, and whether it was the victory with the host's flagship's slots (the endgame plan's item 6).
         ["game_over"] = _player?.GameOver,

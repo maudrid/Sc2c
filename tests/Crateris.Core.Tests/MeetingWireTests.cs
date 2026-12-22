@@ -561,6 +561,19 @@ public class MeetingWireTests
         var view = new TalkView(VisitStep.Meeting, "comandr", new[] { "One", "Two" }, new[] { "Bye" }, 3, "g1", "", Screen: screen);
         var sent = TalkView.Decode(view.Encode())!;
         Assert.True(view.Same(sent));
+        // Protocol 55 (stage 6c item 4): the talk's song and each line's clips.
+        var sounded = view with { Song = "comm.commander.music", Clips = new[] { new[] { "comandr001.ogg" }, new[] { "comandr002.ogg", "comandr003.ogg" } } };
+        var back = TalkView.Decode(sounded.Encode())!;
+        Assert.True(sounded.Same(back));
+        Assert.Equal(("comm.commander.music", "comandr001.ogg|comandr002.ogg,comandr003.ogg"),
+            (back.Song, string.Join("|", back.Clips!.Select(c => string.Join(",", c)))));
+        Assert.False(sounded.Same(view));
+        Assert.False(sounded.Same(sounded with { Song = "comm.spathi.music" }));
+        Assert.False(sounded.Same(sounded with { Clips = new[] { new[] { "comandr001.ogg" }, new[] { "comandr002.ogg" } } }));
+        Assert.Throws<InvalidOperationException>(() => (sounded with { Clips = new[] { new[] { "comandr001.ogg" } } }).Encode());
+        Assert.Throws<InvalidDataException>(() => TalkView.Decode((sounded with { Song = "" }).Encode()));
+        Assert.Throws<InvalidDataException>(() => TalkView.Decode((sounded with { Clips = new[] { new[] { "" }, new string[0] } }).Encode()));
+        Assert.Null(TalkView.Decode(view.Encode())!.Clips);
         Assert.Equal((1, true), (sent.Screen!.ColorMap, sent.Screen.Talking));
         Assert.Equal(flags, sent.Screen.Ambient);
         Assert.Equal(screen.Changes, sent.Screen.Changes);
@@ -590,10 +603,12 @@ public class MeetingWireTests
         {
             var bare = new TalkView(VisitStep.Meeting, "comandr", Enumerable.Repeat("x", lines).ToArray(), Array.Empty<string>()).Encode();
             var w = new Net.WireWriter();
-            foreach (byte b in bare[..^1])   // all but its "no screen"
+            foreach (byte b in bare[..^3])   // all but its "no screen", "no song" and "no clips"
                 w.Byte(b);
             w.Byte(1);
             write(w);
+            w.Byte(0);   // no song
+            w.Byte(0);   // no clips (protocol 55)
             return w.Written.ToArray();
         }
         void Screen(Net.WireWriter w, ulong map = 0, ulong ambient = 1, byte talking = 1, ulong changes = 0)
@@ -665,7 +680,7 @@ public class MeetingWireTests
         {
             var bare = new TalkView(VisitStep.Story, "comandr", Array.Empty<string>(), Array.Empty<string>()).Encode();
             var w = new Net.WireWriter();
-            foreach (byte b in bare[..^1])   // all but its "no screen"
+            foreach (byte b in bare[..^3])   // all but its "no screen", "no song" and "no clips"
                 w.Byte(b);
             w.Byte(1);
             intro(w);
@@ -673,6 +688,8 @@ public class MeetingWireTests
             w.UInt(0);   // no ambient animations
             w.Byte(1);
             w.UInt(0);   // no changes
+            w.Byte(0);   // no song
+            w.Byte(0);   // no clips (protocol 55)
             return w.Written.ToArray();
         }
         Assert.Equal(new CommIntro(CommIntroMode.CrossfadeScreen, TalkScreen.MostTime), TalkView.Decode(Hostile(w =>
@@ -721,8 +738,9 @@ public class MeetingWireTests
         // each snapshot's and input's load number (stage 6a item 4), 52 a guest's rename one name at a time, anywhere,
         // with the load's number, and the starbase's FlagshipName drawn in either place (stage 6a item 8), 53 the
         // star map's messages and each ship's autopilot in the snapshot (stage 6b item 2), 54 the story's actual
-        // spheres and each player's own known ones in the snapshot (stage 6b item 4).
-        Assert.Equal(54, Protocol.Version);
+        // spheres and each player's own known ones in the snapshot (stage 6b item 4), 55 the sounds: the battle's
+        // elements' numbers and its last frames' sounds, the lander's, a talk's song and clips (stage 6c item 4).
+        Assert.Equal(55, Protocol.Version);
         var game = NewGame(guests: 0);
         var refused = game.Host.Hello(9, "old", "Old", 45);
         Assert.False(Protocol.Accepted(refused.Result));

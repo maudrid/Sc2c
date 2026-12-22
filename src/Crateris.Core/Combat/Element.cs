@@ -200,6 +200,17 @@ public sealed class Element
     /// <summary>The element's slot in its list (UQM's handle), 1 to the list's size.</summary>
     public int Slot { get; }
 
+    /// <summary>
+    /// The element's number in its battle (stage 6c item 4): given by its
+    /// list as it's allocated (<see cref="DisplayList.Alloc"/>), counting
+    /// up through the battle, so it stays the element's while it lives and
+    /// no other element of the battle has it, where <see cref="Slot"/> is
+    /// reused. The snapshot sends it with each element and with each sound
+    /// placed at one, for a client's sound to follow its element. Not
+    /// UQM's (its handles are reused); copied only by <see cref="Copy"/>.
+    /// </summary>
+    public int Serial { get; internal set; }
+
     internal Element? Pred, Succ;
     internal bool InList;
 
@@ -347,6 +358,7 @@ public sealed class Element
     {
         var c = new Element(Slot);
         c.CopyFrom(this);
+        c.Serial = Serial;
         return c;
     }
 
