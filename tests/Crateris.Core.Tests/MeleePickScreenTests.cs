@@ -408,8 +408,9 @@ public sealed class MeleePickScreenTests
         board.Pickers[MeleeBattle.Top] = MeleePicker.Computer;
         screen.Step(screen.Due);
         Assert.Equal(MeleePicker.Computer, screen.PickerOf(MeleeBattle.Top));
-        while (screen.CursorOf(MeleeBattle.Top) is { Done: false } at && screen.Now <= 2 * (MeleePickScreen.FadeTime + MeleePickScreen.ComputerDelay))
+        for (int turn = 0; screen.CursorOf(MeleeBattle.Top) is { Done: false } at; ++turn)
         {
+            Assert.True(turn < 200, "the computer never picks");
             Assert.Equal((0, 7, false), at);
             Turn(screen);
         }
@@ -495,8 +496,11 @@ public sealed class MeleePickScreenTests
         Assert.Equal(MeleePicker.Computer, screen.PickerOf(MeleeBattle.Top));
         Assert.Equal(new[] { (MeleePickDraw.FlashEnd, MeleeBattle.Top), (MeleePickDraw.FlashStart, MeleeBattle.Top) },
             drawn.Where(d => d.Item1 != MeleePickDraw.Flash));
-        while (screen.CursorOf(MeleeBattle.Top) is { Done: false })
+        for (int turn = 0; screen.CursorOf(MeleeBattle.Top) is { Done: false }; ++turn)
+        {
+            Assert.True(turn < 200, "the computer never picks");
             Turn(screen);
+        }
         Assert.InRange(screen.Now - since, MeleePickScreen.ComputerDelay, MeleePickScreen.ComputerDelay + 7);
         Assert.Equal((0, 7, true), screen.CursorOf(MeleeBattle.Top));
         Assert.Equal(new[] { MeleeBattle.Bottom }, board.Picking);
@@ -679,6 +683,7 @@ public sealed class MeleePickScreenTests
             Array.Clear(tried);
             for (int turn = 0; screen.State == MeleePickState.Pick; ++turn)
             {
+                Assert.True(turn < 2000, "the pick never ends");
                 foreach (var (side, tries) in turn % 2 == 0 ? want : Array.Empty<(int Side, int[] Tries)>())
                 {
                     if (screen.PickerOf(side) != MeleePicker.Here || screen.CursorOf(side) is not { Done: false } at)
