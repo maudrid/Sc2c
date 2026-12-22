@@ -132,9 +132,12 @@ public enum MusicPlace : byte
 /// (<see cref="Speaking"/>: the lines played or played again, or in the
 /// closing lines' last replay the summary open, PlayerSession.FollowClosing's
 /// busy; the song starts as they first play, AlienTalkSegue's first
-/// pass), whether it has no lines to play (<see cref="NoLines"/>: the
-/// talk's view has none, so TalkSegue returns at once: the song starts
-/// with the talk's screen, raised at once) and whether it's at its closing
+/// pass), whether its lines are over or it has none (<see cref="LinesOver"/>:
+/// as the session knows from the talk's view, none in it, or skipped or
+/// summarised after their last replay, so the screen never plays them:
+/// TalkSegue returns at once, the song starting with the talk's screen,
+/// raised at once; the director keeps the song due once either has been
+/// seen, for a start put off by a ditty played on or the save screen) and whether it's at its closing
 /// lines (<see cref="Closing"/>:
 /// no reply to choose, the talk ending once the last replay's time runs
 /// out); whether a meeting's encounter screen is at its choice
@@ -143,7 +146,7 @@ public enum MusicPlace : byte
 /// <see cref="PlayerSession.MusicScene"/> and <see cref="MainMenu.MusicScene"/>.
 /// </summary>
 public sealed record MusicScene(MusicPlace Place, string Key = "", int PlanetType = 0, string? Song = null,
-    bool Speaking = false, bool Closing = false, bool Alert = false, bool SaveScreen = false, bool NoLines = false)
+    bool Speaking = false, bool Closing = false, bool Alert = false, bool SaveScreen = false, bool LinesOver = false)
 {
     /// <summary>No music of the screen's own.</summary>
     public static readonly MusicScene Silence = new(MusicPlace.Silent);
@@ -268,6 +271,9 @@ public sealed class MusicDirector
     private bool _saveOpen, _dittyHeld, _dittyFaded;
     private int _saveToken;
 
+    // A talk's song due: its lines seen playing, or over (or none), since it was shown (AlienTalkSegue's first pass).
+    private bool _songDue;
+
     // A talk's closing lines: the last replay's first fade done (the next is 2 s).
     private bool _closingHeard;
 
@@ -359,15 +365,22 @@ public sealed class MusicDirector
         var old = _scene;
         _scene = scene;
         string identity = IdentityOf(scene);
+        bool songWasDue = _songDue;
         if (identity != _identity)
         {
             Leave(old);
             _identity = identity;
+            _songDue = scene.Place == MusicPlace.Comm && (scene.Speaking || scene.LinesOver);
             Enter(scene);
         }
-        else if (scene.Place == MusicPlace.Comm && _track is null && !_pending && TrackOf(scene) is not null && TrackOf(old) is null)
-            // The talk's lines beginning (or none to play): AlienTalkSegue's first pass plays its song.
-            StartScreenMusic();
+        else if (scene.Place == MusicPlace.Comm && !songWasDue && (scene.Speaking || scene.LinesOver))
+        {
+            // The talk's lines beginning (or over, or none): AlienTalkSegue's first pass plays its song, now or once
+            // a ditty played on or the save screen lets it (the song due from now on).
+            _songDue = true;
+            if (_track is null && !_pending)
+                StartScreenMusic();
+        }
         else if (scene.Place == MusicPlace.Comm)
             TalkChanged(old, scene);
         else if (scene.Place == MusicPlace.MainMenuFading && old.Place == MusicPlace.MainMenu)
@@ -537,7 +550,7 @@ public sealed class MusicDirector
 
     // The looping music a place plays as it comes (null: none of its own; the red alert, the slides and the credits
     // are their own).
-    private static string? TrackOf(MusicScene s) => s.Place switch
+    private string? TrackOf(MusicScene s) => s.Place switch
     {
         MusicPlace.MainMenu => MainMenuMusic,
         MusicPlace.Hyperspace => HyperspaceMusic,
@@ -547,7 +560,7 @@ public sealed class MusicDirector
         MusicPlace.Starbase => StarbaseMusic,
         MusicPlace.Outfit => OutfitMusic,
         MusicPlace.Shipyard => ShipyardMusic,
-        MusicPlace.Comm => s.Speaking || s.NoLines ? s.Song : null,
+        MusicPlace.Comm => _songDue ? s.Song : null,
         MusicPlace.Battle => BattleMusic,
         _ => null,
     };
@@ -557,6 +570,7 @@ public sealed class MusicDirector
     private void Leave(MusicScene old)
     {
         _pending = false;
+        _songDue = false;
         _alertToken++;
         _holdUntil = 0;
         if (old.Place == MusicPlace.Comm && _track is not null)
@@ -617,8 +631,9 @@ public sealed class MusicDirector
         if (_scene.Place == MusicPlace.Comm)
         {
             // AlienTalkSegue's first pass, after the intro's transition (CommIntroTransition): PlayMusic, then
-            // SetMusicVolume (BACKGROUND_VOL) as the lines start; a talk with no lines to play (NoLines) is
-            // TalkSegue returning at once: raised over a second, and at the closing lines faded out.
+            // SetMusicVolume (BACKGROUND_VOL) as the lines start; with the lines not playing (over or none, or over
+            // by the time a start put off comes) TalkSegue returns at once: raised over a second, and at the
+            // closing lines faded out.
             SetVolume(BackgroundVolume, literal: true);
             if (!_scene.Speaking)
             {

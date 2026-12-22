@@ -23,7 +23,8 @@ public sealed partial class PlayerSession
     /// star), orbit's and the surface's (by the world, its type), the
     /// starbase's menu, outfitting or shipyard, a talk shown (its song and
     /// script; <paramref name="speaking"/> whether its lines play, the
-    /// presentation's to say; whether it has none to play; whether it's at
+    /// presentation's to say; whether they're over as its view says (or it
+    /// has none: then the screen never plays them); whether it's at
     /// its closing lines), a
     /// meeting's encounter screen (the red alert due at its choice), the
     /// battle the player is in; the intro's and the ending's slides (the
@@ -50,7 +51,7 @@ public sealed partial class PlayerSession
                 return new MusicScene(MusicPlace.Slides);
             case PlayerScreen.Comm when ShownTalk is { } talk:
                 return new MusicScene(MusicPlace.Comm, $"{talk.Script}\u0001{Meeting?.Id}", Song: talk.Song,
-                    Speaking: speaking, Closing: AtClosingLines || AtStoryClosingLines, NoLines: talk.Lines.Count == 0);
+                    Speaking: speaking, Closing: AtClosingLines || AtStoryClosingLines, LinesOver: LinesOverIn(talk));
             case PlayerScreen.Encounter when Meeting is { } meeting:
                 return new MusicScene(MusicPlace.Encounter, meeting.Id.ToString(CultureInfo.InvariantCulture),
                     Alert: meeting.Step == MeetingStep.Encounter);
@@ -73,6 +74,24 @@ public sealed partial class PlayerSession
             default:
                 return Audio.MusicScene.Silence;
         }
+    }
+
+    // Whether the talk's lines are over as its view says (or it has none): the communication screen's following of
+    // the paging so far (CommScreen.Page: the lines play as it's shown, a skip or the summary ends them, a replay
+    // plays them again), so a screen first shown with them over never plays them.
+    internal static bool LinesOverIn(Comm.TalkView talk)
+    {
+        if (talk.Lines.Count == 0)
+            return true;
+        bool playing = true;
+        foreach (var page in talk.PagingSoFar)
+            playing = page switch
+            {
+                Comm.TalkPage.Skip or Comm.TalkPage.Summary => false,
+                Comm.TalkPage.Replay => true,
+                _ => playing,
+            };
+        return !playing;
     }
 
     // The orbited world's type (its data_index, the shield bit and all) as the story has the system, or null if

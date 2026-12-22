@@ -614,15 +614,57 @@ public class MusicDirectorTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void ATalkWithNoLinesToPlayRaisesItsSongAtOnceAndAtTheClosingLinesFadesItOut(bool closing)
+    public void ATalkWithItsLinesOverOrNoneRaisesItsSongAtOnceAndAtTheClosingLinesFadesItOut(bool closing)
     {
         var d = New();
         d.Speech = true;
-        d.Show(0, new MusicScene(MusicPlace.Comm, "zoqfot\u00011", Song: "music.zoq", NoLines: true, Closing: closing));
+        d.Show(0, new MusicScene(MusicPlace.Comm, "zoqfot\u00011", Song: "music.zoq", LinesOver: true, Closing: closing));
         var expected = new List<string> { "0 Music play music.zoq looping", "0 Music volume 80", "0 Music fade to 160 over 840" };
         if (closing)
             expected.Add("0 Music fade to 0 over 2520");
         Assert.Equal(expected, Cues(d));
+    }
+
+    [Fact]
+    public void ATalksSongPutOffByADittyPlayedOnStartsAsItEndsThoughTheFirstLinesAreOver()
+    {
+        var d = New();
+        d.Speech = true;
+        d.Show(0, Battle(3));
+        d.Hear(1000, Ditty(3, "ship.vux.ditty"));
+        d.Hear(1100, Over(3));
+        var talk = new MusicScene(MusicPlace.Comm, "zoqfot\u00011", Song: "music.zoq");
+        d.Show(1200, talk);
+        d.Show(1300, talk with { Speaking = true });
+        d.Show(2300, talk);   // the first lines over before the ditty
+        d.Advance(6000);
+        d.Show(7000, talk with { Speaking = true });
+        d.Show(8000, talk);
+        Assert.Equal(new[]
+        {
+            "0 Music play music.battle looping",
+            "1000 Ditty play ship.vux.ditty", "1000 Music volume 80",
+            "1100 Music stop", "1100 Music volume 160",
+            "4000 Music play music.zoq looping", "4000 Music volume 80", "4000 Music fade to 160 over 840",
+            "7000 Music fade to 80 over 840",
+            "8000 Music fade to 160 over 840",
+        }, Cues(d));
+    }
+
+    [Fact]
+    public void ATalksSongPutOffByTheSaveScreenStartsAsItClosesThoughTheFirstLinesAreOver()
+    {
+        var d = New();
+        d.Speech = true;
+        var talk = new MusicScene(MusicPlace.Comm, "zoqfot\u00011", Song: "music.zoq", SaveScreen: true);
+        d.Show(1000, talk);
+        d.Show(1100, talk with { Speaking = true });
+        d.Show(2000, talk);
+        d.Show(3000, talk with { SaveScreen = false });
+        Assert.Equal(new[]
+        {
+            "3000 Music play music.zoq looping", "3000 Music volume 80", "3000 Music fade to 160 over 840",
+        }, Cues(d));
     }
 
     [Fact]
@@ -882,7 +924,20 @@ public class MusicDirectorTests
         meeting.ShowTalk(new TalkView(VisitStep.Meeting, "spathi", new[] { "Bye" }, Array.Empty<string>(), Replier: "h", Song: "comm.spathi.music"));
         Assert.Equal(new MusicScene(MusicPlace.Comm, "spathi\u00014", Song: "comm.spathi.music", Closing: true), meeting.MusicScene());
         meeting.ShowTalk(new TalkView(VisitStep.Meeting, "spathi", Array.Empty<string>(), Array.Empty<string>(), Replier: "h", Song: "comm.spathi.music"));
-        Assert.Equal(new MusicScene(MusicPlace.Comm, "spathi\u00014", Song: "comm.spathi.music", Closing: true, NoLines: true), meeting.MusicScene());
+        Assert.Equal(new MusicScene(MusicPlace.Comm, "spathi\u00014", Song: "comm.spathi.music", Closing: true, LinesOver: true), meeting.MusicScene());
+
+        // A talk first shown with its lines skipped (a player joining, the replier's screen reopened): its screen
+        // never plays them, so they're over; played again, they aren't; summarised, they are.
+        var story = SessionAt(Ship(Activity.Starbase) with { SystemStar = Sol, InnerPlanet = 2 });
+        var told = new TalkView(VisitStep.Story, "starbas", new[] { "Hello" }, new[] { "Yes" }, Replier: "h", Song: "comm.commander.music");
+        story.ShowTalk(told with { Paging = new[] { TalkPage.Skip } });
+        Assert.Equal(new MusicScene(MusicPlace.Comm, "starbas\u0001", Song: "comm.commander.music", LinesOver: true), story.MusicScene());
+        story.ShowTalk(told with { Paging = new[] { TalkPage.Skip, TalkPage.Replay } });
+        Assert.False(story.MusicScene().LinesOver);
+        story.ShowTalk(told with { Paging = new[] { TalkPage.Skip, TalkPage.Replay, TalkPage.Summary, TalkPage.SummaryTurn } });
+        Assert.True(story.MusicScene().LinesOver);
+        story.ShowTalk(told with { Paging = new[] { TalkPage.Replay, TalkPage.SummaryTurn } });
+        Assert.False(story.MusicScene().LinesOver);
 
         // The battle the player is in.
         var status = new BattleShipStatus("spathi", 30, 30, 10, 10);
