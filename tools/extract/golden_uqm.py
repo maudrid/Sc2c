@@ -1746,8 +1746,7 @@ def music_cases():
     # clamps (a slide up through 0 wrapping the period, a long slide down),
     # the ramp-down waveforms' negative half for vibrato and tremolo, the
     # tremolo and the fine volume slides at their clamps, a loop of exactly
-    # 2 words (none), and a tone portamento without a note on a channel
-    # whose voice the loop's restart stopped (KICK_KEYOFF).
+    # 2 words (none), and a tone portamento from a clamped period.
     edge_samples = [
         (saw, 0, 64, 400, 1600),            # 1: looped
         (noise, 0, 48, 0, 2),               # 2: one-shot
@@ -1772,7 +1771,15 @@ def music_cases():
         (0, 2, 5, "C-2", 0, 0), (20, 2, 5, "G-1", 0, 0), (40, 2, 5, "C-1", 0, 0),
         # channel 3: a tone portamento without a note at the song's start
         (0, 3, 1, None, 3, 0x08), (32, 3, 1, "E-2", 0, 0), (36, 3, 0, None, 0xC, 0x20))
-    edges = make_mod(edge_samples, [0], [e0])
+    # a slide down past 50,000 (clamped), then a tone portamento from the
+    # clamped period, which the control takes back from its voice
+    e1 = _cells(
+        (0, 0, 1, "C-1", 2, 0x40), *[(r, 0, 0, None, 2, 0) for r in range(1, 39)],
+        (39, 0, 0, "B-3", 3, 0x40), *[(r, 0, 0, None, 3, 0) for r in range(40, 64)],
+        (0, 1, 3, "C-2", 0, 0), (32, 1, 3, "G-2", 0, 0))
+    # (slow enough to pass the short periods, where a period's step is heard)
+    e2 = _cells(*[(r, 0, 0, None, 3, 0) for r in range(0, 24)], (24, 1, 3, "E-2", 0, 0))
+    edges = make_mod(edge_samples, [0, 1, 2], [e0, e1, e2])
     # A note with no instrument yet plays the first sample, here empty: its
     # voice is taken but never started (fadevol 0), so a tone portamento
     # with an instrument and no note restarts it (KICK_KEYOFF).
