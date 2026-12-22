@@ -37,7 +37,7 @@ public readonly record struct MenuPair(MenuKeys Move, MenuKeys Success)
     /// <summary>The Devices list's (devices.c): the page keys move too. The port's own giving and rescue screens' as well, whose page keys do.</summary>
     public static readonly MenuPair List = new(Arrows | Pages, MenuKeys.Select);
 
-    /// <summary>The save/load list's, and a save's name's typed in it (gameopt.c): select sounds by what it does.</summary>
+    /// <summary>The save/load list's, and a save's name's typed in it, until a naming has ended there (gameopt.c): select sounds by what it does.</summary>
     public static readonly MenuPair SaveList = new(Arrows | Pages, MenuKeys.None);
 
     /// <summary>The main menu's (restart.c) and a talk's replies' (comm.c): only up and down move.</summary>

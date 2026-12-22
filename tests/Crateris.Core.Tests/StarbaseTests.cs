@@ -529,10 +529,11 @@ public class StarbaseTests
                 foreach (var u in host.StarbaseUpdates())
                     me.ShowStarbase(StarbaseView.Decode(u.Data));
         }
-        string Pressed(MenuKey key)
+        string Pressed(params MenuKey[] keys)
         {
             me.Notify("nothing");
-            me.PressMenu(key);
+            foreach (var key in keys)
+                me.PressMenu(key);
             foreach (var k in me.TakeStarbaseKeys())
                 if (asker == "host")
                     host.StarbaseKey("host", k);
@@ -550,6 +551,20 @@ public class StarbaseTests
         Assert.Equal("Move: nothing", Pressed(MenuKey.Down));
         Assert.Equal("Move: nothing", Pressed(MenuKey.Up));
         Assert.Equal(busy, Pressed(MenuKey.Select));
+        // Other keys after it in the same frame: said as itself all the same (review round 2).
+        Assert.Equal($"Success Move Failure: The commander is talking with {named}.", Pressed(MenuKey.Select, MenuKey.Down));
+        Assert.Equal("Move: nothing", Pressed(MenuKey.Up));
+        // Another refusal says its own words, not his: the shipyard's, crew hired till it can't be.
+        Assert.Equal(busy, Pressed(MenuKey.Select));
+        Pressed(MenuKey.Down, MenuKey.Down, MenuKey.Select, MenuKey.Select, MenuKey.Select);
+        Assert.Equal(StarbaseScreen.Shipyard, me.Starbase!.Screen);
+        string said = "";
+        for (int i = 0; i < 200 && !said.Contains("Failure"); ++i)
+            said = Pressed(MenuKey.Up);
+        Assert.EndsWith("Failure: The shipyard can't do that.", said);
+        Pressed(MenuKey.Cancel, MenuKey.Cancel, MenuKey.Cancel);
+        Pressed(MenuKey.Up, MenuKey.Up);
+        Assert.Equal((StarbaseScreen.Menu, (byte)StarbaseMenu.TalkCommander), (me.Starbase!.Screen, me.Starbase.State));
         // Once he's free the talk begins, nothing refused.
         world.ChooseReply(talker, Reply(world, talker, "goodbye_commander"));
         Assert.Equal("Success: nothing", Pressed(MenuKey.Select));

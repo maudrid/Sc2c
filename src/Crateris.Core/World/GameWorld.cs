@@ -1382,7 +1382,6 @@ public sealed partial class GameWorld
         switch (m.Screen)
         {
             case Starbase.StarbaseScreen.Menu:
-                m.Busy = null;
                 byte was = m.State;
                 if (key is Crateris.Core.Systems.MenuKey.Left or Crateris.Core.Systems.MenuKey.Up)
                     m.State = (byte)(m.State == Starbase.StarbaseMenu.TalkCommander ? Starbase.StarbaseMenu.DepartBase : m.State - 1);
@@ -1400,8 +1399,12 @@ public sealed partial class GameWorld
                                 m.Busy = holder is null ? "" : Find(holder)?.Name ?? holder;
                                 m.Refusals++;   // each time asked: the client says it by the count
                             }
-                            else if (visit.Step == VisitStep.MenuTalk)
-                                m.Screen = Starbase.StarbaseScreen.Talk;
+                            else
+                            {
+                                m.Busy = null;
+                                if (visit.Step == VisitStep.MenuTalk)
+                                    m.Screen = Starbase.StarbaseScreen.Talk;
+                            }
                             break;
                         case Starbase.StarbaseMenu.OutfitStarship:
                             m.Outfit = new Starbase.OutfitMenu(new Starbase.Outfitting(new OutfitShip(player.Ship), Story, escortCaps: Settings.EscortCaps),
@@ -1437,7 +1440,10 @@ public sealed partial class GameWorld
         if (gameMenu)
             m.GameMenus++;
         if (outcome == Starbase.OutfitOutcome.Refused)
+        {
+            m.Busy = null;   // what this refusal says, not the commander's
             m.Refusals++;
+        }
         else if (outcome == Starbase.OutfitOutcome.Left)
         {
             (m.Outfit, m.Yard, m.Screen) = (null, null, Starbase.StarbaseScreen.Menu);

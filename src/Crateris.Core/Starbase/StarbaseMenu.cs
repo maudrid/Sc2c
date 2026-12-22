@@ -405,7 +405,12 @@ public sealed class StarbaseMenu
 
     public ShipyardMenu? Yard { get; internal set; }
 
-    /// <summary>Who's talking to the commander, when Talk was refused for it (decision 8); null otherwise.</summary>
+    /// <summary>
+    /// Who's talking to the commander, when the last key refused was a Talk
+    /// refused for it (decision 8); null otherwise. It stays through keys
+    /// not refused, so one in the same update doesn't change what the
+    /// client says (it says it only as <see cref="Refusals"/> rises).
+    /// </summary>
     public string? Busy { get; internal set; }
 
     /// <summary>
