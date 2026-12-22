@@ -12,6 +12,7 @@ using System.Text.Json;
 using Crateris.Core.Combat;
 using Crateris.Core.Content;
 using Crateris.Core.Data;
+using Crateris.Core.Uqm;
 
 namespace Crateris.Core.Tests;
 
@@ -101,7 +102,7 @@ internal static class BattleReplay
         var ditties = RecordedByFrame(recorded, "ditties", frames.Count);
         var stops = RecordedByFrame(recorded, "stops", frames.Count);
         Check(name, 0, frames[0], battle, places, sheetNumbers, colours);
-        CheckSounds(name, 0, sounds[0], ditties[0], stops[0], battle);
+        CheckSounds(name, 0, sounds[0], ditties[0], stops[0], battle, battle.Camera);
         eachFrame?.Invoke(battle);
         var events = input.TryGetProperty("events", out var ev)
             ? ev.EnumerateArray().Select(e => e.Ints()).ToList() : new List<int[]>();
@@ -118,6 +119,7 @@ internal static class BattleReplay
                 foreach (var e in events.Where(e => e[0] == frame))
                     battle.AbandonShip(InBattle(battle, e[1]), InBattle(battle, e[2]), e[3]);
                 Array.Fill(inputs, -1);
+                var before = battle.Camera;
                 battle.Step(ship =>
                 {
                     var keys = (BattleInput)step[1 + ship.PlayerNr];
@@ -130,7 +132,7 @@ internal static class BattleReplay
                     Assert.True(recordedInputs[frame + 1].SequenceEqual(inputs),
                         $"{name} frame {frame + 1}: inputs [{string.Join(",", inputs)}], UQM [{string.Join(",", recordedInputs[frame + 1])}]");
                 Check(name, frame + 1, frames[frame + 1], battle, places, sheetNumbers, colours);
-                CheckSounds(name, frame + 1, sounds[frame + 1], ditties[frame + 1], stops[frame + 1], battle);
+                CheckSounds(name, frame + 1, sounds[frame + 1], ditties[frame + 1], stops[frame + 1], battle, before);
                 eachFrame?.Invoke(battle);
             }
         }
@@ -236,8 +238,22 @@ internal static class BattleReplay
         ? $"{s.Sound.Bank} {s.Sound.Index} {e.Slot} {s.PanX} {s.PanY}" : $"{s.Sound.Bank} {s.Sound.Index}";
 
     private static void CheckSounds(string name, int n, List<string> sounds, List<string> ditties, List<string> stops,
-        Battle battle)
+        Battle battle, BattleCamera before)
     {
+        // Each placed sound's world place (what a player's own view places
+        // it by, item 4's) gives UQM's place from the view's centre: at the
+        // frame's camera (PostProcessQueue set it this frame, or the view
+        // has stood still since it did), or, for a sound played at once,
+        // before the frame's PostProcessQueue, at the last frame's.
+        var camera = battle.Camera;
+        foreach (var s in n == 0 ? new List<BattleSound>() : battle.Sounds.Where(s => s.Placed).ToList())
+        {
+            var at = Pan(camera, s.X, s.Y);
+            if (at != (s.PanX, s.PanY) && !SameView(before, camera))
+                at = Pan(before, s.X, s.Y);
+            Assert.True(at == (s.PanX, s.PanY),
+                $"{name} frame {n}: {s} from its world place at ({at.X}, {at.Y}), UQM's at ({s.PanX}, {s.PanY})");
+        }
         var stopped = n == 0 ? new List<string>() : battle.SoundStops.Select(s => s.ToString()).ToList();
         Assert.True(stops.SequenceEqual(stopped),
             $"{name} frame {n}: sounds stopped after [{string.Join("; ", stopped)}], UQM [{string.Join("; ", stops)}]");
@@ -248,6 +264,13 @@ internal static class BattleReplay
         Assert.True(ditties.SequenceEqual(started),
             $"{name} frame {n}: ditties [{string.Join("; ", started)}], UQM [{string.Join("; ", ditties)}]");
     }
+
+    // CalcSoundPosition's place for a world place: CalcDisplayCoord's, less half the space window.
+    private static (int X, int Y) Pan(BattleCamera c, short x, short y) =>
+        (c.Display(x, c.OrgX) - (Units.SpaceWidth >> 1), c.Display(y, c.OrgY) - (Units.SpaceHeight >> 1));
+
+    private static bool SameView(BattleCamera a, BattleCamera b) =>
+        (a.ZoomOut, a.OrgX, a.OrgY, a.Step) == (b.ZoomOut, b.OrgX, b.OrgY, b.Step);
 
     // The side's ship in the battle.
     private static Element InBattle(Battle battle, int side) => battle.Fleet(side).First(s => s.Ship != null).Ship!;

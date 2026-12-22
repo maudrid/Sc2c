@@ -14,7 +14,7 @@ namespace Crateris.Core.Tests;
 // Stage 6c item 3's cases the recordings don't reach: the frame's queue
 // full, a laser's sound at its start in the world's units, the queue left
 // open while two ships fly on (question 35, co-op only) and a pick then
-// stopping every sound, and the recorded sounds and ditties being the content's.
+// stopping every sound played before it, and the recorded sounds and ditties being the content's.
 public partial class RaceShipCoopTests
 {
     [ContentFact]
@@ -117,7 +117,14 @@ public partial class RaceShipCoopTests
             if (battle.SoundStops.Count > 0)
             {
                 Assert.Equal(-1, stopFrame);
-                Assert.Equal(new[] { 0 }, battle.SoundStops);   // before the frame's queue plays
+                // The pick's before the frame's queue plays; with one ship a
+                // side it ends the battle, which stops them all after the
+                // frame's sounds (once, if none played).
+                var want = new List<int> { 0 };
+                if (!battle.InBattle && battle.Sounds.Count > 0)
+                    want.Add(battle.Sounds.Count);
+                Assert.Equal(want, battle.SoundStops);
+                Assert.Equal(coop, battle.InBattle);
                 stopFrame = frame;
             }
             if (battle.Ditties.Count > 0)
@@ -140,6 +147,71 @@ public partial class RaceShipCoopTests
             Assert.True(heard > 0, "the gun is heard while the dead ship waits");
         else
             Assert.Equal(0, heard);
+    }
+
+    [ContentFact]
+    public void APickStopsTheSoundsPlayedBeforeItInItsFrame()
+    {
+        // The stop counts the frame's sounds played before it: a sound
+        // played at once just before new_ship (as a ship's explosion ahead
+        // of the dead ship in the list would be) stops with the others;
+        // the frame's queue, played after, doesn't. Two players and the
+        // enemy, the second player dead; the others fly on.
+        var players = new[] { Player(), Player() };
+        var enemy = Race("spathi", 1);
+        var battle = new Battle(Arena(), new[] { new[] { players[0] }, new[] { enemy } }, 77, maxElements: 300);
+        Assert.True(battle.Join(players[1]));
+        WarpIn(battle);
+        Clear(battle);
+        int cx = battle.Size.Width / 2, cy = battle.Size.Height / 2;
+        Put(battle, players[0].Ship!, cx, cy);
+        Put(battle, enemy.Ship!, cx + 3000, cy);
+        Put(battle, players[1].Ship!, cx - 3000, cy);
+        var dead = players[1].Ship!;
+        if (!battle.DeltaCrew(dead, (short)-dead.CrewLevel))
+            dead.LifeSpan = 0;
+        var boom = new SoundRef("sounds.battle", (int)BattleSoundEffect.ShipExplodes);
+        bool wrapped = false;
+        for (int frame = 0; frame < 200; ++frame)
+        {
+            players[0].RaceDesc!.EnergyLevel = players[0].RaceDesc!.MaxEnergy;
+            battle.Step(ship => ship == players[0] ? BattleInput.Weapon : BattleInput.None);
+            if (battle.SoundStops.Count > 0)
+            {
+                Assert.True(wrapped);
+                Assert.True(battle.InBattle);
+                int n = Assert.Single(battle.SoundStops);
+                Assert.Equal(1, battle.Sounds.Count(s => s.Sound == boom && s.Element == dead));
+                Assert.Equal(battle.Sounds.ToList().FindIndex(s => s.Sound == boom && s.Element == dead) + 1, n);
+                Assert.True(n >= 1);
+                return;
+            }
+            if (!wrapped && dead.DeathFunc is { } pick && pick.Method.Name == "NewShip")
+            {
+                dead.DeathFunc = e =>
+                {
+                    battle.PlaySound(boom, e);
+                    pick(e);
+                };
+                wrapped = true;
+            }
+        }
+        Assert.Fail("the second player's side never picked");
+    }
+
+    [ContentFact]
+    public void ABattleEndedBetweenFramesStopsItsSounds()
+    {
+        // UninitShips' StopSound: a battle given up between frames (the
+        // recordings end theirs within a frame) stops every sound at once,
+        // after the last frame's.
+        var (battle, spathi, _) = Lab("spathi", 30);
+        battle.Step(ship => ship == spathi ? BattleInput.Weapon : BattleInput.None);
+        Assert.NotEmpty(battle.Sounds);
+        Assert.Empty(battle.SoundStops);
+        battle.UninitShips();
+        Assert.False(battle.InBattle);
+        Assert.Equal(new[] { battle.Sounds.Count }, battle.SoundStops);
     }
 
     [ContentFact]

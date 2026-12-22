@@ -207,8 +207,9 @@ void HFree (void *p) { free (p); }
  * each PlaySoundEffect (a sound played, from FlushSounds or at once: a
  * ship's explosion, the Glory Device) with the element it's placed at
  * and the place CalcSoundPosition gave it, each PlayMusic of a victory
- * ditty, and each StopSound (new_ship's at a pick; the battle's end's
- * come after the last frame is recorded). Nothing plays, so no channel is
+ * ditty, and each StopSound (new_ship's at a pick; Battle's and
+ * UninitShips' as the battle ends, after its last frame, end_stops).
+ * Nothing plays, so no channel is
  * ever busy (ChannelPlaying) and readyForBattleEnd never waits
  * (PLRPlaying, battle_stubs.c).
  *
@@ -309,6 +310,12 @@ static struct
 static int num_frame_sounds;
 static int frame_ditties[MAX_FRAME_SOUNDS], num_frame_ditties;
 static int frame_stops[MAX_FRAME_SOUNDS], num_frame_stops;
+/* The battle's end (its last frame's DoBattle returning FALSE): the
+ * StopSounds after it (Battle's own, battle.c:503, and UninitShips'), each
+ * with the number of sounds the last frame played; and that number. A
+ * battle the program stops before it ends has none recorded. */
+static int battle_over, last_frame_sounds;
+static int end_stops[MAX_FRAME_SOUNDS], num_end_stops;
 
 static int slot_of (HELEMENT h);
 
@@ -347,17 +354,21 @@ PlaySoundEffect (SOUND S, COUNT Channel, SoundPosition Pos, void *PositionalObje
 	++num_frame_sounds;
 }
 
-/* sound.c's StopSound (new_ship's at a pick, UninitShips' at the end):
- * noted with the number of this frame's sounds played before it. */
+/* sound.c's StopSound (new_ship's at a pick; Battle's and UninitShips'
+ * at the battle's end): noted with the number of this frame's sounds
+ * played before it, or after the battle's end with the last frame's. */
 void
 StopSound (void)
 {
-	if (num_frame_stops == MAX_FRAME_SOUNDS)
+	if (num_frame_stops == MAX_FRAME_SOUNDS || num_end_stops == MAX_FRAME_SOUNDS)
 	{
 		fprintf (stderr, "too many StopSounds in a frame\n");
 		exit (1);
 	}
-	frame_stops[num_frame_stops++] = num_frame_sounds;
+	if (battle_over)
+		end_stops[num_end_stops++] = last_frame_sounds;
+	else
+		frame_stops[num_frame_stops++] = num_frame_sounds;
 }
 
 /* settings.c's PlayMusic: a victory ditty noted (the battle's music,
@@ -1303,6 +1314,7 @@ record (int start)
 	for (i = 0; i < num_frame_stops; ++i)
 		printf ("%s%d", i ? ", " : "", frame_stops[i]);
 	printf ("]]");
+	last_frame_sounds = num_frame_sounds;
 	num_frame_sounds = num_frame_ditties = num_frame_stops = 0;
 #ifdef RECORD_DRAW
 	record_drawn ();
@@ -1365,6 +1377,7 @@ DoInput (void *pInputState, BOOLEAN resetInput)
 	/* No sound is the first frame's: the last battle's end (UninitShips'
 	 * StopSound) and the setup's aren't. */
 	num_frame_sounds = num_frame_ditties = num_frame_stops = 0;
+	battle_over = num_end_stops = 0;
 	record (1);
 	for (frame_no = 0; frame_no < total_frames; ++frame_no)
 	{
@@ -1404,6 +1417,7 @@ DoInput (void *pInputState, BOOLEAN resetInput)
 		record (0);
 		if (!more)
 		{
+			battle_over = 1;
 			ended = !(GLOBAL (CurrentActivity) & IN_BATTLE);
 			count_crew_floating ();
 			return;
@@ -1603,9 +1617,13 @@ fight (const char *name, int scale, int runaway)
 	printf ("{\"name\": \"%s\", \"stars\": ", name);
 	Battle (NULL);
 	printf ("\n], \"ended\": %s, \"crew_enlisted\": %u, \"bomb_carrier\": %d"
-			", \"crew_floating\": %d, \"freed\": [",
+			", \"crew_floating\": %d, \"end_stops\": [",
 			ended ? "true" : "false", GLOBAL_SIS (CrewEnlisted),
 			GET_GAME_STATE (BOMB_CARRIER), crew_floating);
+	for (i = 0; i < num_end_stops; ++i)
+		printf ("%s%d", i ? ", " : "", end_stops[i]);
+	printf ("], \"freed\": [");
+	battle_over = 0;
 	for (i = 0; i < NUM_SIDES; ++i)
 	{
 		HSTARSHIP h, next;

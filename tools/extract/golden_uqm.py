@@ -2807,8 +2807,11 @@ BATTLE_SOUNDS_NOTE = (
     "the element was removed before the flush. ditties: [frame, the "
     "MUSICRES resource] of each victory ditty started (PlayDitty's "
     "PlayMusic). stops: [frame, n] for each StopSound (new_ship's, as a "
-    "side picks its next ship), every sound playing stopped after the "
-    "frame's first n sounds played. A test ship has the sounds and ditty "
+    "side picks its next ship; Battle's and UninitShips' as the battle "
+    "ends, in its last frame, after its sounds), every sound playing "
+    "stopped after the frame's first n sounds played; a stop with nothing "
+    "played since the one before it (the same frame and n) is kept once, "
+    "as it stops nothing more. A test ship has the sounds and ditty "
     "of the ship whose sheets it flies."
 )
 
@@ -2984,6 +2987,10 @@ class BattleProgram:
         for battle in battles:
             # The sounds, ditties and StopSounds (6c item 3), each with its frame: few frames have any.
             battle["stops"] = [[i, n] for i, frame in enumerate(battle["frames"]) for n in frame.pop(F_STOPS)]
+            # The battle's end's (Battle's and UninitShips'), in its last frame, after the frame's sounds; a stop
+            # with nothing played since the one before it (the same frame and count) stops nothing more: one.
+            battle["stops"] += [[len(battle["frames"]) - 1, n] for n in battle.pop("end_stops")]
+            battle["stops"] = [s for k, s in enumerate(battle["stops"]) if k == 0 or s != battle["stops"][k - 1]]
             battle["ditties"] = [[i, d] for i, frame in enumerate(battle["frames"]) for d in frame.pop(F_DITTIES)]
             battle["sounds"] = [[i] + snd for i, frame in enumerate(battle["frames"]) for snd in frame.pop(F_SOUNDS)]
             battle["inputs"] = [frame.pop(F_INPUTS) for frame in battle["frames"]]

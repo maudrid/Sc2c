@@ -354,8 +354,25 @@ public sealed partial class Battle
     /// </summary>
     public byte[] BattleCounter { get; } = new byte[NumSides];
 
-    /// <summary>Whether the battle goes on (IN_BATTLE): cleared when a side has no ship left.</summary>
-    public bool InBattle { get; private set; }
+    /// <summary>
+    /// Whether the battle goes on (IN_BATTLE): cleared when a side has no
+    /// ship left. As it's cleared every battle sound stops, as UQM's Battle
+    /// stops them after the battle's last frame (and UninitShips): a stop
+    /// after the frame's sounds when it's cleared in a frame (<see cref="Step"/>),
+    /// at once when it's cleared between frames (<see cref="SoundStops"/>).
+    /// </summary>
+    public bool InBattle
+    {
+        get => _inBattle;
+        private set
+        {
+            if (_inBattle && !value && !_stepping)
+                StopSound();
+            _inBattle = value;
+        }
+    }
+
+    private bool _inBattle;
 
     /// <summary>The last frame's camera scroll, added to every element (CalcView's dx and dy).</summary>
     public short ScrollX { get; private set; }
@@ -421,6 +438,8 @@ public sealed partial class Battle
         {
             _stepping = false;
         }
+        if (!InBattle)
+            StopSound();   // the battle's end: Battle's StopSound after its last frame
         // Ships that left with the list full: their side's next ones come in now, the leavers' elements freed.
         for (int side = 0; side < NumSides; ++side)
             while (_spawnAfterFrame[side] > 0 && InBattle && !List.Full)

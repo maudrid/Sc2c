@@ -111,13 +111,17 @@ public sealed partial class Battle
 
     /// <summary>
     /// Each StopSound the last frame called (new_ship's, as a dead ship's
-    /// side picks its next ship): every sound then playing stops, those of
-    /// the battle (UQM's five channels; the player's, stage 6c item 6), the
-    /// ditty and the music aside. Each is the number of <see cref="Sounds"/>
-    /// played in the frame before it: those after it (the frame's queue,
-    /// flushed at its end) play on. In co-op the pick can come while others
-    /// fight, and their sounds then playing stop as UQM's would
-    /// (<c>differences.md</c> row 123).
+    /// side picks its next ship; and the battle's end's, after the frame's
+    /// sounds, as UQM's Battle and UninitShips stop them after the last
+    /// frame, or at once when it ends between frames, <see cref="InBattle"/>):
+    /// every sound then playing stops, those of the battle (UQM's five
+    /// channels; the player's, stage 6c item 6), the ditty and the music
+    /// aside. Each is the number of <see cref="Sounds"/> played in the frame
+    /// before it: those after it (the frame's queue, flushed at its end) play
+    /// on. A stop with nothing played since the one before it stops nothing
+    /// more, and is kept once. In co-op the pick can come while others fight,
+    /// and their sounds then playing stop as UQM's would (<c>differences.md</c>
+    /// row 123).
     /// </summary>
     public IReadOnlyList<int> SoundStops => _soundStops;
 
@@ -129,8 +133,12 @@ public sealed partial class Battle
         _soundStops.Clear();
     }
 
-    // StopSound: every sound playing stopped.
-    private void StopSound() => _soundStops.Add(_sounds.Count);
+    // StopSound: every sound playing stopped (once, if nothing played since the last).
+    private void StopSound()
+    {
+        if (_soundStops.Count == 0 || _soundStops[^1] != _sounds.Count)
+            _soundStops.Add(_sounds.Count);
+    }
 
     /// <summary>A sound of a ship's bank (its RACE_DESC's ship_sounds), or none for a ship without one.</summary>
     internal static SoundRef? ShipSound(RaceDesc rd, int index) =>
