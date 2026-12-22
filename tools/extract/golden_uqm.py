@@ -1764,8 +1764,10 @@ def music_cases():
         *[(r, 1, 0, None, 4, 0) for r in range(2, 9)],
         (10, 1, 3, "C-2", 0xE, 0x71), (11, 1, 0, None, 7, 0xF8),
         *[(r, 1, 0, None, 7, 0) for r in range(12, 19)],
-        (20, 1, 4, "C-2", 0xC, 0x3C), (21, 1, 0, None, 0xE, 0xA8), (22, 1, 0, None, 0xE, 0xA2),
-        (23, 1, 0, None, 0xC, 0x04), (24, 1, 0, None, 0xE, 0xB8), (25, 1, 0, None, 0xE, 0xB1),
+        # (each fine slide past its clamp followed by one the other way, so the
+        # clamp shows: libmikmod keeps it in tmpvolume)
+        (20, 1, 4, "C-2", 0xC, 0x3C), (21, 1, 0, None, 0xE, 0xA8), (22, 1, 0, None, 0xE, 0xB2),
+        (23, 1, 0, None, 0xC, 0x04), (24, 1, 0, None, 0xE, 0xB8), (25, 1, 0, None, 0xE, 0xA1),
         (26, 1, 4, "D-2", 0xE, 0x70), (27, 1, 0, None, 7, 0xC8), (28, 1, 0, None, 7, 0),
         # channel 2: the 2-word loop, played out
         (0, 2, 5, "C-2", 0, 0), (20, 2, 5, "G-1", 0, 0), (40, 2, 5, "C-1", 0, 0),
