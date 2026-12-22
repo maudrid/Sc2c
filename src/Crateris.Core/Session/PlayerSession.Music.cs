@@ -22,8 +22,9 @@ public sealed partial class PlayerSession
     /// client knows): the hyperspace's or QuasiSpace's, a system's (by its
     /// star), orbit's and the surface's (by the world, its type), the
     /// starbase's menu, outfitting or shipyard, a talk shown (its song and
-    /// script; <paramref name="speaking"/> whether its lines play, the
-    /// presentation's to say, and whether it's at its closing lines), a
+    /// script; <paramref name="speaking"/> whether its lines play and
+    /// <paramref name="linesStarted"/> whether its intro's transition is
+    /// over, the presentation's to say, and whether it's at its closing lines), a
     /// meeting's encounter screen (the red alert due at its choice), the
     /// battle the player is in; the intro's and the ending's slides (the
     /// credits once the ending's client has gone on to them,
@@ -32,13 +33,13 @@ public sealed partial class PlayerSession
     /// nothing) and the game lost. <paramref name="saveScreen"/>: the
     /// host's save screen is up over it.
     /// </summary>
-    public MusicScene MusicScene(bool speaking = false, bool saveScreen = false, bool credits = false)
+    public MusicScene MusicScene(bool speaking = false, bool saveScreen = false, bool credits = false, bool linesStarted = false)
     {
-        var scene = SceneOf(Screen, speaking, credits);
+        var scene = SceneOf(Screen, speaking, credits, linesStarted);
         return saveScreen ? scene with { SaveScreen = true } : scene;
     }
 
-    private MusicScene SceneOf(PlayerScreen screen, bool speaking, bool credits)
+    private MusicScene SceneOf(PlayerScreen screen, bool speaking, bool credits, bool linesStarted)
     {
         var me = Me;
         switch (screen)
@@ -49,7 +50,7 @@ public sealed partial class PlayerSession
                 return new MusicScene(MusicPlace.Slides);
             case PlayerScreen.Comm when ShownTalk is { } talk:
                 return new MusicScene(MusicPlace.Comm, $"{talk.Script}\u0001{Meeting?.Id}", Song: talk.Song,
-                    Speaking: speaking, Closing: AtClosingLines || AtStoryClosingLines);
+                    Speaking: speaking, Closing: AtClosingLines || AtStoryClosingLines, LinesStarted: linesStarted);
             case PlayerScreen.Encounter when Meeting is { } meeting:
                 return new MusicScene(MusicPlace.Encounter, meeting.Id.ToString(CultureInfo.InvariantCulture),
                     Alert: meeting.Step == MeetingStep.Encounter);

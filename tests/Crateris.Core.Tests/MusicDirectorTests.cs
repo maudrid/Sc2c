@@ -9,7 +9,9 @@
 using System.Text.Json;
 using Crateris.Core.Audio;
 using Crateris.Core.Content;
+using Crateris.Core.Comm;
 using Crateris.Core.Session;
+using Crateris.Core.Starbase;
 using Crateris.Core.Systems;
 using Crateris.Core.World;
 
@@ -37,8 +39,28 @@ public class MusicDirectorTests
         ["ship.vux.ditty"] = 3000, ["ship.spathi.ditty"] = 2000, ["music.credits"] = 80000, ["song"] = 99999,
     };
 
-    private static MusicDirector New(params string[] missing) =>
-        new(t => Known.TryGetValue(t, out long n) && !missing.Contains(t) ? n : null);
+    // The content's tracks, the lengths asked for counted.
+    private sealed class Tracks : IMusicTracks
+    {
+        private readonly Func<string, long?> _length;
+
+        public Tracks(Func<string, long?> length) => _length = length;
+
+        public List<string> Measured { get; } = new();
+
+        public bool Has(string track) => _length(track) is not null;
+
+        public long? Ticks(string track)
+        {
+            Measured.Add(track);
+            return _length(track);
+        }
+    }
+
+    private static MusicDirector New(params string[] missing) => New(out _, missing);
+
+    private static MusicDirector New(out Tracks tracks, params string[] missing) =>
+        new(tracks = new Tracks(t => Known.TryGetValue(t, out long n) && !missing.Contains(t) ? n : null));
 
     private static string[] Cues(MusicDirector d) => d.Take().Select(c => c.ToString()).ToArray();
 
@@ -478,7 +500,7 @@ public class MusicDirectorTests
     public void ASlideShowsMusicIsUqmsFromItsCalls(string name)
     {
         var scenario = Scenario(Presentation, name);
-        var d = new MusicDirector(_ => 10000);
+        var d = new MusicDirector(new Tracks(_ => 10000));
         d.Show(0, new MusicScene(MusicPlace.Slides));
         long last = 0;
         foreach (var c in scenario.GetProperty("calls").EnumerateArray())
@@ -551,6 +573,196 @@ public class MusicDirectorTests
         }, Cues(d));
     }
 
+    // ------------------------------------------------------------ review round 1
+
+    [Fact]
+    public void ATalksSongStartsAsItsLinesDoNotDuringItsIntro()
+    {
+        var d = New();
+        d.Speech = true;
+        var talk = new MusicScene(MusicPlace.Comm, "zoqfot\u00011", Song: "music.zoq");
+        d.Show(0, talk);   // the intro's transition
+        d.Show(300, talk);
+        Assert.Null(d.Playing);
+        d.Show(500, talk with { Speaking = true, LinesStarted = true });
+        d.Show(1500, talk with { LinesStarted = true });
+        Assert.Equal(new[]
+        {
+            "500 Music play music.zoq looping", "500 Music volume 80",
+            "1500 Music fade to 160 over 840",
+        }, Cues(d));
+
+        // The lines' first pass, LinesStarted not said: Speaking alone starts it.
+        var e = New();
+        e.Show(0, talk);
+        e.Show(400, talk with { Speaking = true });
+        Assert.Equal(new[] { "400 Music play music.zoq looping", "400 Music volume 160" }, Cues(e));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ATalkFirstShownWithItsLinesOverRaisesItsSongAtOnceAndAtTheClosingLinesFadesItOut(bool closing)
+    {
+        var d = New();
+        d.Speech = true;
+        d.Show(0, new MusicScene(MusicPlace.Comm, "zoqfot\u00011", Song: "music.zoq", LinesStarted: true, Closing: closing));
+        var expected = new List<string> { "0 Music play music.zoq looping", "0 Music volume 80", "0 Music fade to 160 over 840" };
+        if (closing)
+            expected.Add("0 Music fade to 0 over 2520");
+        Assert.Equal(expected, Cues(d));
+    }
+
+    [Fact]
+    public void OnlyTheTimedTracksLengthsAreAskedFor()
+    {
+        var d = New(out var tracks);
+        d.Show(0, Hyper);
+        d.Show(100, new MusicScene(MusicPlace.System, "5"));
+        d.Show(200, new MusicScene(MusicPlace.Orbit, "5:2:", PlanetType: 3));
+        d.Show(300, new MusicScene(MusicPlace.Starbase));
+        d.Show(400, new MusicScene(MusicPlace.Comm, "zoqfot\u00011", Song: "music.zoq", Speaking: true));
+        d.Show(500, new MusicScene(MusicPlace.Encounter, "7", Alert: true));
+        d.Show(5000, Battle(3));
+        d.Hear(5100, Ditty(3, "ship.vux.ditty"));
+        d.Show(9000, new MusicScene(MusicPlace.MainMenu));
+        d.Show(9100, new MusicScene(MusicPlace.Slides));
+        d.Slide(9100, "begin", "x.txt");
+        d.Slide(9100, "music", "song");
+        d.CreditsCall(9200, "music", "music.credits");
+        d.CreditsCall(9200, "playmusic");
+        Assert.Equal(new[] { "music.redalert", "ship.vux.ditty" }, tracks.Measured);
+    }
+
+    [Fact]
+    public void ABattleComeWhileAnEarlierOnesDittyPlaysOnStartsItsMusicWithItsOwnDitty()
+    {
+        var d = New();
+        d.Show(0, Battle(3));
+        d.Hear(1000, Ditty(3, "ship.vux.ditty"));
+        d.Hear(1100, Over(3));
+        d.Show(1200, Battle(4));   // its music waits for battle 3's ditty
+        d.Hear(2000, Ditty(4, "ship.spathi.ditty"));
+        d.Advance(60000);
+        Assert.Equal(new[]
+        {
+            "0 Music play music.battle looping",
+            "1000 Ditty play ship.vux.ditty", "1000 Music volume 80",
+            "1100 Music stop", "1100 Music volume 160",
+            "2000 Ditty play ship.spathi.ditty", "2000 Music play music.battle looping", "2000 Music volume 80",
+            "4000 Music fade to 160 over 840",
+        }, Cues(d));
+        Assert.Equal("music.battle", d.Playing);
+
+        // Battle 3's ditty ending with battle 4's music waiting starts it, as before.
+        var e = New();
+        e.Show(0, Battle(3));
+        e.Hear(1000, Ditty(3, "ship.vux.ditty"));
+        e.Hear(1100, Over(3));
+        e.Show(1200, Battle(4));
+        e.Advance(5000);
+        Assert.Equal("4000 Music play music.battle looping", Cues(e)[^1]);
+    }
+
+    [Fact]
+    public void ADittyPlayedOnEndingUnderTheSaveScreensFadeLetsTheScreensMusicStartAsItCloses()
+    {
+        var d = New();
+        d.Show(0, Battle(3));
+        d.Hear(1000, Ditty(3, "ship.vux.ditty"));
+        d.Hear(1100, Over(3));
+        d.Show(1200, Hyper);
+        d.Show(3900, Hyper with { SaveScreen = true });
+        d.Advance(4050);   // the ditty over, the fade not done
+        d.Show(4100, Hyper);
+        Assert.Equal(new[]
+        {
+            "0 Music play music.battle looping",
+            "1000 Ditty play ship.vux.ditty", "1000 Music volume 80",
+            "1100 Music stop", "1100 Music volume 160",
+            "3900 Ditty fade to 0 over 420",
+            "4100 Ditty volume 160",
+            "4100 Music play music.hyperspace looping",
+        }, Cues(d));
+    }
+
+    [Fact]
+    public void TheScreenChangingUnderTheSaveScreenStartsItsMusicAsItCloses()
+    {
+        var d = New();
+        d.Show(0, Hyper);
+        d.Show(1000, Hyper with { SaveScreen = true });
+        d.Show(2000, new MusicScene(MusicPlace.System, "5", SaveScreen: true));
+        d.Show(3000, new MusicScene(MusicPlace.System, "5"));
+        Assert.Equal(new[]
+        {
+            "0 Music play music.hyperspace looping",
+            "1000 Music fade to 0 over 420",
+            "1421 Music pause", "1421 Music volume 160",
+            "2000 Music stop",
+            "3000 Music play music.space looping",
+        }, Cues(d));
+    }
+
+    [Fact]
+    public void ASecondMusicCommandInAShowStopsItsFirstTrack()
+    {
+        var d = New();
+        d.Show(0, new MusicScene(MusicPlace.Slides));
+        d.Slide(0, "begin", "x.txt");
+        d.Slide(100, "music", "song");
+        d.Slide(200, "music", "music.zoq");
+        Assert.Equal(new[] { "100 Music play song", "200 Music stop", "200 Music play music.zoq" }, Cues(d));
+    }
+
+    [Fact]
+    public void TheMainMenusLoadScreenFadesAndPausesItsMusicResumingItIfCancelled()
+    {
+        Assert.Equal(new MusicScene(MusicPlace.MainMenu, SaveScreen: true), MainMenu.MusicSceneOf(MainMenuPhase.Load));
+        var d = New();
+        d.Show(0, MainMenu.MusicSceneOf(MainMenuPhase.Menu));
+        d.Show(1000, MainMenu.MusicSceneOf(MainMenuPhase.Load));
+        d.Show(2000, MainMenu.MusicSceneOf(MainMenuPhase.Load));
+        d.Show(3000, MainMenu.MusicSceneOf(MainMenuPhase.Menu));
+        d.Show(4000, MainMenu.MusicSceneOf(MainMenuPhase.Load));
+        d.Show(5000, MainMenu.MusicSceneOf(MainMenuPhase.Leaving));   // a save chosen
+        Assert.Equal(new[]
+        {
+            "0 Music play music.mainmenu looping",
+            "1000 Music fade to 0 over 420",
+            "1421 Music pause", "1421 Music volume 160",
+            "3000 Music resume",
+            "4000 Music fade to 0 over 420",
+            "4421 Music pause", "4421 Music volume 160",
+            "5000 Music stop",
+        }, Cues(d));
+    }
+
+    [Fact]
+    public void ARedAlertOrADittyThatNeverEndsIsCutAtTenSeconds()
+    {
+        var d = new MusicDirector(new Tracks(t => t is "music.redalert" or "ship.vux.ditty" ? MusicLengths.Endless
+            : Known.TryGetValue(t, out long n) ? n : null));
+        d.Show(0, new MusicScene(MusicPlace.Encounter, "7", Alert: true));
+        Assert.True(d.HoldsEncounter(8399));
+        Assert.False(d.HoldsEncounter(8400));
+        d.Show(9000, Battle(3));
+        d.Hear(10000, Ditty(3, "ship.vux.ditty"));
+        d.Hear(10100, Over(3));
+        d.Show(10200, Hyper);
+        d.Advance(30000);
+        Assert.Equal(new[]
+        {
+            "0 Music play music.redalert",
+            "8400 Music stop",
+            "9000 Music play music.battle looping",
+            "10000 Ditty play ship.vux.ditty", "10000 Music volume 80",
+            "10100 Music stop", "10100 Music volume 160",
+            "18400 Ditty stop",
+            "18400 Music play music.hyperspace looping",
+        }, Cues(d));
+    }
+
     // ------------------------------------------------------------ the session's scenes
 
     private static readonly SystemCatalog Systems = SystemCatalog.Load(Path.Combine(AppContext.BaseDirectory, "data"));
@@ -586,6 +798,66 @@ public class MusicDirectorTests
         Assert.NotEqual(MusicDirector.OrbitTrack(luna.PlanetType), MusicDirector.OrbitTrack(mars.PlanetType));
         Assert.Equal(mars, SceneAt(Ship(Activity.Planetside) with { SystemStar = Sol, OrbitPlanet = 3 }));
     }
+
+    private static PlayerSession SessionAt(ShipSnapshot ship, IReadOnlyList<BattleSnapshot>? battles = null)
+    {
+        var s = new PlayerSession(Systems, null, ship.Id, 32);
+        s.Observe(new WorldSnapshot(++_frame, 2155, 2, 17, new[] { ship }) { Battles = battles });
+        return s;
+    }
+
+    private static readonly EnemyFleetShip[] Spathi = { new("spathi", 30) };
+
+    [Fact]
+    public void TheSessionsMeetingsTalksBattlesStarbaseAndEndsAreTheMusicsPlaces()
+    {
+        // The encounter screen: its red alert due only at its choice.
+        var meeting = SessionAt(Ship(Activity.Talk));
+        meeting.ShowMeeting(new MeetingView(4, MeetingStep.Encounter, "SPATHI_SHIP", Spathi));
+        Assert.Equal(new MusicScene(MusicPlace.Encounter, "4", Alert: true), meeting.MusicScene());
+        meeting.ShowMeeting(new MeetingView(4, MeetingStep.Talk, "SPATHI_SHIP", Spathi));
+        Assert.Equal(new MusicScene(MusicPlace.Encounter, "4"), meeting.MusicScene());
+
+        // The talk: its song, script and meeting; speaking and its intro as the presentation says; its closing lines.
+        meeting.ShowTalk(new TalkView(VisitStep.Meeting, "spathi", new[] { "Hello" }, new[] { "What?" }, Replier: "h", Song: "comm.spathi.music"));
+        Assert.Equal(new MusicScene(MusicPlace.Comm, "spathi\u00014", Song: "comm.spathi.music", Speaking: true, LinesStarted: true),
+            meeting.MusicScene(speaking: true, linesStarted: true));
+        meeting.ShowMeeting(new MeetingView(4, MeetingStep.Closing, "SPATHI_SHIP", Spathi));
+        meeting.ShowTalk(new TalkView(VisitStep.Meeting, "spathi", new[] { "Bye" }, Array.Empty<string>(), Replier: "h", Song: "comm.spathi.music"));
+        Assert.Equal(new MusicScene(MusicPlace.Comm, "spathi\u00014", Song: "comm.spathi.music", Closing: true), meeting.MusicScene());
+
+        // The battle the player is in.
+        var status = new BattleShipStatus("spathi", 30, 30, 10, 10);
+        var battle = new BattleSnapshot(9, 100, 100, status, 0, 0, new[] { new BattleFighterSnapshot("h", status, 0, 0) },
+            Array.Empty<BattleElementSnapshot>());
+        Assert.Equal(new MusicScene(MusicPlace.Battle, "9"), SessionAt(Ship(Activity.Battle), new[] { battle }).MusicScene());
+
+        // The starbase's menu and its two screens.
+        var starbase = SessionAt(Ship(Activity.Starbase) with { SystemStar = Sol, InnerPlanet = 2 });
+        var menu = new StarbaseView(StarbaseScreen.Menu, StarbaseMenu.OutfitStarship, OutfitMenu.SaveLoad, 0, false, 0,
+            YardMode.Menu, ShipyardMenu.Flagship, "", 0);
+        foreach (var (screen, place) in new[]
+        {
+            (StarbaseScreen.Menu, MusicPlace.Starbase), (StarbaseScreen.Outfit, MusicPlace.Outfit), (StarbaseScreen.Shipyard, MusicPlace.Shipyard),
+        })
+        {
+            starbase.ShowStarbase(menu with { Screen = screen });
+            Assert.Equal(new MusicScene(place), starbase.MusicScene());
+        }
+
+        // The intro's slides; the game won's slides, then its credits; the game lost, silent.
+        var intro = SessionAt(Ship(Activity.Hyperspace));
+        intro.PlayIntro();
+        Assert.Equal(new MusicScene(MusicPlace.Slides), intro.MusicScene());
+        var won = SessionAt(Ship(Activity.Hyperspace));
+        won.ShowBattleNotice(new BattleNotice(BattleNoticeKind.Victory));
+        Assert.Equal(new MusicScene(MusicPlace.Slides), won.MusicScene());
+        Assert.Equal(new MusicScene(MusicPlace.Credits), won.MusicScene(credits: true));
+        var lost = SessionAt(Ship(Activity.Hyperspace));
+        lost.ShowBattleNotice(new BattleNotice(BattleNoticeKind.GameOver));
+        Assert.Equal(MusicScene.Silence, lost.MusicScene());
+        Assert.Equal(MusicScene.Silence, lost.MusicScene(credits: true));
+    }
 }
 
 /// <summary>The music's lengths from the content (stage 6c item 5): the client's own, as UQM's decoders play them.</summary>
@@ -605,7 +877,15 @@ public class MusicLengthsContentTests
             Assert.Equal(Ticks(modules.GetProperty("base/ui/redalert.mod").GetProperty("eof").GetInt64()), lengths.Ticks("music.redalert"));
             Assert.Equal(3648, lengths.Ticks("music.redalert"));
             Assert.Equal(Ticks(modules.GetProperty("base/ships/vux/intruder.mod").GetProperty("eof").GetInt64()), lengths.Ticks("ship.vux.ditty"));
+            // Whether it's there asks nothing of the file; a length is measured once a file (the orbit's five are one).
+            int measured = lengths.Measured;
+            Assert.True(lengths.Has("music.orbit1") && lengths.Has("base/cutscene/intro/introx.mod"));
+            Assert.False(lengths.Has("music.mainmenu") || lengths.Has("base/cutscene/intro/none.mod") || lengths.Has("base/ui/credits.txt"));
+            Assert.Equal(measured, lengths.Measured);
             Assert.Equal(MusicLengths.Endless, lengths.Ticks("music.orbit1"));
+            Assert.Equal(MusicLengths.Endless, lengths.Ticks("music.orbit3"));
+            Assert.Equal(MusicLengths.Endless, lengths.Ticks("base/nav/orbit.mod"));
+            Assert.Equal(measured + 1, lengths.Measured);
             Assert.Equal(MusicLengths.Endless, lengths.Ticks("base/cutscene/intro/introx.mod"));   // a slide show's file
             Assert.Equal(Ticks(modules.GetProperty("base/cutscene/ending/victory1.mod").GetProperty("eof").GetInt64()),
                 lengths.Ticks("base/cutscene/ending/victory1.mod"));

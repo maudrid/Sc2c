@@ -131,7 +131,11 @@ public enum MusicPlace : byte
 /// talk's <see cref="Song"/>, whether its lines are playing
 /// (<see cref="Speaking"/>: the lines played or played again, or in the
 /// closing lines' last replay the summary open, PlayerSession.FollowClosing's
-/// busy) and whether it's at its closing lines (<see cref="Closing"/>:
+/// busy), whether its intro is over (<see cref="LinesStarted"/>: the
+/// communication screen's opening transition done, its lines started, or
+/// over already as the talk is first shown; the song starts then, or as
+/// the lines first play, AlienTalkSegue's first pass) and whether it's at
+/// its closing lines (<see cref="Closing"/>:
 /// no reply to choose, the talk ending once the last replay's time runs
 /// out); whether a meeting's encounter screen is at its choice
 /// (<see cref="Alert"/>: its red alert due); and whether the host's save
@@ -139,7 +143,7 @@ public enum MusicPlace : byte
 /// <see cref="PlayerSession.MusicScene"/> and <see cref="MainMenu.MusicScene"/>.
 /// </summary>
 public sealed record MusicScene(MusicPlace Place, string Key = "", int PlanetType = 0, string? Song = null,
-    bool Speaking = false, bool Closing = false, bool Alert = false, bool SaveScreen = false)
+    bool Speaking = false, bool Closing = false, bool Alert = false, bool SaveScreen = false, bool LinesStarted = false)
 {
     /// <summary>No music of the screen's own.</summary>
     public static readonly MusicScene Silence = new(MusicPlace.Silent);
@@ -216,10 +220,18 @@ public sealed class MusicDirector
         BattleMusic = "music.battle", RedAlertMusic = "music.redalert", StarbaseMusic = "music.starbase",
         OutfitMusic = "music.outfit", ShipyardMusic = "music.shipyard", MainMenuMusic = "music.mainmenu";
 
+    /// <summary>
+    /// The longest the red alert holds the encounter screen and a ditty
+    /// plays (10 s, twice UQM's longest: the red alert 4.3 s, the ditties
+    /// 2 to 5.5 s): a modded track that runs longer, or never ends, is cut
+    /// there, rather than holding the screen or the next screen's music for good.
+    /// </summary>
+    public const int MostTimedTicks = OneSecond * 10;
+
     /// <summary>NUM_ORBIT_THEMES.</summary>
     public const int OrbitThemes = 5;
 
-    private readonly Func<string, long?> _lengths;
+    private readonly IMusicTracks _tracks;
     private readonly List<MusicCue> _cues = new();
     private readonly List<(long Time, int Seq, Action Run)> _timers = new();
     private int _timerSeq;
@@ -241,7 +253,7 @@ public sealed class MusicDirector
     // music lowered under it; the timer that ends it (a newer one makes it stale).
     private string? _ditty;
     private long _dittyEnd, _dittyLeft;
-    private bool _dittyCarried, _lowered;
+    private bool _dittyCarried, _lowered, _dittyLong;
     private int _dittyToken;
 
     // The battle whose end was heard (its music stopped though the screen may still show it).
@@ -253,7 +265,7 @@ public sealed class MusicDirector
     private int _alertToken;
 
     // The save screen: open, its pause's timer, the ditty held by it.
-    private bool _saveOpen, _dittyHeld;
+    private bool _saveOpen, _dittyHeld, _dittyFaded;
     private int _saveToken;
 
     // A talk's closing lines: the last replay's first fade done (the next is 2 s).
@@ -266,12 +278,12 @@ public sealed class MusicDirector
     private bool _lastReplay, _replaying;
 
     /// <summary>
-    /// A director over the client's content: <paramref name="lengths"/>
-    /// gives a track's length in ticks (<see cref="MusicLengths.Ticks"/>),
-    /// null for a track the content hasn't got (UQM's LoadMusic giving none:
-    /// nothing plays), <see cref="MusicLengths.Endless"/> for one that never ends.
+    /// A director over the client's content (<see cref="MusicLengths"/>):
+    /// a track it hasn't got (UQM's LoadMusic giving none) plays nothing;
+    /// only the timed tracks' lengths are asked for (the red alert's and the
+    /// ditties'), the looping ones' never.
     /// </summary>
-    public MusicDirector(Func<string, long?> lengths) => _lengths = lengths;
+    public MusicDirector(IMusicTracks tracks) => _tracks = tracks;
 
     /// <summary>
     /// Whether speech is on (UQM's usingSpeech, the voice add-on loaded):
@@ -353,6 +365,9 @@ public sealed class MusicDirector
             _identity = identity;
             Enter(scene);
         }
+        else if (scene.Place == MusicPlace.Comm && _track is null && !_pending && TrackOf(scene) is not null && TrackOf(old) is null)
+            // The talk's intro over: AlienTalkSegue's first pass plays its song.
+            StartScreenMusic();
         else if (scene.Place == MusicPlace.Comm)
             TalkChanged(old, scene);
         else if (scene.Place == MusicPlace.MainMenuFading && old.Place == MusicPlace.MainMenu)
@@ -454,7 +469,7 @@ public sealed class MusicDirector
         switch (name)
         {
             case "music":
-                _creditsTrack = arg is not null && _lengths(arg) is not null ? arg : null;
+                _creditsTrack = arg is not null && _tracks.Has(arg) ? arg : null;
                 break;
             case "outtake":
                 _outTakeSong = arg is null ? null : OutTakeSong?.Invoke(arg);
@@ -532,7 +547,7 @@ public sealed class MusicDirector
         MusicPlace.Starbase => StarbaseMusic,
         MusicPlace.Outfit => OutfitMusic,
         MusicPlace.Shipyard => ShipyardMusic,
-        MusicPlace.Comm => s.Song,
+        MusicPlace.Comm => s.Speaking || s.LinesStarted ? s.Song : null,
         MusicPlace.Battle => BattleMusic,
         _ => null,
     };
@@ -590,7 +605,7 @@ public sealed class MusicDirector
     // they're done).
     private void StartScreenMusic()
     {
-        if (TrackOf(_scene) is not { } track || _lengths(track) is null)
+        if (TrackOf(_scene) is not { } track || !_tracks.Has(track))
             return;
         if (_dittyCarried && _ditty is not null || _paused || _saveOpen)
         {
@@ -601,8 +616,10 @@ public sealed class MusicDirector
         Play(track, loop: true);
         if (_scene.Place == MusicPlace.Comm)
         {
-            // AlienTalkSegue's first time: SetMusicVolume (BACKGROUND_VOL) as the lines start; lines already over
-            // (or none) are TalkSegue returning at once: raised over a second, and at the closing lines faded out.
+            // AlienTalkSegue's first pass, after the intro's transition (CommIntroTransition): PlayMusic, then
+            // SetMusicVolume (BACKGROUND_VOL) as the lines start; a talk first shown with its lines already over
+            // (LinesStarted, not Speaking) is TalkSegue returning at once: raised over a second, and at the
+            // closing lines faded out.
             SetVolume(BackgroundVolume, literal: true);
             if (!_scene.Speaking)
             {
@@ -654,18 +671,17 @@ public sealed class MusicDirector
     // then StopMusic: silence. It cuts short a ditty played on.
     private void RedAlert()
     {
-        if (_lengths(RedAlertMusic) is not { } ticks)
+        if (_tracks.Ticks(RedAlertMusic) is not { } ticks)
             return;
         CutDitty();
         Play(RedAlertMusic, loop: false);
-        _holdUntil = ticks == MusicLengths.Endless ? long.MaxValue : _now + ticks;
+        _holdUntil = _now + Math.Min(ticks, MostTimedTicks);
         int token = ++_alertToken;
-        if (ticks != MusicLengths.Endless)
-            At(_holdUntil, () =>
-            {
-                if (token == _alertToken)
-                    StopMusic();
-            });
+        At(_holdUntil, () =>
+        {
+            if (token == _alertToken)
+                StopMusic();
+        });
     }
 
     // ------------------------------------------------------------ the ditty
@@ -675,36 +691,43 @@ public sealed class MusicDirector
     // after it. A ditty played over another takes its place (PlayMusic).
     private void PlayDitty(string ditty)
     {
-        if (_lengths(ditty) is not { } ticks)
+        if (_tracks.Ticks(ditty) is not { } ticks)
             return;
         Cue(MusicVoice.Ditty, MusicCueKind.Play, ditty);
         _ditty = ditty;
+        _dittyLong = ticks > MostTimedTicks;
         int token = ++_dittyToken;
         bool inBattle = _scene.Place == MusicPlace.Battle && _scene.Key != _endedBattle;
         _dittyCarried = !inBattle;
+        // A battle come while an earlier battle's ditty played on: its music was waiting for that one, which this
+        // one has replaced. It starts now, under this one.
+        if (inBattle && _pending && !_paused && !_saveOpen)
+            StartScreenMusic();
         if (inBattle && _track is not null && !_lowered)
         {
             // (Raising after an earlier one: down again at once.)
             _lowered = true;
             SetVolume(UnderDittyVolume);
         }
-        ScheduleDittyEnd(ticks == MusicLengths.Endless ? long.MaxValue : _now + ticks, token);
+        ScheduleDittyEnd(_now + Math.Min(ticks, MostTimedTicks), token);
     }
 
     private void ScheduleDittyEnd(long end, int token)
     {
         _dittyEnd = end;
-        if (end != long.MaxValue)
-            At(end, () =>
-            {
-                if (token == _dittyToken)
-                    DittyOver();
-            });
+        At(end, () =>
+        {
+            if (token == _dittyToken)
+                DittyOver();
+        });
     }
 
-    // The ditty ended by itself: the battle music raised again; one played on lets the screen's music start.
+    // The ditty ended by itself (or cut at MostTimedTicks): the battle music raised again; one played on lets the
+    // screen's music start.
     private void DittyOver()
     {
+        if (_dittyLong)
+            Cue(MusicVoice.Ditty, MusicCueKind.Stop);
         _ditty = null;
         if (_lowered)
         {
@@ -750,7 +773,10 @@ public sealed class MusicDirector
         if (_track is not null)
             Fade(0, SaveFadeTicks);
         if (_ditty is not null)
+        {
             Cue(MusicVoice.Ditty, MusicCueKind.Fade, volume: 0, ticks: SaveFadeTicks);
+            _dittyFaded = true;
+        }
         At(_now + SaveFadeTicks + 1, () =>
         {
             if (token != _saveToken || !_saveOpen)
@@ -764,11 +790,14 @@ public sealed class MusicDirector
             if (_ditty is not null)
             {
                 Cue(MusicVoice.Ditty, MusicCueKind.Pause);
-                Cue(MusicVoice.Ditty, MusicCueKind.Volume, volume: NormalVolume);
-                _dittyLeft = _dittyEnd == long.MaxValue ? MusicLengths.Endless : Math.Max(0, _dittyEnd - _now);
+                _dittyLeft = Math.Max(0, _dittyEnd - _now);
                 _dittyToken++;
                 _dittyHeld = true;
             }
+            // The ditty voice's volume back (one that ended under the fade too), for the next.
+            if (_dittyFaded)
+                Cue(MusicVoice.Ditty, MusicCueKind.Volume, volume: NormalVolume);
+            _dittyFaded = false;
         });
     }
 
@@ -784,7 +813,7 @@ public sealed class MusicDirector
             if (_dittyHeld && _ditty is not null)
             {
                 Cue(MusicVoice.Ditty, MusicCueKind.Resume);
-                ScheduleDittyEnd(_dittyLeft == MusicLengths.Endless ? long.MaxValue : _now + _dittyLeft, _dittyToken);
+                ScheduleDittyEnd(_now + _dittyLeft, _dittyToken);
             }
             _dittyHeld = false;
         }
@@ -793,9 +822,10 @@ public sealed class MusicDirector
             // Closed before its fade was done: the volumes back.
             if (_track is not null)
                 SetVolume(NormalVolume);
-            if (_ditty is not null)
+            if (_dittyFaded)
                 Cue(MusicVoice.Ditty, MusicCueKind.Volume, volume: NormalVolume);
         }
+        _dittyFaded = false;
         if (_pending && !(_dittyCarried && _ditty is not null))
             StartScreenMusic();
     }
@@ -805,7 +835,7 @@ public sealed class MusicDirector
     // PlayMusic: the track from the top in place of the voice's; nothing if the content hasn't got it.
     private bool Play(string track, bool loop)
     {
-        if (_lengths(track) is null)
+        if (!_tracks.Has(track))
             return false;
         Cue(MusicVoice.Music, MusicCueKind.Play, track, loop);
         _track = track;
