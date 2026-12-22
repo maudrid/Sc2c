@@ -95,6 +95,14 @@ public sealed class MeleeScreenTests
             script.Next(Melee);
         }
 
+        public void Kill(int side)
+        {
+            var ship = Melee.Battle!.Sides[side].Flying!.Ship;
+            ship.RaceDesc!.CrewLevel = 0;
+            ship.Ship!.LifeSpan = 0;
+            ship.Ship.StateFlags |= ElementFlags.NonSolid;
+        }
+
         public byte[] Now => Screen.Raster.Rgba.ToArray();
     }
 
@@ -242,6 +250,60 @@ public sealed class MeleeScreenTests
         Assert.Equal(0, Differ(opened, it.Now, Whole, panel));
     });
 
+    /// <summary>The pause's picture gone from a screen nothing's drawn over again (a pick's), and before the battle's next frame, not over it.</summary>
+    [ContentFact]
+    public void ThePausesPictureIsTakenAwayBeforeAnythingIsDrawnAgain() => TestContent.With(p =>
+    {
+        var paused = new Shown(p);
+        var straight = new Shown(p);
+        var image = paused.Image(MeleeScreen.PauseSheet, 0);
+        var box = new URect((320 - image.Width) / 2, (240 - image.Height) / 2, image.Width, image.Height);
+        paused.Play("select,until:pick,none:5");
+        var pick = paused.Now;
+        Assert.True(paused.Melee.TogglePause());
+        paused.Play("none:3");
+        Assert.True(Differ(pick, paused.Now, box) > 500);
+        paused.Melee.TogglePause();
+        paused.Play("none:3");
+        Assert.Equal(0, Differ(pick, paused.Now, box));
+
+        // The ship left alone in the middle, its trail going out under the picture.
+        paused.Play("fire,until:battle");
+        straight.Play("select,until:pick,none:5,fire,until:battle");
+        var fighting = new[] { paused, straight };
+        foreach (var it in fighting)
+        {
+            it.Until(() => it.Melee.BattleSoFar.Frames >= 20);
+            it.Kill(Top);
+            it.Melee.Input.BattleKeyDown(0, BattleInput.Thrust);
+            it.Until(() => it.Melee.BattleSoFar.Frames >= 45);
+            it.Melee.Input.BattleKeyUp(0, BattleInput.Thrust);
+        }
+        int differed = 0;
+        for (int frame = 46; frame < 60; ++frame)
+        {
+            foreach (var it in fighting)
+                it.Until(() => it.Melee.BattleSoFar.Frames >= frame);
+            Assert.Equal(paused.Melee.BattleSoFar, straight.Melee.BattleSoFar);
+            Assert.Equal(0, Differ(paused.Now, straight.Now, Whole));
+            var before = paused.Now;
+            Assert.True(paused.Melee.TogglePause());
+            paused.Screen.FollowPause();
+            paused.Melee.TogglePause();
+            foreach (var it in fighting)
+                for (int turns = 0, now = it.Melee.BattleSoFar.Frames; it.Melee.BattleSoFar.Frames == now; ++turns)
+                {
+                    Assert.True(turns < 100);
+                    it.Melee.Advance(1);   // no frame of the screen's between
+                }
+            differed += Differ(before, straight.Now, box) > 0 ? 1 : 0;
+            Assert.Equal(0, Differ(paused.Now, straight.Now, Whole));
+            paused.Screen.FollowPause();
+            Assert.Equal(0, Differ(paused.Now, straight.Now, Whole));
+        }
+        Assert.True(differed > 3, $"{differed} frames changed what's under the picture");
+    });
+
     /// <summary>A side's next ship has its panel in the slot, and the game over both boxes over the battle's last picture.</summary>
     [ContentFact]
     public void TheNextShipsPanelAndTheGameOver() => TestContent.With(p =>
@@ -249,21 +311,14 @@ public sealed class MeleeScreenTests
         var it = new Shown(p);
         it.Play("select,until:pick,fire,until:battle,none:40");
         var slot = new URect(256 + 10, 0, 40, BattleStatus.ShipInfoHeight - 12);   // the race's name and its picture, between the gauges
-        void Kill(int side)
-        {
-            var ship = it.Melee.Battle!.Sides[side].Flying!.Ship;
-            ship.RaceDesc!.CrewLevel = 0;
-            ship.Ship!.LifeSpan = 0;
-            ship.Ship.StateFlags |= ElementFlags.NonSolid;
-        }
         var first = it.Now;
-        Kill(Top);
+        it.Kill(Top);
         it.Until(() => it.Melee.Pick!.State == MeleePickState.Pick);
         Assert.Equal(0, Differ(first, it.Now, slot));   // the last's stays till the next comes
         it.Play("until:battle,none:30");
         Assert.True(Differ(first, it.Now, slot) > 300);
         var playing = it.Now;
-        Kill(Top);
+        it.Kill(Top);
         it.Until(() => it.Melee.Pick!.State == MeleePickState.Over);
         it.Play("none:2");
         foreach (int side in new[] { Top, Bottom })

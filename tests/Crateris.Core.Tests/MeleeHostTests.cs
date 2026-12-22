@@ -882,8 +882,14 @@ public sealed class MeleeHostTests
         // The battle out, the setup screen in.
         Play(m, "f10,none:3,menuleft,select");
         Until(m, () => m.Phase == MeleePhase.FromBattle, 5);
+        last = 0;
         Assert.InRange(m.Black, 0, 0.2);
-        Until(m, () => m.Phase == MeleePhase.Setup);
+        Until(m, () =>
+        {
+            last = m.Phase == MeleePhase.FromBattle ? m.Black : last;
+            return m.Phase == MeleePhase.Setup;
+        });
+        Assert.InRange(last, 0.9, 1);
         Assert.InRange(m.Black, 0.9, 1);
         Run(m, 12);
         Black(0);
@@ -922,7 +928,7 @@ public sealed class MeleeHostTests
         Until(m, () => m.Battle!.Picking.Count == 0);   // the computer's too, half a second on
         Run(m, 40);
         Assert.Equal((MeleePhase.Battle, 0), (m.Phase, m.BattleSoFar.Frames));
-        Assert.NotEmpty(asked);
+        Assert.InRange(asked.Count, 40 * Frame / MeleeHost.SoundSleep - 1, 53 * Frame / MeleeHost.SoundSleep);   // the pick's half second in it
         Assert.All(asked, Assert.False);
         Assert.False(m.Fighting);
         // A key that came up meanwhile isn't the first frame's.

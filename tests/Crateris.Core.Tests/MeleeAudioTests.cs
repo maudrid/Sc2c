@@ -153,7 +153,12 @@ public sealed class MeleeAudioTests
             followed.Add(id);
             return (-40, 5);
         };
-        Play("select,until:pick,fire,until:battle,none:60,fire:30");
+        Play("select,until:pick,fire,until:battle");
+        // A battle's sounds play on their own channels, not the menus'.
+        Until(() => _audio.Log.PlacedEffects > 0, MeleeScript.Parse("none:60,fire:30"));
+        Assert.True(_sound.Playing(all: true));
+        Assert.False(_sound.Playing(all: false));
+        Play("none:60,fire:30");
         Assert.NotEmpty(asked);
         Assert.All(asked, c => Assert.Equal((SoundCueKind.Sound, 1), (c.Kind, c.Battle)));
         Assert.True(_audio.Log.PlacedEffects > 0);
