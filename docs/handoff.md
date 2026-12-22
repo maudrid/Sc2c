@@ -83,4 +83,4 @@ None.
   - tests: `python3 tools/run_tests.py` (`--changed` while working; `--map` to remake `tests/topic-map.json`)
   - build: `dotnet build game/Crateris.Game.csproj`
   - data checks: `UQM_SC2=$(realpath ../uqm-0.8.0/sc2) python3 tools/extract/test_data.py`
-  - network: `python3 tools/test_network.py`
+  - network: `python3 tools/test_network.py` (about a minute and a half, its scenarios side by side; `--list` names them, `--only NAME[,NAME]` runs some alone, `--jobs N` sets how many Godot processes run at once)

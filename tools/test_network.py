@@ -13,11 +13,18 @@
     godot --headless --import --path game
     python3 tools/test_network.py
 
+It's made of scenarios, each a host with its guests (or a program at its
+main menu) with ports, saves, settings and user folders of its own, run
+side by side, the longest first: --list names them, --only NAME[,NAME]
+runs some alone, --jobs N sets how many Godot processes run at once.
+Most of a run is waiting on games at 24 frames a second, so more at once
+cost memory (120 MB each on average) rather than time.
+
 Needs the UQM 0.8.0 content: CRATERIS_CONTENT, or the game's own
 downloaded copy. Every process is given it with --content; one more
 checks a host without it stops and says so.
 
-Timeline (24 frames a second):
+The rejoin scenario's timeline (24 frames a second):
   0 s   host starts, thrusting north
   1 s   guest A joins (first time), turns and thrusts, quits at ~4 s
   2 s   guest B joins and coasts
@@ -29,13 +36,13 @@ Checks: A is Joined then Rejoined and comes back where it left; B is
 Joined; both saw the undocking scene; everyone sees everyone; the save
 holds all three players. The restart loads a copy of the save without
 its hyperspace encounters (a probe rolled meanwhile would meet a player
-and move it). Before all that, a --join to an address that doesn't
-resolve ends a second after saying so.
+and move it). On its own, a --join to an address that doesn't resolve
+ends a second after saying so.
 
-Then a host quits while a guest is still undocking: the guest says the
+A host quits while a guest is still undocking: the guest says the
 host closed the game and does nothing more.
 
-Then (stage 2) a host starts in orbit round Earth's Moon, guest C joins
+In another (stage 2) a host starts in orbit round Earth's Moon, guest C joins
 and undocks in Earth's inner system, the host does an auto scan from the
 orbit menu (finding the Moon's nodes) and leaves orbit with the menu's
 Navigate, and both are in the Sol system, also in the save.
@@ -130,7 +137,9 @@ sound off by default); the host and G the commander's talk's song; the
 game menu's encounter host the red alert once, the encounter screen held
 while it plays; and a host and guest D, both burnt down by the Ilwrath,
 the battle music, each death's ditty over it lowered, and every effect
-and the music stopped at the battle's end.
+and the music stopped at the battle's end. A load in the session silences
+the old game's sound on the host and guest A, and a game's end does before
+the next game in the same process.
 
 Setup (stage 6a item 7): every run reads and writes a settings file of its
 own (--settings), never the player's. A start at the menu opens Setup,
@@ -159,26 +168,35 @@ host, who sets it, K seeing it come back) and Escape closes it, back to
 flight.
 """
 
+import argparse
+import functools
 import json
 import os
+import queue
 import random
 import re
 import select
 import shutil
+import signal
+import socket
 import subprocess
 import sys
-import socket
 import tempfile
 import threading
 import time
+import traceback
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SETUP_PORT = "24713"
 GAME = os.path.join(REPO, "game")
-PORT = "24711"
-RELAY_PORT = "24712"
+FIRST_PORT = 24700        # each scenario's ports: ten from here on, by its place in SCENARIOS
 GODOT = os.environ.get("GODOT", "godot")
+USER_FOLDER = os.path.join("godot", "app_userdata", "Attack on Crateris")   # in XDG_DATA_HOME: Godot's user://
 PACKAGE = "uqm-0.8.0-content.uqm"
+INNER, ORBIT = 2, 3       # Activity values in the reports
+MOST_JOBS = 20            # Godot processes at once by default, with the memory for them
+PROCESS_MB = 150          # what one takes (measured 2026-12-22: 120 on average, 216 the most)
+SPARE_MB = 1500           # memory left to the rest of the machine
+STAGGER = 0.5             # seconds between two scenarios' starts: a Godot process's start is its heaviest part
 
 
 def find_content():
@@ -191,8 +209,7 @@ def find_content():
             sys.exit(f"CRATERIS_CONTENT names {path}, which doesn't exist")
         return path
     data = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
-    stored = os.path.join(data, "godot", "app_userdata", "Attack on Crateris",
-                          "content", PACKAGE)
+    stored = os.path.join(data, USER_FOLDER, "content", PACKAGE)
     if os.path.isfile(stored):
         return stored
     sys.exit("The network test needs the UQM 0.8.0 content: set CRATERIS_CONTENT to "
@@ -202,21 +219,68 @@ def find_content():
 CONTENT = None
 
 
+class Processes:
+    """Every Godot process started, by its scenario's folder, so none
+    outlives its scenario or the test."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.started = {}
+        self.stopping = False
+
+    def start(self, out, command, **options):
+        with self.lock:
+            if self.stopping:
+                raise RuntimeError("the test is stopping")
+            # A session of its own: a Ctrl-C reaches this script alone, which then kills it.
+            process = subprocess.Popen(command, start_new_session=True, **options)
+            self.started.setdefault(out, []).append(process)
+            return process
+
+    def kill(self, out=None):
+        """Kills what still runs of OUT's scenario; of every scenario, with no more to start, without one."""
+        with self.lock:
+            if out is None:
+                self.stopping = True
+            left = [p for folder, processes in self.started.items() if out in (None, folder)
+                    for p in processes if p.poll() is None]
+            for p in left:
+                p.kill()
+        for p in left:
+            p.wait()
+
+
+PROCESSES = Processes()
+
+
+def own_user_folder(out, name):
+    """The environment with a user:// folder (settings, logs) of NAME's own
+    in OUT, holding only the player's content folder, for the add-ons in it."""
+    home = os.path.join(out, "user-" + name)
+    os.makedirs(os.path.join(home, USER_FOLDER), exist_ok=True)
+    players = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), USER_FOLDER, "content")
+    link = os.path.join(home, USER_FOLDER, "content")
+    if os.path.isdir(players) and not os.path.lexists(link):
+        os.symlink(players, link)
+    return dict(os.environ, XDG_DATA_HOME=home)
+
+
 def start(out, name, *args, content=True, env=None, intro=False):
     """A headless game. Without INTRO it's given --skip-intro (the endgame
     plan's item 9), so a new game and a first join start at once, as the
     checks before the intro expect. Unless ARGS name one, its settings are
     a file of its own in OUT (--settings, stage 6a item 7: none there, the
-    defaults), never the player's own user://settings.json."""
-    log = open(os.path.join(out, name + ".log"), "w")
+    defaults), never the player's own user://settings.json; unless ENV
+    gives one, so is its user folder."""
     extra = ["--content", CONTENT] if content else []
     if not intro:
         extra.append("--skip-intro")
     if "--settings" not in args:
         extra += ["--settings", os.path.join(out, name + "-settings.json")]
-    return subprocess.Popen([GODOT, "--headless", "--path", GAME, "--", *args, *extra,
-                             "--report", os.path.join(out, name + ".json")],
-                            stdout=log, stderr=subprocess.STDOUT, env=env)
+    with open(os.path.join(out, name + ".log"), "w") as log:
+        return PROCESSES.start(out, [GODOT, "--headless", "--path", GAME, "--", *args, *extra,
+                                     "--report", os.path.join(out, name + ".json")],
+                               stdout=log, stderr=subprocess.STDOUT, env=env or own_user_folder(out, name))
 
 
 def wait_for_log(out, name, text, timeout=60, count=1):
@@ -290,17 +354,100 @@ class LossyRelay:
             s.close()
 
 
-def main():
-    global CONTENT
-    CONTENT = find_content()
-    out = tempfile.mkdtemp(prefix="crateris-net-")
-    failures = []
+def report_or_none(out, name):
+    try:
+        r = report(out, name)
+    except (OSError, ValueError):
+        return {}
+    return r if isinstance(r, dict) else {}
 
-    def check(cond, what):
-        print(("ok   " if cond else "FAIL ") + what)
-        if not cond:
-            failures.append(what)
 
+def index_in(lines, line):
+    """Where LINE is in LINES, or None."""
+    return lines.index(line) if line in lines else None
+
+
+def in_order(lines, *wanted):
+    """Whether every one of WANTED is in LINES, in that order."""
+    at = [index_in(lines, w) for w in wanted]
+    return None not in at and at == sorted(at)
+
+
+def place_in(lines, what):
+    """The ship's place in the first line starting with WHAT ("..., the ship at X:Y"), or None."""
+    line = next((l for l in lines if l.startswith(what)), None)
+    try:
+        place = tuple(int(n) for n in line.rsplit(" ", 1)[1].split(":")) if line else None
+    except (IndexError, ValueError):
+        return None
+    return place if place is not None and len(place) == 2 else None
+
+
+def silenced_between_songs(audio):
+    """Whether AUDIO's lines (a report's) have the effects stopped after a song's start and before a later one's:
+    an old game's sound over, then the new game's."""
+    lines = audio.get("lines") or []
+    songs = [i for i, l in enumerate(lines) if " Music play " in l]
+    return any(songs[0] < i < songs[-1] for i, l in enumerate(lines) if l.endswith(" effects stop")) if songs else False
+
+
+SCENARIOS = {}
+
+
+class Scenario:
+    """One part of the test, on its own: its ports, its folder (each run's
+    log, report, save and settings), its checks' lines, kept until it ends.
+    PROCS is the most Godot processes it has at once, SECONDS about how long
+    it takes (the longest start first), CALM for how many seconds from its
+    start no other scenario may start (such a one starts before the rest)."""
+
+    def __init__(self, name, procs, seconds, calm, run):
+        self.name, self.procs, self.seconds, self.calm, self.run = name, procs, seconds, calm, run
+        first = FIRST_PORT + 10 * len(SCENARIOS)
+        self.port, self.relay_port, self.setup_port = str(first + 1), str(first + 2), str(first + 3)
+        self.out = None
+        self.lines, self.passed, self.failures, self.took = [], 0, [], 0.0
+
+    def say(self, line):
+        self.lines.append(line)
+
+    def check(self, cond, what):
+        self.say(("ok   " if cond else "FAIL ") + what)
+        if cond:
+            self.passed += 1
+        else:
+            self.failures.append(what)
+
+    def play(self, folder):
+        """Runs it, its files in FOLDER's folder of its name. Whatever stops it is a failure of its own."""
+        began = time.time()
+        try:
+            self.out = os.path.join(folder, self.name)
+            os.makedirs(self.out)
+            self.run(self)
+        except Exception as e:
+            self.check(False, f"{self.name} stopped short: {type(e).__name__}: {e}")
+            self.say(traceback.format_exc().rstrip())
+        finally:
+            PROCESSES.kill(self.out)
+            self.took = time.time() - began
+
+
+def scenario(name, procs, seconds, calm=0):
+    """Makes the function it decorates, given its Scenario, one of SCENARIOS."""
+    def add(run):
+        SCENARIOS[name] = Scenario(name, procs, seconds, calm, run)
+        return run
+    return add
+
+
+# A --script that ends the intro (Esc, 5 s in), flies a little and quits the game (F10, Yes).
+QUIT_GAME = "none:120,cancel:2,none:48,f10:2,menuleft:2,select:2"
+
+
+@scenario("no-content", procs=1, seconds=1)
+def scenario_no_content(t):
+    out, PORT, check = t.out, t.port, t.check
     # Without the content, a headless host stops at once and says how to
     # give it one (content stage, decision 4).
     bare = dict(os.environ, XDG_DATA_HOME=os.path.join(out, "no-content"))
@@ -313,6 +460,10 @@ def main():
     check(nocontent.returncode == 3 and "--content PATH" in said,
           "a host without the content stops and says how to give it")
 
+
+@scenario("bad-load", procs=1, seconds=3)
+def scenario_bad_load(t):
+    out, PORT, check = t.out, t.port, t.check
     # A --load file that's missing or won't load (another version's save, a
     # damaged one): a headless host says why and quits (5), saving nothing
     # (audit findings F03 and F09).
@@ -332,6 +483,10 @@ def main():
         check(run.returncode == 5 and "can't be loaded" in said and not os.path.exists(kept),
               f"{what} given to --load: the host quits saying why, saving nothing")
 
+
+@scenario("no-address", procs=1, seconds=2)
+def scenario_no_address(t):
+    out, check = t.out, t.check
     # A --join whose client can't be made (an address that doesn't resolve)
     # ends the game a second (24 frames) after saying so, not five (120):
     # only a host's refusal waits to be let go (endgame item 9's review
@@ -354,6 +509,10 @@ def main():
           f"a --join to an address that doesn't resolve says so and ends a second later "
           f"(frames {failed} to {over})")
 
+
+@scenario("rejoin", procs=3, seconds=17)
+def scenario_rejoin(t):
+    out, PORT, check = t.out, t.port, t.check
     save = os.path.join(out, "save.json")
     host = start(out, "host", "--host", "--no-upnp", "--port", PORT,
                  "--name", "Host", "--id", "host", "--save", save,
@@ -442,11 +601,20 @@ def main():
         p for p in saved["players"] if p["id"] == "host")["flight"]["log_y"],
         "host's flagship is where the save left it")
 
+    # Snapshots are deltas from what each guest has (stage 2b, item 4).
+    for name, r in (("A", ra1), ("B", rb)):
+        n = r["snapshots"]
+        check(n["full"] >= 1 and n["deltas"] > 10 * n["full"] and n["bad"] == 0,
+              f"{name} got deltas after a full snapshot ({n['full']} full, {n['deltas']} deltas)")
+
+
+@scenario("orbit", procs=2, seconds=18)
+def scenario_orbit(t):
+    out, PORT, check = t.out, t.port, t.check
     # Stage 2: the host starts in orbit round Earth's Moon; guest C joins
     # and undocks in Earth's inner system; the host scans from the orbit
     # menu (Scan, Auto scan; 5.1 s for the three scans), closes the scan
     # menu, chooses Navigate to leave orbit, and both fly in the Sol system.
-    INNER, ORBIT = 2, 3    # Activity values in the reports
     save3 = os.path.join(out, "save3.json")
     host3 = start(out, "host3", "--host", "--no-upnp", "--port", PORT,
                   "--name", "Host", "--id", "host", "--save", save3,
@@ -491,6 +659,16 @@ def main():
                                          for p in saved3["players"]),
           "the save keeps both ships in the Sol system")
 
+    # Snapshots are deltas from what each guest has (stage 2b, item 4).
+    for name, r in (("C", rc),):
+        n = r["snapshots"]
+        check(n["full"] >= 1 and n["deltas"] > 10 * n["full"] and n["bad"] == 0,
+              f"{name} got deltas after a full snapshot ({n['full']} full, {n['deltas']} deltas)")
+
+
+@scenario("host-quits", procs=2, seconds=5)
+def scenario_host_quits(t):
+    out, PORT, check = t.out, t.port, t.check
     # The host quits while guest D is still undocking: D says the host
     # closed the game, and doesn't go on to undock or send to the host.
     save4 = os.path.join(out, "save4.json")
@@ -514,12 +692,10 @@ def main():
                                      "The main menu, with no key to press (a testing run): the program ends"],
           "nothing happened on D after the host closed the game but its going back to the main menu")
 
-    # Snapshots are deltas from what each guest has (stage 2b, item 4).
-    for name, r in (("A", ra1), ("B", rb), ("C", rc)):
-        n = r["snapshots"]
-        check(n["full"] >= 1 and n["deltas"] > 10 * n["full"] and n["bad"] == 0,
-              f"{name} got deltas after a full snapshot ({n['full']} full, {n['deltas']} deltas)")
 
+@scenario("lossy", procs=2, seconds=16)
+def scenario_lossy(t):
+    out, PORT, RELAY_PORT, check, say = t.out, t.port, t.relay_port, t.check, t.say
     # Through a relay that loses a fifth of the packets each way, guest E
     # still joins, flies by its own input, and rebuilds the host's
     # snapshots from deltas.
@@ -535,7 +711,7 @@ def main():
     relay.close()
     re_ = report(out, "e")
     n = re_["snapshots"]
-    print(f"     relay: {relay.dropped} of {relay.dropped + relay.passed} datagrams lost; "
+    say(f"     relay: {relay.dropped} of {relay.dropped + relay.passed} datagrams lost; "
           f"E: {n['full']} full, {n['deltas']} deltas, {n['without_base']} without a base, {n['bad']} bad")
     check(relay.dropped > 50, "the relay lost packets")
     check(re_["welcome"] == "Joined", "E joined through the lossy relay")
@@ -548,6 +724,10 @@ def main():
     check(e_host is not None and e_host["UniverseY"] > 1450 + 20 and e_host["Facing"] != 0,
           "E saw the host fly north and turn")
 
+
+@scenario("landing", procs=2, seconds=22)
+def scenario_landing(t):
+    out, PORT, check = t.out, t.port, t.check
     # Stage 2b, item 9: the host and guest F both orbit Luna (F put there as
     # it joins); each opens the scan menu, chooses Dispatch lander and picks
     # the site in the middle of the map; both land on Luna's one surface and
@@ -592,6 +772,10 @@ def main():
     n = rf["snapshots"]
     check(n["bad"] == 0 and n["deltas"] > 10 * n["full"], f"F got deltas with its surface ({n['full']} full, {n['deltas']} deltas)")
 
+
+@scenario("talk", procs=2, seconds=20)
+def scenario_talk(t):
+    out, PORT, check = t.out, t.port, t.check
     # Stage 3a, item 6: the host starts in the commander's talk at Earth's
     # starbase, a story talk; guest G joins and watches it while the game
     # waits. The host replies once (Enter); G sees the next set of
@@ -622,6 +806,10 @@ def main():
         check(a.get("backend") == "log" and "comm.commander.music" in (a.get("music") or []),
               f"{name} played the commander's talk's song (logged: {a.get('music')})")
 
+
+@scenario("pause", procs=2, seconds=14)
+def scenario_pause(t):
+    out, PORT, check = t.out, t.port, t.check
     # Stage 4a, item 10: the host flies, then presses its pause key; guest
     # P joins and is shown the pause; the host's ship stays where it
     # stopped, in the host's last snapshot and in P's.
@@ -642,6 +830,10 @@ def main():
     check(p_host is not None and h_host is not None and (p_host["LogX"], p_host["LogY"]) == (h_host["LogX"], h_host["LogY"]),
           "the host's ship stayed where it stopped, for P as for the host")
 
+
+@scenario("battle", procs=2, seconds=13)
+def scenario_battle(t):
+    out, PORT, RELAY_PORT, check, say = t.out, t.port, t.relay_port, t.check, t.say
     # Stage 4a, item 11: the host starts in a battle by Earth; guest Q
     # joins through the lossy relay, into the battle (put by the marker as
     # it joins, --guests-in-battle), and fires and uses its special. Q is
@@ -661,7 +853,7 @@ def main():
     rq = report(out, "q")
     n = rq["snapshots"]
     per = n["bytes"] / max(1, n["full"] + n["deltas"])
-    print(f"     battle over the relay: {relay.dropped} of {relay.dropped + relay.passed} datagrams lost; "
+    say(f"     battle over the relay: {relay.dropped} of {relay.dropped + relay.passed} datagrams lost; "
           f"Q: {n['full']} full, {n['deltas']} deltas, {n['in_battle']} with its battle, {n['bytes']} bytes "
           f"({per:.0f} a snapshot)")
     check(rq["welcome"] == "Joined", "Q joined through the lossy relay")
@@ -676,7 +868,7 @@ def main():
     snd = rq.get("sounds") or {}
     cues = snd.get("cues") or {}
     played = cues.get("flushed", 0) + cues.get("at_once", 0)
-    print(f"     sounds: Q heard {played} ({cues.get('placed', 0)} placed, {cues.get('Stop', 0)} stops), "
+    say(f"     sounds: Q heard {played} ({cues.get('placed', 0)} placed, {cues.get('Stop', 0)} stops), "
           f"{snd.get('late_frames')} frames from a later snapshot, banks {', '.join(snd.get('banks') or [])}")
     check(played > 20 and cues.get("placed", 0) > 0 and snd.get("banks") and snd.get("out_of_order") == 0,
           f"Q heard its battle's sounds, placed, in order ({played} played)")
@@ -685,7 +877,7 @@ def main():
     # game channels at half volume, none on the menus' channel, none placed (positional sound off by default).
     qa = rq.get("audio") or {}
     by_channel = qa.get("effects_by_channel") or [0] * 5
-    print(f"     audio: Q played {qa.get('effects')} effects by channel {by_channel}, music {qa.get('music')}")
+    say(f"     audio: Q played {qa.get('effects')} effects by channel {by_channel}, music {qa.get('music')}")
     check(qa.get("music") == ["music.battle"] and qa.get("effects") == played and by_channel[0] == 0
           and sum(1 for c in by_channel[1:] if c > 0) >= 2,
           f"Q's sound played the battle music and every sound it heard on the game's channels ({qa.get('effects')} of {played})")
@@ -693,6 +885,10 @@ def main():
           and any(" gain 0.498 pan 0" in l for l in qa.get("lines") or []),
           "Q's effects played unplaced at half volume (positional sound off by default)")
 
+
+@scenario("fleet", procs=2, seconds=18)
+def scenario_fleet(t):
+    out, PORT, check = t.out, t.port, t.check
     # Stage 4b, item 9: the host starts in a battle with two fleet ships
     # and picks the Arilou; guest R joins into the battle (once the host
     # has chosen) and fights on while the Arilou retreats and the host is
@@ -724,6 +920,10 @@ def main():
           and a_ships == [("spathi", None, False, True), ("arilou", "Retreated", True, False)],
           f"R saw the host on the pick screen, the Arilou retreated and the Spathi to pick ({a.get('picking')}, {a_ships})")
 
+
+@scenario("limpets", procs=2, seconds=30, calm=4)
+def scenario_limpets(t):
+    out, PORT, RELAY_PORT, check, say = t.out, t.port, t.relay_port, t.check, t.say
     # Stage 4b, item 10: the VUX's limpets' marks on the wire (they grow as
     # they stick: item 9's note). The host starts in a battle against a VUX;
     # guest S joins through the lossy relay and thrusts. The VUX's limpets
@@ -738,7 +938,8 @@ def main():
     # from 45 it closes and lasers it to death without one (2026-12-08,
     # endgame item 9's review round 4). So S starts half a second after the
     # host, joining at about frame 24 to 37, not a second after (about 36 to
-    # 52, the limpets check failing whenever it was 45 or more).
+    # 52, the limpets check failing whenever it was 45 or more), and no other
+    # scenario starts until S is in (calm).
     relay = LossyRelay(RELAY_PORT, PORT, 0.2)
     host11 = start(out, "host11", "--host", "--no-upnp", "--port", PORT,
                    "--name", "Host", "--id", "host", "--save", os.path.join(out, "save11.json"),
@@ -754,13 +955,17 @@ def main():
     joined11 = [line.split("]", 1)[0][1:] for line in report(out, "host11")["log"] if "S (guest-s): Joined" in line]
     n = rs["snapshots"]
     per = n["bytes"] / max(1, n["full"] + n["deltas"])
-    print(f"     limpets: up to {n['most_marks']} marks on one ship in a snapshot S was sent ({n['most_own_marks']} on S's own); "
+    say(f"     limpets: up to {n['most_marks']} marks on one ship in a snapshot S was sent ({n['most_own_marks']} on S's own); "
           f"{n['in_battle']} with its battle, {per:.0f} bytes a snapshot, {n['most_battle_bytes']} the most")
     check(rs["welcome"] == "Joined" and n["in_battle"] > 100, "S joined the VUX's battle and was sent it")
     check(n["most_marks"] > 0, f"the VUX's limpets went on the wire ({n['most_marks']} marks on one ship at most; S joined at host frame {', '.join(joined11) or 'none'})")
     check(per < 1500 and n["most_battle_bytes"] < 1500,
           f"a battle with limpets costs under 1,500 bytes a snapshot ({per:.0f}, {n['most_battle_bytes']} at most)")
 
+
+@scenario("ditties", procs=2, seconds=26)
+def scenario_ditties(t):
+    out, PORT, check, say = t.out, t.port, t.check, t.say
     # Stage 6c item 6: the battle's music and ditties as each client plays them (logged). The host starts in a battle
     # against the Ilwrath, guest D joining it (with positional sound on, which a headless run can't place: no view);
     # the Ilwrath burns both flagships down (at about frame 500), each death's ditty heard by both, the battle music
@@ -776,7 +981,7 @@ def main():
     for name, r in (("the host", report(out, "host-ditty")), ("D", report(out, "d"))):
         a = r.get("audio") or {}
         cues = a.get("music_cues") or {}
-        print(f"     audio: {name} played music {a.get('music')}, ditties {a.get('ditties')}, {a.get('effects')} effects, "
+        say(f"     audio: {name} played music {a.get('music')}, ditties {a.get('ditties')}, {a.get('effects')} effects, "
               f"{a.get('stops')} stops; cues {cues}")
         check(a.get("music") == ["music.battle"] and (a.get("ditties") or [])[:1] == ["ship.ilwrath.ditty"]
               and cues.get("Music volume", 0) >= 1 and cues.get("Music stop", 0) >= 1 and (a.get("stops") or 0) >= 1,
@@ -784,6 +989,10 @@ def main():
         check(a.get("positional") is (name == "D") and a.get("placed_effects") == 0,
               f"{name}'s positional sound is {'on (--positional-sound)' if name == 'D' else 'off, the default'}")
 
+
+@scenario("victory", procs=3, seconds=17)
+def scenario_victory(t):
+    out, PORT, check = t.out, t.port, t.check
     # The endgame plan's item 6: the victory. The host, its flagship the bomb
     # ship, brings the victory at world frame 96 (--start-ending 96, 4 s);
     # guest V joins at 1 s and is sent it with the host's flagship's slots
@@ -821,6 +1030,10 @@ def main():
           and "W (guest-w): GameOver" in hl12, "W, coming after the victory, was refused, saying why")
     check(not os.path.exists(save12), "nothing was saved after the victory")
 
+
+@scenario("credits", procs=2, seconds=47)
+def scenario_credits(t):
+    out, PORT, check = t.out, t.port, t.check
     # The endgame plan's item 10: the credits and the out-takes, after each
     # client's own ending. The host brings the victory at 4 s; it and guest
     # V2 (joined at 1 s) each end their ending's sequences with Escs, and
@@ -859,6 +1072,10 @@ def main():
           "V2's script's keys reached its credits once the host had gone (its Left paged an out-take's lines back)")
     check(not os.path.exists(save14), "nothing was saved after the victory and the credits")
 
+
+@scenario("intro", procs=3, seconds=26)
+def scenario_intro(t):
+    out, PORT, check = t.out, t.port, t.check
     # The endgame plan's item 9: the intro. A new game's host plays it (its
     # script's Esc at 2 s ends it), the game waiting meanwhile under the
     # host's pause, then thrusts; guest X joins at 1 s for the first time:
@@ -907,6 +1124,10 @@ def main():
     check({p["id"] for p in saved13["players"]} == {"host", "guest-x", "guest-y"},
           "the save holds X and Y once their intros were over")
 
+
+@scenario("version", procs=2, seconds=6)
+def scenario_version(t):
+    out, PORT, check = t.out, t.port, t.check
     # The handshake's version (protocol 47, the endgame plan's item 9, review
     # round 2): guest Z says it is protocol 1 (--hello-version, testing
     # only); the host refuses it saying the mismatch, and Z, reading the
@@ -937,6 +1158,10 @@ def main():
           and zl[-1] == "The main menu, with no key to press (a testing run): the program ends",
           "Z's game ended back at its main menu, which said the mismatch")
 
+
+@scenario("full-game", procs=5, seconds=16)
+def scenario_full_game(t):
+    out, PORT, check = t.out, t.port, t.check
     # A full game (audit finding F35): with the host and three guests in,
     # a fifth player connects (the host keeps a connection spare for it),
     # is told the game is full, and is let go; the four play on.
@@ -972,6 +1197,10 @@ def main():
           "the fifth, joining from the join screen, was told there the game is full, and its Select went back to the main menu")
     check(any("Fifth (guest-fifth): Full" in l for l in hl15), "the host refused the fifth player as full")
 
+
+@scenario("save-screen", procs=1, seconds=18)
+def scenario_save_screen(t):
+    out, PORT, check = t.out, t.port, t.check
     # The save/load screen (stage 6a item 2): the host's, opened by the
     # testing entry; a save to slot 2 of a --saves folder, named in place
     # (a Backspace and a character typed after), its summary read back; the
@@ -1023,6 +1252,11 @@ def main():
           and any(l.startswith("The game in slot 3 couldn't be loaded: ") for l in hl17b)
           and "The Load screen closed" in hl17b and not any(l.startswith("Loaded ") for l in hl17b),
           "a slot that won't load sent the Load screen back to its list, saying so, the game as it was")
+
+
+@scenario("no-slots", procs=1, seconds=11)
+def scenario_no_slots(t):
+    out, PORT, check = t.out, t.port, t.check
     xdg = os.path.join(out, "xdg18")
     host18 = start(out, "host18", "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
                    "--start-docked", "--save-screen", "save:30", "--save-screen-keys", "select,select,escape,escape",
@@ -1045,47 +1279,55 @@ def main():
                       if f.startswith("slot-")),
           "a testing start with --save but no --saves can't save to a slot either, and writes none")
 
-    # The game menu (stage 6a item 3): saving from each way to it, a solo
-    # host's world held while it's up; each slot's summary read back.
-    menu_runs = [
-        # name, port, start options, the script to the Save screen, the slot (the cursor moved down from slot 0),
-        # the summary's activity and star
-        ("menu-hyper", "24731", ["--start-at", "1752:1450"], "none:24,cancel:2,down:2,down:2,select:2,select:2", 0,
-         "hyperspace", None),
-        ("menu-system", "24732", ["--start-orbit", "82:3"],
-         "none:24,up:2,select:2,none:60,cancel:2,down:2,down:2,select:2,select:2", 1, "interplanetary", 82),
-        ("menu-orbit", "24733", ["--start-orbit", "82:3"], "none:24,down:2,down:2,down:2,select:2,select:2", 2,
-         "planet_orbit", 82),
-        # (Since stage 6c item 6 the encounter screen takes no key while the red alert holds it, 104 frames from about
-        # frame 82: the script presses Select in it, not taken, then waits it out.)
-        ("menu-encounter", "24734", ["--start-encounter", "spathi", "--start-at", "1752:1450"],
-         "none:100,select:2,none:140,up:2,select:2,select:2", 3, "hyperspace", None),
-        ("menu-starbase", "24735", ["--start-docked"],
-         "none:24,down:2,select:2,none:24,down:2,down:2,select:2,select:2", 4, "starbase", 82),
-    ]
-    procs = []
-    for name, port, opts, script, slot, _, _ in menu_runs:
-        keys = ",".join(["down"] * slot + ["select", "type:" + name, "select"])
-        procs.append(start(out, name, "--host", "--no-upnp", "--port", port, "--name", "Host", "--id", "host",
-                           *opts, "--saves", os.path.join(out, name), "--script", script,
-                           "--save-screen-keys", keys, "--quit-after", "360",
-                           env=dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-" + name))))
-    for p in procs:
-        p.wait(timeout=120)
-    for (name, _, _, _, slot, activity, star), p in zip(menu_runs, procs):
-        hl = [line.split("] ", 1)[1] for line in report(out, name)["log"]]
-        path = os.path.join(out, name, f"slot-{slot:02d}.json")
-        summary = None
-        if os.path.exists(path):
-            with open(path) as f:
-                summary = json.load(f).get("summary")
-        check(p.returncode == 0 and any(l.startswith("The game menu, from ") for l in hl)
-              and f'Saved the game in slot {slot}, named "{name}"' in hl and "The game menu closed, the game saved" in hl
-              and 'The game waits while the host has the game menu or "Really Quit?" up' in hl and "The game goes on" in hl,
-              f"{name}: the host saved to slot {slot} from the game menu, the world held meanwhile")
-        check(summary is not None and summary["name"] == name and summary["activity"] == activity
-              and summary["star"] == star and summary["players"] == ["Host"],
-              f"{name}: slot {slot}'s summary reads back: {activity}" + (f" at star {star}" if star is not None else ""))
+
+# The game menu (stage 6a item 3): saving from each way to it, a solo
+# host's world held while it's up; each slot's summary read back. A
+# scenario each.
+MENU_RUNS = [
+    # name, start options, the script to the Save screen, the slot (the cursor moved down from slot 0),
+    # the summary's activity and star
+    ("menu-hyper", ["--start-at", "1752:1450"], "none:24,cancel:2,down:2,down:2,select:2,select:2", 0,
+     "hyperspace", None),
+    ("menu-system", ["--start-orbit", "82:3"],
+     "none:24,up:2,select:2,none:60,cancel:2,down:2,down:2,select:2,select:2", 1, "interplanetary", 82),
+    ("menu-orbit", ["--start-orbit", "82:3"], "none:24,down:2,down:2,down:2,select:2,select:2", 2,
+     "planet_orbit", 82),
+    # (Since stage 6c item 6 the encounter screen takes no key while the red alert holds it, 104 frames from about
+    # frame 82: the script presses Select in it, not taken, then waits it out.)
+    ("menu-encounter", ["--start-encounter", "spathi", "--start-at", "1752:1450"],
+     "none:100,select:2,none:140,up:2,select:2,select:2", 3, "hyperspace", None),
+    ("menu-starbase", ["--start-docked"],
+     "none:24,down:2,select:2,none:24,down:2,down:2,select:2,select:2", 4, "starbase", 82),
+]
+
+
+def scenario_game_menu(run, t):
+    out, PORT, check = t.out, t.port, t.check
+    name, opts, script, slot, activity, star = run
+    keys = ",".join(["down"] * slot + ["select", "type:" + name, "select"])
+    p = start(out, name, "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
+              *opts, "--saves", os.path.join(out, name), "--script", script,
+              "--save-screen-keys", keys, "--quit-after", "360",
+              env=dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-" + name)))
+    p.wait(timeout=120)
+    hl = [line.split("] ", 1)[1] for line in report(out, name)["log"]]
+    path = os.path.join(out, name, f"slot-{slot:02d}.json")
+    summary = None
+    if os.path.exists(path):
+        with open(path) as f:
+            summary = json.load(f).get("summary")
+    check(p.returncode == 0 and any(l.startswith("The game menu, from ") for l in hl)
+          and f'Saved the game in slot {slot}, named "{name}"' in hl and "The game menu closed, the game saved" in hl
+          and 'The game waits while the host has the game menu or "Really Quit?" up' in hl and "The game goes on" in hl,
+          f"{name}: the host saved to slot {slot} from the game menu, the world held meanwhile")
+    check(summary is not None and summary["name"] == name and summary["activity"] == activity
+          and summary["star"] == star and summary["players"] == ["Host"],
+          f"{name}: slot {slot}'s summary reads back: {activity}" + (f" at star {star}" if star is not None else ""))
+    if name == "menu-encounter":
+        red_alert(out, check)
+
+
+def red_alert(out, check):
     # Stage 6c item 6: the meeting's red alert, once, the encounter screen held while it plays (rule 18), then silence.
     re_report = report(out, "menu-encounter")
     re_log = [line.split("] ", 1)[1] for line in re_report["log"]]
@@ -1097,6 +1339,7 @@ def main():
 
     def frame_of(lines, text):
         return next((int(line[1:].split("]", 1)[0]) for line in lines if line.split("] ", 1)[1].startswith(text)), None)
+
     held_at = frame_of(re_report["log"], "The red alert holds the encounter screen")
     over_at = frame_of(re_report["log"], "The red alert is over: the encounter screen")
     up_at = frame_of(re_report["log"], "The encounter screen is up")
@@ -1104,6 +1347,15 @@ def main():
           and held_at is not None and over_at is not None and up_at is not None and up_at >= over_at,
           f"menu-encounter: the encounter screen came up only once the red alert was over (held at frame {held_at}, "
           f"over at {over_at}, up at {up_at}), a key pressed meanwhile not taken")
+
+
+for menu_run in MENU_RUNS:
+    scenario(menu_run[0], procs=1, seconds=16)(functools.partial(scenario_game_menu, menu_run))
+
+
+@scenario("menu-guests", procs=3, seconds=11)
+def scenario_menu_guests(t):
+    out, PORT, check = t.out, t.port, t.check
     # A host and guests G and H: G's refusals, no hold with guests in, G's
     # quit (a disconnect), the host's F10 quit. The host's script waits on
     # its guests (guests:N), not on time: its game menu opens once both have
@@ -1154,6 +1406,10 @@ def main():
           "the host's F10 Really Quit? answered Yes ended the game, the autosave saved")
     check(rh["status"] == "The host closed the game.", "H was told the host closed the game")
 
+
+@scenario("load", procs=4, seconds=46)
+def scenario_load(t):
+    out, PORT, check = t.out, t.port, t.check
     # Loading in a session (stage 6a item 4). First a game with guest A in
     # it, saved to slot 0 from the host's game menu once A has flown a little.
     load_saves = os.path.join(out, "load-first")
@@ -1235,7 +1491,16 @@ def main():
     check(not any("intro plays on the host's screen" in l for l in hl2)
           and sorted(f for f in os.listdir(load_saves2) if f.startswith("auto-")) == [f"auto-{game_l}.json"],
           "the host played no intro, and its autosave is the loaded game's")
+    # Stage 6c item 6: the load silenced the old game's sound, on the host and on A (each hears both games' songs).
+    for name, r in (("the host", rl2), ("A", ra)):
+        audio = r.get("audio") or {}
+        check((audio.get("stops") or 0) >= 1 and silenced_between_songs(audio),
+              f"the load silenced the old game's sound on {name} ({audio.get('stops')} stops)")
 
+
+@scenario("main-menu", procs=1, seconds=33)
+def scenario_main_menu(t):
+    out, PORT, check = t.out, t.port, t.check
     # The main menu (stage 6a item 5): a start with no option shows the title
     # and the menu, driven by --menu-script, each run in a scratch
     # XDG_DATA_HOME with a --saves folder. menu-new: New Game, Host (the
@@ -1249,9 +1514,8 @@ def main():
     # their Select ending them, back at the menu.
     menu_saves = os.path.join(out, "main-menu-saves")
     menu_env = dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-main-menu"))
-    quit_game = "none:120,cancel:2,none:48,f10:2,menuleft:2,select:2"
     menu_new = start(out, "menu-new", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host", "--saves", menu_saves,
-                     "--menu-script", "key,select,select,select,select,select,select,up,select", "--script", quit_game,
+                     "--menu-script", "key,select,select,select,select,select,select,up,select", "--script", QUIT_GAME,
                      "--quit-after", "2400", env=menu_env, intro=True)
     menu_new.wait(timeout=180)
     rn = report(out, "menu-new")
@@ -1276,9 +1540,14 @@ def main():
           and len(shut_at) == 2 and len(hosted_at) == 2
           and all(i is not None and h < s < i for h, s, i in zip(hosted_at, shut_at, first_intro)),
           "menu-new: each game hosted from the menu showed the host screen (its port, UPnP off), the intro after it closed")
+    # Stage 6c item 6: the first game's end silenced its sound before the second's. (The report's account is taken as
+    # the second ends, before that end's own stop: EndGame's _lastGameReport.)
+    audio = rn.get("audio") or {}
+    check((audio.get("stops") or 0) >= 1 and silenced_between_songs(audio),
+          f"menu-new: the first game's end silenced its sound before the second game ({audio.get('stops')} stops)")
     menu_load = start(out, "menu-load", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host", "--saves", menu_saves,
                       "--menu-script", "key,down,select,down,select,select,up,select", "--save-screen-keys", "cancel,up,select",
-                      "--script", quit_game, "--quit-after", "2400", env=menu_env)
+                      "--script", QUIT_GAME, "--quit-after", "2400", env=menu_env)
     menu_load.wait(timeout=180)
     rl = report(out, "menu-load")
     ll = [line.split("] ", 1)[1] for line in rl["log"]]
@@ -1295,6 +1564,11 @@ def main():
           and "The host screen closed: the game goes on" in ll,
           f"menu-load: the Load screen cancelled back to the menu on New Game, then an autosave loaded "
           f"(game {loaded_id}) and hosted, quit back to the menu, then Quit")
+
+
+@scenario("menu-quit", procs=1, seconds=3)
+def scenario_menu_quit(t):
+    out, PORT, check = t.out, t.port, t.check
     quit_saves = os.path.join(out, "menu-quit-saves")
     menu_quit = start(out, "menu-quit", "--no-upnp", "--port", PORT, "--saves", quit_saves, "--menu-script", "key,up,select",
                       "--quit-after", "600", env=dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-menu-quit-at-once")))
@@ -1305,7 +1579,12 @@ def main():
           and rq["menu"]["games"] == 0 and rq["mode"] == "none"
           and not (os.path.isdir(quit_saves) and os.listdir(quit_saves)),
           "menu-quit: the main menu's Quit ends the program, no game started, nothing saved")
-    menu_idle = start(out, "menu-idle", "--no-upnp", "--port", PORT, "--saves", quit_saves,
+
+
+@scenario("menu-idle", procs=1, seconds=26)
+def scenario_menu_idle(t):
+    out, PORT, check = t.out, t.port, t.check
+    menu_idle = start(out, "menu-idle", "--no-upnp", "--port", PORT, "--saves", os.path.join(out, "menu-idle-saves"),
                       "--menu-script", "key,wait:520,key,wait:24,select", "--quit-after", "2400",
                       env=dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-menu-idle")))
     menu_idle.wait(timeout=120)
@@ -1319,6 +1598,10 @@ def main():
           and il[il.index("Credits: over") + 1] == "The main menu: > New Game <  Load Game  Super Melee  Setup  Quit",
           "menu-idle: 20 s idle at the main menu, the title and the credits (no out-takes), their Select back to the menu")
 
+
+@scenario("setup", procs=1, seconds=16)
+def scenario_setup(t):
+    out, PORT, SETUP_PORT, check = t.out, t.port, t.setup_port, t.check
     # Setup (stage 6a item 7): menu-setup, a start at the menu with no --port,
     # --no-upnp, --name or --id, opens Setup from the main menu and changes a
     # control's key (Thrust to W), the name, the port and UPnP (off); leaving
@@ -1332,7 +1615,7 @@ def main():
                        "key,down,down,down,select,down,select,select,bind:W,cancel,down,select,select,type:Setter,select,"
                        "cancel,down,select,select,backspace,backspace,backspace,backspace,backspace,type:" + SETUP_PORT
                        + ",select,down,left,select,cancel,cancel,up,up,up,select,select,select,up,select",
-                       "--script", quit_game, "--quit-after", "2400",
+                       "--script", QUIT_GAME, "--quit-after", "2400",
                        env=dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-menu-setup")))
     menu_setup.wait(timeout=180)
     rs = report(out, "menu-setup")
@@ -1365,6 +1648,10 @@ def main():
           and rc["player_id"] == saved["id"] and before == after,
           "setup-cli: --port, --no-upnp and --name held for the run over the settings, the file unchanged, its id the player's")
 
+
+@scenario("join-cancel", procs=2, seconds=67)
+def scenario_join_cancel(t):
+    out, PORT, check = t.out, t.port, t.check
     # The join screen's Cancel while connecting (stage 6a item 6, review round
     # 1): a guest connects from the join screen to the port while nothing
     # answers there (a socket swallowing what comes), its script's cancel
@@ -1421,6 +1708,10 @@ def main():
           and rgu["settings"]["saves"] == 1,   # once (its --id: no id made; the second Connect the same join)
           "the join screen's Connect kept the address and the port in the guest's settings file")
 
+
+@scenario("lost", procs=1, seconds=6)
+def scenario_lost(t):
+    out, PORT, check = t.out, t.port, t.check
     # Back to the main menu at a game's end (stage 6a item 5): a host whose
     # game is lost (--start-state KOHR_AH_KILLED_ALL=1: the Black Ur-Quan's
     # last talk, then the game over), its script's Select leaving the game
@@ -1439,6 +1730,10 @@ def main():
           and rlo.get("game_over") is True,
           "a lost game's game over left by the host's script's Select: back at the main menu")
 
+
+@scenario("credits-end", procs=2, seconds=56)
+def scenario_credits_end(t):
+    out, PORT, check = t.out, t.port, t.check
     # A guest's credits run on to the main menu after the host's end (stage
     # 6a item 5): the host brings the victory and its credits run fast
     # (--credits-speed, testing); its script's Escs end the ending's
@@ -1472,6 +1767,10 @@ def main():
           and "The host closed the game." not in v3l and rv3["menu"]["visits"] == 1,
           "V3's credits ran on once the host had gone back to its menu, then its Select ended them: back at its main menu")
 
+
+@scenario("autopilot", procs=2, seconds=31)
+def scenario_autopilot(t):
+    out, PORT, check = t.out, t.port, t.check
     # The autopilot on the wire (stage 6b item 2): in QuasiSpace, where no
     # group comes to meet anyone, guest J's script sends its star map's
     # messages (the map opened, the autopilot set to a point nearby, the map
@@ -1495,34 +1794,9 @@ def main():
             proc.kill()
             proc.wait()
 
-    def report_or_none(name):
-        try:
-            r = report(out, name)
-        except (OSError, ValueError):
-            return {}
-        return r if isinstance(r, dict) else {}
-
-    h20, rj = report_or_none("host20"), report_or_none("guest-j")
+    h20, rj = report_or_none(out, "host20"), report_or_none(out, "guest-j")
     hl20 = [line.split("] ", 1)[-1] for line in h20.get("log") or []]
     jl = [line.split("] ", 1)[-1] for line in rj.get("log") or []]
-
-    def index_in(lines, line):
-        """Where LINE is in LINES, or None."""
-        return lines.index(line) if line in lines else None
-
-    def in_order(lines, *wanted):
-        """Whether every one of WANTED is in LINES, in that order."""
-        at = [index_in(lines, w) for w in wanted]
-        return None not in at and at == sorted(at)
-
-    def place_in(lines, what):
-        """The ship's place in the first line starting with WHAT ("..., the ship at X:Y"), or None."""
-        line = next((l for l in lines if l.startswith(what)), None)
-        try:
-            place = tuple(int(n) for n in line.rsplit(" ", 1)[1].split(":")) if line else None
-        except (IndexError, ValueError):
-            return None
-        return place if place is not None and len(place) == 2 else None
 
     check(hosting20 and rj.get("welcome") == "Joined"
           and in_order(jl, "Star map: the star map opened", "Star map: the autopilot set to 4320:4280",
@@ -1551,6 +1825,10 @@ def main():
           and j_saved is not None and (j_saved.get("flight") or {}).get("autopilot") == [4300, 3900],
           "J's second autopilot was on as it left (AUTO-PILOT in its report), the host saw it and saved it")
 
+
+@scenario("spheres", procs=2, seconds=21)
+def scenario_spheres(t):
+    out, PORT, check = t.out, t.port, t.check
     # The spheres (stage 6b item 4): the host starts with the Ilwrath's
     # sphere tracked (as their talk tracks it), so guest K's copy starts at
     # strength 1 where tracking found it as K joins; K's map opening in
@@ -1576,7 +1854,7 @@ def main():
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.wait()
-    h21, rk = report_or_none("host21"), report_or_none("guest-k")
+    h21, rk = report_or_none(out, "host21"), report_or_none(out, "guest-k")
     hl21 = [line.split("] ", 1)[-1] for line in h21.get("log") or []]
     kl = [line.split("] ", 1)[-1] for line in rk.get("log") or []]
     known_k = [l for l in kl if l.startswith("Known spheres: ")]
@@ -1618,12 +1896,106 @@ def main():
           f"the save kept each player's own copy (K's at 256, the host's at 1) and the story's mark "
           f"(K {spheres_of('guest-k')}, host {spheres_of('host')})")
 
-    print(f"\nlogs and reports in {out}")
+
+def memory_available():
+    """The memory free for more processes, in MB; None where the system doesn't say (not Linux)."""
+    try:
+        with open("/proc/meminfo") as f:
+            return next(int(line.split()[1]) // 1024 for line in f if line.startswith("MemAvailable:"))
+    except (OSError, StopIteration):
+        return None
+
+
+def default_jobs():
+    """As many Godot processes as the memory and the processor take without a game falling behind its 24 frames a second."""
+    free = memory_available()
+    by_memory = MOST_JOBS if free is None else (free - SPARE_MB) // PROCESS_MB
+    return max(1, min(MOST_JOBS, (os.cpu_count() or 1) * 5 // 4, by_memory))   # (one takes a tenth of a core once started)
+
+
+def run_all(chosen, jobs, folder):
+    """Runs the CHOSEN scenarios, the longest first (after any wanting calm
+    at its start: the machine is quietest then), with at most JOBS Godot
+    processes at once (one that needs more runs by itself), and prints each
+    one's lines as it ends."""
+    waiting = sorted(chosen, key=lambda s: (-s.calm, -s.seconds))
+    running, ended = [], queue.Queue()
+    next_start = 0.0
+
+    def play(s):
+        try:
+            s.play(folder)
+        finally:
+            ended.put(s)
+
+    while waiting or running:
+        if waiting and time.time() >= next_start:
+            room = jobs - sum(s.procs for s in running)
+            free = memory_available()
+            if free is not None:   # those just started haven't taken theirs yet, but the spare covers them
+                room = min(room, (free - SPARE_MB) // PROCESS_MB)
+            s = next((s for s in waiting if s.procs <= room), None if running else waiting[0])
+            if s is not None:
+                waiting.remove(s)
+                running.append(s)
+                next_start = time.time() + max(STAGGER, s.calm)
+                threading.Thread(target=play, args=(s,), daemon=True).start()
+        try:
+            s = ended.get(timeout=0.1)
+        except queue.Empty:
+            continue
+        running.remove(s)
+        print(f"{s.name} ({s.took:.0f} s)")
+        print("\n".join(s.lines) + "\n", flush=True)
+
+
+def interrupted(signum, frame):
+    raise KeyboardInterrupt
+
+
+def main():
+    global CONTENT
+    parser = argparse.ArgumentParser(description="The end-to-end network test: headless hosts and guests on this machine.")
+    parser.add_argument("--only", metavar="NAME[,NAME]", help="run these scenarios alone (--list names them)")
+    parser.add_argument("--jobs", type=int, metavar="N",
+                        help=f"the most Godot processes at once (default: {MOST_JOBS}, fewer on a small machine or with little memory free)")
+    parser.add_argument("--list", action="store_true", help="list the scenarios, their most processes at once and about how long each takes")
+    options = parser.parse_args()
+    if options.list:
+        for s in SCENARIOS.values():
+            print(f"{s.name:<16}{s.procs} process{'es' if s.procs > 1 else '  '}  {s.seconds:>3} s")
+        return
+    names = [n.strip() for n in options.only.split(",") if n.strip()] if options.only is not None else list(SCENARIOS)
+    unknown = [n for n in names if n not in SCENARIOS]
+    if unknown or not names:
+        parser.error(f"no scenario {', '.join(unknown) or 'named'} (--list names them)")
+    if options.jobs is not None and options.jobs < 1:
+        parser.error("--jobs takes 1 or more")
+    chosen = [SCENARIOS[n] for n in dict.fromkeys(names)]
+    CONTENT = find_content()
+    jobs = options.jobs or default_jobs()
+    out = tempfile.mkdtemp(prefix="crateris-net-")
+    for s in (signal.SIGTERM, signal.SIGHUP):   # as a Ctrl-C: the games killed (unless ignored, as under nohup)
+        if signal.getsignal(s) != signal.SIG_IGN:
+            signal.signal(s, interrupted)
+    print(f"{len(chosen)} scenario(s), at most {jobs} Godot processes at once\n", flush=True)
+    began = time.time()
+    try:
+        run_all(chosen, jobs, out)
+    except KeyboardInterrupt:
+        print(f"\nstopped; logs and reports in {out}")
+        sys.exit(130)
+    finally:
+        PROCESSES.kill()
+    failures = [f"{s.name}: {what}" for s in chosen for what in s.failures]
+    print(f"{sum(s.passed for s in chosen)} check(s) passed in {time.time() - began:.0f} s; logs and reports in {out}")
     if failures:
-        print(f"{len(failures)} check(s) failed")
+        print(f"{len(failures)} check(s) failed:")
+        for what in failures:
+            print("  " + what)
         sys.exit(1)
     shutil.rmtree(out, ignore_errors=True)
-    print("all network checks passed")
+    print("all network checks passed" if len(chosen) == len(SCENARIOS) else "the chosen scenarios' checks passed")
 
 
 if __name__ == "__main__":
