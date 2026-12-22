@@ -684,6 +684,47 @@ public class MusicDirectorTests
     }
 
     [Fact]
+    public void ATalksLinesEndedUnplayedStartItsSongRaised()
+    {
+        // A client whose talk screen never plays the lines (its script can't be shown) never says Speaking: the
+        // replier's skip or summary ending them (LinesOver) starts the song, raised at once.
+        var d = New();
+        d.Speech = true;
+        var talk = new MusicScene(MusicPlace.Comm, "zoqfot\u00011", Song: "music.zoq");
+        d.Show(0, talk);
+        d.Show(500, talk);
+        d.Show(1000, talk with { LinesOver = true });
+        Assert.Equal(new[] { "1000 Music play music.zoq looping", "1000 Music volume 80", "1000 Music fade to 160 over 840" }, Cues(d));
+
+        // Put off by a ditty played on: as it ends.
+        var e = New();
+        e.Speech = true;
+        e.Show(0, Battle(3));
+        e.Hear(1000, Ditty(3, "ship.vux.ditty"));
+        e.Hear(1100, Over(3));
+        e.Show(1200, talk);
+        e.Show(1500, talk with { LinesOver = true });
+        e.Advance(5000);
+        Assert.Equal(new[]
+        {
+            "0 Music play music.battle looping",
+            "1000 Ditty play ship.vux.ditty", "1000 Music volume 80",
+            "1100 Music stop", "1100 Music volume 160",
+            "4000 Music play music.zoq looping", "4000 Music volume 80", "4000 Music fade to 160 over 840",
+        }, Cues(e));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("\0after")]
+    [InlineData("\n")]
+    [InlineData(" ")]
+    [InlineData("Hello")]
+    [InlineData("Hello\nthere")]
+    public void ALinesPagesAreTheCommunicationScreens(string line) =>
+        Assert.Equal(Crateris.Presentation.CommText.SplitPages(System.Text.Encoding.UTF8.GetBytes(line)).Count > 0, PlayerSession.HasPages(line));
+
+    [Fact]
     public void OnlyTheTimedTracksLengthsAreAskedFor()
     {
         var d = New(out var tracks);
@@ -953,6 +994,14 @@ public class MusicDirectorTests
         story.ShowTalk(told with { Paging = new[] { TalkPage.Skip, TalkPage.Replay, TalkPage.Summary, TalkPage.SummaryTurn } });
         Assert.True(story.MusicScene().LinesOver);
         story.ShowTalk(told with { Paging = new[] { TalkPage.Replay, TalkPage.SummaryTurn } });
+        Assert.False(story.MusicScene().LinesOver);
+        // Lines the screen makes no pages of (all empty) never play, a replay of them neither.
+        var blank = told with { Lines = new[] { "", "" } };
+        story.ShowTalk(blank);
+        Assert.True(story.MusicScene().LinesOver);
+        story.ShowTalk(blank with { Paging = new[] { TalkPage.Skip, TalkPage.Replay } });
+        Assert.True(story.MusicScene().LinesOver);
+        story.ShowTalk(told with { Lines = new[] { "", "Hello" } });
         Assert.False(story.MusicScene().LinesOver);
 
         // The battle the player is in.

@@ -81,8 +81,8 @@ public sealed partial class PlayerSession
     // plays them again), so a screen first shown with them over never plays them.
     internal static bool LinesOverIn(Comm.TalkView talk)
     {
-        if (talk.Lines.Count == 0)
-            return true;
+        if (!talk.Lines.Any(HasPages))
+            return true;   // nothing the screen plays: no pages to replay either
         bool playing = true;
         foreach (var page in talk.PagingSoFar)
             playing = page switch
@@ -93,6 +93,10 @@ public sealed partial class PlayerSession
             };
         return !playing;
     }
+
+    // Whether the communication screen makes pages of a line (CommText.SplitPages: none for an empty line or one that
+    // starts with a NUL, whose loop stops there; a page, perhaps blank, for anything else).
+    internal static bool HasPages(string line) => line.Length > 0 && line[0] != '\0';
 
     // The orbited world's type (its data_index, the shield bit and all) as the story has the system, or null if
     // there's no such world.
