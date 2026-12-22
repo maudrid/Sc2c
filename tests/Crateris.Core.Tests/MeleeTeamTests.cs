@@ -299,6 +299,9 @@ public sealed class MeleeTeamTests : IDisposable
     private static extern int link(byte[] from, byte[] to);
 
     [DllImport("libc", SetLastError = true)]
+    private static extern int symlink(byte[] to, byte[] path);
+
+    [DllImport("libc", SetLastError = true)]
     private static extern int unlink(byte[] path);
 
     [Fact]
@@ -306,30 +309,51 @@ public sealed class MeleeTeamTests : IDisposable
     {
         if (OperatingSystem.IsWindows())
             return;
-        var files = new TeamFiles(_dir);
-        var team = MeleeTeam.Of("Mine", MeleeShip.Orz);
-        string outside = Path.Combine(Directory.CreateDirectory(Path.Combine(_dir, "elsewhere")).FullName, "team");
-        File.WriteAllBytes(outside, team.ToFile());
-        byte[] In(string latin) => Encoding.UTF8.GetBytes(_dir + "/").Concat(Encoding.Latin1.GetBytes(latin)).Append((byte)0).ToArray();
-        Assert.Equal(0, mkfifo(In("a pipe.mle"), 0x180));
-        Assert.Equal(0, link(Encoding.UTF8.GetBytes(outside + "\0"), In("Caf\u00e9.mle")));   // UQM's file for a team named so
-        File.CreateSymbolicLink(Path.Combine(_dir, "link.mle"), outside);
-        File.CreateSymbolicLink(Path.Combine(_dir, "nowhere.mle"), Path.Combine(_dir, "gone"));
-        // A name that has U+FFFD itself is a file like any other, and names go by their bytes: U+FF21 before U+1F680.
-        foreach (string name in new[] { "a\uFFFD.mle", "\U0001F680.mle", "\uFF21.mle" })
-            File.WriteAllBytes(Path.Combine(_dir, name), team.ToFile());
+        // The folder is reached through a link, as one to UQM's own could be: a link in it goes from where it really is.
+        string real = Directory.CreateDirectory(Path.Combine(_dir, "uqm", "teams")).FullName, teams = Path.Combine(_dir, "teams");
+        Directory.CreateSymbolicLink(teams, real);
+        var files = new TeamFiles(teams);
+        MeleeTeam mine = MeleeTeam.Of("Mine", MeleeShip.Orz), uqms = MeleeTeam.Of("UQM's", MeleeShip.Vux);
+        string outside = Path.Combine(_dir, "uqm", "shared.team");
+        File.WriteAllBytes(outside, uqms.ToFile());
+        byte[] In(string latin) => Encoding.UTF8.GetBytes(real + "/").Concat(Encoding.Latin1.GetBytes(latin)).Append((byte)0).ToArray();
+        string[] odd = { "Caf\u00e9.mle", "Th\u00e9.mle", "Th\u00e9.team" };   // not UTF-8, as UQM names a team's file that isn't
         var problems = new List<string>();
-        var listing = Task.Run(() => files.List(problems));
-        bool done = await Task.WhenAny(listing, Task.Delay(TimeSpan.FromSeconds(20))) == listing;
-        Assert.Equal(0, unlink(In("Caf\u00e9.mle")));   // (.NET can't delete it either, with the folder)
-        Assert.True(done, "the pipe was waited for");
-        var list = await listing;
-        Assert.Equal(new[] { "a\uFFFD.mle", "link.mle", "\uFF21.mle", "\U0001F680.mle" }, list.Select(f => f.FileName));
-        Assert.All(list, f => Assert.Equal(team, f.Team));
-        Assert.Equal(3, problems.Count);
-        Assert.Equal("Caf\uFFFD.mle: its file name isn't UTF-8, so it can't be opened: rename it", problems[0]);
-        Assert.Equal("a pipe.mle: it isn't a team (0 bytes, fewer than 69)", problems[1]);
-        Assert.StartsWith("nowhere.mle: it couldn't be read (", problems[2]);
+        IReadOnlyList<TeamFile> list;
+        try
+        {
+            foreach (string name in odd)
+                Assert.Equal(0, link(Encoding.UTF8.GetBytes(outside + "\0"), In(name)));
+            Assert.Equal(0, mkfifo(In("a pipe.mle"), 0x180));
+            Assert.Equal(0, symlink(Encoding.Latin1.GetBytes("Th\u00e9.team\0"), In("to odd.mle")));
+            File.CreateSymbolicLink(Path.Combine(real, "link.mle"), outside);
+            File.CreateSymbolicLink(Path.Combine(real, "nowhere.mle"), Path.Combine(_dir, "gone"));
+            File.CreateSymbolicLink(Path.Combine(real, "pipe link.mle"), "a pipe.mle");
+            File.CreateSymbolicLink(Path.Combine(real, "up.mle"), "../shared.team");
+            // A name that has U+FFFD itself is a file like any other (the second odd one's twin, as the port would save it),
+            // and names go by their bytes: U+FF21 before U+1F680.
+            foreach (string name in new[] { "Th\uFFFD.mle", "\U0001F680.mle", "\uFF21.mle" })
+                File.WriteAllBytes(Path.Combine(real, name), mine.ToFile());
+            var listing = Task.Run(() => files.List(problems));
+            Assert.True(await Task.WhenAny(listing, Task.Delay(TimeSpan.FromSeconds(20))) == listing, "a pipe was waited for");
+            list = await listing;
+        }
+        finally
+        {
+            foreach (string name in odd)
+                unlink(In(name));   // (.NET can't delete them, with the folder)
+        }
+        Assert.Equal(new[] { ("Th\uFFFD.mle", mine), ("link.mle", uqms), ("to odd.mle", uqms), ("up.mle", uqms), ("\uFF21.mle", mine), ("\U0001F680.mle", mine) },
+            list.Select(f => (f.FileName, f.Team)));
+        Assert.Equal(new[]
+        {
+            "Caf\uFFFD.mle: its file name isn't UTF-8, so it can't be opened: rename it",
+            "Th\uFFFD.mle: its file name isn't UTF-8, so it can't be opened: rename it",
+            "a pipe.mle: it isn't a team (0 bytes, fewer than 69)",
+        }, problems.Take(3));
+        Assert.StartsWith("nowhere.mle: it couldn't be read (", problems[3]);
+        Assert.Equal("pipe link.mle: it isn't a team (0 bytes, fewer than 69)", problems[4]);
+        Assert.Equal(5, problems.Count);
     }
 
     [Fact]
@@ -429,18 +453,26 @@ public sealed class MeleeTeamTests : IDisposable
     public void HalfASurrogatePairInTheFileIsSaidAsTheRestIs()
     {
         // In the setup: the setup alone is lost.
-        string ships = string.Join(",", Enumerable.Repeat("null", 13));
         foreach (string melee in new[]
         {
             "{ \"\\ud800\": 1 }",
             "{ \"top\": { \"\\ud800\": 1 } }",
-            "{ \"top\": { \"control\": \"human\", \"name\": \"\", \"ships\": [\"\\ud800\"," + ships + "] } }",
-            "{ \"top\": { \"control\": \"human\", \"name\": \"\", \"ships\": [{ \"a\": \"\\ud800\" }," + ships + "] } }",
         })
         {
             var warnings = new List<string>();
             Assert.Equal(new ClientSettings { Port = 25000 }, ClientSettings.Parse("{ \"port\": 25000, \"melee\": " + melee + " }", _ => true, warnings));
             Assert.StartsWith("the last melee setup isn't one (", Assert.Single(warnings));
+        }
+        // For a ship: its slot alone.
+        foreach (string ship in new[] { "\"\\ud800\"", "{ \"a\": \"\\ud800\" }" })
+        {
+            var o = Kept.ToJson();
+            o["top"]!["ships"]![0] = "PUT HERE";
+            var warnings = new List<string>();
+            var back = ClientSettings.Parse("{ \"melee\": " + o.ToJsonString().Replace("\"PUT HERE\"", ship) + " }", _ => true, warnings).Melee!;
+            Assert.Equal(Kept.Top.Team.With(0, MeleeShip.None), back.Top.Team);
+            Assert.Equal(Kept.Bottom, back.Bottom);
+            Assert.Equal(new[] { "melee.top.ships has no ship that is text: the slot is empty" }, warnings);
         }
         // Anywhere else: the file isn't settings.
         foreach (string text in new[] { "{ \"name\": \"\\ud800\" }", "{ \"keys\": { \"thrust\": [\"\\ud800\"] } }", "{ \"\\ud800\": 1 }" })

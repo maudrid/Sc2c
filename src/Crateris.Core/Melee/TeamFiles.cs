@@ -63,10 +63,14 @@ public sealed class TeamFiles
             return Array.Empty<TeamFile>();
         }
         var teams = new List<TeamFile>();
+        string? last = null;
         foreach (string name in names.Where(n => n.EndsWith(Extension, StringComparison.Ordinal) && n[0] != '.').OrderBy(n => n, ByBytes))
         {
             string path = Path.Combine(Folder, name);
-            if (name.Contains('\uFFFD') && !File.Exists(path))
+            // Bytes that aren't UTF-8 come as U+FFFD, which no file may be named, or another one is (the same name twice then).
+            bool twice = name == last;
+            last = name;
+            if (name.Contains('\uFFFD') && (twice || !File.Exists(path)))
             {
                 problems?.Add($"{name}: its file name isn't UTF-8, so it can't be opened: rename it");
                 continue;
@@ -91,9 +95,10 @@ public sealed class TeamFiles
         int length;
         try
         {
-            // Its length first: opening a pipe would wait for its writer (its length is 0). A link's own is its target's name's.
+            // Its length first: opening a pipe would wait for its writer (its length is 0). A link's own is its target's name's,
+            // and .NET can take its target for another path than the system does: one it doesn't find is left to the opening.
             var info = File.ResolveLinkTarget(path, returnFinalTarget: true) as FileInfo ?? new FileInfo(path);
-            length = (int)Math.Min(info.Length, data.Length);
+            length = info.Exists ? (int)Math.Min(info.Length, data.Length) : data.Length;
             if (length == data.Length)
             {
                 using var file = File.OpenRead(path);

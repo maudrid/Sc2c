@@ -102,9 +102,21 @@ public sealed record MeleeSetup(MeleeSide Top, MeleeSide Bottom)
             if (Text(item) is { } id && MeleeShips.Of(id) is MeleeShip ship)
                 team = team.With(i, ship);
             else
-                warnings?.Add($"melee.{side}.ships has no ship {item.ToJsonString()}: the slot is empty");
+                warnings?.Add($"melee.{side}.ships has no ship {Shown(item)}: the slot is empty");
         }
         return new MeleeSide(who == MeleeControl.Guest ? MeleeControl.Human : who, team);
+    }
+
+    private static string Shown(JsonNode item)
+    {
+        try
+        {
+            return item.ToJsonString();
+        }
+        catch (InvalidOperationException)
+        {
+            return "that is text";   // as in Text
+        }
     }
 
     private static string? Text(JsonNode? node)
