@@ -28,10 +28,10 @@ namespace Crateris.Core.Tests;
 [Trait("Topic", "melee")]
 public sealed class MeleeSetupScreenTests : IDisposable
 {
-    private static readonly JsonElement Recorded = Golden.Load("melee-menu");
-    private static readonly ShipDescriptions Ships = ShipDescriptions.Load(Path.Combine(AppContext.BaseDirectory, "data"));
-    private static readonly IReadOnlyList<MeleeTeam> Prebuilt = PrebuiltTeams.All(StandIns());
-    private static readonly JoystickAlphabet Joystick = JoystickAlphabet.Of(
+    internal static readonly JsonElement Recorded = Golden.Load("melee-menu");
+    internal static readonly ShipDescriptions Ships = ShipDescriptions.Load(Path.Combine(AppContext.BaseDirectory, "data"));
+    internal static readonly IReadOnlyList<MeleeTeam> Prebuilt = PrebuiltTeams.All(StandIns());
+    internal static readonly JoystickAlphabet Joystick = JoystickAlphabet.Of(
         Recorded.GetProperty("joystick").EnumerateArray().Select(s => s.GetString()!).ToArray())!;
 
     private const int Frame = 28;   // a turn of the recording's
@@ -43,7 +43,7 @@ public sealed class MeleeSetupScreenTests : IDisposable
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
     // The game strings with the recorder's stand-ins for the first five prebuilt teams' names (the real ones are content).
-    private static GameStrings StandIns()
+    internal static GameStrings StandIns()
     {
         var names = Recorded.GetProperty("stand_ins").EnumerateArray().Select(n => Encoding.UTF8.GetString(Bytes(n))).ToArray();
         var text = new StringBuilder();
@@ -52,12 +52,12 @@ public sealed class MeleeSetupScreenTests : IDisposable
         return new GameStrings(StringTable.Parse(Encoding.UTF8.GetBytes(text.ToString())));
     }
 
-    private static byte[] Bytes(JsonElement hex) => Convert.FromHexString(hex.GetString()!);
+    internal static byte[] Bytes(JsonElement hex) => Convert.FromHexString(hex.GetString()!);
 
     private static string Hex(ReadOnlySpan<byte> bytes) => Convert.ToHexString(bytes).ToLowerInvariant();
 
     /// <summary>The recorder's font: every character 6 pixels wide, 'W' 12 and 'i' 5, the last's spacing not counted.</summary>
-    private static int Width(string text) => Math.Max(text.EnumerateRunes().Sum(r => r.Value switch { 'W' => 12, 'i' => 5, _ => 6 }) - 1, 0);
+    internal static int Width(string text) => Math.Max(text.EnumerateRunes().Sum(r => r.Value switch { 'W' => 12, 'i' => 5, _ => 6 }) - 1, 0);
 
     private MeleeSetupScreen Open(MeleeSetup setup, long now = 0) => new(setup, Prebuilt, new TeamFiles(_dir), Joystick, Width, now);
 
@@ -70,7 +70,7 @@ public sealed class MeleeSetupScreenTests : IDisposable
     private static int ByteOf(MeleeControl control) => ControlBytes[Array.IndexOf(Controls, control)];
 
     /// <summary>UQM's melee.cfg: the bottom's control, the top's team, the top's control, the bottom's team.</summary>
-    private static MeleeSetup FromConfig(ReadOnlySpan<byte> cfg)
+    internal static MeleeSetup FromConfig(ReadOnlySpan<byte> cfg)
     {
         var bottom = Controls[Array.IndexOf(ControlBytes, cfg[0])];
         var top = Controls[Array.IndexOf(ControlBytes, cfg[1 + MeleeTeam.FileSize])];
@@ -114,7 +114,7 @@ public sealed class MeleeSetupScreenTests : IDisposable
         ["sounds"] = $"[{string.Join(",", s.Sounds.Select(x => $"\"{x.ToString().ToLowerInvariant()}\""))}]",
     };
 
-    private static void Send(MeleeSetupScreen screen, params string[] events)
+    internal static void Send(MeleeSetupScreen screen, params string[] events)
     {
         foreach (string ev in events)
         {

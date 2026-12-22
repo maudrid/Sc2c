@@ -178,10 +178,10 @@ public sealed class SaveScreenDrawing
                 // The name taken: the line drawn as it stays, "Saving . . ." over the screen (its rectangle kept).
                 Flash = null;
                 DrawSaveName(Screen.Name!.Text, 0, edit: false, joystick: false);
-                _messageKept = ConfirmSaveLoad(saving: true);
+                _messageKept = ConfirmSaveLoad(_c, _gs, _font, saving: true);
                 break;
             case SaveScreenResult.Load:
-                ConfirmSaveLoad(saving: false);
+                ConfirmSaveLoad(_c, _gs, _font, saving: false);
                 break;
             case SaveScreenResult.BackToList when was == SaveScreenState.Naming:
                 // The naming given up: the name's buffer emptied, the line drawn so; the list read and drawn afresh.
@@ -214,7 +214,7 @@ public sealed class SaveScreenDrawing
         if (r == SaveScreenResult.Closed)
             Close();
         else
-            _messageKept = SaveProblem();
+            _messageKept = SaveProblem(_c, _gs, _font);
         _c.SetContext(old);
         return r;
     }
@@ -489,34 +489,34 @@ public sealed class SaveScreenDrawing
     // ------------------------------------------------------------ the messages
 
     // ConfirmSaveLoad: "Saving . . ." (its rectangle kept first, returned) or "Loading . . ." in a box at the window's middle.
-    private URect? ConfirmSaveLoad(bool saving)
+    internal static URect? ConfirmSaveLoad(UqmCanvas c, Func<int, string> gameString, Func<string, UqmFont> font, bool saving)
     {
-        _c.SetFont("starcon");
-        var clip = _c.ClipRect;
+        c.SetFont("starcon");
+        var clip = c.ClipRect;
         int bx = clip.W >> 1, by = (clip.H >> 1) + 3;
-        string text = _gs(GameStrings.SavegameBase + (saving ? 0 : 1));
-        var layout = _font("starcon").Layout(text, bx, by, TextAlign.Center);
+        string text = gameString(GameStrings.SavegameBase + (saving ? 0 : 1));
+        var layout = font("starcon").Layout(text, bx, by, TextAlign.Center);
         var r = new URect(layout.X - 4, layout.Y - 4, layout.Width + 8, layout.Height + 8);
-        URect? kept = saving ? _c.SaveRect(r) : null;
-        _c.StarConBox(r, 2, BoxLight, BoxDark, true, BoxInside);
-        _c.SetForeground(BoxText);
-        _c.Text(bx, by, TextAlign.Center, text, layout.CharCount);   // the count TextRect left
+        URect? kept = saving ? c.SaveRect(r) : null;
+        c.StarConBox(r, 2, BoxLight, BoxDark, true, BoxInside);
+        c.SetForeground(BoxText);
+        c.Text(bx, by, TextAlign.Center, text, layout.CharCount);   // the count TextRect left
         return kept;
     }
 
     // SaveProblemMessage: "Unable to save game!" in a box at the window's middle, its rectangle kept first.
-    private URect SaveProblem()
+    internal static URect SaveProblem(UqmCanvas c, Func<int, string> gameString, Func<string, UqmFont> font)
     {
-        _c.SetFont("starcon");
-        string text = _gs(GameStrings.SavegameBase + 2);
-        var t = _font("starcon").Layout(text, 0, 0, TextAlign.Center);
+        c.SetFont("starcon");
+        string text = gameString(GameStrings.SavegameBase + 2);
+        var t = font("starcon").Layout(text, 0, 0, TextAlign.Center);
         int bx = ((UqmCanvas.SisScreenWidth >> 1) - (t.Width >> 1)) - t.X;
         int by = ((UqmCanvas.SisScreenHeight >> 1) - (t.Height >> 1)) - t.Y;
         var r = new URect(t.X + bx - 4, t.Y + by - 4, t.Width + 8, t.Height + 8);
-        var kept = _c.SaveRect(r);
-        _c.StarConBox(r, 2, BoxLight, BoxDark, true, BoxInside);
-        _c.SetForeground(BoxText);
-        _c.Text(bx, by, TextAlign.Center, text);
+        var kept = c.SaveRect(r);
+        c.StarConBox(r, 2, BoxLight, BoxDark, true, BoxInside);
+        c.SetForeground(BoxText);
+        c.Text(bx, by, TextAlign.Center, text);
         return kept;
     }
 }

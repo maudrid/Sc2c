@@ -32,7 +32,7 @@
  * of its loop, and so does each AnyButtonPress (wrapped) of SaveProblem's
  * wait.
  *
- * Usage: meleemenu DIR STRINGS < STEPS
+ * Usage: meleemenu DIR STRINGS [FRAMES] < STEPS
  *   DIR and STRINGS as golden/melee.c's. STEPS, a line each: "turn T
  *   EVENTS" a turn at time T (ticks), "abort T EVENTS" one with CHECK_ABORT
  *   set; EVENTS space-separated: +MASK a key goes down, -MASK one comes up,
@@ -51,6 +51,35 @@
  * JoystickMode] while the name is typed, else null; "sounds": the menu
  * sounds since the step was taken; "events": "saving" ("Saving . . ." put
  * up) and "battle" (the battle started, and over)}.
+ *
+ * Built with RECORD_DRAW too (6d item 4) it records what the screen draws,
+ * with UQM's own shipstat.c (the ship's panel), gameopt.c (ConfirmSaveLoad),
+ * save.c (SaveProblem), libs/graphics/pixmap.c and boxint.c: the events
+ * above taken from them by the linker's --wrap. Another argument, FRAMES: a
+ * file of "RESOURCE COUNT" lines, then "RESOURCE:INDEX:HOTX:HOTY:WIDTH:HEIGHT"
+ * ones (graphics.meleemenu's 27 and 28), from the content. The game's strings
+ * are "{gs:N}" (GAME_STRING's index) but for the first five prebuilt teams'
+ * names, and the ship I's race's name on its panel is "{ship I}". An event
+ * more, a change from elsewhere, made as the turn begins (where UQM's
+ * netmelee hears of one): n:c:SIDE:CONTROL a side's PlayerControl (drawn as
+ * check_for_disconnects draws one), n:s:SIDE:SLOT:SHIP a slot's ship and
+ * n:n:SIDE:HEX a team's name (Melee_RemoteChange_*'s Melee_Change_*); SIDE 0
+ * is the top's.
+ *
+ * Each line then has "draw": the calls made since the step was taken (the
+ * first line's: BuildBuildPickFrame's, into its own picture, and without a
+ * melee.cfg the default teams', before the screen is there), as
+ * golden/screens.c writes them, in the screen's coordinates, CLIP the
+ * context's clip rectangle: ["s", RESOURCE, frame, x, y, CLIP] DrawStamp,
+ * ["f", RESOURCE, frame, x, y, r, g, b, CLIP] DrawFilledStamp, ["r" (or "o",
+ * "c"), x, y, w, h, r, g, b, CLIP] DrawFilledRectangle (DrawRectangle,
+ * ClearDrawable), ["t", font, x, y, align, count, text, r, g, b, CLIP]
+ * font_DrawText (count -1 for all of it), ["save" (or "restore"), x, y, w, h,
+ * CLIP] SaveContextFrame (its picture put back), ["pick", x, y, CLIP]
+ * BuildBuildPickFrame's picture, its corner there; and ["{"] and ["}"] for
+ * BatchGraphics and UnbatchGraphics, which only group them. RESOURCE is a
+ * ship's as "icons:I" or "melee:I". A frame whose hot spot UQM sets
+ * (SetFrameHot) is recorded where the content's puts it.
  */
 
 #include "melee.c"
@@ -69,7 +98,9 @@
 
 volatile int GameActive = 1, QuitPosted;
 SOUND MenuSounds;
+#ifndef RECORD_DRAW
 CONTEXT OffScreenContext;
+#endif
 
 /* ------------------------------------------------------------ the clock */
 
@@ -182,6 +213,34 @@ Battle (BattleFrameCallback *callback)
 	return TRUE;
 }
 
+/* The ship's panel shows a ship. */
+static void
+panel_ship (const SHIP_INFO *SIPtr)
+{
+	int i;
+	for (i = 0; i < NUM_MELEE_SHIPS; ++i)
+	{
+		HMASTERSHIP h = GetStarShipFromIndex (&master_q, i);
+		if (&LockMasterShip (&master_q, h)->ShipInfo == SIPtr)
+			sprintf (panel, "%d", i);
+	}
+}
+
+/* DrawMeleeShipStrings' first words, "Empty" or "Team" (main's strings). */
+static void
+panel_words (const TEXT *t)
+{
+	if (!strcmp (t->pStr, GAME_STRING (MELEE_STRING_BASE + 0)))
+		strcpy (panel, "\"slot\"");
+	else if (!strcmp (t->pStr, GAME_STRING (MELEE_STRING_BASE + 2)))
+		strcpy (panel, "\"name\"");
+}
+
+DWORD TFB_SeedRandom (DWORD seed) { return seed; }
+void DoShipSpin (COUNT index, MUSIC_REF hMusic) { (void) index; (void) hMusic; }
+
+#ifndef RECORD_DRAW
+
 void
 ConfirmSaveLoad (STAMP *MsgStamp)
 {
@@ -203,62 +262,425 @@ void ClearDrawable (void) { strcpy (panel, "null"); }
 void
 InitShipStatus (SHIP_INFO *SIPtr, STARSHIP *StarShipPtr, RECT *pClipRect)
 {
-	int i;
 	(void) StarShipPtr;
 	(void) pClipRect;
-	for (i = 0; i < NUM_MELEE_SHIPS; ++i)
-	{
-		HMASTERSHIP h = GetStarShipFromIndex (&master_q, i);
-		if (&LockMasterShip (&master_q, h)->ShipInfo == SIPtr)
-			sprintf (panel, "%d", i);
-	}
+	panel_ship (SIPtr);
 }
 
 void ClearShipStatus (COORD y) { (void) y; }
+void font_DrawText (TEXT *t) { panel_words (t); }
 
-/* DrawMeleeShipStrings' first words, "Empty" or "Team" (main's strings). */
-void
-font_DrawText (TEXT *t)
-{
-	if (!strcmp (t->pStr, "{Empty}"))
-		strcpy (panel, "\"slot\"");
-	else if (!strcmp (t->pStr, "{Team}"))
-		strcpy (panel, "\"name\"");
-}
-
-/* ------------------------------------------------------------ buildpick.c's drawing, and util.c's seeding: nothing */
+/* ------------------------------------------------------------ buildpick.c's drawing: nothing */
 
 DRAWABLE CreateDrawable (CREATE_FLAGS f, SIZE w, SIZE h, COUNT n) { (void) f; (void) w; (void) h; (void) n; return 0; }
-DWORD TFB_SeedRandom (DWORD seed) { return seed; }
 HOT_SPOT MAKE_HOT_SPOT (COORD x, COORD y) { HOT_SPOT h = { x, y }; return h; }
 HOT_SPOT SetFrameHot (FRAME f, HOT_SPOT h) { (void) f; return h; }
 void DrawFilledStamp (STAMP *s) { (void) s; }
 void BoxUnion (RECT *a, RECT *b, RECT *u) { (void) b; *u = *a; }
-void DoShipSpin (COUNT index, MUSIC_REF hMusic) { (void) index; (void) hMusic; }
+
+#else  /* RECORD_DRAW */
+
+#include "libs/graphics/drawable.h"
+
+int optWhichMenu = OPT_PC;
+FRAME StatusFrame;
+
+static char *drawn;
+static size_t drawn_len, drawn_cap;
+
+static void
+draw_emit (const char *format, ...)
+{
+	va_list args;
+	size_t n;
+	va_start (args, format);
+	n = vsnprintf (NULL, 0, format, args);
+	va_end (args);
+	if (drawn_len + n + 3 > drawn_cap)
+	{
+		drawn_cap = (drawn_len + n + 3) * 2;
+		drawn = realloc (drawn, drawn_cap);
+	}
+	if (drawn_len)
+	{
+		drawn[drawn_len++] = ',';
+		drawn[drawn_len++] = ' ';
+	}
+	va_start (args, format);
+	vsnprintf (drawn + drawn_len, n + 1, format, args);
+	va_end (args);
+	drawn_len += n;
+}
+
+struct font_desc { const char *name; };
+static struct font_desc starcon = { "starcon" }, tiny = { "tiny" }, micro = { "micro" };
+FONT StarConFont = &starcon, TinyFont = &tiny, MicroFont = &micro;
+
+struct context_desc { int clipped; RECT clip; POINT origin; Color fg, bg; FONT font; };
+static struct context_desc screen_ctx, space_ctx, offscreen_ctx, status_ctx;
+CONTEXT ScreenContext = &screen_ctx, SpaceContext = &space_ctx, OffScreenContext = &offscreen_ctx,
+		StatusContext = &status_ctx;
+static CONTEXT cur = &screen_ctx;
+
+CONTEXT SetContext (CONTEXT c) { CONTEXT old = cur; if (c) cur = c; return old; }
+Color SetContextForeGroundColor (Color c) { Color old = cur->fg; cur->fg = c; return old; }
+Color SetContextBackGroundColor (Color c) { Color old = cur->bg; cur->bg = c; return old; }
+FONT SetContextFont (FONT f) { FONT old = cur->font; cur->font = f; return old; }
+FRAME SetContextFGFrame (FRAME f) { return f; }
+POINT SetContextOrigin (POINT p) { POINT old = cur->origin; cur->origin = p; return old; }
+void FlushGraphics (void) {}
+void BatchGraphics (void) { draw_emit ("[\"{\"]"); }
+void UnbatchGraphics (void) { draw_emit ("[\"}\"]"); }
+
+BOOLEAN
+SetContextClipRect (RECT *r)
+{
+	cur->clipped = r != 0;
+	if (r)
+		cur->clip = *r;
+	return TRUE;
+}
+
+BOOLEAN
+GetContextClipRect (RECT *r)
+{
+	if (cur->clipped)
+		*r = cur->clip;
+	else
+	{
+		r->corner.x = r->corner.y = 0;
+		r->extent.width = ScreenWidth;
+		r->extent.height = ScreenHeight;
+	}
+	return cur->clipped;
+}
+
+/* The drawing's origin on the screen: the clip rectangle's corner and the context's origin. */
+static int ox (void) { return (cur->clipped ? cur->clip.corner.x : 0) + cur->origin.x; }
+static int oy (void) { return (cur->clipped ? cur->clip.corner.y : 0) + cur->origin.y; }
+
+static const char *
+clip4 (void)
+{
+	static char b[64];
+	RECT r;
+	GetContextClipRect (&r);
+	snprintf (b, sizeof b, "%d, %d, %d, %d", r.corner.x, r.corner.y, r.extent.width, r.extent.height);
+	return b;
+}
+
+static void
+rect_call (const char *kind, int x, int y, EXTENT e, Color c)
+{
+	draw_emit ("[\"%s\", %d, %d, %d, %d, %d, %d, %d, %s]", kind, x, y, e.width, e.height, c.r, c.g, c.b, clip4 ());
+}
+
+void DrawFilledRectangle (RECT *r) { rect_call ("r", ox () + r->corner.x, oy () + r->corner.y, r->extent, cur->fg); }
+void DrawRectangle (RECT *r) { rect_call ("o", ox () + r->corner.x, oy () + r->corner.y, r->extent, cur->fg); }
+
+/* InitMelee's: the screen drawn afresh, the panel as its picture has it. */
+void
+ClearDrawable (void)
+{
+	RECT r;
+	GetContextClipRect (&r);
+	rect_call ("c", r.corner.x, r.corner.y, r.extent, cur->bg);
+	strcpy (panel, "null");
+}
+
+void
+font_DrawText (TEXT *t)
+{
+	char text[512];
+	int n = 0, count = t->CharCount;
+	const char *s;
+	panel_words (t);
+	for (s = t->pStr; *s && n < (int) sizeof text - 8; ++s)
+	{
+		if (*s == '"' || *s == '\\')
+			text[n++] = '\\';
+		text[n++] = *s;
+	}
+	text[n] = '\0';
+	if (count >= (int) utf8StringCount (t->pStr))
+		count = -1;
+	draw_emit ("[\"t\", \"%s\", %d, %d, %d, %d, \"%s\", %d, %d, %d, %s]", cur->font->name, ox () + t->baseline.x,
+			oy () + t->baseline.y, (int) t->align, count, text, cur->fg.r, cur->fg.g, cur->fg.b, clip4 ());
+}
+
+/* ------------------------------------------------------------ the pictures: a drawable of so many frames for each */
+
+struct picture { char name[64]; int count, w, h; DRAWABLE_DESC *d; };
+static struct picture pictures[1024];   /* the content's, then the pick's and the ones SaveContextFrame keeps */
+static int num_pictures;
+static struct { const char *name; int index; HOT_SPOT hot, own; EXTENT size; int set; } rects[8];
+static int num_rects;
+
+static DRAWABLE
+new_picture (const char *name, int count, int w, int h)
+{
+	struct picture *p = &pictures[num_pictures++];
+	int i;
+	if (num_pictures > 1023)
+	{
+		fprintf (stderr, "too many pictures\n");
+		exit (3);
+	}
+	snprintf (p->name, sizeof p->name, "%s", name);
+	p->count = count;
+	p->w = w;
+	p->h = h;
+	p->d = calloc (1, sizeof *p->d);
+	p->d->MaxIndex = count - 1;
+	p->d->Frame = calloc (count, sizeof (FRAME_DESC));
+	for (i = 0; i < count; ++i)
+	{
+		p->d->Frame[i].Index = i;
+		p->d->Frame[i].parent = p->d;
+	}
+	return p->d;
+}
+
+static struct picture *
+picture_of (FRAME f)
+{
+	int i;
+	for (i = 0; i < num_pictures && pictures[i].d != f->parent; ++i)
+		;
+	return &pictures[i];
+}
+
+void *
+LoadGraphicInstance (RESOURCE res)
+{
+	int i;
+	for (i = 0; i < num_pictures; ++i)
+		if (!strcmp (pictures[i].name, res))
+			return pictures[i].d;
+	if (!strcmp (res, MELEE_SCREEN_PMAP_ANIM) || !strcmp (res, STATUS_MASK_PMAP_ANIM))
+	{
+		fprintf (stderr, "no picture %s\n", res);
+		exit (3);
+	}
+	return 0;   /* another screen's (BuildPickMeleeFrame's) */
+}
+
+DRAWABLE CreateDrawable (CREATE_FLAGS f, SIZE w, SIZE h, COUNT n) { (void) f; return new_picture ("pick", n, w, h); }
+
+DRAWABLE
+CopyContextRect (const RECT *r)
+{
+	draw_emit ("[\"save\", %d, %d, %d, %d, %s]", ox () + r->corner.x, oy () + r->corner.y, r->extent.width, r->extent.height, clip4 ());
+	return new_picture ("saved", 1, r->extent.width, r->extent.height);
+}
+
+HOT_SPOT MAKE_HOT_SPOT (COORD x, COORD y) { HOT_SPOT h = { x, y }; return h; }
+
+/* A frame whose rectangle is asked for or whose hot spot is set: the pick's, or one of FRAMES'. */
+static int
+rect_of (FRAME f)
+{
+	int i;
+	const struct picture *p = picture_of (f);
+	for (i = 0; i < num_rects; ++i)
+		if (!strcmp (rects[i].name, p->name) && rects[i].index == GetFrameIndex (f))
+			return i;
+	if (strcmp (p->name, "pick"))
+		return -1;
+	rects[num_rects].name = p->name;
+	rects[num_rects].size.width = p->w;
+	rects[num_rects].size.height = p->h;
+	return num_rects++;
+}
+
+HOT_SPOT
+SetFrameHot (FRAME f, HOT_SPOT h)
+{
+	int i = rect_of (f);
+	HOT_SPOT old = rects[i].hot;
+	rects[i].hot = h;
+	return old;
+}
+
+BOOLEAN
+GetFrameRect (FRAME f, RECT *r)
+{
+	int i = rect_of (f);
+	if (i < 0)
+	{
+		fprintf (stderr, "no rectangle for %s %d\n", picture_of (f)->name, GetFrameIndex (f));
+		exit (3);
+	}
+	r->corner.x = -rects[i].hot.x;
+	r->corner.y = -rects[i].hot.y;
+	r->extent = rects[i].size;
+	return TRUE;
+}
+
+/* A stamp's place, its own hot spot the content's: moved for one that's set. */
+static POINT
+stamp_at (const STAMP *s)
+{
+	POINT p = { ox () + s->origin.x, oy () + s->origin.y };
+	int i = rect_of (s->frame);
+	if (i >= 0)
+	{
+		p.x += rects[i].own.x - rects[i].hot.x;
+		p.y += rects[i].own.y - rects[i].hot.y;
+	}
+	return p;
+}
+
+void
+DrawStamp (STAMP *s)
+{
+	POINT at;
+	const struct picture *p;
+	if (!s->frame)
+		return;
+	at = stamp_at (s);
+	p = picture_of (s->frame);
+	if (!strcmp (p->name, "saved"))
+		draw_emit ("[\"restore\", %d, %d, %d, %d, %s]", at.x, at.y, p->w, p->h, clip4 ());
+	else if (!strcmp (p->name, "pick"))
+		draw_emit ("[\"pick\", %d, %d, %s]", at.x, at.y, clip4 ());
+	else
+		draw_emit ("[\"s\", \"%s\", %d, %d, %d, %s]", p->name, GetFrameIndex (s->frame), at.x, at.y, clip4 ());
+}
+
+void
+DrawFilledStamp (STAMP *s)
+{
+	POINT at = stamp_at (s);
+	draw_emit ("[\"f\", \"%s\", %d, %d, %d, %d, %d, %d, %s]", picture_of (s->frame)->name, GetFrameIndex (s->frame), at.x, at.y,
+			cur->fg.r, cur->fg.g, cur->fg.b, clip4 ());
+}
+
+/* FRAMES, and what of it the ships' descriptions have. */
+static void
+read_pictures (const char *path)
+{
+	char line[256], name[64];
+	int n, x, y, w, h, i;
+	RECT status = { { SPACE_WIDTH + SAFE_X, SAFE_Y }, { STATUS_WIDTH, STATUS_HEIGHT } };   /* setup.c's InitContexts */
+	FILE *f = fopen (path, "r");
+	while (f && fgets (line, sizeof line, f))
+	{
+		char *colon = strchr (line, ':');
+		if (sscanf (line, "%63s %d", name, &n) == 2)
+			new_picture (name, n, 0, 0);
+		else if (colon && sscanf (colon, ":%d:%d:%d:%d:%d", &n, &x, &y, &w, &h) == 5)
+		{
+			*colon = '\0';
+			rects[num_rects].name = strdup (line);
+			rects[num_rects].index = n;
+			rects[num_rects].hot = rects[num_rects].own = MAKE_HOT_SPOT (x, y);
+			rects[num_rects].size.width = w;
+			rects[num_rects++].size.height = h;
+		}
+	}
+	if (!f)
+		exit (3);
+	fclose (f);
+	status_ctx.clipped = 1;
+	status_ctx.clip = status;
+	StatusFrame = CaptureDrawable (LoadGraphicInstance (STATUS_MASK_PMAP_ANIM));
+	for (i = 0; i < NUM_MELEE_SHIPS; ++i)
+	{
+		SHIP_INFO *info = &LockMasterShip (&master_q, GetStarShipFromIndex (&master_q, i))->ShipInfo;
+		STRING_TABLE_ENTRY_DESC *race = SetAbsStringTableIndex (info->race_strings, 1);
+		snprintf (name, sizeof name, "icons:%d", i);
+		info->icons = CaptureDrawable (new_picture (name, 4, 0, 0));
+		snprintf (name, sizeof name, "melee:%d", i);
+		info->melee_icon = CaptureDrawable (new_picture (name, 2, 0, 0));
+		snprintf (name, sizeof name, "{ship %d}", i);
+		race->data = strdup (name);
+		race->length = strlen (name);
+	}
+}
+
+/* ------------------------------------------------------------ the events, from UQM's own functions (--wrap) */
+
+void __real_InitShipStatus (SHIP_INFO *SIPtr, STARSHIP *StarShipPtr, RECT *pClipRect);
+void __real_ConfirmSaveLoad (STAMP *MsgStamp);
+void __real_SaveProblem (void);
+
+void
+__wrap_InitShipStatus (SHIP_INFO *SIPtr, STARSHIP *StarShipPtr, RECT *pClipRect)
+{
+	panel_ship (SIPtr);
+	__real_InitShipStatus (SIPtr, StarShipPtr, pClipRect);
+}
+
+void
+__wrap_ConfirmSaveLoad (STAMP *MsgStamp)
+{
+	add (events, sizeof events, "saving");
+	__real_ConfirmSaveLoad (MsgStamp);
+}
+
+void
+__wrap_SaveProblem (void)
+{
+	in_problem = 1;
+	__real_SaveProblem ();
+	in_problem = 0;
+}
+
+/* A change from elsewhere: "n:c:SIDE:CONTROL", "n:s:SIDE:SLOT:SHIP" or "n:n:SIDE:HEX". */
+static void
+from_elsewhere (const char *event)
+{
+	int side = event[4] - '0', a, b;
+	char name[256];
+	if (event[2] == 'c')
+	{
+		PlayerControl[1 - side] = atoi (event + 6);
+		DrawControls (1 - side, FALSE);
+	}
+	else if (event[2] == 's' && sscanf (event + 6, "%d:%d", &a, &b) == 2)
+		Melee_Change_ship (pMeleeState, side, a, b);
+	else
+	{
+		from_hex (name, event + 6);
+		Melee_Change_teamName (pMeleeState, side, name);
+	}
+}
+
+#endif  /* RECORD_DRAW */
 
 /* ------------------------------------------------------------ the text entry's font and joystick alphabet */
 
-/* font.c's TextRect's width and deltas over the invented font: every
- * character 6 pixels wide, 'W' 12 and 'i' 5, its spacing in it (the last's isn't
- * counted). */
+/* font.c's TextRect over the invented font: every character 6 pixels
+ * wide, 'W' 12 and 'i' 5, its spacing in it (the last's isn't counted), 8
+ * high (its spacing in it too), 7 of them above the baseline. */
 BOOLEAN
 TextRect (TEXT *lpText, RECT *pRect, BYTE *pdelta)
 {
 	const unsigned char *s = (const unsigned char *) lpText->pStr;
 	UniChar c;
-	int width = 0;
-	while ((c = getCharFromString (&s)) != 0)
+	int width = 0, count = 0;
+	while (count < lpText->CharCount && (c = getCharFromString (&s)) != 0)
 	{
 		int w = c == 'W' ? 12 : c == 'i' ? 5 : 6;
 		width += w;
+		++count;
 		if (pdelta)
 			*pdelta++ = w;
 	}
-	if (width > 0 && pdelta)
+	lpText->CharCount = count;
+	pRect->corner = lpText->baseline;
+	pRect->extent.width = pRect->extent.height = 0;
+	if (width == 0)
+		return FALSE;
+	if (pdelta)
 		--pdelta[-1];
-	memset (pRect, 0, sizeof *pRect);
-	pRect->extent.width = width > 0 ? width - 1 : 0;
-	return width > 0;
+	--width;
+	pRect->corner.x -= lpText->align == ALIGN_CENTER ? width >> 1 : lpText->align == ALIGN_RIGHT ? width : 0;
+	pRect->corner.y -= 7;
+	pRect->extent.width = width;
+	pRect->extent.height = 8;
+	return TRUE;
 }
 
 STRING_TABLE
@@ -301,7 +723,12 @@ emit (int closed)
 	}
 	else
 		printf ("null");
-	printf (", \"sounds\": [%s], \"events\": [%s]}\n", sounds, events);
+	printf (", \"sounds\": [%s], \"events\": [%s]", sounds, events);
+#ifdef RECORD_DRAW
+	printf (", \"draw\": [%.*s]", (int) drawn_len, drawn_len ? drawn : "");
+	drawn_len = 0;
+#endif
+	printf ("}\n");
 	sounds[0] = events[0] = '\0';
 }
 
@@ -331,6 +758,10 @@ next_turn (void)
 			key_down (mask);
 		if (tok[0] == '-' || tok[0] == '=')
 			key_up (mask);
+#ifdef RECORD_DRAW
+		if (tok[0] == 'n')
+			from_elsewhere (tok);
+#endif
 	}
 	if (s->abort)
 		GLOBAL (CurrentActivity) |= CHECK_ABORT;
@@ -398,11 +829,27 @@ main (int argc, char *argv[])
 {
 	static char line[65536];
 
+#ifdef RECORD_DRAW
+	if (argc != 4)
+		return 1;
+	read_names (argv[2]);
+	{
+		int i;
+		for (i = 0; i < GAMESTR_COUNT; ++i)
+			if (i < MELEE_STRING_BASE + 4 || i > MELEE_STRING_BASE + 8)
+			{
+				char name[16];
+				snprintf (name, sizeof name, "{gs:%d}", i);
+				SetAbsStringTableIndex (GameStrings, i)->data = strdup (name);
+			}
+	}
+#else
 	if (argc != 3)
 		return 1;
 	read_names (argv[2]);
 	SetAbsStringTableIndex (GameStrings, MELEE_STRING_BASE + 0)->data = "{Empty}";
 	SetAbsStringTableIndex (GameStrings, MELEE_STRING_BASE + 2)->data = "{Team}";
+#endif
 	while (fgets (line, sizeof line, stdin))
 	{
 		char kind[16];
@@ -422,6 +869,9 @@ main (int argc, char *argv[])
 		return 1;
 
 	LoadMasterShipList (NULL);
+#ifdef RECORD_DRAW
+	read_pictures (argv[3]);
+#endif
 	SetDefaultMenuRepeatDelay ();   /* restart.c's, which opens the melee */
 	Melee ();
 	if (next_step != num_steps)

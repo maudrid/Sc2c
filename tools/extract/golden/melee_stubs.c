@@ -3,7 +3,7 @@
  * call, for the melee teams' recording program (golden/melee.c). They draw,
  * sound, wait or start the battle, none of which the recording looks at:
  * each does nothing and gives 0. Built with MELEE_MENU, those golden/meleemenu.c
- * has or links itself are left out. Declared without UQM's headers (each is
+ * has or links itself are left out, and with RECORD_DRAW too those it records. Declared without UQM's headers (each is
  * called through its own prototype; 0 is a null pointer, FALSE or 0 for all).
  *
  * Copyright (C) 2026 Attack on Crateris contributors.
@@ -16,32 +16,38 @@
 
 #define NOTHING(name) long name (void) { return 0; }
 
-NOTHING (BatchGraphics)
 NOTHING (BuildPickMeleeFrame)
-NOTHING (CaptureDrawable)
 NOTHING (ClearPlayerInputAll)
 NOTHING (DestroyDrawable)
 NOTHING (DestroyMusic)
 NOTHING (DestroyPickMeleeFrame)
 NOTHING (DestroySound)
-NOTHING (DrawFilledRectangle)
-NOTHING (DrawRectangle)
-NOTHING (DrawStamp)
 NOTHING (FadeMusic)
 NOTHING (FadeScreen)
 NOTHING (FillPickMeleeFrame)
 NOTHING (FlushColorXForms)
 NOTHING (free_gravity_well)
-NOTHING (GetContextClipRect)
-NOTHING (GetFrameRect)
 NOTHING (InitGlobData)
 NOTHING (InitSpace)
-NOTHING (LoadGraphicInstance)
 NOTHING (load_gravity_well)
 NOTHING (LoadMusicInstance)
 NOTHING (LoadSoundInstance)
 NOTHING (log_add)
 NOTHING (PlayMusic)
+NOTHING (StopMusic)
+NOTHING (TFB_Random)
+NOTHING (UninitSpace)
+NOTHING (WaitForSoundEnd)
+
+#ifndef RECORD_DRAW
+NOTHING (BatchGraphics)
+NOTHING (CaptureDrawable)
+NOTHING (DrawFilledRectangle)
+NOTHING (DrawRectangle)
+NOTHING (DrawStamp)
+NOTHING (GetContextClipRect)
+NOTHING (GetFrameRect)
+NOTHING (LoadGraphicInstance)
 NOTHING (ReleaseDrawable)
 NOTHING (SetAbsFrameIndex)
 NOTHING (SetContext)
@@ -51,11 +57,8 @@ NOTHING (SetContextFGFrame)
 NOTHING (SetContextFont)
 NOTHING (SetContextForeGroundColor)
 NOTHING (SetContextOrigin)
-NOTHING (StopMusic)
-NOTHING (TFB_Random)
 NOTHING (UnbatchGraphics)
-NOTHING (UninitSpace)
-NOTHING (WaitForSoundEnd)
+#endif
 
 #ifndef MELEE_MENU
 NOTHING (Battle)
@@ -87,4 +90,7 @@ char PulsedInputState[4096];
 #endif
 
 int ScreenWidth = 320, ScreenHeight = 240;
-void *GameSounds, *MicroFont, *StarConFont, *Screen, *ScreenContext, *SpaceContext, *StatusContext;
+void *GameSounds, *Screen;
+#ifndef RECORD_DRAW
+void *MicroFont, *StarConFont, *ScreenContext, *SpaceContext, *StatusContext;
+#endif

@@ -137,6 +137,27 @@ public sealed class BattleStatus
     }
 
     /// <summary>
+    /// A ship's panel on Super Melee's setup screen (InitShipStatus with no
+    /// STARSHIP: stage 6d item 4), at the status context's corner:
+    /// <paramref name="ship"/>'s cost where a battle has its captain's name,
+    /// its crew and energy as its description has them. It's in no slot.
+    /// </summary>
+    public void Melee(StatusShip ship, int crew, int energy)
+    {
+        var old = _c.SetContext(_c.Status);
+        InitShipStatus(new Slot { Ship = ship }, 0, new StatusState(crew, energy, StatusFlags.None, 0, 0));
+        _c.SetContext(old);
+    }
+
+    /// <summary>ClearShipStatus at the status context's corner: the panel empty.</summary>
+    public void Clear()
+    {
+        var old = _c.SetContext(_c.Status);
+        ClearShipStatus(0);
+        _c.SetContext(old);
+    }
+
+    /// <summary>
     /// The Sa-Matra arrives in a slot (endgame item 4; ship_preprocess's
     /// first frame for the computer's ship in the last battle): its captain's
     /// window, a picture of the whole slot, stamped at the status panel's

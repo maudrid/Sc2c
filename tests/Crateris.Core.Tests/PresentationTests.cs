@@ -289,7 +289,15 @@ public class PresentationTests
     // (21, 22, 23)) or 6 (RGBA).
     private static Png TinyPng(int colorType) => Png.Decode(TinyPngBytes(colorType));
 
-    internal static byte[] TinyPngBytes(int colorType)
+    internal static byte[] TinyPngBytes(int colorType) => PngBytes(2, 1, colorType, colorType switch
+    {
+        2 => new byte[] { 0, 50, 60, 70, 80, 90, 100 },
+        3 => new byte[] { 0, 1, 0 },
+        _ => new byte[] { 0, 50, 60, 70, 0, 80, 90, 100, 255 },
+    });
+
+    /// <summary>A PNG up to 255 by 255 of its rows, each after its filter's byte.</summary>
+    internal static byte[] PngBytes(byte width, byte height, int colorType, byte[] rows)
     {
         static uint Crc(byte[] data)
         {
@@ -310,18 +318,12 @@ public class PresentationTests
             png.AddRange(typed);
             png.AddRange(BitConverter.GetBytes(System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(Crc(typed))));
         }
-        Chunk("IHDR", new byte[] { 0, 0, 0, 2, 0, 0, 0, 1, 8, (byte)colorType, 0, 0, 0 });
-        byte[] row = colorType switch
-        {
-            2 => new byte[] { 0, 50, 60, 70, 80, 90, 100 },
-            3 => new byte[] { 0, 1, 0 },
-            _ => new byte[] { 0, 50, 60, 70, 0, 80, 90, 100, 255 },
-        };
+        Chunk("IHDR", new byte[] { 0, 0, 0, width, 0, 0, 0, height, 8, (byte)colorType, 0, 0, 0 });
         if (colorType == 3)
             Chunk("PLTE", new byte[] { 11, 12, 13, 21, 22, 23 });
         using var z = new MemoryStream();
         using (var zs = new System.IO.Compression.ZLibStream(z, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
-            zs.Write(row);
+            zs.Write(rows);
         Chunk("IDAT", z.ToArray());
         Chunk("IEND", Array.Empty<byte>());
         return png.ToArray();

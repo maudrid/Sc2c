@@ -75,14 +75,61 @@ public readonly record struct MeleePanel(MeleePanelKind Kind, MeleeShip Ship)
 }
 
 /// <summary>
+/// What UQM's setup screen draws, asked for as a turn goes (<see cref="MeleeSetupScreen.Drawing"/>),
+/// where UQM's code draws it: how it looks is the view's, from the screen's
+/// properties as they stand at that moment.
+/// </summary>
+public enum MeleeDraw
+{
+    /// <summary>A turn that takes changes from elsewhere begins (netInput's place): those not drawn yet are.</summary>
+    Turn,
+    /// <summary>The whole screen, afresh (InitMelee).</summary>
+    Screen,
+    /// <summary>What the cursor is on, unlit (Deselect): the pick's ship, the grid's slot or name, or the menu's entry.</summary>
+    Unlit,
+    /// <summary>The same, lit (Select).</summary>
+    Lit,
+    /// <summary>The same, flashing: lit or unlit in turn as the time comes (Melee_flashSelection).</summary>
+    Flash,
+    /// <summary>The ship's panel (DrawMeleeShipStrings).</summary>
+    Panel,
+    /// <summary>The setup changed here (Melee_LocalChange_*, nextControlType).</summary>
+    Setup,
+    /// <summary>The name being typed, <see cref="MeleeSetupScreen.NameEntry"/> (DrawTeamString's editing state).</summary>
+    Name,
+    /// <summary>The name's typing over with nothing changed: the name as it was.</summary>
+    NameLeft,
+    /// <summary>The ship pick, over the fleets (DrawPickFrame).</summary>
+    Pick,
+    /// <summary>What was under the pick.</summary>
+    PickLeft,
+    /// <summary>Load's list, its teams in view (DrawFileStrings).</summary>
+    Teams,
+    /// <summary>The list's team the cursor is on, unlit (SelectFileString).</summary>
+    TeamUnlit,
+    /// <summary>The same, lit.</summary>
+    TeamLit,
+    /// <summary>The same, flashing (flashSelectedTeam).</summary>
+    TeamFlash,
+    /// <summary>What was under Load's list.</summary>
+    TeamsLeft,
+    /// <summary>"Saving . . ." (ConfirmSaveLoad), until the next <see cref="Turn"/> or <see cref="SaveProblem"/>.</summary>
+    Saving,
+    /// <summary>The box of a team that wasn't saved (SaveProblem), until <see cref="SaveProblemLeft"/>.</summary>
+    SaveProblem,
+    /// <summary>What was under that box.</summary>
+    SaveProblemLeft,
+}
+
+/// <summary>
 /// Super Melee's setup screen without its drawing (Melee): the menu, the
 /// two fleets' grid, the ship pick, a team's name typed, Load's list and
 /// Save. Driven by keys (<see cref="Input"/>'s <see cref="MenuInput.KeyDown"/>,
 /// <see cref="MenuInput.KeyUp"/> and <see cref="MenuInput.Type"/> as they
 /// come) and <see cref="Step"/>, a turn of UQM's loop: UQM's runs 30 a
 /// second, and as there the keys that pulse in a turn act together. The view
-/// draws what the properties say after a turn, and plays
-/// <see cref="Sounds"/>; what flashes is its own.
+/// draws what <see cref="Drawing"/> asks for as a turn goes, and plays
+/// <see cref="Sounds"/>; when what flashes does is its own.
 ///
 /// Every change to the setup is a <see cref="MeleeEdit"/>, made in one place
 /// (<see cref="Change"/>) and listed in <see cref="Edits"/>; one from
@@ -116,6 +163,7 @@ public sealed class MeleeSetupScreen
     private long _lastInput;       // LastInputTime
     private bool _opening = true;  // DoMelee's !Initialized
     private bool _awaitRelease;    // SaveProblem's WaitForNoInput, before its wait for a key
+    private bool _closing;         // Close at work: nothing drawn
     private string? _savedAs;      // the file a save that failed was for
 
     /// <param name="setup">The setup to open with: the last one kept, or <see cref="MeleeSetup.Default"/>.</param>
@@ -139,13 +187,24 @@ public sealed class MeleeSetupScreen
         Input.SetDefaultRepeat(now);
         Input.SetMenuSounds(MenuPair.Menu);
         Input.Flush();
-        _lastInput = now;
+        Now = _lastInput = now;
     }
 
     /// <summary>The keys: tell it of each as it goes down, comes up or is typed.</summary>
     public MenuInput Input { get; } = new();
 
     public MeleeSetupState State { get; private set; }
+
+    /// <summary>
+    /// Called for each of the things UQM draws in a <see cref="Step"/>, in
+    /// its order, as the properties stand when UQM draws it. A change from
+    /// elsewhere is drawn at the next <see cref="MeleeDraw.Turn"/>. <see cref="Close"/>
+    /// draws nothing: the screen goes.
+    /// </summary>
+    public Action<MeleeDraw>? Drawing { get; set; }
+
+    /// <summary>The last turn's time (GetTimeCounter), for what flashes.</summary>
+    public long Now { get; private set; }
 
     /// <summary>The two sides as they stand: to be kept as the screen closes (WriteMeleeConfig), and the battle's.</summary>
     public MeleeSetup Setup { get; private set; }
@@ -200,6 +259,7 @@ public sealed class MeleeSetupScreen
         _sounds.Clear();
         _edits.Clear();
         SavingShown = false;
+        Now = now;
         if (State is MeleeSetupState.Battle or MeleeSetupState.Closed)
             return;
         Input.Update(now);
@@ -252,6 +312,7 @@ public sealed class MeleeSetupScreen
         _sounds.Clear();
         _edits.Clear();
         SavingShown = false;
+        _closing = true;
         switch (State)
         {
             case MeleeSetupState.Name:
@@ -265,6 +326,7 @@ public sealed class MeleeSetupScreen
                 break;
         }
         State = MeleeSetupState.Closed;
+        _closing = false;
     }
 
     /// <summary>
@@ -290,8 +352,16 @@ public sealed class MeleeSetupScreen
     // Melee_LocalChange_*: every change made on this screen.
     private void Change(MeleeEdit edit)
     {
-        if (Apply(edit))
-            _edits.Add(edit);
+        if (!Apply(edit))
+            return;
+        _edits.Add(edit);
+        Draw(MeleeDraw.Setup);
+    }
+
+    private void Draw(MeleeDraw what)
+    {
+        if (!_closing)
+            Drawing?.Invoke(what);
     }
 
     private bool Pulsed(MenuKeys keys) => Input.IsPulsed(keys);
@@ -307,12 +377,15 @@ public sealed class MeleeSetupScreen
             _opening = false;
             Option = MeleeOption.Battle;
             Panel = MeleePanel.Blank;   // InitMelee: the screen drawn afresh
+            Draw(MeleeDraw.Screen);
             _lastInput = now;
             return;
         }
+        Draw(MeleeDraw.Turn);
         if (Pulsed(MenuKeys.Cancel | MenuKeys.Left))
         {   // to the grid: its first slot by Cancel, the top fleet's last by Left
             _lastInput = now;
+            Draw(MeleeDraw.Unlit);
             bool first = Pulsed(MenuKeys.Cancel);
             Side = MeleePlace.Top;
             Row = first ? 0 : Rows - 1;
@@ -320,25 +393,37 @@ public sealed class MeleeSetupScreen
             State = MeleeSetupState.Grid;
             Input.SetMenuSounds(MenuPair.MeleeGrid);
             ShowSlot();
+            Draw(MeleeDraw.Panel);
+            Draw(MeleeDraw.Flash);
             return;
         }
+        var option = Option;
         if (Pulsed(MenuKeys.Up))
         {
             _lastInput = now;
-            if (Option > MeleeOption.ControlsTop)
-                --Option;
+            if (option > MeleeOption.ControlsTop)
+                --option;
         }
         else if (Pulsed(MenuKeys.Down))
         {
             _lastInput = now;
-            if (Option < MeleeOption.Quit)
-                ++Option;
+            if (option < MeleeOption.Quit)
+                ++option;
         }
         bool attract = Setup.Top.IsComputer && Setup.Bottom.IsComputer && now - _lastInput > AttractDelay;
         if (attract)
-            Option = MeleeOption.Battle;
+            option = MeleeOption.Battle;
+        if (option != Option)
+        {
+            Draw(MeleeDraw.Unlit);
+            Option = option;
+            Draw(MeleeDraw.Lit);
+        }
         if (attract || Pulsed(MenuKeys.Select))
             Take(Option);
+        // Quit is out of the loop, and the save's problem still in it (its wait).
+        if (State is not (MeleeSetupState.Closed or MeleeSetupState.SaveProblem))
+            Draw(MeleeDraw.Flash);
     }
 
     // MeleeOptionSelect.
@@ -357,6 +442,8 @@ public sealed class MeleeSetupScreen
                 Side = option == MeleeOption.LoadTop ? MeleePlace.Top : MeleePlace.Bottom;
                 State = MeleeSetupState.Load;
                 Input.SetMenuSounds(MenuPair.MeleeLoad);
+                Draw(MeleeDraw.Teams);
+                Draw(MeleeDraw.TeamLit);
                 break;
             case MeleeOption.SaveTop or MeleeOption.SaveBottom:
                 Side = option == MeleeOption.SaveTop ? MeleePlace.Top : MeleePlace.Bottom;
@@ -387,6 +474,7 @@ public sealed class MeleeSetupScreen
     // DoConfirmSettings: UQM's netmelee waits here for the other side; here it's a turn to think better of it.
     private void ConfirmTurn(long now)
     {
+        Draw(MeleeDraw.Turn);
         if (Pulsed(MenuKeys.Cancel))
             State = MeleeSetupState.Menu;
         else if (Pulsed(MenuKeys.Left | MenuKeys.Up | MenuKeys.Down))
@@ -407,41 +495,61 @@ public sealed class MeleeSetupScreen
     private void GridTurn(long now)
     {
         Input.SetMenuSounds(MenuPair.MeleeGrid);
+        Draw(MeleeDraw.Turn);
         if (Pulsed(MenuKeys.Cancel) || (Pulsed(MenuKeys.Right) && (Column == Columns - 1 || Slot is null)))
         {
+            Draw(MeleeDraw.Unlit);
             State = MeleeSetupState.Menu;
             Option = MeleeOption.Battle;
             _lastInput = now;
         }
         else if (Slot is int slot && Pulsed(MenuKeys.Select))
         {   // BuildPickShip
+            Draw(MeleeDraw.Unlit);
             Input.Flush();
             PickShip = Setup[Side].Team[slot] is var ship && ship == MeleeShip.None ? 0 : ship;
             Panel = MeleePanel.Of(PickShip);
             State = MeleeSetupState.Pick;
+            Draw(MeleeDraw.Pick);
+            return;
         }
         else if (Slot is not null && Pulsed(MenuKeys.Special))
         {
             // UQM's "Should we display a ship spin?": it does nothing, nor do the keys with it.
+            Draw(MeleeDraw.Unlit);
         }
         else if (Slot is int emptied && Pulsed(MenuKeys.Delete))
         {
+            Draw(MeleeDraw.Unlit);
             Change(new MeleeEdit.Ship(Side, emptied, MeleeShip.None));
             AdvanceCursor();
             ShowSlot();
+            Draw(MeleeDraw.Panel);
         }
         else if (Slot is null && Pulsed(MenuKeys.Select))
         {   // DoTextEntry's start
             NameEntry = new TextEntry(Setup[Side].Team.Name, MeleeTeam.MaxNameBytes + 1, _joystick, cursor: 0)
             {
-                Changed = e => _nameWidth is null || _nameWidth(e.Text) + 2 < NameWidth,
+                Changed = NameChanged,
             };
             State = MeleeSetupState.Name;
+            Draw(MeleeDraw.Name);
             Input.EnterCharacterMode();
             Input.Flush();
+            return;
         }
         else
             MoveInGrid();
+        Draw(MeleeDraw.Flash);
+    }
+
+    // OnTeamNameChange: refused if it's too wide (DrawTeamString), or else drawn.
+    private bool NameChanged(TextEntry entry)
+    {
+        if (_nameWidth is not null && _nameWidth(entry.Text) + 2 >= NameWidth)
+            return false;
+        Draw(MeleeDraw.Name);
+        return true;
     }
 
     private void MoveInGrid()
@@ -467,8 +575,10 @@ public sealed class MeleeSetupScreen
         }
         if ((side, row, column) == (Side, Row, Column))
             return;
+        Draw(MeleeDraw.Unlit);
         (Side, Row, Column) = (side, row, column);
         ShowSlot();
+        Draw(MeleeDraw.Panel);
     }
 
     // AdvanceCursor: to the next slot, the fleet's last the end.
@@ -486,6 +596,7 @@ public sealed class MeleeSetupScreen
     // A turn of DoTextEntry.
     private void NameTurn()
     {
+        Draw(MeleeDraw.Turn);
         var step = Input.StepText(NameEntry!);
         for (int i = 0; i < NameEntry!.Refusals; ++i)
             _sounds.Add(MenuSound.Failure);
@@ -503,6 +614,8 @@ public sealed class MeleeSetupScreen
         // The name typed over is the one shown: bytes of it that aren't UTF-8 stay unless it's changed.
         if (taken && name != Setup[Side].Team.Name)
             Change(new MeleeEdit.Name(Side, name));
+        else
+            Draw(MeleeDraw.NameLeft);
     }
 
     // ------------------------------------------------------------ the ship pick
@@ -514,6 +627,7 @@ public sealed class MeleeSetupScreen
         if (Pulsed(MenuKeys.Select | MenuKeys.Cancel))
         {
             EndPick(taken: !Pulsed(MenuKeys.Cancel));
+            Draw(MeleeDraw.Flash);
             return;
         }
         if (Pulsed(MenuKeys.Special))
@@ -527,8 +641,15 @@ public sealed class MeleeSetupScreen
             row = (row + PickRows - 1) % PickRows;
         else if (Pulsed(MenuKeys.Down))
             row = (row + 1) % PickRows;
-        PickShip = (MeleeShip)(row * PickColumns + column);
-        Panel = MeleePanel.Of(PickShip);
+        var ship = (MeleeShip)(row * PickColumns + column);
+        if (ship != PickShip)
+        {
+            Draw(MeleeDraw.Unlit);
+            PickShip = ship;
+            Panel = MeleePanel.Of(ship);
+            Draw(MeleeDraw.Panel);
+        }
+        Draw(MeleeDraw.Flash);
     }
 
     // BuildPickShipPopup's end.
@@ -541,7 +662,9 @@ public sealed class MeleeSetupScreen
         }
         PickShip = MeleeShip.None;
         State = MeleeSetupState.Grid;
+        Draw(MeleeDraw.PickLeft);
         ShowSlot();
+        Draw(MeleeDraw.Panel);
     }
 
     // ------------------------------------------------------------ Load and Save
@@ -564,6 +687,7 @@ public sealed class MeleeSetupScreen
                 Change(new MeleeEdit.Team(Side, LoadTeams[LoadCursor]));
             State = MeleeSetupState.Menu;
             _lastInput = now;
+            Draw(MeleeDraw.TeamsLeft);
             return;
         }
         int count = LoadTeams.Count, top = LoadTop, cursor = LoadCursor;
@@ -598,13 +722,25 @@ public sealed class MeleeSetupScreen
                     top = count - LoadViewSize;
             }
         }
-        (LoadTop, LoadCursor) = (top, cursor);
+        if (cursor != LoadCursor)
+        {   // the view moves only with the cursor
+            if (top == LoadTop)
+                Draw(MeleeDraw.TeamUnlit);
+            else
+            {
+                LoadTop = top;
+                Draw(MeleeDraw.Teams);
+            }
+            LoadCursor = cursor;
+        }
+        Draw(MeleeDraw.TeamFlash);
     }
 
     // DoSaveTeam.
     private void Save(MeleeTeam team)
     {
         SavingShown = true;
+        Draw(MeleeDraw.Saving);
         LoadTop = LoadCursor = 0;
         _savedAs = TeamFiles.FileNameOf(team);
         string? error = "there's no folder for teams";
@@ -616,6 +752,7 @@ public sealed class MeleeSetupScreen
         _problems = new List<string> { $"\"{team.Name}\" wasn't saved: {error}" };
         State = MeleeSetupState.SaveProblem;
         _awaitRelease = true;
+        Draw(MeleeDraw.SaveProblem);
     }
 
     // SaveProblem's WaitForAnyButton: first none held, then any (UQM's fire keys too, which are the game's).
@@ -627,7 +764,9 @@ public sealed class MeleeSetupScreen
         else if (any)
         {
             State = MeleeSetupState.Menu;
+            Draw(MeleeDraw.SaveProblemLeft);
             SaveOver();
+            Draw(MeleeDraw.Flash);
         }
     }
 

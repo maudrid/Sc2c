@@ -14840,6 +14840,11 @@ def record_melee_teams(uqm, exe, strings_exe, package):
 MELEE_MENU_PROGRAM = os.path.join(HERE, "golden", "meleemenu.c")
 # melee's, with the keys' repeat, the text entry and the wait for a key.
 MELEE_MENU_LINK = MELEE_LINK + ["uqm/gameinp.c", "uqm/getchar.c", "uqm/util.c", "libs/strings/unicode.c"]
+# What the setup screen draws, with UQM's own panel, boxes and pictures (RECORD_DRAW).
+MELEE_DRAW_LINK = MELEE_MENU_LINK + ["uqm/shipstat.c", "uqm/gameopt.c", "uqm/save.c", "libs/graphics/pixmap.c",
+                                     "libs/graphics/boxint.c"]
+# Its pictures' frames whose rectangles UQM asks for: the ship pick's and Load's.
+MELEE_DRAW_FRAMES = {"graphics.meleemenu": (27, 28), "graphics.status": ()}
 # A turn of the setup screen's loop, in UQM's ticks (ONE_SECOND / 30).
 MELEE_FRAME = 28
 MELEE_MENU_OPTIONS = ["controls-top", "save-top", "load-top", "battle", "load-bottom", "save-bottom", "controls-bottom",
@@ -15028,15 +15033,147 @@ def melee_menu_cases():
     return cases
 
 
-def record_melee_menu(uqm, exe, strings_exe, package):
-    """Super Melee's setup screen driven by keys (golden/meleemenu.c)."""
+def melee_draw_cases():
+    """The runs melee-menu.json hasn't got, for the drawing: changes from
+    elsewhere (golden/meleemenu.c's n: events) and a guest's side (its
+    PlayerControl NETWORK_CONTROL, which nothing here sets by a key)."""
+    human, network = 0x11, 0x18
+    few = melee_team([255, 24, 255, 255, 20, 20, 255, 0, 255, 255, 255, 255, 255, 23], b"Gaps")
+    full = melee_team(range(14), b"Fourteen, first to last")
+    config = bytes([human]) + few + bytes([human]) + full
+    guest, back = f"n:c:0:{network}", f"n:c:0:{human}"
+    name = b"From elsewhere".hex()
+    cases = [
+        ["a guest's side", f". w4 {guest} w8 Up Up Up w9 Down w4 {back} w4 n:c:1:{network} w4 Down Down Down Down Down w9 "
+         f"Down n:c:1:{human} Return"],
+        ["ships from elsewhere", ". w3 n:s:0:0:5 . n:s:0:1:255 w4 n:s:1:0:255,n:s:1:13:9 . Space w4 n:s:0:0:7 w4 n:s:0:0:255 . "
+         "n:s:0:3:2 Right n:s:1:1:3 Down Down n:s:0:13:1 w5 Return n:s:0:13:255 . n:s:0:2:8 Escape . Escape Down Down Down Down Return"],
+        ["names from elsewhere", f". n:n:0:{name} . n:n:1:{name} Space Down Down w4 n:n:0:{b'Again'.hex()} w4 Return "
+         f"n:n:1:{b'Other'.hex()} t:x Return Escape Down Down Down Down Return"],
+    ]
+    return [[name, {}, config, [s | {"events": [ev[1:] if ev.startswith("=n:") else ev for ev in s["events"]]}
+                                for s in melee_menu_steps(spec)]] for name, spec in cases]
+
+
+def melee_draw_lists(calls, data, index):
+    """A step's drawing calls as numbers: each call's place in data's calls,
+    each group's (from a ["{"] to its ["}"], those within it left out) in
+    data's groups as -1 less its place."""
+    def place(table, entry):
+        key = (table, json.dumps(entry, separators=(",", ":")))
+        if key not in index:
+            index[key] = len(data[table])
+            data[table].append(entry)
+        return index[key]
+    out, group, depth = [], [], 0
+    for c in calls:
+        if c == ["{"]:
+            depth += 1
+        elif c == ["}"]:
+            depth -= 1
+            if depth == 0:
+                out.append(-1 - place("groups", group))
+                group = []
+        else:
+            (group if depth else out).append(place("calls", c))
+    if depth:
+        raise RuntimeError("melee-menu-draw: a group not ended")
+    return out
+
+
+def record_melee_menu_draw(uqm, exe, menu_exe, strings_exe, package):
+    """What Super Melee's setup screen draws (golden/meleemenu.c with
+    RECORD_DRAW), on record_melee_menu's runs and a few more. The runs must
+    go as they do without the drawing."""
+    import zipfile
     _, ships, _ = melee_strings(strings_exe, package)
+    c_events = melee_menu_events(uqm)
+    lines = []
+    with zipfile.ZipFile(package) as z, tempfile.TemporaryDirectory() as tmp:
+        index_file = os.path.join(tmp, "uqm.rmp")
+        with open(index_file, "wb") as f:
+            f.write(z.read("uqm.rmp"))
+        resources = read_resource_index(strings_exe, index_file)
+        for res, rects in MELEE_DRAW_FRAMES.items():
+            path = resources[res][1]
+            frames = [l.split() for l in z.read(path).decode("latin-1").splitlines() if l.strip()]
+            lines.append(f"{res} {len(frames)}")
+            for i in rects:
+                png = z.read(os.path.dirname(path) + "/" + frames[i][0])
+                w, h = int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
+                lines.append(f"{res}:{i}:{frames[i][3]}:{frames[i][4]}:{w}:{h}")
+    data = header(uqm, ["tools/extract/golden/meleemenu.c", "tools/extract/golden/melee.c", "src/uqm/supermelee/melee.c",
+                        "src/uqm/supermelee/buildpick.c", "src/uqm/supermelee/loadmele.c", "src/uqm/shipstat.c",
+                        "src/uqm/util.c", "src/uqm/gameopt.c", "src/uqm/save.c", "src/libs/graphics/boxint.c"], [
+        "What Super Melee's setup screen draws, in UQM 0.8.0's own Melee () and the code it draws with (built without its "
+        "network melee; tools/extract/golden/meleemenu.c with RECORD_DRAW), on melee-menu.json's cases (the same names, "
+        "files, settings and steps) and more. Its texts and its font are melee-menu.json's; the game's strings are {gs:N}, "
+        "a ship's name on its panel {ship I}.",
+        "calls: each different call, as the recorder's head has them (the screen's coordinates, the last four the clip "
+        "rectangle), a ship's icons \"icons:I\" and \"melee:I\". groups: each different run of calls UQM batches, by their "
+        "places in calls. pick: the ship pick's picture (BuildBuildPickFrame), drawn into its own drawable once; [\"pick\", x, "
+        "y, ...] stamps it. frames: the frames of the pictures that aren't a ship's; rects: those whose rectangle UQM asks for, [resource, frame, hot spot x, y, width, height].",
+        "cases: draw: for each step, the calls made: a place in calls, or -1 less a place in groups. "
+        "more: cases melee-menu.json hasn't got, with files, config and steps as it has them and, as events, changes from "
+        "elsewhere heard as the turn begins: n:c:SIDE:CONTROL (PlayerControl's bits; 24 a guest's), n:s:SIDE:SLOT:SHIP, "
+        "n:n:SIDE:NAME (hex); SIDE 0 is the top's.",
+    ])
+    data["frames"] = {l.split()[0]: int(l.split()[1]) for l in lines if ":" not in l}
+    data["rects"] = [[f[0], *map(int, f[1:])] for f in (l.split(":") for l in lines if ":" in l)]
+    data |= {"pick": None, "calls": [], "groups": [], "cases": [], "more": []}
+    index = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        frames_file = os.path.join(tmp, "frames")
+        with open(frames_file, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        for more, cases in ((False, melee_menu_cases()), (True, melee_draw_cases())):
+            for name, files, config, steps in cases:
+                text = "\n".join(f"{s['kind']} {s['t']} {c_events(s['events'])}".rstrip() for s in steps) + "\n"
+                try:
+                    rows, after, config_after = run_melee(exe, MELEE_STAND_INS + ships, files, config, [frames_file], text)
+                    plain = None if more else run_melee(menu_exe, MELEE_STAND_INS + ships, files, config, stdin=text)
+                except RuntimeError as err:
+                    raise RuntimeError(f"melee-menu-draw {name}: {err}") from None
+                draws = [row.pop("draw") for row in rows]
+                if len(rows) != len(steps) + 1 or rows[-1]["state"] != "closed":
+                    raise RuntimeError(f"melee-menu-draw {name}: {len(rows)} records for {len(steps)} steps")
+                if not more and plain != (rows, after, config_after):
+                    raise RuntimeError(f"melee-menu-draw {name}: it goes another way with its drawing")
+                # Before the first turn: the pick's picture (its frame and the 25 ships), and without a melee.cfg the
+                # default teams set one ship at a time, over which the first turn draws the whole screen.
+                pick = [c for c in draws.pop(0) if c not in (["{"], ["}"])]
+                if config is not None and len(pick) != 26 or draws[0][0] != ["c", 0, 0, 320, 240, 0, 0, 0, 0, 0, 320, 240]:
+                    raise RuntimeError(f"melee-menu-draw {name}: drawn before the screen is")
+                pick = pick[:26]
+                if data["pick"] not in (None, pick):
+                    raise RuntimeError(f"melee-menu-draw {name}: another pick")
+                data["pick"] = pick
+                case = {"name": name}
+                if more:
+                    times = [0] + [s["t"] for s in steps]
+                    case |= {"files": {}, "config": config.hex(),
+                             "steps": [[s["t"] - before, s["events"]] for s, before in zip(steps, times)]}
+                case["draw"] = [melee_draw_lists(d, data, index) for d in draws]
+                data["more" if more else "cases"].append(case)
+    return data
+
+
+def melee_menu_events(uqm):
+    """A step's events as golden/meleemenu.c reads them, keys as masks."""
     masks = starmap_bindings(uqm)
     masks |= {c: 0 for c in "abcdefghijklmnopqrstuvwxyzM_"}   # a letter's key, typed: bound to no menu key
 
     def c_events(events):
         return " ".join(c for ev in events for c in ([f"c:{ord(x):x}" for x in ev[2:]] if ev.startswith("t:")
+                                                     else [ev] if ev.startswith("n:")
                                                      else [ev[0] + str(masks[ev[1:]])]))
+    return c_events
+
+
+def record_melee_menu(uqm, exe, strings_exe, package):
+    """Super Melee's setup screen driven by keys (golden/meleemenu.c)."""
+    _, ships, _ = melee_strings(strings_exe, package)
+    c_events = melee_menu_events(uqm)
     data = header(uqm, ["tools/extract/golden/meleemenu.c", "tools/extract/golden/melee.c", "src/uqm/supermelee/melee.c",
                         "src/uqm/supermelee/buildpick.c", "src/uqm/supermelee/loadmele.c",
                         "src/uqm/supermelee/meleesetup.c", "src/uqm/gameinp.c", "src/uqm/getchar.c", "src/uqm/util.c",
@@ -15185,6 +15322,12 @@ def main():
             build(uqm, MELEE_MENU_PROGRAM, MELEE_MENU_LINK, melee_menu, extra=[MELEE_STUBS],
                   libs=["-lm", "-Wl,--wrap=DoInput", "-Wl,--wrap=AnyButtonPress"],
                   includes=[os.path.join(HERE, "golden")], defines=["MELEE_MENU"])
+        melee_draw = os.path.join(build_dir, "meleemenudraw")
+        if args.content:
+            build(uqm, MELEE_MENU_PROGRAM, MELEE_DRAW_LINK, melee_draw, extra=[MELEE_STUBS],
+                  libs=["-lm", *(f"-Wl,--wrap={f}" for f in ("DoInput", "AnyButtonPress", "InitShipStatus", "ConfirmSaveLoad",
+                                                             "SaveProblem"))],
+                  includes=[os.path.join(HERE, "golden")], defines=["MELEE_MENU", "RECORD_DRAW"])
         cmap = os.path.join(build_dir, "cmap")
         build(uqm, CMAP_PROGRAM, [], cmap)
         clock = os.path.join(build_dir, "clock")
@@ -15274,6 +15417,7 @@ def main():
                      ("starmap", lambda: record_starmap(uqm, starmap, starmap_draw, fonts, strings, args.content)),
                      ("melee-teams", lambda: record_melee_teams(uqm, melee, strings, args.content)),
                      ("melee-menu", lambda: record_melee_menu(uqm, melee_menu, strings, args.content)),
+                     ("melee-menu-draw", lambda: record_melee_menu_draw(uqm, melee_draw, melee_menu, strings, args.content)),
                      ("presentation", lambda: record_presentation(uqm, presentation, strings, args.content)),
                      ("credits", lambda: record_credits(uqm, credits, strings, fonts, args.content)),
                      ("report", lambda: record_report(uqm, report, strings, args.content)),
