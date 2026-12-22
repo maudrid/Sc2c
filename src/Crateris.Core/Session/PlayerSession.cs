@@ -1195,6 +1195,11 @@ public sealed partial class PlayerSession
     {
         if (Meeting is not { OffersChoice: true } m || _chosenMeeting == m.Id)
             return;
+        if (EncounterHeld)
+        {
+            Log($"Encounter: {key} while the red alert holds the screen, not taken");
+            return;   // InitEncounter's WaitForSoundEnd: no choice until the sting is over (rule 18)
+        }
         var entries = EncounterEntries;
         if (!entries.Contains(EncounterCursor))
             EncounterCursor = EncounterEntry.Hail;   // an entry no longer this player's (not the host now): back to Hail

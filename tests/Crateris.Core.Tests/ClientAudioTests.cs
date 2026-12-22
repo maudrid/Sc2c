@@ -1,0 +1,393 @@
+// Attack on Crateris
+// Copyright (C) 2026 Attack on Crateris contributors.
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+
+using Crateris.Core.Audio;
+using Crateris.Core.Combat;
+using Crateris.Core.Session;
+using Crateris.Core.World;
+using Crateris.Presentation;
+
+namespace Crateris.Core.Tests;
+
+/// <summary>
+/// The client's sound (stage 6c item 6): UQM's channel allocator
+/// (sounds.c's PlaySound, StopSound), the music voices' fades
+/// (stream.c's processMusicFade), the effects' half volume and places
+/// (sfx.c's UpdateSoundPosition with OpenAL's inverse distance), and the
+/// cues' routing: the battle's sounds on the channels by the bank's count,
+/// every one stopped at a stop and the battle's end, the music director's
+/// cues on the two voices, positional effects off by default and, when on,
+/// following their elements; the sound banks from the content.
+/// </summary>
+[Trait("Topic", "audio")]
+public class ClientAudioTests
+{
+    private static readonly SoundRef A = new("a", 0), B = new("b", 0), C = new("c", 0), D = new("d", 0), E = new("e", 0);
+
+    // ------------------------------------------------------------ the channels
+
+    [Fact]
+    public void AGameSoundTakesTheFirstFreeGameChannelNeverTheMenus()
+    {
+        var ch = new EffectChannels();
+        Assert.Equal(new[] { 1, 2, 3, 4 }, new[] { A, B, C, D }.Select(s => ch.Play(s, 0, 100)));
+        Assert.True(Enumerable.Range(1, 4).All(c => ch.Playing(c, 50)));
+        Assert.False(ch.Playing(EffectChannels.MenuChannel, 50));
+        Assert.Equal(EffectChannels.MenuChannel, ch.PlayMenu(50, 10));
+        Assert.True(ch.Playing(EffectChannels.MenuChannel, 59) && !ch.Playing(EffectChannels.MenuChannel, 60));
+        Assert.False(ch.Playing(1, 100));   // played its 100 ticks
+    }
+
+    [Fact]
+    public void ASoundGoesBackToTheChannelThatLastPlayedItEvenWithOthersFree()
+    {
+        var ch = new EffectChannels();
+        Assert.Equal(1, ch.Play(A, 0, 1000));
+        Assert.Equal(2, ch.Play(B, 0, 1000));
+        // A again: its own channel, cutting itself off, though 3 and 4 are free.
+        Assert.Equal(1, ch.Play(A, 10, 1000));
+        // Its own channel even once it's over and another is free before it.
+        var ch2 = new EffectChannels();
+        ch2.Play(A, 0, 10);
+        ch2.Play(B, 0, 10);
+        Assert.Equal(2, ch2.Play(B, 100, 10));
+        Assert.Equal(1, ch2.Play(C, 100, 10));   // the first not playing
+    }
+
+    [Fact]
+    public void WithEveryChannelPlayingTheLeastRecentlyUsedIsTaken()
+    {
+        var ch = new EffectChannels();
+        foreach (var s in new[] { A, B, C, D })
+            ch.Play(s, 0, 1000);
+        Assert.Equal(new[] { 1, 2, 3, 4 }, ch.LeastRecentlyUsed);
+        // A played again (its own channel) becomes the most recently used: E cuts off B, the least.
+        Assert.Equal(1, ch.Play(A, 10, 1000));
+        Assert.Equal(new[] { 2, 3, 4, 1 }, ch.LeastRecentlyUsed);
+        Assert.Equal(2, ch.Play(E, 20, 1000));
+        Assert.Equal(new[] { 3, 4, 1, 2 }, ch.LeastRecentlyUsed);
+        // B's channel now plays E: B is new to every channel, and takes the least recently used, 3 (C's).
+        Assert.Equal(3, ch.Play(B, 30, 1000));
+        // A channel come free is taken before the least recently used.
+        var ch2 = new EffectChannels();
+        ch2.Play(A, 0, 1000);
+        ch2.Play(B, 0, 1000);
+        ch2.Play(C, 0, 50);
+        ch2.Play(D, 0, 1000);
+        Assert.Equal(3, ch2.Play(E, 60, 1000));
+    }
+
+    [Fact]
+    public void StopSoundStopsEveryChannelEachKeepingItsLastSound()
+    {
+        var ch = new EffectChannels();
+        foreach (var s in new[] { A, B, C, D })
+            ch.Play(s, 0, 1000);
+        ch.PlayMenu(0, 1000);
+        ch.StopAll();
+        Assert.All(Enumerable.Range(0, EffectChannels.Count), c => Assert.False(ch.Playing(c, 1)));
+        Assert.Equal(4, ch.Play(D, 2, 1000));   // still D's channel
+        Assert.Equal(1, ch.Play(E, 2, 1000));   // the first free
+    }
+
+    // ------------------------------------------------------------ the fades
+
+    [Fact]
+    public void AFadeGoesFromWhereTheVolumeIsInProcessMusicFadesIntegerSteps()
+    {
+        var v = new VoiceVolume();
+        Assert.Equal(MusicDirector.NormalVolume, v.At(0));
+        v.Fade(1000, 0, 420);
+        Assert.Equal(160, v.At(1000));
+        Assert.Equal(160, v.At(1002));   // 160 + (-160 * 2) / 420: the division truncates
+        Assert.Equal(159, v.At(1003));
+        Assert.Equal(80, v.At(1210));
+        Assert.Equal(0, v.At(1420));
+        Assert.Equal(0, v.At(5000));
+        Assert.Equal(160, v.At(900));    // before it started: where it started
+        Assert.True(v.Fading(1419) && !v.Fading(1420));
+        // A fade over a fade starts where the first had got to.
+        v.Fade(1210, 160, 840);
+        Assert.Equal(80, v.At(1210));
+        Assert.Equal(120, v.At(1630));
+        Assert.Equal(160, v.At(2050));
+        // A volume set ends the fade at once; a fade over no time is a set.
+        v.Fade(3000, 0, 840);
+        v.Set(3100, 100);
+        Assert.Equal(100, v.At(3500));
+        v.Fade(4000, 30, 0);
+        Assert.Equal(30, v.At(4000));
+        Assert.False(v.Fading(4000));
+        Assert.Equal(160 / 255f, VoiceVolume.Gain(160));
+        Assert.Equal(1f, VoiceVolume.Gain(300));
+    }
+
+    // ------------------------------------------------------------ the effects' volume and place
+
+    [Fact]
+    public void AnEffectPlaysAtHalfVolumeAndPlacedByOpenAlsInverseDistance()
+    {
+        Assert.Equal(127 / 255f, EffectMix.HalfVolume);
+        Assert.Equal(new EffectMix(127 / 255f, 0), EffectMix.Centre);
+        Assert.Equal(EffectMix.Centre, EffectMix.Of(null));
+        // 160 display pixels is OpenAL's 1: the centre's distance, the same gain, panned right.
+        Assert.Equal(new EffectMix(127 / 255f, 1), EffectMix.Of((160, 0)));
+        Assert.Equal(new EffectMix(127 / 255f / 2, 0), EffectMix.Of((0, 320)));   // twice as far, half as loud; behind is centred
+        var m = EffectMix.Of((-96, 128));   // (-0.6, 0.8): distance 1
+        Assert.Equal(127 / 255f, m.Gain, 5);
+        Assert.Equal(-0.6f, m.Pan, 5);
+        // Nearer than 0.5 is moved out to it: twice the centre's gain, at most.
+        Assert.Equal(new EffectMix(2 * 127 / 255f, 1), EffectMix.Of((40, 0)));
+        Assert.Equal(new EffectMix(2 * 127 / 255f, 0), EffectMix.Of((0, 0)));
+    }
+
+    // ------------------------------------------------------------ the routing
+
+    private sealed class Banks : IEffectBanks
+    {
+        public Dictionary<string, int> Counts { get; } = new() { ["ship.melnorme.sounds"] = 2, [SoundRef.BattleBank] = 6, ["a"] = 1 };
+
+        public int? Count(string bank) => Counts.TryGetValue(bank, out int n) ? n : null;
+
+        public long Ticks(SoundRef sound) => 500;
+    }
+
+    private sealed class Tracks : IMusicTracks
+    {
+        public bool Has(string track) => track != "music.none";
+
+        public long? Ticks(string track) => track switch
+        {
+            "music.redalert" => 3648,
+            "ship.vux.ditty" => 3000,
+            "music.none" => null,
+            _ => MusicLengths.Endless,
+        };
+    }
+
+    private sealed class Output : IAudioOutput
+    {
+        public List<string> Calls { get; } = new();
+
+        public void PlayMusic(MusicVoice voice, string track, bool loop) => Calls.Add($"{voice} play {track}{(loop ? " looping" : "")}");
+        public void StopMusic(MusicVoice voice) => Calls.Add($"{voice} stop");
+        public void PauseMusic(MusicVoice voice) => Calls.Add($"{voice} pause");
+        public void ResumeMusic(MusicVoice voice) => Calls.Add($"{voice} resume");
+        public void MusicGain(MusicVoice voice, float gain) => Calls.Add($"{voice} gain {gain * 255:0}");
+        public void PlayEffect(int channel, SoundRef sound, EffectMix mix) => Calls.Add($"effect {channel} {sound} {mix.Gain:0.###} {mix.Pan:0.###}");
+        public void MoveEffect(int channel, EffectMix mix) => Calls.Add($"move {channel} {mix.Gain:0.###} {mix.Pan:0.###}");
+        public void StopEffect(int channel) => Calls.Add($"stop {channel}");
+
+        public List<string> Take()
+        {
+            var taken = Calls.ToList();
+            Calls.Clear();
+            return taken;
+        }
+    }
+
+    private static SoundCue Sound(SoundRef s, int element = 0, long frame = 1, bool atOnce = false) =>
+        new(SoundCueKind.Sound, 1, frame, new BattleSoundSnapshot(s, element, 100, 100), atOnce);
+
+    private static readonly MusicScene InBattle = new(MusicPlace.Battle, MusicDirector.BattleKey(1));
+
+    [Fact]
+    public void ABattleSoundPlaysOnAChannelItsIndexTakenRoundItsBanksCount()
+    {
+        var output = new Output();
+        var audio = new ClientAudio(new Tracks(), new Banks(), output);
+        Assert.False(audio.Positional);   // rule 19: off by default
+        // The Melnorme's third and fourth sounds of a two-sound bank play its first and second (reading (iy)).
+        audio.Hear(0, Sound(new SoundRef("ship.melnorme.sounds", 2), element: 5), (40, 0));
+        audio.Hear(0, Sound(new SoundRef("ship.melnorme.sounds", 3)));
+        audio.Hear(0, Sound(new SoundRef(SoundRef.BattleBank, 7)));
+        // A bank the content hasn't got plays nothing, taking no channel.
+        audio.Hear(0, Sound(new SoundRef("ship.none.sounds", 0)));
+        Assert.Equal(new[]
+        {
+            "effect 1 ship.melnorme.sounds 0 0.498 0",   // not positional: half volume, centred, its place unused
+            "effect 2 ship.melnorme.sounds 1 0.498 0",
+            "effect 3 sounds.battle 1 0.498 0",
+        }, output.Take());
+        Assert.Equal(3, audio.Log.Effects);
+        Assert.Equal(0, audio.Log.PlacedEffects);
+        // The same sound again (by its index taken round) goes back to its channel.
+        audio.Hear(10, Sound(new SoundRef("ship.melnorme.sounds", 0)));
+        Assert.Equal(new[] { "effect 1 ship.melnorme.sounds 0 0.498 0" }, output.Take());
+    }
+
+    [Fact]
+    public void AStopAndTheBattlesEndStopEveryEffect()
+    {
+        foreach (var kind in new[] { SoundCueKind.Stop, SoundCueKind.BattleOver })
+        {
+            var output = new Output();
+            var audio = new ClientAudio(new Tracks(), new Banks(), output);
+            audio.Frame(0, InBattle);
+            audio.Hear(0, Sound(A));
+            audio.Hear(0, Sound(new SoundRef(SoundRef.BattleBank, 0)));
+            output.Take();
+            audio.Hear(10, new SoundCue(kind, 1, 2));
+            Assert.All(Enumerable.Range(0, EffectChannels.Count), c => Assert.False(audio.Channels.Playing(c, 10)));
+            Assert.Equal(Enumerable.Range(0, EffectChannels.Count).Select(c => $"stop {c}"), output.Take());
+            Assert.Equal(1, audio.Log.Stops);
+            audio.Frame(20, InBattle);
+            // The battle's end stops its music too (the director's); a stop leaves it playing.
+            Assert.Equal(kind == SoundCueKind.BattleOver ? new[] { "Music stop" } : Array.Empty<string>(),
+                output.Take().Where(c => c.StartsWith("Music")).Where(c => !c.Contains("gain")));
+            Assert.Equal(kind == SoundCueKind.BattleOver ? null : MusicDirector.BattleMusic, audio.Music.Playing);
+        }
+    }
+
+    [Fact]
+    public void TheBattleMusicLoopsOnTheMusicVoiceAndADittyPlaysOnItsOwnOverItLowered()
+    {
+        var output = new Output();
+        var audio = new ClientAudio(new Tracks(), new Banks(), output);
+        audio.Frame(0, InBattle);
+        Assert.Equal(new[] { "Music play music.battle looping", "Music gain 160", "Ditty gain 160" }, output.Take());
+        audio.Hear(100, new SoundCue(SoundCueKind.Ditty, 1, 5, Ditty: "ship.vux.ditty"));
+        audio.Frame(100, InBattle);
+        Assert.Equal(new[] { "Ditty play ship.vux.ditty", "Music gain 80" }, output.Take());
+        // The ditty's 3,000 ticks over, the battle music comes back up over a second.
+        audio.Frame(3100, InBattle);
+        Assert.Empty(output.Take());
+        audio.Frame(3100 + 420, InBattle);
+        Assert.Equal(new[] { "Music gain 120" }, output.Take());
+        Assert.Equal(120, audio.VolumeAt(MusicVoice.Music, 3100 + 420));
+        audio.Frame(3100 + 840, InBattle);
+        Assert.Equal(new[] { "Music gain 160" }, output.Take());
+        Assert.Null(audio.Music.DittyPlaying);
+    }
+
+    [Fact]
+    public void AFadeIsPlayedFromTheCuesTimeNotTheFramesAfterIt()
+    {
+        // The save screen's half-second fade: the voice's gain follows it from the frame it opened, then the pause.
+        var output = new Output();
+        var audio = new ClientAudio(new Tracks(), new Banks(), output);
+        var system = new MusicScene(MusicPlace.System, "82");
+        audio.Frame(0, system);
+        output.Take();
+        audio.Frame(1000, system with { SaveScreen = true });
+        Assert.Empty(output.Take().Where(c => c.Contains("gain")));
+        audio.Frame(1210, system with { SaveScreen = true });
+        Assert.Equal(new[] { "Music gain 80" }, output.Take());
+        audio.Frame(1421, system with { SaveScreen = true });
+        Assert.Equal(new[] { "Music pause", "Music gain 160" }, output.Take());
+        audio.Frame(2000, system);
+        Assert.Equal(new[] { "Music resume" }, output.Take());
+    }
+
+    [Fact]
+    public void TheRedAlertHoldsTheEncounterScreenAndPlaysOnceOnTheMusicVoice()
+    {
+        var output = new Output();
+        var audio = new ClientAudio(new Tracks(), new Banks(), output);
+        var meeting = new MusicScene(MusicPlace.Encounter, "7", Alert: true);
+        audio.Frame(0, meeting);
+        Assert.Equal("Music play music.redalert", output.Take()[0]);
+        Assert.True(audio.HoldsEncounter(3647));
+        audio.Frame(3648, meeting);
+        Assert.False(audio.HoldsEncounter(3648));
+        Assert.Equal(new[] { "Music stop" }, output.Take());
+        Assert.Equal(new[] { "music.redalert" }, audio.Log.MusicTracks);
+    }
+
+    [Fact]
+    public void PositionalEffectsArePlacedAndFollowTheirElementStayingWhereTheyWereWhileItIsntThere()
+    {
+        var output = new Output();
+        var audio = new ClientAudio(new Tracks(), new Banks(), output) { Positional = true };
+        var places = new Dictionary<int, (int X, int Y)> { [5] = (160, 0) };
+        (int X, int Y)? PlaceOf(int id) => places.TryGetValue(id, out var p) ? p : null;
+        audio.Frame(0, MusicScene.Silence);
+        output.Take();   // the voices' first gains
+        audio.Hear(0, Sound(A, element: 5), (160, 0));
+        audio.Hear(0, Sound(new SoundRef(SoundRef.BattleBank, 0)), null);   // from the centre
+        Assert.Equal(new[] { "effect 1 a 0 0.498 1", "effect 2 sounds.battle 0 0.498 0" }, output.Take());
+        Assert.Equal(1, audio.Log.PlacedEffects);
+        audio.Frame(10, MusicScene.Silence, PlaceOf);
+        Assert.Empty(output.Take());   // where it was
+        places[5] = (0, -320);
+        audio.Frame(20, MusicScene.Silence, PlaceOf);
+        Assert.Equal(new[] { "move 1 0.249 0" }, output.Take());
+        // Gone (dead, out of view, cloaked): it stays where it was.
+        places.Remove(5);
+        audio.Frame(30, MusicScene.Silence, PlaceOf);
+        Assert.Empty(output.Take());
+        // Back again: followed again.
+        places[5] = (-160, 0);
+        audio.Frame(40, MusicScene.Silence, PlaceOf);
+        Assert.Equal(new[] { "move 1 0.498 -1" }, output.Take());
+        Assert.Equal(2, audio.Log.Moves);
+        // Over (its 500 ticks), or stopped: no longer followed.
+        places[5] = (160, 0);
+        audio.Frame(600, MusicScene.Silence, PlaceOf);
+        Assert.Empty(output.Take());
+        audio.Hear(700, Sound(A, element: 5), (160, 0));
+        audio.Hear(700, new SoundCue(SoundCueKind.Stop, 1, 3));
+        output.Take();
+        places[5] = (0, 160);
+        audio.Frame(710, MusicScene.Silence, PlaceOf);
+        Assert.Empty(output.Take());
+        // Off: a place given is ignored and nothing follows.
+        audio.Positional = false;
+        audio.Hear(800, Sound(A, element: 5), (160, 0));
+        audio.Frame(810, MusicScene.Silence, PlaceOf);
+        Assert.Equal(new[] { "effect 1 a 0 0.498 0" }, output.Take());
+    }
+
+    [Fact]
+    public void ASoundsPlaceIsTheCuesFrameViewAndAnElementsTheLastFrameDrawn()
+    {
+        // The player's view of frame 10 (one camera) and 11 (another): a cue played at once in frame 11 is placed by
+        // frame 10's view, a flushed one by 11's; an element followed is placed by the last frame drawn.
+        var cam10 = new BattleCamera(2, 0, 0, 256, 2000, 1500, false);
+        var cam11 = new BattleCamera(2, 0, 0, 512, 1000, 1000, false);
+        BattleSnapshot At(int frame, BattleCamera camera) =>
+            new(1, 8192, 7680, new BattleShipStatus("ilwrath", 22, 22, 16, 16), 5000, 4000,
+                new[] { new BattleFighterSnapshot("me", new BattleShipStatus("sis_ship", 20, 20, 10, 10), 4000, 4000, true) },
+                new[] { new BattleElementSnapshot(PrimType.Stamp, 4000, 4000, 0, 0, "ship.sis_ship.big", 0, 0, 3) },
+                camera with { Frame = frame });
+        (int X, int Y) Pan(BattleCamera c, int x, int y) =>
+            (c.Display(x, c.OrgX) - (Uqm.Units.SpaceWidth >> 1), c.Display(y, c.OrgY) - (Uqm.Units.SpaceHeight >> 1));
+        var view = new BattleView();
+        Assert.Null(view.ElementPlace(At(10, cam10).Elements[0], 8192, 7680));
+        view.Follow(At(10, cam10), "me");
+        view.Follow(At(11, cam11), "me");
+        var shot = new BattleSoundSnapshot(A, 3, 2100, 1600);
+        Assert.Equal(Pan(cam10, 2100, 1600), view.SoundPlace(new SoundCue(SoundCueKind.Sound, 1, 11, shot, AtOnce: true), 8192, 7680));
+        Assert.Equal(Pan(cam11, 2100, 1600), view.SoundPlace(new SoundCue(SoundCueKind.Sound, 1, 11, shot), 8192, 7680));
+        Assert.Equal(Pan(cam11, 4000, 4000), view.ElementPlace(At(11, cam11).Elements[0], 8192, 7680));
+    }
+
+    [ContentFact]
+    public void TheSoundBanksAreTheContentsAndASoundsLengthItsFrames()
+    {
+        TestContent.With(package =>
+        {
+            var banks = new SoundBanks(package);
+            Assert.Equal(6, banks.Count(SoundRef.BattleBank));
+            Assert.Equal(2, banks.Count("ship.melnorme.sounds"));
+            Assert.Null(banks.Count("ship.none.sounds"));
+            var wav = banks.Sound(new SoundRef(SoundRef.BattleBank, 1))!;
+            Assert.Equal(((long)wav.Frames * 840 + wav.Frequency - 1) / wav.Frequency, banks.Ticks(new SoundRef(SoundRef.BattleBank, 1)));
+            Assert.True(banks.Ticks(new SoundRef(SoundRef.BattleBank, 1)) > 0);
+            Assert.Null(banks.Sound(new SoundRef(SoundRef.BattleBank, 6)));
+            Assert.Same(banks.Bank(SoundRef.BattleBank), banks.Bank(SoundRef.BattleBank));   // loaded once
+            // Through the client's sound: the Melnorme's fourth sound plays its second.
+            var output = new Output();
+            var audio = new ClientAudio(new MusicLengths(package), banks, output);
+            audio.Hear(0, Sound(new SoundRef("ship.melnorme.sounds", 3)));
+            Assert.Equal(new[] { "effect 1 ship.melnorme.sounds 1 0.498 0" }, output.Take());
+            Assert.Equal(banks.Ticks(new SoundRef("ship.melnorme.sounds", 1)) > 1, audio.Channels.Playing(1, 1));
+            return true;
+        });
+    }
+}

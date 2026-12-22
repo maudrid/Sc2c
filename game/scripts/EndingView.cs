@@ -57,6 +57,14 @@ public partial class EndingView : Node2D
     /// <summary>Each show's start and end, and the ending's, for the client's log.</summary>
     public Action<string>? Log { get; set; }
 
+    /// <summary>
+    /// Each call the slide show makes, as it's made (stage 6c item 6: the
+    /// music's, <see cref="Crateris.Core.Audio.MusicDirector.Slide"/>): its
+    /// time on the game's clock of UQM's ticks (840 a second, from
+    /// <c>Time.GetTicksMsec</c>), its name and its first argument if a string.
+    /// </summary>
+    public Action<long, string, string?>? Called { get; set; }
+
     /// <summary>What the log and the errors call it: "Ending", or "Intro" for the intro (the endgame plan's item 9).</summary>
     public string Label { get; init; } = "Ending";
 
@@ -216,6 +224,7 @@ public partial class EndingView : Node2D
         for (; _logged < player.Calls.Count; ++_logged)
         {
             var c = player.Calls[_logged];
+            Called?.Invoke(_start + c.Time, c.Name, c.Args.Length > 0 ? c.Args[0] as string : null);
             if (c.Name == "begin")
             {
                 _begun = true;

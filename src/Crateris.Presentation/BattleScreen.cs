@@ -92,6 +92,31 @@ public sealed class BattleView
         return (c.Display(x, c.OrgX) - (Core.Uqm.Units.SpaceWidth >> 1), c.Display(y, c.OrgY) - (Core.Uqm.Units.SpaceHeight >> 1));
     }
 
+    /// <summary>
+    /// Where a sound the player heard is for them (stage 6c item 6: a
+    /// positional effect, <see cref="SoundPlace(BattleSoundSnapshot, int, bool, int, int)"/>
+    /// by the cue's frame, a sound played at once by the view of the frame
+    /// before), in a battle of that size.
+    /// </summary>
+    public (int X, int Y)? SoundPlace(Core.Session.SoundCue cue, int width, int height) =>
+        SoundPlace(cue.Sound, (int)cue.Frame, cue.AtOnce, width, height);
+
+    /// <summary>
+    /// Where an element of the battle is for this player now (stage 6c
+    /// item 6: a positional effect following its element, UQM's
+    /// UpdateSoundPositions): its display primitive's point (a line's
+    /// start, as the snapshot sends it) in display pixels from the space
+    /// window's centre, by this camera's last frame drawn; null before any.
+    /// </summary>
+    public (int X, int Y)? ElementPlace(BattleElementSnapshot e, int width, int height)
+    {
+        if (_views.Count == 0)
+            return null;
+        var c = _cam;
+        int x = Wrap(e.X + OffsetX, width), y = Wrap(e.Y + OffsetY, height);
+        return (c.Display(x, c.OrgX) - (Core.Uqm.Units.SpaceWidth >> 1), c.Display(y, c.OrgY) - (Core.Uqm.Units.SpaceHeight >> 1));
+    }
+
     // The frame's view kept (after Follow), a battle's own afresh.
     private void KeepView(int frame, bool fresh)
     {

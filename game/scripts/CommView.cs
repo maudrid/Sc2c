@@ -182,6 +182,9 @@ public partial class CommView : Node2D
     /// <summary>Whether the lines are playing or the summary is open (a meeting's closing lines wait for neither).</summary>
     public bool Busy => _screen is { } s && (s.Talking || s.SummaryOpen);
 
+    /// <summary>Whether the conversation summary is open (stage 6c item 6: at the closing lines, the alien speaking for the music).</summary>
+    public bool SummaryOpen => _screen?.SummaryOpen == true;
+
     public override void _Process(double delta)
     {
         if (!Visible || _screen is null)

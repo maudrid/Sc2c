@@ -67,6 +67,7 @@ public partial class BattleScreenView : Node2D
         _screen = null;
         _raster = null;
         _frame = -1;
+        _drawn = null;
     }
 
     /// <summary>Whether the screen couldn't be drawn (its content broken): the battle is said in the status lines then.</summary>
@@ -142,6 +143,7 @@ public partial class BattleScreenView : Node2D
             _looks!.Snapshot = snapshot;
             var space = _screen.Frame(battle, player.PlayerId, BattleSpace.SizeOf);
             _frame = snapshot.Frame;
+            _drawn = battle;
             if (space is null)
                 return true;   // the battle's frame already drawn: the host's pause holds it
             if (_screen.Fresh || _raster is null)
@@ -164,6 +166,33 @@ public partial class BattleScreenView : Node2D
             Reset();
             return false;
         }
+    }
+
+    // The battle last drawn, for the sounds' places (stage 6c item 6).
+    private BattleSnapshot? _drawn;
+
+    /// <summary>
+    /// Where a battle's sound is for this player (stage 6c item 6, for a
+    /// positional effect): <see cref="BattleView.SoundPlace"/> by this
+    /// screen's camera, the view of the frame the cue's place is in; null
+    /// from the centre, or with nothing of that battle drawn.
+    /// </summary>
+    public (int X, int Y)? SoundPlace(SoundCue cue)
+    {
+        if (_screen is null || _drawn is not { } b || b.Id != cue.Battle)
+            return null;
+        return _screen.View.SoundPlace(cue, b.Width, b.Height);
+    }
+
+    /// <summary>Where an element of the battle last drawn is now for this player (by its number), null if it isn't in it.</summary>
+    public (int X, int Y)? ElementPlace(int id)
+    {
+        if (_screen is null || _drawn is not { } b || id == 0)
+            return null;
+        foreach (var e in b.Elements)
+            if (e.Id == id)
+                return _screen.View.ElementPlace(e, b.Width, b.Height);
+        return null;
     }
 
     /// <summary>The battle's screen is put away (another screen is up): the next battle starts afresh.</summary>

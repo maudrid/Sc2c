@@ -1,0 +1,173 @@
+// Attack on Crateris
+// Copyright (C) 2026 Attack on Crateris contributors.
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Crateris.Core.Audio;
+using Crateris.Core.Content;
+using Crateris.Core.Session;
+using Godot;
+
+namespace Crateris.Game;
+
+/// <summary>
+/// The game's sound (stage 6c item 6): the 3DO add-ons loaded with the
+/// content, as UQM's setup loads them; the client's <see cref="ClientAudio"/>
+/// fed every frame with what the player sees and hears; the Godot backend
+/// playing it, or in a headless run only the logging backend
+/// (<see cref="AudioLog"/>), which the report gives.
+/// </summary>
+public partial class Main
+{
+    private ClientAudio? _audio;
+    private AudioBackend? _audioBackend;
+    private AddonsLoaded _addons;
+    // A headless run's talk lines taken as spoken once, on the frame they're first shown (no screen plays them).
+    private string? _spokenLines;
+
+    /// <summary>The audio's clock: UQM's ticks (840 a second), as the slide shows', credits' and talks' screens count them.</summary>
+    private static long AudioNow => (long)(Time.GetTicksMsec() * (ulong)MusicDirector.OneSecond / 1000);
+
+    /// <summary>
+    /// The 3DO add-ons, as UQM's LoadKernel loads them (setup.c): with
+    /// UQM's defaults until stage 6c item 9's options (uqm.c: the 3DO music
+    /// preferred, use3doMusic; speech on, useSpeech), each from where the
+    /// game keeps it beside the content in the user folder, only if it's
+    /// there. One that won't open (not the official file, or damaged) is
+    /// said and left out, the game going on with the base content.
+    /// </summary>
+    private void LoadAddons(ContentPackage content, string userFolder)
+    {
+        try
+        {
+            _addons = content.LoadAddons(new AddonOptions(
+                OfficialPackages.StoredPath(userFolder, OfficialPackages.Music), Prefer3doMusic: true,
+                OfficialPackages.StoredPath(userFolder, OfficialPackages.Voice), Speech: true));
+        }
+        catch (ContentPackageException e)
+        {
+            _addons = default;
+            Log($"The 3DO add-ons couldn't be loaded, so the game plays without them: {e.Message}");
+            GD.PrintErr(e.Message);
+        }
+        foreach (var addon in OfficialPackages.Addons)
+        {
+            bool loaded = addon == OfficialPackages.Music ? _addons.Music : _addons.Speech;
+            Log($"{addon.Title}: {(loaded ? "loaded" : OfficialPackages.IsInstalled(userFolder, addon) ? "here, not loaded" : "not here")}");
+        }
+    }
+
+    /// <summary>The client's sound over the content (once it's read), and the views' calls to its music.</summary>
+    private void UseAudio(ContentPackage content)
+    {
+        var banks = new SoundBanks(content);
+        if (!Headless)
+        {
+            _audioBackend = new AudioBackend(content, banks);
+            _audioBackend.Problem += message => Log(message);
+            AddChild(_audioBackend);
+        }
+        _audio = new ClientAudio(new MusicLengths(content), banks, _audioBackend)
+        {
+            Positional = _options.PositionalSound,
+        };
+        _audio.Music.Speech = _addons.Speech;
+        _audio.Music.OutTakeSong = _creditsView.OutTakeSong;
+        _introView.Called = _endingView.Called = (time, name, arg) => _audio.Music.Slide(time, name, arg);
+        _creditsView.Called = (time, name, arg) => _audio.Music.CreditsCall(time, name, arg);
+        Log($"Sound: {(_audioBackend is null ? "logged only (headless)" : "played")}, positional effects {(_audio.Positional ? "on" : "off")}");
+    }
+
+    /// <summary>
+    /// The sounds the snapshots carried (stage 6c item 4), taken and counted
+    /// for the report, and heard (stage 6c item 6): each battle sound placed
+    /// by the player's view of its frame when positional effects are on.
+    /// </summary>
+    private void TakeSoundCues()
+    {
+        if (_player is null)
+            return;
+        var cues = _player.Heard.Take();
+        _soundTally.Count(cues);
+        if (_audio is null)
+            return;
+        long now = AudioNow;
+        foreach (var cue in cues)
+            _audio.Hear(now, cue, _audio.Positional && cue.Kind == SoundCueKind.Sound ? _battleView.SoundPlace(cue) : null);
+    }
+
+    /// <summary>
+    /// The frame's sound (from <c>_Process</c>, after the cues): the screen
+    /// shown, as the music sees it (the main menu's, or the player's:
+    /// whether a talk's lines are playing, the save screen, the ending's
+    /// credits), the placed effects following their elements; the
+    /// encounter screen held while the red alert plays (rule 18).
+    /// </summary>
+    private void FollowAudio()
+    {
+        if (_audio is null)
+            return;
+        long now = AudioNow;
+        MusicScene scene;
+        if (_menu is not null)
+            scene = _menu.MusicScene;
+        else if (_player is { } player)
+            scene = player.MusicScene(Speaking(player), SaveScreenUp, _endingView.Over);
+        else
+            scene = MusicScene.Silence;
+        _audio.Frame(now, scene, _audio.Positional ? _battleView.ElementPlace : null);
+        if (_player is { } p)
+        {
+            bool held = _audio.HoldsEncounter(now);
+            if (held != p.EncounterHeld && p.Screen == PlayerScreen.Encounter)
+                Log(held ? "The red alert holds the encounter screen" : "The red alert is over: the encounter screen");
+            p.EncounterHeld = held;
+        }
+    }
+
+    // Whether the talk's lines play on the player's screen (MusicScene.Speaking): the communication screen's lines
+    // talking, or at the closing lines the summary open (the last replay's); headless (no screen plays them) on the
+    // frame its lines are first shown, as though said at once.
+    private bool Speaking(PlayerSession player)
+    {
+        if (player.Screen != PlayerScreen.Comm || player.ShownTalk is not { } talk)
+        {
+            _spokenLines = null;
+            return false;
+        }
+        if (Headless)
+        {
+            if (talk.LinesKey == _spokenLines)
+                return false;
+            _spokenLines = talk.LinesKey;
+            return true;
+        }
+        return _commView.Visible && (_commView.Talking
+                                     || (_commView.SummaryOpen && (player.AtClosingLines || player.AtStoryClosingLines)));
+    }
+
+    /// <summary>What the sound played, for the report (the logging backend's account).</summary>
+    private Dictionary<string, object?>? AudioReport() => _audio is not { } a ? null : new()
+    {
+        ["backend"] = _audioBackend is null ? "log" : "godot",
+        ["positional"] = a.Positional,
+        ["music_3do"] = _addons.Music,
+        ["speech"] = _addons.Speech,
+        ["music"] = a.Log.MusicTracks.ToList(),
+        ["ditties"] = a.Log.Ditties.ToList(),
+        ["music_cues"] = new Dictionary<string, int>(a.Log.MusicCues),
+        ["effects"] = a.Log.Effects,
+        ["effects_by_channel"] = a.Log.ByChannel.ToList(),
+        ["placed_effects"] = a.Log.PlacedEffects,
+        ["moves"] = a.Log.Moves,
+        ["stops"] = a.Log.Stops,
+        ["lines"] = a.Log.Lines.TakeLast(80).ToList(),
+        ["godot"] = _audioBackend?.Report(),
+    };
+}

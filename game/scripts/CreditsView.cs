@@ -67,6 +67,26 @@ public partial class CreditsView : Node2D
     /// <summary>Each out-take and the credits' end, for the client's log.</summary>
     public Action<string>? Log { get; set; }
 
+    /// <summary>
+    /// Each call the credits make, as they're made (stage 6c item 6: the
+    /// music's, <see cref="Crateris.Core.Audio.MusicDirector.CreditsCall"/>):
+    /// its time on the game's clock of UQM's ticks (840 a second, from
+    /// <c>Time.GetTicksMsec</c>, the credits' own speed taken out), its name
+    /// and its first argument if a string.
+    /// </summary>
+    public Action<long, string, string?>? Called { get; set; }
+
+    /// <summary>The song of an out-take by its conversation (its talk's, comm.c's), null if none is running by that name.</summary>
+    public string? OutTakeSong(string conversation)
+    {
+        if (_outTakes is null)
+            return null;
+        foreach (var o in _outTakes.List)
+            if (o.Conversation == conversation)
+                return o.View.Song;
+        return null;
+    }
+
     public void UseContent(ContentPackage content, AnimationSheets sheets, ConversationScripts scripts, TalkLibrary talks,
         StoryRules? rules)
     {
@@ -210,6 +230,7 @@ public partial class CreditsView : Node2D
         credits.Advance(Now);
         foreach (var c in credits.Calls)
         {
+            Called?.Invoke((_start + c.Time) / Math.Max(1, Speed), c.Name, c.Args.Length > 0 ? c.Args[0] as string : null);
             if (c.Name == "playmusic" && _outTakes is not null)
                 Log?.Invoke("Credits: the out-takes are over");
             else if (c.Name == "over")

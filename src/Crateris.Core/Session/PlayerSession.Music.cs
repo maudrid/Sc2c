@@ -40,6 +40,15 @@ public sealed partial class PlayerSession
         return saveScreen ? scene with { SaveScreen = true } : scene;
     }
 
+    /// <summary>
+    /// Whether the client holds its encounter screen for the red alert
+    /// (stage 6c item 6, rule 18: <see cref="MusicDirector.HoldsEncounter"/>,
+    /// as encount.c's InitEncounter waits for the sting before it draws the
+    /// screen or takes a choice): the screen's keys are not taken
+    /// meanwhile. The client sets it each frame; the host doesn't wait.
+    /// </summary>
+    public bool EncounterHeld { get; set; }
+
     private MusicScene SceneOf(PlayerScreen screen, bool speaking, bool credits)
     {
         var me = Me;

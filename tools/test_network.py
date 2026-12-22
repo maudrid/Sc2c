@@ -123,6 +123,15 @@ the menu. A host's lost game left by its script's Select comes back to
 the menu; a guest's credits (--credits-speed) run on once the host's game
 has ended at its menu, then the guest's game ends at its own.
 
+The sound (stage 6c item 6): every run logs what its sound plays (the
+logging backend: headless runs play nothing), in its report. Q plays its
+battle's music and effects (on the game's channels, unplaced: positional
+sound off by default); the host and G the commander's talk's song; the
+game menu's encounter host the red alert once, the encounter screen held
+while it plays; and a host and guest D, both burnt down by the Ilwrath,
+the battle music, each death's ditty over it lowered, and every effect
+and the music stopped at the battle's end.
+
 Setup (stage 6a item 7): every run reads and writes a settings file of its
 own (--settings), never the player's. A start at the menu opens Setup,
 rebinds a key and sets the name, the port and UPnP off, written to its
@@ -607,6 +616,11 @@ def main():
           "G watched the talk: the commander's lines and the replies after the host's, which the host answers")
     g_host = ship(rg["snapshot"], "host")
     check(g_host is not None and g_host["Activity"] == 5, "G saw the host's ship in its talk")
+    # Stage 6c item 6: the talk's song, on each client's own screen (logged: headless runs play nothing).
+    for name, r in (("the host", h7), ("G", rg)):
+        a = r.get("audio") or {}
+        check(a.get("backend") == "log" and "comm.commander.music" in (a.get("music") or []),
+              f"{name} played the commander's talk's song (logged: {a.get('music')})")
 
     # Stage 4a, item 10: the host flies, then presses its pause key; guest
     # P joins and is shown the pause; the host's ship stays where it
@@ -667,6 +681,17 @@ def main():
     check(played > 20 and cues.get("placed", 0) > 0 and snd.get("banks") and snd.get("out_of_order") == 0,
           f"Q heard its battle's sounds, placed, in order ({played} played)")
     check((snd.get("late_frames") or 0) > 0, f"Q heard a lost snapshot's sounds with a later one ({snd.get('late_frames')} frames)")
+    # Stage 6c item 6: Q's sound played them (logged): the battle music on the music voice, the effects on UQM's four
+    # game channels at half volume, none on the menus' channel, none placed (positional sound off by default).
+    qa = rq.get("audio") or {}
+    by_channel = qa.get("effects_by_channel") or [0] * 5
+    print(f"     audio: Q played {qa.get('effects')} effects by channel {by_channel}, music {qa.get('music')}")
+    check(qa.get("music") == ["music.battle"] and qa.get("effects") == played and by_channel[0] == 0
+          and sum(1 for c in by_channel[1:] if c > 0) >= 2,
+          f"Q's sound played the battle music and every sound it heard on the game's channels ({qa.get('effects')} of {played})")
+    check(qa.get("positional") is False and qa.get("placed_effects") == 0
+          and any(" gain 0.498 pan 0" in l for l in qa.get("lines") or []),
+          "Q's effects played unplaced at half volume (positional sound off by default)")
 
     # Stage 4b, item 9: the host starts in a battle with two fleet ships
     # and picks the Arilou; guest R joins into the battle (once the host
@@ -735,6 +760,29 @@ def main():
     check(n["most_marks"] > 0, f"the VUX's limpets went on the wire ({n['most_marks']} marks on one ship at most; S joined at host frame {', '.join(joined11) or 'none'})")
     check(per < 1500 and n["most_battle_bytes"] < 1500,
           f"a battle with limpets costs under 1,500 bytes a snapshot ({per:.0f}, {n['most_battle_bytes']} at most)")
+
+    # Stage 6c item 6: the battle's music and ditties as each client plays them (logged). The host starts in a battle
+    # against the Ilwrath, guest D joining it (with positional sound on, which a headless run can't place: no view);
+    # the Ilwrath burns both flagships down (at about frame 500), each death's ditty heard by both, the battle music
+    # lowered under it, and the battle's end stopping every effect and the battle music.
+    host_d = start(out, "host-ditty", "--host", "--no-upnp", "--port", PORT,
+                   "--name", "Host", "--id", "host", "--save", os.path.join(out, "save-ditty.json"),
+                   "--start-battle", "ilwrath", "--guests-in-battle", "--script", "fire:700", "--quit-after", "600")
+    time.sleep(1)
+    gd = start(out, "d", "--join", f"127.0.0.1:{PORT}", "--name", "D", "--id", "guest-d", "--positional-sound",
+               "--quit-after", "540")
+    for proc in (gd, host_d):
+        proc.wait(timeout=120)
+    for name, r in (("the host", report(out, "host-ditty")), ("D", report(out, "d"))):
+        a = r.get("audio") or {}
+        cues = a.get("music_cues") or {}
+        print(f"     audio: {name} played music {a.get('music')}, ditties {a.get('ditties')}, {a.get('effects')} effects, "
+              f"{a.get('stops')} stops; cues {cues}")
+        check(a.get("music") == ["music.battle"] and (a.get("ditties") or [])[:1] == ["ship.ilwrath.ditty"]
+              and cues.get("Music volume", 0) >= 1 and cues.get("Music stop", 0) >= 1 and (a.get("stops") or 0) >= 1,
+              f"{name} played the battle music, the Ilwrath's ditty over it lowered, and stopped it all at the battle's end")
+        check(a.get("positional") is (name == "D") and a.get("placed_effects") == 0,
+              f"{name}'s positional sound is {'on (--positional-sound)' if name == 'D' else 'off, the default'}")
 
     # The endgame plan's item 6: the victory. The host, its flagship the bomb
     # ship, brings the victory at world frame 96 (--start-ending 96, 4 s);
@@ -1008,8 +1056,10 @@ def main():
          "none:24,up:2,select:2,none:60,cancel:2,down:2,down:2,select:2,select:2", 1, "interplanetary", 82),
         ("menu-orbit", "24733", ["--start-orbit", "82:3"], "none:24,down:2,down:2,down:2,select:2,select:2", 2,
          "planet_orbit", 82),
+        # (Since stage 6c item 6 the encounter screen takes no key while the red alert holds it, 104 frames from about
+        # frame 82: the script waits it out.)
         ("menu-encounter", "24734", ["--start-encounter", "spathi", "--start-at", "1752:1450"],
-         "none:120,up:2,select:2,select:2", 3, "hyperspace", None),
+         "none:240,up:2,select:2,select:2", 3, "hyperspace", None),
         ("menu-starbase", "24735", ["--start-docked"],
          "none:24,down:2,select:2,none:24,down:2,down:2,select:2,select:2", 4, "starbase", 82),
     ]
@@ -1018,7 +1068,7 @@ def main():
         keys = ",".join(["down"] * slot + ["select", "type:" + name, "select"])
         procs.append(start(out, name, "--host", "--no-upnp", "--port", port, "--name", "Host", "--id", "host",
                            *opts, "--saves", os.path.join(out, name), "--script", script,
-                           "--save-screen-keys", keys, "--quit-after", "240",
+                           "--save-screen-keys", keys, "--quit-after", "360",
                            env=dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-" + name))))
     for p in procs:
         p.wait(timeout=120)
@@ -1036,6 +1086,14 @@ def main():
         check(summary is not None and summary["name"] == name and summary["activity"] == activity
               and summary["star"] == star and summary["players"] == ["Host"],
               f"{name}: slot {slot}'s summary reads back: {activity}" + (f" at star {star}" if star is not None else ""))
+    # Stage 6c item 6: the meeting's red alert, once, the encounter screen held while it plays (rule 18), then silence.
+    re_report = report(out, "menu-encounter")
+    re_log = [line.split("] ", 1)[1] for line in re_report["log"]]
+    re_audio = re_report.get("audio") or {}
+    check(re_audio.get("music") == ["music.hyperspace", "music.redalert"]
+          and (re_audio.get("music_cues") or {}).get("Music stop") == 2
+          and "The red alert holds the encounter screen" in re_log and "The red alert is over: the encounter screen" in re_log,
+          f"menu-encounter: the red alert played once at the meeting, holding the encounter screen (music {re_audio.get('music')})")
     # A host and guests G and H: G's refusals, no hold with guests in, G's
     # quit (a disconnect), the host's F10 quit. The host's script waits on
     # its guests (guests:N), not on time: its game menu opens once both have

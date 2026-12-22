@@ -371,12 +371,6 @@ public partial class Main : Node2D
     /// shows the first-run screen, and a headless run stops and says how to
     /// give it one.
     /// </summary>
-    private void LogAddons(string userFolder)
-    {
-        foreach (var addon in OfficialPackages.Addons)
-            Log($"{addon.Title}: {(OfficialPackages.IsInstalled(userFolder, addon) ? "here (not played yet)" : "not here")}");
-    }
-
     private void PrepareContent()
     {
         string userFolder = ProjectSettings.GlobalizePath("user://");
@@ -389,7 +383,7 @@ public partial class Main : Node2D
             {
                 found = ContentPackage.Open(path);
                 Log($"Content: {path}");
-                LogAddons(userFolder);
+                LoadAddons(found, userFolder);
             }
         }
         catch (ContentPackageException e)
@@ -430,7 +424,7 @@ public partial class Main : Node2D
                 return;
             }
             Log($"Content installed: {path}");
-            LogAddons(userFolder);
+            LoadAddons(installed, userFolder);
             _firstRun!.QueueFree();
             _firstRun = null;
             if (UseContent(installed))
@@ -540,6 +534,7 @@ public partial class Main : Node2D
         _view.Names = _names;   // the markers' stars (stage 3c item 5)
         // The Arilou's portal (stage 3c item 9): ARILOU_SPACE_COUNTER in the snapshot's story.
         _view.ArilouCounter = _systemView.ArilouCounter = _radarView.ArilouCounter = ArilouCounterOf;
+        UseAudio(content);   // the sound (stage 6c item 6), headless too (its logging backend)
         return true;
     }
 
@@ -1732,22 +1727,16 @@ public partial class Main : Node2D
         }
     }
 
-    // The sounds the snapshots carried (stage 6c item 4), taken each frame and counted for the report (stage 6c item 6
-    // plays them), the game's (EndGame starts them again).
+    // The sounds the snapshots carried (stage 6c item 4), taken each frame (TakeSoundCues, stage 6c item 6 playing
+    // them) and counted for the report, the game's (EndGame starts them again).
     private readonly SoundCueTally _soundTally = new();
-
-    private void TakeSoundCues()
-    {
-        if (_player is null)
-            return;
-        _soundTally.Count(_player.Heard.Take());
-    }
 
     public override void _Process(double delta)
     {
         if (!_running)
             return;
         TakeSoundCues();
+        FollowAudio();
         _player?.Advance(delta, _player.Scripted || _about.Visible || ReportHasKeys || SellingHasKeys ? HeldKeys.None : HeldArrows());
         _orbitView.Advance(delta);
         if (_player != null)
@@ -2086,9 +2075,13 @@ public partial class Main : Node2D
     private void ShowViews(PlayerSession player)
     {
         var screen = player.Screen;
+        // The red alert holds the encounter screen (stage 6c item 6, rule 18): UQM's InitEncounter plays it before it
+        // draws the screen, the flight's screen still up meanwhile (here going on, as the world does).
+        bool alertHeld = screen == PlayerScreen.Encounter && player.EncounterHeld;
+        var shown = alertHeld ? (player.Me?.SystemStar is not null ? PlayerScreen.System : PlayerScreen.Hyperspace) : screen;
         _view.Show(player.Snapshot, player.PlayerId, player.Entries);
-        _view.Visible = screen == PlayerScreen.Hyperspace;
-        _systemView.Visible = screen == PlayerScreen.System;
+        _view.Visible = shown == PlayerScreen.Hyperspace;
+        _systemView.Visible = shown == PlayerScreen.System;
         _orbitView.Visible = screen == PlayerScreen.Orbit;
         _planetsideView.Visible = screen == PlayerScreen.Planetside;
         // The player's own lander report, over the scan map's area of the planet-side and orbit views (and of the
@@ -2148,7 +2141,7 @@ public partial class Main : Node2D
         if (screen == PlayerScreen.BattleWon && Headless)
             player.CloseTally();
         _encounterView.Visible = !Headless && (screen == PlayerScreen.Encounter && player.Meeting is { } met
-            ? _encounterView.ShowEncounter(met)
+            ? !alertHeld && _encounterView.ShowEncounter(met)
             : screen == PlayerScreen.BattleWon && _encounterView.ShowTally(player,
                 !player.Scripted && !_about.Visible && _down.Count > 0, !player.Scripted && Held(Key.Escape)));
         _starbaseView.Visible = screen == PlayerScreen.Starbase;
@@ -2427,6 +2420,8 @@ public partial class Main : Node2D
             out_of_order = _soundTally.OutOfOrder,
             late_frames = _player?.Heard.LateFrames ?? 0,
         },
+        // What the client's sound played (stage 6c item 6): the logging backend's account, the program's so far.
+        ["audio"] = AudioReport(),
         ["battle_notices"] = _player?.BattleNotices.Select(n => n.Kind.ToString()).ToList(),
         // The game over, and whether it was the victory with the host's flagship's slots (the endgame plan's item 6).
         ["game_over"] = _player?.GameOver,
