@@ -291,12 +291,14 @@ public sealed class CommScreen
     /// (<see cref="SpeechNow.Run"/>) is <paramref name="at"/> ticks from the
     /// lines' start at <paramref name="now"/>. Only a stream that has
     /// fallen behind (the client stalled longer than what was buffered) or
-    /// ahead by more than <see cref="MostDrift"/> moves them.
+    /// ahead by more than <see cref="MostDrift"/> moves them, and never
+    /// to before the page this playing began at (its place in the
+    /// sound's own frames can come back a tick short).
     /// </summary>
     public void FollowStream(long now, int run, long at)
     {
         if (_talking && !_waiting && _speech is not null && run == _run && Math.Abs(now - _start - at) > MostDrift)
-            _start = now - at;
+            _start = now - Math.Max(at, _from);
     }
 
     private void EndLines()
@@ -454,7 +456,7 @@ public sealed class CommScreen
             // Applied here at once; the host's echo of it does nothing (Follow). Refused (an ordinary talk, past
             // the cap, or the replies passed on meanwhile: audit finding F47), no echo comes: another's page in its
             // place is followed.
-            if (_pending.Count < TalkView.MostPaging)
+            if (TalkView.Takes(p, _applied + _pending.Count))   // (else the host refuses it)
                 _pending.Add(p);
             return CommKeyResult.Used;
         }

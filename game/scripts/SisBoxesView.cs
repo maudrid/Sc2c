@@ -71,7 +71,8 @@ public partial class SisBoxesView : Node2D
     /// that may be. UQM's is under the flagship's picture, which the port's
     /// text is in place of.
     /// </summary>
-    private Rect2 StatusBox => new(_statusAt.X, _screenAt.Y + (SisBoxes.TitleRect.Y - UqmCanvas.SisOrgY) * SisScreen.Scale,
+    private Rect2 StatusBox => new(_statusAt.X + (SisBoxes.StatusRect.X - UqmCanvas.SpaceWidth - UqmCanvas.SafeX) * SisScreen.Scale,
+        _screenAt.Y + (SisBoxes.TitleRect.Y - UqmCanvas.SisOrgY) * SisScreen.Scale,
         SisBoxes.StatusRect.W * SisScreen.Scale, SisBoxes.StatusRect.H * SisScreen.Scale);
 
     /// <summary>Where the status text starts below the message box, or null with none shown.</summary>

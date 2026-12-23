@@ -1266,13 +1266,13 @@ public sealed partial class GameWorld
 
     /// <summary>
     /// The replier of the story talk paged its lines on their screen
-    /// (skipped them, played them again, the summary): kept with the talk
+    /// (skipped them, a page back or on, the summary): kept with the talk
     /// as it's shown, for everyone watching to follow (decision 7). False,
     /// changing nothing, from anyone else, in an ordinary talk (no one
     /// watches it), for lines other than those shown now
     /// (<paramref name="lines"/>, their <see cref="TalkView.LinesHash"/>:
-    /// a reply can replace them in the same round), or past
-    /// <see cref="TalkView.MostPaging"/>.
+    /// a reply can replace them in the same round), or past the most
+    /// kept (<see cref="TalkView.Takes"/>).
     /// </summary>
     public bool PageTalk(string id, int round, int lines, TalkPage page)
     {
@@ -1281,7 +1281,7 @@ public sealed partial class GameWorld
             return false;
         if (visit.Paging?.Key != view.LinesKey)
             visit.Paging = new TalkPaging(view.LinesKey, new List<TalkPage>());
-        if (visit.Paging.Pages.Count >= TalkView.MostPaging)
+        if (!TalkView.Takes(page, visit.Paging.Pages.Count))
             return false;
         visit.Paging.Pages.Add(page);
         return true;

@@ -79,6 +79,15 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
     public const int MostPaging = 256;
 
     /// <summary>
+    /// Whether the host takes <paramref name="page"/> after
+    /// <paramref name="kept"/> of them for these lines: Left and Right
+    /// repeat while held, so the last quarter is kept for the skips and
+    /// the summary, which watchers then still follow.
+    /// </summary>
+    public static bool Takes(TalkPage page, int kept) =>
+        kept < (page is TalkPage.Back or TalkPage.Forward or TalkPage.Last ? MostPaging * 3 / 4 : MostPaging);
+
+    /// <summary>
     /// How the replier has paged these lines and their replies so far, in
     /// order, for everyone watching a story talk to follow (decision 7):
     /// empty for new lines.

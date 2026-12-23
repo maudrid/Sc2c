@@ -576,6 +576,7 @@ public partial class Main
                      _view, _systemView, _orbitView, _planetsideView, _reportView, _commView, _encounterView, _sellingView,
                      _givingView, _rescueView, _devicesView, _flightMenuView, _starbaseView, _battleView, _logView,
                      _gameMenuView, _gameOverView, _introView, _boxNotice, _scopeView,
+                     _sisBoxesView, _radarView, _starMapView,
                  })
             v.Visible = false;
         _fadeRect.Color = new Color(0, 0, 0, 0);

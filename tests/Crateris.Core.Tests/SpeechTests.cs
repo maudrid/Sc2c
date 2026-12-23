@@ -513,7 +513,7 @@ public class SpeechTests
             audio.Speak(now, screen.Speech);
             run = screen.Speech!.Value.Run;
             Assert.Equal(new[] { "stop", $"play {run} at {from}" }, output.Take());
-            screen.FollowStream(now, run, from);
+            screen.FollowStream(now, run, Math.Max(from - 1, 0));   // (a tick short: the sound's place in its own frames, floored)
             screen.Update(now);
             Assert.Equal((shown, from), (screen.PageShown, screen.Speech!.Value.At));
         }

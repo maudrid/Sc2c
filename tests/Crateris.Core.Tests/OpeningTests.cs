@@ -1246,9 +1246,14 @@ public class OpeningTests
         host.GuestPageTalk(1, world.Visit.Round, lines, Enum.GetValues<TalkPage>().Length);
         Assert.Equal(new[] { TalkPage.Back, TalkPage.Skip, TalkPage.Last, TalkPage.Forward }, host.TalkFor("guest")!.PagingSoFar);
         // Bounded.
-        for (int i = 4; i < TalkView.MostPaging; ++i)
+        for (int i = 4; i < TalkView.MostPaging * 3 / 4; ++i)
             Assert.True(world.PageTalk("guest", world.Visit.Round, lines, TalkPage.Back));
-        Assert.False(world.PageTalk("guest", world.Visit.Round, lines, TalkPage.Back));
+        foreach (var held in new[] { TalkPage.Back, TalkPage.Forward, TalkPage.Last })
+            Assert.False(world.PageTalk("guest", world.Visit.Round, lines, held));
+        // Left held down leaves room for the skips and the summary.
+        for (int i = TalkView.MostPaging * 3 / 4; i < TalkView.MostPaging; ++i)
+            Assert.True(world.PageTalk("guest", world.Visit.Round, lines, i % 2 == 0 ? TalkPage.Skip : TalkPage.Summary));
+        Assert.False(world.PageTalk("guest", world.Visit.Round, lines, TalkPage.Skip));
     }
 
     // ------------------------------------------------------------ the Ilwrath's fight (stage 4a item 9)

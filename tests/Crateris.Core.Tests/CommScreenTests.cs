@@ -789,6 +789,44 @@ public class CommScreenTests
         Assert.False(heir.Talking);
     }
 
+    // A replier's Left held down past what the host takes: the pages it refuses aren't waited for, so the skip and the
+    // summary after them are still taken for this screen's own.
+    [ContentFact]
+    public void PagesPastTheMostTheHostTakesArentWaitedFor()
+    {
+        var replier = Starbase(out _);
+        replier.Show(new[] { First, Second }, "", new[] { "Hello." }, 1, 0);
+        replier.Follow("a", Array.Empty<TalkPage>());
+        replier.Update(10);
+        var host = new List<TalkPage>();
+        void Press(MenuKey key)
+        {
+            replier.Press(key, out var page);
+            if (TalkView.Takes(page!.Value, host.Count))
+                host.Add(page.Value);
+        }
+        for (int i = 0; i < TalkView.MostPaging * 2; ++i)
+            Press(MenuKey.Left);
+        Press(MenuKey.Cancel);   // the lines skipped
+        Press(MenuKey.Cancel);   // the summary
+        while (replier.SummaryOpen)
+            Press(MenuKey.Cancel);
+        Press(MenuKey.Cancel);   // and again
+        int open = host.Count;
+        Assert.True(replier.SummaryOpen);
+        while (replier.SummaryOpen)
+            Press(MenuKey.Cancel);
+        replier.Follow("a", host.Take(open).ToList());   // the echo, a moment behind: nothing opens again
+        Assert.False(replier.SummaryOpen || replier.Talking);
+        replier.Follow("a", host);
+        Assert.False(replier.SummaryOpen || replier.Talking);
+        // A watcher ends as the replier did.
+        var watcher = Starbase(out _);
+        watcher.Show(new[] { First, Second }, "", new[] { "Hello." }, 1, 0);
+        watcher.Follow("a", host.Take(open).ToList());
+        Assert.True(watcher.SummaryOpen);
+    }
+
     // Audit finding F47: the replier's page refused (the replies passed on to another meanwhile), the new replier's
     // pages are followed all the same, none taken for the refused one's echo.
     [ContentFact]
