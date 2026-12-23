@@ -54,6 +54,7 @@ public sealed partial class MeleeHost
     private int _nextNumber = MeleeTable.Host + 1;
     private readonly HashSet<int> _ready = new();   // the guests who have confirmed
     private int _revision, _changedBy;
+    private readonly Dictionary<MeleePlace, MeleeTeam> _hostsTeams = new();   // the teams guests have changed, as the host had them
     private readonly List<MeleeNotice> _told = new();
     private int _toldNumber;
     private MeleeTurns[] _turns = { new(Array.Empty<int>()), new(Array.Empty<int>()) };   // the battle's, by its sides
@@ -127,6 +128,11 @@ public sealed partial class MeleeHost
     {
         if (Setup.Edits.Count > 0)
             Changed(MeleeTable.Host, () => { });
+        foreach (var edit in Setup.Edits)
+        {
+            if (edit is not MeleeEdit.Control && _table[edit.Side].Players.All(p => p == MeleeTable.Host))
+                _hostsTeams.Remove(edit.Side);   // the host's own again, as changed
+        }
         if (Setup.Refused)
             Say(NotYours);
         if (Setup.State != MeleeSetupState.Battle && _table.Playing.Any() && !_table.Plays(MeleeTable.Host)
@@ -233,8 +239,8 @@ public sealed partial class MeleeHost
             return pressed;
         if (pressed)
             _seen.Add(MeleeTable.Host);
-        if (players.Any(_seen.Contains))
-            _overSince ??= Now;
+        if (pressed || players.Any(_seen.Contains))
+            _overSince ??= Now;   // (the host's key too when they only watch)
         return players.All(_seen.Contains) || _overSince is long since && Now - since >= OverWait;
     }
 
@@ -400,7 +406,10 @@ public sealed partial class MeleeHost
                 if (edit is MeleeEdit.Control || !_table[edit.Side].Has(number))
                     return "not theirs to change";
                 if (edit.Of(Setup.Setup) != Setup.Setup)
+                {
+                    _hostsTeams.TryAdd(edit.Side, Setup.Setup[edit.Side].Team);
                     Changed(number, () => Setup.Apply(edit));
+                }
                 return null;
             case MeleeRequest.Sit(var place):
                 if (_table[place].Has(number))

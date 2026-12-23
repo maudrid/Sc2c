@@ -50,13 +50,17 @@ public sealed partial class MeleeHost : MeleeSession, IHosted
         OpenTable();
     }
 
-    /// <summary>The setup as it stands, a side guests have as it was before them: the computer's.</summary>
+    /// <summary>The setup as it stands, but for what's guests' own (question 42): a side they have is the computer's, as before them, and a team they changed or brought as the host last had it.</summary>
     public override MeleeSetup Kept
     {
         get
         {
-            MeleeSide Side(MeleePlace place) => Setup.Setup[place] is { Control: MeleeControl.Guest } side
-                ? side with { Control = _table[place].Computer } : Setup.Setup[place];
+            MeleeSide Side(MeleePlace place)
+            {
+                var side = Setup.Setup[place];
+                return new MeleeSide(side.Control == MeleeControl.Guest ? _table[place].Computer : side.Control,
+                    _hostsTeams.GetValueOrDefault(place) ?? side.Team);
+            }
             return new MeleeSetup(Side(MeleePlace.Top), Side(MeleePlace.Bottom));
         }
     }
@@ -111,6 +115,7 @@ public sealed partial class MeleeHost : MeleeSession, IHosted
             return;
         _confirmed = Setup.Setup;
         _turns = TurnsOf(_table);
+        _ready.Clear();   // they were for this battle: the next is confirmed anew
         ToBattle();
     }
 
@@ -125,6 +130,7 @@ public sealed partial class MeleeHost : MeleeSession, IHosted
         _view = new MeleeBattleView(Battle, BattleNumber);
         _heard.Clear();
         _seen.Clear();
+        Array.Clear(_asked);   // (a battle given up in a pick leaves it asked)
         _givenUpBy = null;
         _overSince = null;
         Pick = new MeleePickScreen(Battle, Now, input: Input) { KeySet = KeySetOf, OverDone = OverDone };

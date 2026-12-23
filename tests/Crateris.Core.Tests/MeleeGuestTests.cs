@@ -330,6 +330,65 @@ public sealed class MeleeGuestTests
         Assert.Equal(MeleeControl.Standard, bob.Melee.Kept.Top.Control);
     }
 
+    /// <summary>A guest keeps as their own only the teams of a side they had alone, as the host took them.</summary>
+    [Fact]
+    public void ATeamSharedOrAChangeRefusedIsntKept()
+    {
+        var mine = new MeleeSetup(new MeleeSide(MeleeControl.Good, Team("Mine", MeleeShip.Orz, MeleeShip.Chmmr)), new MeleeSide(MeleeControl.Human, Team("Other", MeleeShip.Umgah)));
+        // Beside Bob on the top side, which he had first: its team stays, and isn't Ann's to keep.
+        var t = new Table();
+        var ann = t.Join("Ann", mine);
+        t.Join("Bob");
+        t.Play(null, null, TakeTop);
+        t.Settle();
+        t.Play(null, TakeTop + ",until:playing,cancel,delete,none:2");
+        t.Settle();
+        Assert.Equal(MeleeShip.None, t.Host.Setup.Setup.Top.Team[0]);
+        Assert.False(ann.Melee.SetupChanged);
+        Assert.Equal(mine, ann.Melee.Kept);
+        // Alone on it, a change counts as it's made; not once the host, who put her off meanwhile, has refused it.
+        t = new Table { Delay = 6 };
+        ann = t.Join("Ann", mine);
+        t.Play(null, TakeTop + ",until:playing");
+        t.Settle();
+        t.Play("up,up,up,select", "cancel,none:2,delete");
+        Assert.True(ann.Melee.SetupChanged);
+        Assert.Equal(MeleeShip.None, ann.Melee.Kept.Top.Team[0]);
+        t.Settle();
+        Assert.False(t.Host.Table.Top.Has(ann.Melee.You));
+        Assert.False(ann.Melee.SetupChanged);
+        Assert.Equal(mine, ann.Melee.Kept);
+    }
+
+    /// <summary>The host's settings never take on a team a guest brought or changed, until the host changes it with no guest there.</summary>
+    [Fact]
+    public void TheHostKeepsTheirOwnTeamsNotAGuests()
+    {
+        var t = new Table();
+        var mine = Team("Mine", MeleeShip.Orz, MeleeShip.Chmmr);
+        var ann = t.Join("Ann", new MeleeSetup(new MeleeSide(MeleeControl.Good, mine), new MeleeSide(MeleeControl.Human, Team("Other", MeleeShip.Umgah))));
+        t.Play(null, TakeTop + ",until:playing");
+        t.Settle();
+        Assert.Equal(mine, t.Host.Setup.Setup.Top.Team);
+        Assert.Equal(Opened, t.Host.Kept);
+        Assert.False(t.Host.SetupChanged);
+        // Beside the host, a ship of the host's team taken out.
+        t.Play(null, TakeBottom);
+        t.Settle();
+        t.Play(null, "cancel,down,down,down,delete,none:2");
+        t.Settle();
+        Assert.NotEqual(Opened.Bottom.Team, t.Host.Setup.Setup.Bottom.Team);
+        Assert.Equal(Opened, t.Host.Kept);
+        // She's gone: her teams stay on the screen, not the host's to keep by a change of control, only of the team.
+        t.Leave(ann);
+        t.Play("up,up,up,select,none:2");
+        Assert.Equal(mine, t.Host.Setup.Setup.Top.Team);
+        Assert.Equal((MeleeControl.Good, Opened.Top.Team), (t.Host.Kept.Top.Control, t.Host.Kept.Top.Team));
+        Assert.Equal(Opened.Bottom, t.Host.Kept.Bottom);
+        t.Play("cancel,delete,none:2");
+        Assert.Equal((mine.With(0, MeleeShip.None), Opened.Bottom), (t.Host.Kept.Top.Team, t.Host.Kept.Bottom));
+    }
+
     // ------------------------------------------------------------ the setup's changes and the confirmations
 
     [Theory]
@@ -479,6 +538,116 @@ public sealed class MeleeGuestTests
         Assert.Equal((MeleeSetupState.Confirm, MeleeSetupState.Menu), (ann.Melee.Setup.State, t.Host.Setup.State));
         t.Play("select");
         t.Until(() => ann.Melee.Phase == MeleePhase.ToBattle, 40);
+    }
+
+    /// <summary>A battle's confirmations are over with it: the next waits for everyone's again.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheNextBattleIsConfirmedAnew(bool hostPlays)
+    {
+        var t = new Table();
+        var ann = t.Join("Ann");
+        if (hostPlays)
+            t.Play("until:ready,select,until:pick", TakeTop + ",until:playing,select,until:pick");
+        else
+        {
+            t.Join("Bob");
+            t.Play("down,down,down,select,none:2,up,up,up", TakeTop + ",until:playing", TakeBottom + ",until:playing");
+            t.Settle();
+            t.Play(null, "select,until:pick", "select,until:pick");
+        }
+        t.Play(null, "f10,none:3,menuleft,select");   // Ann gives it up
+        t.Until(() => t.Host.Phase == MeleePhase.Setup && t.Guests.All(g => g.Melee.Phase == MeleePhase.Setup), 100);
+        t.Run(100);
+        Assert.Equal((MeleePhase.Setup, MeleeSetupState.Menu), (t.Host.Phase, ann.Melee.Setup.State));
+        Assert.Empty(t.Host.Table.Confirmed);
+        Assert.Equal("", t.Host.Setup.Status);
+        if (hostPlays)
+        {
+            t.Play("select");
+            t.Run(50);
+            Assert.Equal((MeleePhase.Setup, "Waiting for Ann to confirm."), (t.Host.Phase, t.Host.Setup.Status));
+        }
+        t.Play(null, "select");
+        if (!hostPlays)
+        {
+            t.Run(50);
+            Assert.Equal((MeleePhase.Setup, "Waiting for Bob to confirm."), (t.Host.Phase, ann.Melee.Setup.Status));
+            t.Play(null, null, "select");
+        }
+        t.Until(() => t.Host.Phase == MeleePhase.Battle && ann.Melee.Phase == MeleePhase.Battle, 100);
+        Assert.Equal(2, ann.Melee.BattleNumber);
+    }
+
+    /// <summary>A battle given up in a pick leaves nothing of it to the next: whoever goes in the fade to it is followed by the computer.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AfterABattleGivenUpInAPickTheNextOnesFirstPickIsAskedAnew(bool leaves)
+    {
+        var t = new Table();
+        var (ann, bob) = (t.Join("Ann"), t.Join("Bob"));
+        t.Play(null, TakeTop + ",until:playing");
+        if (!leaves)
+            t.Play(null, null, TakeTop + ",until:playing");
+        t.Settle();
+        string confirm = leaves ? "none:1" : "select";
+        t.Play("until:ready,select,until:pick", "select", confirm);
+        t.Play("f10,none:3,menuleft,select");
+        t.Until(() => t.Host.Phase == MeleePhase.Setup && t.Guests.All(g => g.Melee.Phase == MeleePhase.Setup), 100);
+        t.Run(10);
+        t.Play(null, "select", confirm);
+        t.Settle();
+        t.Play("select");
+        if (leaves)
+        {
+            t.Until(() => t.Host.Phase == MeleePhase.ToBattle, 20);
+            t.Leave(ann);
+            t.Until(() => t.Host.Pick?.State == MeleePickState.Pick, 100);
+            Assert.Equal(MeleeControl.Good, t.Host.Battle!.Sides[Top].Control);
+            t.Play("fire,until:battle");
+            Assert.True(t.Host.Fighting);
+            return;
+        }
+        t.Until(() => t.Guests.All(g => g.Melee.Pick?.State == MeleePickState.Pick), 100);
+        t.Settle();
+        Assert.Equal((MeleePicker.Here, MeleePicker.Elsewhere), (ann.Melee.Pick!.PickerOf(Top), bob.Melee.Pick!.PickerOf(Top)));
+        t.Play("fire,until:battle", "fire,until:battle", "until:battle");
+        t.Kill(Top);
+        t.Until(() => t.Host.Battle!.Picking.Count > 0);
+        t.Settle();
+        Assert.Equal((MeleePicker.Elsewhere, MeleePicker.Here), (ann.Melee.Pick!.PickerOf(Top), bob.Melee.Pick!.PickerOf(Top)));
+    }
+
+    /// <summary>A host who only watches has a key at the game over too: the players on the sides are waited for 10 seconds more at most.</summary>
+    [Fact]
+    public void AHostWhoWatchesDoesntWaitForeverAtAGameOver()
+    {
+        var t = new Table(new MeleeSetup(new MeleeSide(MeleeControl.Good, Team("One", MeleeShip.Vux)), Opened.Bottom));
+        var (ann, bob) = (t.Join("Ann"), t.Join("Bob"));
+        t.Play("down,down,down,select,none:2,up,up,up", TakeTop + ",until:playing", TakeBottom + ",until:playing");
+        t.Settle();
+        t.Play(null, "select,until:pick,fire,until:battle", "select,until:pick,fire,until:battle");
+        t.Kill(Top);
+        t.Until(() => t.Host.Pick?.State == MeleePickState.Over);
+        t.Run(500);
+        Assert.Equal(MeleePhase.Battle, t.Host.Phase);
+        t.Play("select");
+        int frames = t.Until(() => t.Host.Phase != MeleePhase.Battle, 400);
+        Assert.InRange(frames, MeleeHost.OverWait / Frame - 5, MeleeHost.OverWait / Frame + 5);
+    }
+
+    [Fact]
+    public void TheLastToConfirmIsToldEveryoneIsReady()
+    {
+        var t = new Table { Delay = 6 };
+        var ann = t.Join("Ann");
+        t.Play(null, TakeTop + ",until:playing");
+        t.Play("select");
+        t.Settle();
+        t.Play(null, "select");
+        Assert.Equal((MeleeSetupState.Confirm, MeleeSession.EveryoneReady), (ann.Melee.Setup.State, ann.Melee.Setup.Status));
     }
 
     [Fact]

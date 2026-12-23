@@ -35,7 +35,7 @@ public sealed class MeleeGuest : MeleeSession
     private readonly MeleeSetup? _opened;      // that, if it's the guest's own last one
     private readonly List<byte[]> _requests = new();
     private readonly List<(int Number, MeleeEdit Edit)> _pending = new();   // changes made here the host hasn't dealt with
-    private MeleeSetup? _own;                  // _opened with the teams the guest has changed since
+    private MeleeSetup? _own;                  // _opened with the teams of a side of the guest's alone, as the host took their changes
     private int _sent, _confirmSent = -1;      // the requests made, and which one confirmed the battle last
     private bool _confirming;                  // as the host was last told
     private MeleeState? _state;
@@ -74,10 +74,25 @@ public sealed class MeleeGuest : MeleeSession
 
     public override int You => _state?.You ?? -1;
 
-    /// <summary>The guest's own setup, with the teams they've changed here as they last changed them.</summary>
-    public override MeleeSetup Kept => _own ?? _first;
+    /// <summary>
+    /// The guest's own setup, with the teams they've changed here as they
+    /// last changed them: a side of theirs alone's, one shared with others
+    /// being theirs too. A change on its way to the host counts.
+    /// </summary>
+    public override MeleeSetup Kept => Changed ?? _first;
 
-    public override bool SetupChanged => _own is not null && _own != _opened;
+    public override bool SetupChanged => Changed is { } now && now != _opened;
+
+    private MeleeSetup? Changed => _pending.Aggregate(_own, (own, p) => Alone(p.Edit.Side) ? OwnWith(own, p.Edit.Side) : own);
+
+    private bool Alone(MeleePlace place) => Table[place].Players is [var only] && only == You;
+
+    // The team a side has here, the guest's own.
+    private MeleeSetup OwnWith(MeleeSetup? own, MeleePlace place)
+    {
+        own ??= _first;
+        return own.With(place, own[place] with { Team = Setup.Setup[place].Team });
+    }
 
     public override bool Open => _open;
 
@@ -162,6 +177,7 @@ public sealed class MeleeGuest : MeleeSession
             _welcome = null;
         }
         bool confirming = Setup.State == MeleeSetupState.Confirm;
+        var handled = _pending.Where(p => p.Number <= state.Handled).Select(p => p.Edit.Side).Distinct().ToArray();
         _pending.RemoveAll(p => p.Number <= state.Handled);
         var setup = state.Setup;
         foreach (var (_, edit) in _pending)
@@ -170,6 +186,8 @@ public sealed class MeleeGuest : MeleeSession
                 setup = edit.Of(setup);
         }
         Setup.Apply(setup);
+        foreach (var place in handled.Where(Alone))
+            _own = OwnWith(_own, place);
         BringOwnTeams(before);
         // The host's word on the confirmation: one it had, and hasn't now, has been taken back.
         if (Setup.State == MeleeSetupState.Confirm && state.Phase == MeleePhase.Setup && _confirming && state.Handled >= _confirmSent
@@ -186,21 +204,19 @@ public sealed class MeleeGuest : MeleeSession
             return;
         foreach (var place in new[] { MeleePlace.Top, MeleePlace.Bottom })
         {
-            if (_state.Table[place].Players is [var alone] && alone == You && before?.Table[place].Has(You) == false
+            if (Alone(place) && before?.Table[place].Has(You) == false
                 && !_own[place].Team.IsEmpty && !_own[place].Team.Equals(Setup.Setup[place].Team))
                 Edit(new MeleeEdit.Team(place, _own[place].Team), apply: true);
         }
     }
 
-    // A change to a team of the guest's: the host's to know, and theirs to keep.
+    // A change to a team of the guest's: the host's to know, and theirs to keep once it has taken it.
     private void Edit(MeleeEdit edit, bool apply)
     {
         Send(new MeleeRequest.Edit(edit));
         _pending.Add((_sent, edit));
         if (apply)
             Setup.Apply(edit);
-        _own ??= _first;
-        _own = _own.With(edit.Side, _own[edit.Side] with { Team = Setup.Setup[edit.Side].Team });
     }
 
     /// <summary>A frame of the battle (<see cref="MeleeFrame"/>), one late dropped; an <see cref="InvalidDataException"/> for one that isn't.</summary>

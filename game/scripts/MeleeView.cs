@@ -24,9 +24,9 @@ namespace Crateris.Game;
 /// (<see cref="MeleeSession.Black"/>). Its last picture stays once Super Melee
 /// is left, for the main menu to fade out (<see cref="Close"/> takes it
 /// away). With guests, what's said of the players and who has each side is
-/// a line over the window's bottom (<see cref="MeleeSession.Line"/>: stage
-/// 6d item 8), the port's own words outside UQM's picture where the window
-/// has room. A headless run draws nothing.
+/// a line under UQM's picture (<see cref="MeleeSession.Line"/>: stage 6d
+/// item 8), the port's own words; or, in a window without the room, over the
+/// top of its space or title, clear of its status line, menu and panels. A headless run draws nothing.
 /// </summary>
 public partial class MeleeView : Node2D
 {
@@ -140,9 +140,25 @@ public partial class MeleeView : Node2D
         }
         _line.Visible = text is not null;
         _line.Text = text ?? "";
+        if (text is null)
+            return;
         var size = GetViewportRect().Size;
+        var picture = Picture(size, out float px);
         _line.Size = new Vector2(size.X, 0);   // (as high as its lines)
-        _line.Position = new Vector2(0, size.Y - _line.GetCombinedMinimumSize().Y);
+        float height = _line.GetCombinedMinimumSize().Y;
+        _line.Position = new Vector2(0, size.Y - height);
+        if (height <= size.Y - picture.End.Y)
+            return;
+        _line.Size = new Vector2(Core.Uqm.Units.SpaceWidth * px, 0);
+        _line.Position = picture.Position;
+    }
+
+    // Where UQM's screen is in the window, and how large its pixels are.
+    private static Rect2 Picture(Vector2 size, out float px)
+    {
+        px = Mathf.Max(1, Mathf.Floor(Mathf.Min(size.X / UqmCanvas.ScreenWidth, size.Y / UqmCanvas.ScreenHeight)));
+        var screen = new Vector2(UqmCanvas.ScreenWidth, UqmCanvas.ScreenHeight) * px;
+        return new Rect2(((size - screen) / 2).Floor(), screen);
     }
 
     public override void _Draw()
@@ -151,9 +167,7 @@ public partial class MeleeView : Node2D
         DrawRect(new Rect2(Vector2.Zero, size), Colors.Black);
         if (_texture is null)
             return;
-        float px = Mathf.Max(1, Mathf.Floor(Mathf.Min(size.X / UqmCanvas.ScreenWidth, size.Y / UqmCanvas.ScreenHeight)));
-        var screen = new Vector2(UqmCanvas.ScreenWidth, UqmCanvas.ScreenHeight) * px;
-        var at = new Rect2(((size - screen) / 2).Floor(), screen);
+        var at = Picture(size, out _);
         DrawTextureRect(_texture, at, false);
         if (_black > 0)
             DrawRect(at, new Color(0, 0, 0, _black));

@@ -398,6 +398,9 @@ public abstract class MeleeSession
     /// <summary>The setup screen's line after a confirmation taken back by the player's own Cancel (UQM's words, but for its button).</summary>
     public const string Cancelled = "Confirmation cancelled. Choose Battle! to confirm again.";
 
+    /// <summary>What's said to the last to confirm until the host has begun the battle.</summary>
+    public const string EveryoneReady = "Everyone is ready for the battle.";
+
     /// <summary>What's said to a player who chooses Battle! or changes a team without a side.</summary>
     public const string Watching = "You're watching. Choose a side's control to play it.";
 
@@ -419,7 +422,7 @@ public abstract class MeleeSession
             if (!Hosted)
                 return "";
             if (Setup.State == MeleeSetupState.Confirm)
-                return $"Waiting for {Table.NamesOf(Table.WaitedFor(You))} to confirm.";
+                return Table.WaitedFor(You) is { Count: > 0 } waited ? $"Waiting for {Table.NamesOf(waited)} to confirm." : EveryoneReady;
             if (_said is not null)
                 return _said;
             var ready = Table.Confirmed.Where(p => p != You).ToArray();
