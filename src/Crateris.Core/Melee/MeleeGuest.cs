@@ -85,7 +85,9 @@ public sealed class MeleeGuest : MeleeSession
 
     private MeleeSetup? Changed => _pending.Aggregate(_own, (own, p) => Alone(p.Edit.Side) ? OwnWith(own, p.Edit.Side) : own);
 
-    private bool Alone(MeleePlace place) => Table[place].Players is [var only] && only == You;
+    private bool Alone(MeleePlace place) => Alone(Table, place);
+
+    private bool Alone(MeleeTable table, MeleePlace place) => table[place].Players is [var only] && only == You;
 
     // The team a side has here, the guest's own.
     private MeleeSetup OwnWith(MeleeSetup? own, MeleePlace place)
@@ -185,9 +187,14 @@ public sealed class MeleeGuest : MeleeSession
             if (state.Table[edit.Side].Has(You))
                 setup = edit.Of(setup);
         }
+        var shown = Setup.Setup;
         Setup.Apply(setup);
-        foreach (var place in handled.Where(Alone))
-            _own = OwnWith(_own, place);
+        foreach (var place in handled)
+        {
+            // (Hers alone till now: the host may have taken the change and her leaving the side together.)
+            if (Alone(place) || before is not null && Alone(before.Table, place) && state.Setup[place].Team.Equals(shown[place].Team))
+                _own = OwnWith(_own, place);
+        }
         BringOwnTeams(before);
         // The host's word on the confirmation: one it had, and hasn't now, has been taken back.
         if (Setup.State == MeleeSetupState.Confirm && state.Phase == MeleePhase.Setup && _confirming && state.Handled >= _confirmSent
@@ -323,7 +330,7 @@ public sealed class MeleeGuest : MeleeSession
     {
         _battleNumber = first.Battle;
         _frames = 0;
-        _sentSeen = _ended = false;
+        _sentSeen = _ended = _pausedQuit = _pausedQuitUp = false;
         Shown = null;
         _battle = new Copy(this, _state!.Fighting!);
         _battle.Take(first);

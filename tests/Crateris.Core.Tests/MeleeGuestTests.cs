@@ -360,6 +360,45 @@ public sealed class MeleeGuestTests
         Assert.Equal(mine, ann.Melee.Kept);
     }
 
+    /// <summary>A change the host took is the guest's to keep though she left the side before word of it came.</summary>
+    [Fact]
+    public void AChangeTakenWithHerLeavingIsKept()
+    {
+        var t = new Table();
+        var ann = t.Join("Ann", new MeleeSetup(new MeleeSide(MeleeControl.Good, Team("Mine", MeleeShip.Orz, MeleeShip.Chmmr)), Opened.Bottom));
+        t.Play(null, TakeTop + ",until:playing");
+        t.Settle();
+        t.Delay = 100;
+        t.Play(null, "cancel,delete,none:2,cancel,none:2,up,up,up,select");
+        var held = ann.Requests.ToArray();
+        Assert.Equal(2, held.Length);
+        ann.Requests.Clear();
+        t.Delay = 1;
+        foreach (var (_, data) in held)
+            ann.Requests.Enqueue((t.Now + 1, data));
+        ann.States.Clear();
+        t.Settle();
+        Assert.False(ann.Melee.Table.Plays(ann.Melee.You));
+        Assert.Equal(MeleeShip.None, t.Host.Setup.Setup.Top.Team[0]);
+        Assert.Equal(t.Host.Setup.Setup.Top.Team, ann.Melee.Kept.Top.Team);
+    }
+
+    /// <summary>A team the host loads is theirs to keep, whoever changed the one before it or sits beside them.</summary>
+    [Fact]
+    public void ATeamTheHostLoadsBesideAGuestIsKept()
+    {
+        var t = new Table();
+        t.Join("Ann");
+        t.Play(null, TakeBottom);
+        t.Settle();
+        t.Play(null, "cancel,down,down,down,delete,none:2");
+        t.Settle();
+        Assert.Equal(Opened, t.Host.Kept);
+        t.Play("down,select,none:3,select,none:2");
+        Assert.NotEqual(Opened.Bottom.Team, t.Host.Kept.Bottom.Team);
+        Assert.Equal(t.Host.Setup.Setup.Bottom.Team, t.Host.Kept.Bottom.Team);
+    }
+
     /// <summary>The host's settings never take on a team a guest brought or changed, until the host changes it with no guest there.</summary>
     [Fact]
     public void TheHostKeepsTheirOwnTeamsNotAGuests()
@@ -636,6 +675,58 @@ public sealed class MeleeGuestTests
         t.Play("select");
         int frames = t.Until(() => t.Host.Phase != MeleePhase.Battle, 400);
         Assert.InRange(frames, MeleeHost.OverWait / Frame - 5, MeleeHost.OverWait / Frame + 5);
+    }
+
+    /// <summary>A confirmation from before a battle, come only after it, isn't one for the next.</summary>
+    [Fact]
+    public void AConfirmationLateByABattleDoesntCount()
+    {
+        var t = new Table();
+        var ann = t.Join("Ann");
+        t.Play(null, TakeTop + ",until:playing");
+        t.Settle();
+        // Confirmed, taken back and confirmed again, the last two stuck on their way till the battle's over.
+        t.Delay = 1000;
+        t.Play(null, "select,none:2,cancel,none:2,select");
+        var held = ann.Requests.Select(r => r.Data).ToArray();
+        Assert.Equal(new[] { typeof(MeleeRequest.Confirm), typeof(MeleeRequest.Unconfirm), typeof(MeleeRequest.Confirm) },
+            held.Select(r => MeleeCodec.DecodeRequest(r).GetType()));
+        t.Delay = 1;
+        ann.Requests.Clear();
+        ann.Frames.Clear();
+        ann.States.Clear();
+        ann.Requests.Enqueue((t.Now + 1, held[0]));
+        ann.Requests.Enqueue((t.Now + 5000, held[1]));
+        ann.Requests.Enqueue((t.Now + 5000, held[2]));
+        t.Play("until:ready,select,until:pick,f10,none:3,menuleft,select");
+        t.Until(() => t.Host.Phase == MeleePhase.Setup && ann.Melee.Phase == MeleePhase.Setup, 100);
+        t.Settle();
+        Assert.Equal(2, ann.Requests.Count);
+        ann.Requests.Clear();
+        ann.Requests.Enqueue((t.Now, held[1]));
+        ann.Requests.Enqueue((t.Now, held[2]));
+        t.Settle();
+        Assert.Empty(t.Host.Table.Confirmed);
+        Assert.Equal(MeleeSetupState.Menu, ann.Melee.Setup.State);
+        t.Play(null, "select");
+        t.Settle();
+        Assert.Equal(new[] { ann.Melee.You }, t.Host.Table.Confirmed);
+    }
+
+    /// <summary>What the setup screen's line said to one who had no part in starting a battle is gone after it.</summary>
+    [Fact]
+    public void WhatWasSaidBeforeABattleIsntSaidAfterIt()
+    {
+        var t = new Table();
+        t.Join("Ann");
+        var cid = t.Join("Cid");
+        t.Play(null, TakeTop + ",until:playing", "select");
+        t.Settle();
+        Assert.Equal(MeleeSession.Watching, cid.Melee.Setup.Status);
+        t.Play("until:ready,select,until:pick,f10,none:3,menuleft,select", "select");
+        t.Until(() => t.Host.Phase == MeleePhase.Setup && t.Guests.All(g => g.Melee.Phase == MeleePhase.Setup), 100);
+        t.Settle();
+        Assert.Equal("", cid.Melee.Setup.Status);
     }
 
     [Fact]
@@ -1175,6 +1266,21 @@ public sealed class MeleeGuestTests
         Assert.Equal((MeleePhase.Closed, MeleePhase.Battle), (ann.Melee.Phase, t.Host.Phase));
         t.Play("select");
         t.Until(() => t.Host.Phase == MeleePhase.Setup, 40);
+    }
+
+    /// <summary>F10 in a pause whose battle is over before its question is up leaves the next battle's pause to be seen.</summary>
+    [Fact]
+    public void F10InTheLastPauseDoesntHideTheNextBattles()
+    {
+        var (t, ann) = InBattle(delay: 4);
+        t.Play("pause");
+        t.Settle();
+        t.Play(null, "f10,none:3,menuleft,select,none:2,f10");   // given up, and asked again before the host has heard
+        t.Until(() => t.Host.Phase == MeleePhase.Setup && ann.Melee.Phase == MeleePhase.Setup, 200);
+        t.Run(20);
+        t.Play("until:ready,select,until:pick,fire,until:battle,none:10,pause", "select,until:pick,fire,until:battle");
+        t.Settle();
+        Assert.Equal((true, true), (t.Host.Paused, ann.Melee.Paused));
     }
 
     [Fact]

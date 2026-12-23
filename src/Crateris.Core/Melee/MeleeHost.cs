@@ -115,7 +115,7 @@ public sealed partial class MeleeHost : MeleeSession, IHosted
             return;
         _confirmed = Setup.Setup;
         _turns = TurnsOf(_table);
-        _ready.Clear();   // they were for this battle: the next is confirmed anew
+        EndConfirmations();
         ToBattle();
     }
 

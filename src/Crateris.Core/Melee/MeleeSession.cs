@@ -352,6 +352,7 @@ public abstract class MeleeSession
         Setup.Begin();
         _setupQuit = null;       // (one up as the others' battle starts)
         _exitRequested = false;  // it's asked in the battle (F10 still down)
+        _said = null;            // (it was of the setup before the battle)
         Phase = MeleePhase.ToBattle;
         Fade(toBlack: true);
         Due = Now + FadeTime;

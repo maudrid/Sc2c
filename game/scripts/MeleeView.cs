@@ -144,13 +144,22 @@ public partial class MeleeView : Node2D
             return;
         var size = GetViewportRect().Size;
         var picture = Picture(size, out float px);
-        _line.Size = new Vector2(size.X, 0);   // (as high as its lines)
-        float height = _line.GetCombinedMinimumSize().Y;
+        float height = LineHeight(_line, size.X);
         _line.Position = new Vector2(0, size.Y - height);
         if (height <= size.Y - picture.End.Y)
             return;
-        _line.Size = new Vector2(Core.Uqm.Units.SpaceWidth * px, 0);
+        LineHeight(_line, Core.Uqm.Units.SpaceWidth * px);
         _line.Position = picture.Position;
+    }
+
+    // The line made a width and as high as its text is then: the label's own least height is its last width's until its lines are counted again.
+    private static float LineHeight(Label line, float width)
+    {
+        line.Size = new Vector2(width, 0);
+        line.GetLineCount();
+        line.UpdateMinimumSize();
+        line.Size = new Vector2(width, 0);
+        return line.GetCombinedMinimumSize().Y;
     }
 
     // Where UQM's screen is in the window, and how large its pixels are.

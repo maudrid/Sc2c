@@ -130,8 +130,9 @@ public sealed partial class MeleeHost
             Changed(MeleeTable.Host, () => { });
         foreach (var edit in Setup.Edits)
         {
-            if (edit is not MeleeEdit.Control && _table[edit.Side].Players.All(p => p == MeleeTable.Host))
-                _hostsTeams.Remove(edit.Side);   // the host's own again, as changed
+            // The host's own again: a team of theirs loaded, or one changed with no guest beside them.
+            if (edit is MeleeEdit.Team || edit is not MeleeEdit.Control && _table[edit.Side].Players.All(p => p == MeleeTable.Host))
+                _hostsTeams.Remove(edit.Side);
         }
         if (Setup.Refused)
             Say(NotYours);
@@ -158,6 +159,15 @@ public sealed partial class MeleeHost
             Setup.TakeBack();
             SayChanged(by);
         }
+    }
+
+    // The battle begun: its confirmations were for it alone, one still on its way too. The next is confirmed anew.
+    private void EndConfirmations()
+    {
+        _ready.Clear();
+        ++_revision;
+        foreach (var guest in _guests.Values)
+            guest.Others = _revision;
     }
 
     private void Reseat(int by, MeleeTable table) => Changed(by, () =>
