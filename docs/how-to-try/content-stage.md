@@ -179,7 +179,7 @@ CRATERIS_CONTENT=~/Downloads/uqm-0.8.0-content.uqm dotnet test --filter PlanetSu
 
 In orbit, the world turns above its map as in UQM: its own surface wrapped round a sphere, tilted by its axial tilt, lit from the side its sun is on (a moon by its planet's sun), with its relief shading the light. It turns one map column at a time, a full turn every 12 seconds, east or west depending on its tilt. It turns by the shared game clock, so players orbiting the same world see the same side of it at the same moment (`docs/differences.md` row 28). The surface and sphere are made off the main thread as orbit starts, so entering orbit doesn't stall a frame; for that moment the placeholder circle shows. A shielded world (Earth in a new game) is drawn reddened inside UQM's red halo.
 
-UQM's own planet drawing is used throughout, with UQM's default (PC) shield, which glows steadily; the 3DO option's pulsing shield isn't ported. The zoom of the planet onto the screen as orbit starts isn't either: the planet is simply there, already turning.
+UQM's own planet drawing is used throughout, with UQM's default (PC) shield, which glows steadily; the 3DO option's pulsing shield isn't ported. As the ship enters orbit the planet comes in from a corner of the screen, growing to its place in a little over a second, as UQM's does *[since 2026-12-23]*; a game loaded in orbit has it there at once.
 
 ![Jupiter turning above its map](../screenshots/content-planet-jupiter.png)
 

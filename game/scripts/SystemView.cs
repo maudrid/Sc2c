@@ -510,7 +510,8 @@ public partial class OrbitView : Control
         set
         {
             _lander = value;
-            _flight.Follow(value?.Phase, _snapshot?.Frame ?? 0);
+            if (_snapshot is not null)
+                _flight.Follow(value?.Phase, _snapshot);
         }
     }
 

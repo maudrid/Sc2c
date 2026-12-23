@@ -199,34 +199,86 @@ public class FlightPanelTests
     }
 
     [Fact]
-    public void TheLandersFlightKeepsTheHostsTimeAndStandsWithIt()
+    public void TheLandersFlightKeepsTheHostsTimeAndIsAfreshEachWay()
     {
+        static WorldSnapshot At(long frame) => new(frame, 2155, 2, 17, Array.Empty<ShipSnapshot>());
         var clock = new FlightClock();
         clock.Advance(1);
         Assert.Equal((null, 0.0), (clock.Phase, clock.Seconds));
-        clock.Follow(LanderPhase.Launching, 100);
+        clock.Follow(LanderPhase.Launching, At(100));
         clock.Advance(0.02);
         Assert.Equal(0.02, clock.Seconds, 6);
-        // Paused: the snapshots stay at the frame, and so does the flight, a frame on at most.
-        for (int i = 0; i < 100; ++i)
-        {
-            clock.Follow(LanderPhase.Launching, 100);
-            clock.Advance(0.02);
-        }
+        // No snapshot comes for a while: a frame on at most.
+        clock.Advance(2);
         Assert.Equal(1 / 24.0, clock.Seconds, 6);
-        // On again: at the local clock's pace.
-        clock.Follow(LanderPhase.Launching, 104);
+        // They come again: at the local clock's pace.
+        clock.Follow(LanderPhase.Launching, At(104));
         clock.Advance(0.02);
         Assert.Equal(1 / 24.0 + 0.02, clock.Seconds, 6);
         // Far behind (frames of ours lost): caught up.
-        clock.Follow(LanderPhase.Launching, 148);
+        clock.Follow(LanderPhase.Launching, At(148));
         clock.Advance(0.02);
         Assert.Equal((48 - FlightClock.MostBehind) / 24.0, clock.Seconds, 6);
         // On the ground, none; the way back starts afresh.
-        clock.Follow(LanderPhase.Ground, 150);
+        clock.Follow(LanderPhase.Ground, At(150));
         Assert.Null(clock.Phase);
-        clock.Follow(LanderPhase.Returning, 200);
+        clock.Follow(LanderPhase.Returning, At(200));
         Assert.Equal((LanderPhase.Returning, 0.0), (clock.Phase, clock.Seconds));
+    }
+
+    [ContentTheory]
+    [InlineData("")]
+    [InlineData("pause")]
+    [InlineData("menu")]
+    [InlineData("story")]
+    public void TheFlightEndsWithTheHostsHoweverTheWorldStoodMeanwhile(string held)
+    {
+        var host = Host();
+        host.World.PutInOrbit("host", 82, 2, 1);
+        Assert.Equal(DispatchRefusal.None, host.Dispatch("host", 484, 148));
+        var clock = new FlightClock();
+        LanderSnapshot? lander = null;
+        void Frame()
+        {
+            var snapshot = host.Step(Hyperspace.ShipInput.None);
+            lander = SnapshotCodec.SurfaceSeen(snapshot, "host")!.Landers.Single();
+            clock.Follow(lander.Phase, snapshot);
+            clock.Advance(1 / 24.0);
+        }
+        for (int i = 0; i < 5; ++i)
+            Frame();
+        double before = clock.Seconds;
+        if (held == "pause")
+            Assert.True(host.TogglePause());
+        else if (held == "menu")
+            host.MenuHold(true);
+        else if (held == "story")
+            Assert.NotNull(host.World.StartStoryPause(host.World.Host, "a test's skip", 1));
+        if (held != "")
+        {
+            int frames = 0;
+            while (held == "story" ? host.World.StoryPaused : frames < 100)
+            {
+                Frame();
+                Assert.True(++frames < 5000);
+            }
+            Assert.True(frames >= 20, $"held for {frames} frames");
+            Assert.Equal(LanderPhase.Launching, lander!.Phase);
+            Assert.InRange(clock.Seconds, before, before + 2 / 24.0);
+        }
+        if (held == "pause")
+            host.TogglePause();
+        else if (held == "menu")
+            host.MenuHold(false);
+        double last = 0;
+        while (lander!.Phase == LanderPhase.Launching)
+        {
+            last = clock.Seconds;
+            Frame();
+        }
+        // The last of the launch's pictures is over as the host's lander comes down, give or take a frame or two.
+        double whole = (LanderFlight.WarmUpTicks(12, LanderUpgrades.None) + LanderFlight.LaunchPictures * LanderFlight.FlightTick) / (double)Lander.TicksPerSecond;
+        Assert.InRange(last, whole - 3 / 24.0, whole + 3 / 24.0);
     }
 
     [ContentFact]

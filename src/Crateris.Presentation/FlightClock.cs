@@ -18,9 +18,10 @@ namespace Crateris.Presentation;
 /// <summary>
 /// How long this player's lander has been on its way to the planet or back
 /// (<see cref="LanderFlight"/>), as it's drawn: the local clock from the
-/// first snapshot with the phase, never past the host's frames, so it
-/// stands while the world does (the host's pause, a story talk) and goes on
-/// from there, nor far behind them.
+/// first snapshot with the phase, never past the frames the host's world
+/// has gone on for, so it stands while the world does (the host's pause, a
+/// story talk: the frames are still counted then, and left out here) and
+/// goes on from there, nor far behind them.
 /// </summary>
 public sealed class FlightClock
 {
@@ -38,13 +39,19 @@ public sealed class FlightClock
     /// <summary>The time since the phase began, in UQM's ticks.</summary>
     public int Ticks => (int)(Seconds * Lander.TicksPerSecond);
 
-    /// <summary>The lander's phase in world frame <paramref name="frame"/>'s snapshot (null, or another than a flight's: none on its way).</summary>
-    public void Follow(LanderPhase? phase, long frame)
+    /// <summary>
+    /// The lander's phase in <paramref name="snapshot"/> (null, or another
+    /// than a flight's: none on its way).
+    /// </summary>
+    public void Follow(LanderPhase? phase, WorldSnapshot snapshot)
     {
         if (phase is not (LanderPhase.Launching or LanderPhase.Returning))
             phase = null;
+        long frame = snapshot.Frame;
         if (phase != Phase)
             (Phase, Seconds, _from) = (phase, 0, frame);
+        else if (snapshot.HostPaused || snapshot.StoryPause is not null)
+            _from += frame - _newest;   // the world stood
         _newest = frame;
     }
 
