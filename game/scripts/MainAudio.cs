@@ -37,8 +37,9 @@ public partial class Main
 
     /// <summary>
     /// The audio's clock: UQM's ticks (840 a second), as the slide shows', credits' and talks' screens count them.
-    /// Headless, where nobody listens, the game's frames count it: with Godot's --fixed-fps they go by faster than
-    /// time does, and what waits for a sound to end (a melee: stage 6d item 7) waits as many as at a game's own pace.
+    /// Headless, where nobody listens, the game's frames count it instead (the slide shows' and credits' calls come
+    /// at it too, not at their screens' time): with Godot's --fixed-fps they go by faster than time does, and what
+    /// waits for a sound to end (a melee: stage 6d item 7) waits as many as at a game's own pace.
     /// </summary>
     private long AudioNow => Headless ? _frames * MusicDirector.OneSecond / Engine.PhysicsTicksPerSecond
         : (long)(Time.GetTicksMsec() * (ulong)MusicDirector.OneSecond / 1000);
@@ -132,8 +133,8 @@ public partial class Main
             _commView.SpeechAt = () => backend.SpeechAt;
         _scopeView.Source = Scope;
         _audio.Music.OutTakeSong = _creditsView.OutTakeSong;
-        _introView.Called = _endingView.Called = (time, name, arg) => _audio.Music.Slide(time, name, arg);
-        _creditsView.Called = (time, name, arg) => _audio.Music.CreditsCall(time, name, arg);
+        _introView.Called = _endingView.Called = (time, name, arg) => _audio.Music.Slide(Headless ? AudioNow : time, name, arg);
+        _creditsView.Called = (time, name, arg) => _audio.Music.CreditsCall(Headless ? AudioNow : time, name, arg);
         Log($"Sound: {(_audioBackend is null ? "logged only (headless)" : "played")}, {SoundWords(_settings)}, positional effects {(_audio.Positional ? "on" : "off")}");
     }
 
