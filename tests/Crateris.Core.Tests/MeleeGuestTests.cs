@@ -383,6 +383,40 @@ public sealed class MeleeGuestTests
         Assert.Equal(t.Host.Setup.Setup.Top.Team, ann.Melee.Kept.Top.Team);
     }
 
+    /// <summary>So is one taken as another came to the side, though a later one is still on its way.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]   // and he has changed the team by the same message: it isn't hers any more
+    public void AChangeTakenWithAnothersComingIsKeptWithOneMoreOnItsWay(bool changed)
+    {
+        var t = new Table();
+        var mine = Team("Mine", MeleeShip.Orz, MeleeShip.Chmmr);
+        var ann = t.Join("Ann", new MeleeSetup(new MeleeSide(MeleeControl.Good, mine), Opened.Bottom));
+        t.Join("Bob");
+        t.Play(null, TakeTop + ",until:playing");
+        t.Settle();
+        t.Delay = 100;
+        t.Play(null, "cancel,delete,none:2,delete,none:2", TakeTop);
+        var held = ann.Requests.ToArray();
+        Assert.Equal(2, held.Length);
+        ann.Requests.Clear();
+        t.Delay = 1;
+        ann.Requests.Enqueue((t.Now + 1, held[0].Data));
+        ann.Requests.Enqueue((t.Now + 8, held[1].Data));
+        var sit = Assert.Single(t.Guests[1].Requests).Data;
+        t.Guests[1].Requests.Clear();
+        t.Guests[1].Requests.Enqueue((t.Now + 1, sit));
+        if (changed)
+            t.Guests[1].Requests.Enqueue((t.Now + 1, MeleeCodec.Encode(new MeleeRequest.Edit(new MeleeEdit.Ship(MeleePlace.Top, 5, MeleeShip.Vux)))));
+        ann.States.Clear();
+        t.Guests[1].States.Clear();
+        t.Run(20);
+        Assert.Equal(new[] { 1, 2 }, t.Host.Table.Top.Players);
+        Assert.Equal((MeleeShip.None, MeleeShip.None), (t.Host.Setup.Setup.Top.Team[0], t.Host.Setup.Setup.Top.Team[1]));
+        Assert.Equal(changed ? MeleeShip.Vux : MeleeShip.None, t.Host.Setup.Setup.Top.Team[5]);
+        Assert.Equal(changed ? mine : mine.With(0, MeleeShip.None), ann.Melee.Kept.Top.Team);   // the second was of a side shared
+    }
+
     /// <summary>A team the host loads is theirs to keep, whoever changed the one before it or sits beside them.</summary>
     [Fact]
     public void ATeamTheHostLoadsBesideAGuestIsKept()

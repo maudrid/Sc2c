@@ -83,17 +83,17 @@ public sealed class MeleeGuest : MeleeSession
 
     public override bool SetupChanged => Changed is { } now && now != _opened;
 
-    private MeleeSetup? Changed => _pending.Aggregate(_own, (own, p) => Alone(p.Edit.Side) ? OwnWith(own, p.Edit.Side) : own);
+    private MeleeSetup? Changed => _pending.Aggregate(_own, (own, p) => Alone(p.Edit.Side) ? OwnWith(own, p.Edit.Side, Setup.Setup) : own);
 
     private bool Alone(MeleePlace place) => Alone(Table, place);
 
     private bool Alone(MeleeTable table, MeleePlace place) => table[place].Players is [var only] && only == You;
 
-    // The team a side has here, the guest's own.
-    private MeleeSetup OwnWith(MeleeSetup? own, MeleePlace place)
+    // A side's team the guest's own.
+    private MeleeSetup OwnWith(MeleeSetup? own, MeleePlace place, MeleeSetup from)
     {
         own ??= _first;
-        return own.With(place, own[place] with { Team = Setup.Setup[place].Team });
+        return own.With(place, own[place] with { Team = from[place].Team });
     }
 
     public override bool Open => _open;
@@ -179,7 +179,7 @@ public sealed class MeleeGuest : MeleeSession
             _welcome = null;
         }
         bool confirming = Setup.State == MeleeSetupState.Confirm;
-        var handled = _pending.Where(p => p.Number <= state.Handled).Select(p => p.Edit.Side).Distinct().ToArray();
+        var handled = _pending.Where(p => p.Number <= state.Handled).Select(p => p.Edit).ToArray();
         _pending.RemoveAll(p => p.Number <= state.Handled);
         var setup = state.Setup;
         foreach (var (_, edit) in _pending)
@@ -187,13 +187,13 @@ public sealed class MeleeGuest : MeleeSession
             if (state.Table[edit.Side].Has(You))
                 setup = edit.Of(setup);
         }
-        var shown = Setup.Setup;
         Setup.Apply(setup);
-        foreach (var place in handled)
+        foreach (var place in handled.Select(e => e.Side).Distinct())
         {
-            // (Hers alone till now: the host may have taken the change and her leaving the side together.)
-            if (Alone(place) || before is not null && Alone(before.Table, place) && state.Setup[place].Team.Equals(shown[place].Team))
-                _own = OwnWith(_own, place);
+            // (Hers alone till now: the host may have taken the change together with her leaving the side, or another's coming to it.)
+            if (Alone(place) || before is not null && Alone(before.Table, place)
+                && handled.Aggregate(before.Setup, (s, e) => e.Of(s))[place].Team.Equals(state.Setup[place].Team))
+                _own = OwnWith(_own, place, state.Setup);
         }
         BringOwnTeams(before);
         // The host's word on the confirmation: one it had, and hasn't now, has been taken back.
