@@ -127,11 +127,18 @@ public sealed class HostSession : IHosted
     /// <summary>
     /// A new game: the host in the flagship, in hyperspace at the start, for
     /// a testing start to put elsewhere; the game as it's played starts in
-    /// the system there (<see cref="BeginInSystem"/>).
+    /// the system there (<see cref="BeginInSystem"/>). An Earthling cruiser
+    /// comes with the flagship, as UQM's new game has one
+    /// (<see cref="GameWorld.AddFirstCruiser"/>).
     /// </summary>
+    /// <param name="fleetSeed">What the cruiser's captain is drawn from.</param>
     public static HostSession New(GameSettings settings, NewGameData data, string hostId, string hostName,
-        SystemCatalog systems, ContactShapes shapes) =>
-        new(GameWorld.NewGame(settings, data, hostId, hostName, systems, shapes)) { NewGame = true };
+        SystemCatalog systems, ContactShapes shapes, uint fleetSeed = 1)
+    {
+        var world = GameWorld.NewGame(settings, data, hostId, hostName, systems, shapes);
+        world.AddFirstCruiser(fleetSeed);
+        return new HostSession(world) { NewGame = true };
+    }
 
     /// <summary>
     /// The new game starts in Sol, as UQM's (InitGameStructures'

@@ -10,6 +10,7 @@
 // the Free Software Foundation; either version 2 of the License, or
 // (at your option) any later version.
 
+using Crateris.Core.Combat;
 using Crateris.Core.Content;
 using Crateris.Core.Data;
 using Crateris.Core.Hyperspace;
@@ -152,8 +153,12 @@ public static class SystemSprites
         return stamps;
     }
 
-    /// <summary>spawn_ip_group: a system's group is drawn as its race's ship's melee icon, this frame.</summary>
+    /// <summary>spawn_ip_group: a system's group is drawn as its race's ship's melee icon, this frame (the drone's sheet has one: SetAbsFrameIndex wraps).</summary>
     public const int GroupIconFrame = 1;
+
+    /// <summary>The sheets groups are drawn from: every ship's melee icon, the Ur-Quan drone's too, which no battle has.</summary>
+    public static IEnumerable<string> GroupSheets(ShipDescriptions ships) =>
+        ships.All.Select(s => s.Graphics.MeleeIcon).OfType<string>().Distinct();
 
     /// <summary>
     /// A system's group as the screen of a ship in view <paramref name="view"/>

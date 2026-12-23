@@ -808,7 +808,7 @@ public class WorldBattleTests
     {
         // Until item 11 sends them, they're logged and not kept.
         var host = Session.HostSession.New(new GameSettings(), NewGameData.Load(DataDir, Systems.Value.Map), "host", "Host",
-            Systems.Value, TestContent.Shapes);
+            Systems.Value, TestContent.Shapes).Alone();
         host.World.BattleKit = Kit();
         var log = new List<string>();
         host.Logged += log.Add;
@@ -848,7 +848,7 @@ public class WorldBattleTests
     public void NoSaveIsMadeOnceTheGameIsOver()
     {
         var host = Session.HostSession.New(new GameSettings(), NewGameData.Load(DataDir, Systems.Value.Map), "host", "Host",
-            Systems.Value, TestContent.Shapes);
+            Systems.Value, TestContent.Shapes).Alone();
         host.World.BattleKit = Kit();
         host.StartBattle(Ilwrath);
         var wb = host.World.Battles.Single();
@@ -950,7 +950,7 @@ public class WorldBattleTests
     {
         var systems = SystemCatalog.Load(DataDir);
         var host = Session.HostSession.New(new GameSettings(), NewGameData.Load(DataDir, systems.Map), "host", "Host",
-            systems, TestContent.Shapes);
+            systems, TestContent.Shapes).Alone();
         host.World.BattleKit = BattleReplay.Kit.Value;
         Assert.Throws<ArgumentException>(() => host.StartBattle("probe"));
         Assert.Contains("ilwrath", host.StartBattle("ilwrath"));

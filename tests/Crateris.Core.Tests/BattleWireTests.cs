@@ -28,7 +28,7 @@ public class BattleWireTests
     private static HostSession Host()
     {
         var host = HostSession.New(new GameSettings(), NewGameData.Load(DataDir, WorldBattleTests.Systems.Value.Map), "host", "Host",
-            WorldBattleTests.Systems.Value, TestContent.Shapes);
+            WorldBattleTests.Systems.Value, TestContent.Shapes).Alone();
         host.World.BattleKit = Kit();
         host.StartBattle(Ilwrath);
         host.Hello(1, "g1", "Guest 1", Protocol.Version);
@@ -79,7 +79,7 @@ public class BattleWireTests
     public void TheLastBattleIsToldByItsEnemyAndItsPartsAreSent()
     {
         var host = HostSession.New(new GameSettings(), NewGameData.Load(DataDir, WorldBattleTests.Systems.Value.Map), "host", "Host",
-            WorldBattleTests.Systems.Value, TestContent.Shapes);
+            WorldBattleTests.Systems.Value, TestContent.Shapes).Alone();
         host.World.BattleKit = Kit();
         host.StartBombShip();
         host.StartBattle(Combat.SaMatraShip.Id);
@@ -132,7 +132,7 @@ public class BattleWireTests
     public void TheLastBattlesEndIsToldWithNoTally()
     {
         var host = HostSession.New(new GameSettings(), NewGameData.Load(DataDir, WorldBattleTests.Systems.Value.Map), "host", "Host",
-            WorldBattleTests.Systems.Value, TestContent.Shapes);
+            WorldBattleTests.Systems.Value, TestContent.Shapes).Alone();
         host.World.BattleKit = Kit();
         var log = new List<string>();
         host.Logged += log.Add;
@@ -216,7 +216,7 @@ public class BattleWireTests
     {
         // Stage 4b item 5: joining mid-fleet names the ship fighting then; the end, the encounter's race (the first's).
         var host = HostSession.New(new GameSettings(), NewGameData.Load(DataDir, WorldBattleTests.Systems.Value.Map), "host", "Host",
-            WorldBattleTests.Systems.Value, TestContent.Shapes);
+            WorldBattleTests.Systems.Value, TestContent.Shapes).Alone();
         host.World.BattleKit = Kit();
         host.World.EncounterRaces = new HashSet<string>();   // no groups: the drone orbiting Earth would meet the players (UrquanMeetingTests are its)
         host.StartBattle("ilwrath,spathi");

@@ -50,7 +50,7 @@ public class MeetingWireTests
     private static Game NewGame(int guests = 2, bool testTalks = true)
     {
         var systems = SystemGroupTests.Systems.Value;
-        var host = HostSession.New(new GameSettings(), NewGameData.Load(DataDir, systems.Map), "h", "Host", systems, TestContent.Shapes);
+        var host = HostSession.New(new GameSettings(), NewGameData.Load(DataDir, systems.Map), "h", "Host", systems, TestContent.Shapes).Alone();
         var game = new Game { Host = host };
         host.Logged += game.Log.Add;
         var world = host.World;

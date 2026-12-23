@@ -468,7 +468,7 @@ public class SnapshotCodecTests
         SnapshotCodec.Encode(writer, snap, before);
         int stillDelta = writer.Length;
         _out.WriteLine($"JSON {json.Length} bytes; full {fullSize}; delta with the host flying {movingDelta}; with nobody moving {stillDelta}");
-        Assert.True(fullSize < 600, $"a full snapshot is {fullSize} bytes");
+        Assert.True(fullSize < 650, $"a full snapshot is {fullSize} bytes");
         Assert.True(fullSize * 4 < json.Length, $"{fullSize} bytes against JSON's {json.Length}");
         Assert.True(movingDelta < 40, $"a delta with one ship flying is {movingDelta} bytes");
         Assert.True(stillDelta <= 6 + 2 * snap.Ships.Count, $"a delta with nobody moving is {stillDelta} bytes");

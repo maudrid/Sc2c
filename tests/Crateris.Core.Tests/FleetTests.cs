@@ -525,7 +525,7 @@ public class FleetTests
     public void TheOpeningVisitIsSavedAndTakenBackWithoutTheShipsItsTalksGave()
     {
         var host = Session.HostSession.New(new GameSettings(), NewGameData.Load(DataDir, Systems.Value.Map), "host", "Host",
-            Systems.Value, TestContent.Shapes);
+            Systems.Value, TestContent.Shapes).Alone();
         host.World.TalkLibrary = Library.Value;
         host.World.DialogueLocks = DialogueLocks.Load(DataDir);
         host.World.AddFleetShips(Spathi, 1);
@@ -551,7 +551,7 @@ public class FleetTests
     public void TheHostsTestingStartsSetTheFleetAndTheAlliances()
     {
         var host = Session.HostSession.New(new GameSettings(), NewGameData.Load(DataDir, Systems.Value.Map), "host", "Host",
-            Systems.Value, TestContent.Shapes);
+            Systems.Value, TestContent.Shapes).Alone();
         Assert.Equal("Starting with a fleet of 3 (arilou, spathi, arilou)", host.StartWithFleet(new[] { "arilou", "spathi:5", "arilou:6" }));
         Assert.Equal(new[] { (Arilou, 6, 0), (Spathi, 5, 1), (Arilou, 6, 2) },
             host.World.Fleet.Ships.Select(s => (s.Race, s.Crew, s.Slot)));
@@ -574,5 +574,25 @@ public class FleetTests
         Assert.Equal((Allied.Good, Allied.Good), (host.World.Story.Alliance(Spathi), host.World.Story.Alliance("CHMMR_SHIP")));
         Assert.Throws<ArgumentException>(() => host.StartAllied(new[] { "orz", "androsyn" }));
         Assert.Equal(Allied.Bad, host.World.Story.Alliance("ORZ_SHIP"));   // nothing changed
+    }
+
+    // InitGameStructures: CloneShipFragment (HUMAN_SHIP, built_ship_q): a new game's flagship has an Earthling cruiser
+    // with it, whole, its captain by the seed, so the first battle at Earth opens the pick screen.
+    [ContentFact]
+    public void ANewGameHasAnEarthlingCruiserToPickFromTheFirstBattleOn()
+    {
+        Session.HostSession New(uint seed) => Session.HostSession.New(new GameSettings(), NewGameData.Load(DataDir, Systems.Value.Map),
+            "host", "Host", Systems.Value, TestContent.Shapes, seed);
+        var host = New(1);
+        var cruiser = Assert.Single(host.World.Fleet.Ships);
+        var race = host.World.Story!.Rules.RaceShip("HUMAN_SHIP");
+        Assert.Equal(("HUMAN_SHIP", race.Crew, 0), (cruiser.Race, cruiser.Crew, cruiser.Slot));
+        Assert.True(Enumerable.Range(1, 40).Select(s => New((uint)s).World.Fleet.Ships[0].Captain).Distinct().Count() > 5);
+        host.World.BattleKit = WorldBattleTests.Kit();
+        host.World.StartBattle("host", Combat.ShipDescriptions.Ilwrath, GameWorld.IlwrathFightStart);
+        for (int i = 0; i < 100 && host.World.PickLitFor("host") is null; ++i)
+            host.Step(Hyperspace.ShipInput.None);
+        Assert.NotNull(host.World.PickLitFor("host"));
+        Assert.Equal(PickOutcome.Moved, host.World.PickShipKey("host", MenuKey.Left));
     }
 }

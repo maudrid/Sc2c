@@ -109,4 +109,27 @@ public class MainMenuDrawingTests
         Assert.InRange(Middle(host.Texts[1].Layout), box.X + box.Width / 4 - 1, box.X + box.Width / 4 + 1);
         Assert.InRange(Middle(host.Texts[2].Layout), box.X + box.Width * 3 / 4 - 1, box.X + box.Width * 3 / 4 + 1);
     }
+
+    // DoRestart's flash: (6 * ONE_SECOND) / 16 up, as long down, begun 3/16 in, in flash.c's nine steps.
+    [Fact]
+    public void TheLitEntryPulsesAsDoRestartsFlash()
+    {
+        Assert.Equal(4, MainMenuDrawing.PulseStep(0));
+        Assert.Equal(8, MainMenuDrawing.PulseStep(158));
+        Assert.Equal(4, MainMenuDrawing.PulseStep(158 + 157));
+        Assert.Equal(0, MainMenuDrawing.PulseStep(158 + 315));
+        Assert.Equal(MainMenuDrawing.PulseStep(0), MainMenuDrawing.PulseStep(630));
+        Assert.Equal((-47, 0, 47), (MainMenuDrawing.PulseStrength(0), MainMenuDrawing.PulseStrength(4), MainMenuDrawing.PulseStrength(8)));
+    }
+
+    [Fact]
+    public void ThePulseAddsTheLitFrameToThePictureUnderIt()
+    {
+        // A 3 x 1 picture of (100, 10, 250); a 2 x 1 lit frame at (1, 0): white, then black.
+        var picture = new SpriteImage(3, 1, 0, 0, new byte[] { 1, 1, 1, 255, 100, 10, 250, 255, 100, 10, 250, 255 });
+        var lit = new SpriteImage(2, 1, -1, 0, new byte[] { 255, 255, 255, 255, 0, 0, 0, 255 });
+        Assert.Equal(new byte[] { 146, 56, 255, 255, 100, 10, 250, 255 }, MainMenuDrawing.Lit(picture, lit, 8).Rgba);   // (255 * 47) >> 8 = 46
+        Assert.Equal(new byte[] { 100, 10, 250, 255, 100, 10, 250, 255 }, MainMenuDrawing.Lit(picture, lit, 4).Rgba);
+        Assert.Equal(new byte[] { 53, 0, 203, 255, 100, 10, 250, 255 }, MainMenuDrawing.Lit(picture, lit, 0).Rgba);     // (255 * -47) >> 8 = -47
+    }
 }

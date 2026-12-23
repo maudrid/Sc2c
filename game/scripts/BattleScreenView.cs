@@ -54,7 +54,7 @@ public partial class BattleScreenView : Node2D
     {
         _content = content;
         _ships = ships;
-        _sprites = new BattleSprites(content, sheets, BattleKit.Fighters(ships), planets);
+        _sprites = new BattleSprites(content, sheets, BattleKit.Fighters(ships), planets, SystemSprites.GroupSheets(ships));
         _raceStrings.Clear();
         _looks = new BattleLooks(ships, GameStrings.Load(content), RaceString);
         foreach (var f in new[] { "starcon", "tiny" })

@@ -264,6 +264,7 @@ public sealed class OrbitMenu : ShipMenu
                 if (LastRefusal != DispatchRefusal.None)
                     return MenuOutcome.Refused;
                 Picking = true;
+                Scan.ShowFound();   // PickPlanetSide: the plain map (DrawPlanet (0, BLACK_COLOR)) with everything found
                 _site!.BeginPick();
                 return MenuOutcome.PickingSite;
             }

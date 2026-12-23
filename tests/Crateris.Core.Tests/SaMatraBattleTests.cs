@@ -540,7 +540,7 @@ public class SaMatraBattleTests
     private static HostSession NewHost()
     {
         var host = HostSession.New(new GameSettings(), NewGameData.Load(DataDir, WorldBattleTests.Systems.Value.Map), "host", "Host",
-            WorldBattleTests.Systems.Value, TestContent.Shapes);
+            WorldBattleTests.Systems.Value, TestContent.Shapes).Alone();
         host.World.BattleKit = Kit();
         return host;
     }

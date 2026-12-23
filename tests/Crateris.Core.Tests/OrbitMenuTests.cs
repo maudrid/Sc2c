@@ -308,4 +308,27 @@ public class OrbitMenuTests
         Assert.Equal(OrbitMenuItem.Devices, menu.Selected);
         Assert.Equal(OrbitMenu.MenuPage.Manifest, menu.Page);
     }
+
+    // PickPlanetSide draws the plain map again (DrawPlanet (0, BLACK_COLOR)) with what the scans found, whatever scan
+    // tinted it, and it stays so if the player backs out.
+    [Fact]
+    public void PickingTheLandingSiteShowsThePlainMap()
+    {
+        var menu = Luna();
+        menu.Press(MenuKey.Select, NothingTaken);   // Scan
+        while (menu.Selected != OrbitMenuItem.EnergyScan)
+            menu.Press(MenuKey.Down, NothingTaken);
+        menu.Press(MenuKey.Select, NothingTaken);
+        menu.Advance(Lines(OrbitScan.Lines + 1));
+        Assert.Equal(ScanType.Energy, menu.Scan.Tint);
+        int found = menu.Scan.Dots(NothingTaken).Count();
+        while (menu.Selected != OrbitMenuItem.DispatchLander)
+            menu.Press(MenuKey.Down, NothingTaken);
+        Assert.Equal(ScanType.Energy, menu.Scan.Tint);
+        Assert.Equal(MenuOutcome.PickingSite, menu.Press(MenuKey.Select, NothingTaken));
+        Assert.Null(menu.Scan.Tint);
+        Assert.Equal(found, menu.Scan.Dots(NothingTaken).Count());
+        menu.Press(MenuKey.Cancel, NothingTaken);
+        Assert.Null(menu.Scan.Tint);
+    }
 }

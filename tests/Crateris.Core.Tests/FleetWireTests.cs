@@ -80,7 +80,7 @@ public class FleetWireTests
     public void AGuestsSessionSeesTheHostsFleetAsTheHostSendsIt()
     {
         var host = HostSession.New(new GameSettings(), NewGameData.Load(DataDir, WorldBattleTests.Systems.Value.Map), "host", "Host",
-            WorldBattleTests.Systems.Value, TestContent.Shapes);
+            WorldBattleTests.Systems.Value, TestContent.Shapes).Alone();
         host.World.AddFleetShips(Arilou, 3);
         host.Hello(1, "g1", "Guest 1", Protocol.Version);
         host.Step(ShipInput.None);

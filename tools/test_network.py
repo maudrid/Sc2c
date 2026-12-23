@@ -877,7 +877,7 @@ def scenario_battle(t):
     relay = LossyRelay(RELAY_PORT, PORT, 0.2)
     host9 = start(out, "host9", "--host", "--no-upnp", "--port", PORT,
                   "--name", "Host", "--id", "host", "--save", os.path.join(out, "save9.json"),
-                  "--start-battle", "ilwrath", "--guests-in-battle",
+                  "--start-fleet", "", "--start-battle", "ilwrath", "--guests-in-battle",
                   "--script", "left:4,thrust:640", "--quit-after", "540")
     time.sleep(1)
     q = start(out, "q", "--join", f"127.0.0.1:{RELAY_PORT}", "--name", "Q",
@@ -978,7 +978,7 @@ def scenario_limpets(t):
     relay = LossyRelay(RELAY_PORT, PORT, 0.2)
     host11 = start(out, "host11", "--host", "--no-upnp", "--port", PORT,
                    "--name", "Host", "--id", "host", "--save", os.path.join(out, "save11.json"),
-                   "--start-battle", "vux", "--guests-in-battle",
+                   "--start-fleet", "", "--start-battle", "vux", "--guests-in-battle",
                    "--script", "none:700", "--quit-after", "700")
     time.sleep(0.5)
     gs = start(out, "s", "--join", f"127.0.0.1:{RELAY_PORT}", "--name", "S",
@@ -1007,7 +1007,7 @@ def scenario_ditties(t):
     # lowered under it, and the battle's end stopping every effect and the battle music.
     host_d = start(out, "host-ditty", "--host", "--no-upnp", "--port", PORT,
                    "--name", "Host", "--id", "host", "--save", os.path.join(out, "save-ditty.json"),
-                   "--start-battle", "ilwrath", "--guests-in-battle", "--script", "fire:700", "--quit-after", "600")
+                   "--start-fleet", "", "--start-battle", "ilwrath", "--guests-in-battle", "--script", "fire:700", "--quit-after", "600")
     time.sleep(1)
     gd = start(out, "d", "--join", f"127.0.0.1:{PORT}", "--name", "D", "--id", "guest-d", "--positional-sound",
                "--quit-after", "540")

@@ -774,7 +774,7 @@ public partial class Main : Node2D
             var settings = new GameSettings();
             if (_options.SecondsPerDay is { } spd)
                 settings = settings with { SecondsPerGameDay = spd };
-            _host = HostSession.New(settings, newGame!, _playerId, _name, _systems, _shapes);
+            _host = HostSession.New(settings, newGame!, _playerId, _name, _systems, _shapes, (uint)System.Environment.TickCount);
             Log("New game");
         }
         _host.Logged += Log;

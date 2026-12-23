@@ -24,8 +24,8 @@ namespace Crateris.Presentation;
 /// Game's choice box, drawn as "Really Quit?" is (DrawConfirmationWindow).
 /// The picture and its lit entries are the content's
 /// (<see cref="PictureResource"/>: frame 0 the menu, centred; frames 1 to 5
-/// the lit words at their hot spots, laid over it as a plain lit frame
-/// until the visual-fidelity pass ports the flash overlay's fade).
+/// the lit words at their hot spots, added to it and taken from it in turn
+/// as DoRestart's flash does: <see cref="PulseStep"/>, <see cref="Lit"/>).
 /// </summary>
 public sealed class MainMenuDrawing
 {
@@ -53,6 +53,54 @@ public sealed class MainMenuDrawing
 
     /// <summary>The picture's frame for the lit entry (DrawRestartMenu: NewState + 1).</summary>
     public static int LitFrame(MainMenuItem item) => (int)item + 1;
+
+    // DoRestart's flash (Flash_setSpeed, Flash_setState, Flash_setMergeFactors; flash.c's Flash_DEFAULT_CACHE_SIZE).
+    private const int PulseFade = 840 * 6 / 16, PulseSpent = 840 * 3 / 16, PulseTop = 3, PulseWhole = 16;
+
+    /// <summary>The strengths the lit entry's pulse steps through (flash.c's nine).</summary>
+    public const int PulseSteps = 9;
+
+    /// <summary>
+    /// The lit entry's pulse (DoRestart's flash overlay): the step, 0 (its
+    /// words darkest) to <see cref="PulseSteps"/> - 1 (brightest), so many
+    /// of UQM's ticks after the menu came up: 6/16 of a second brighter,
+    /// then as long darker, begun half way up.
+    /// </summary>
+    public static int PulseStep(long ticks)
+    {
+        long t = (Math.Max(0, ticks) + PulseSpent) % (2 * PulseFade);
+        long part = t < PulseFade ? t : 2 * PulseFade - t;
+        return (int)(((PulseSteps - 1) * part + PulseFade / 2) / PulseFade);
+    }
+
+    /// <summary>A step's strength (Flash_blendFraction, Flash_makeFrame): the lit frame added to the picture at -3/16 to 3/16 of itself.</summary>
+    public static int PulseStrength(int step) =>
+        0xFF * (step * PulseTop + (PulseSteps - 1 - step) * -PulseTop) / ((PulseSteps - 1) * PulseWhole);
+
+    /// <summary>
+    /// The menu's picture where the lit entry's frame lies, that frame added
+    /// at a step's strength (FlashType_overlay, DRAW_ADDITIVE): the frame's
+    /// size, to be drawn at its place.
+    /// </summary>
+    public static SpriteImage Lit(SpriteImage picture, SpriteImage lit, int step)
+    {
+        int factor = PulseStrength(step);
+        var rgba = new byte[lit.Rgba.Length];
+        for (int y = 0; y < lit.Height; ++y)
+            for (int x = 0; x < lit.Width; ++x)
+            {
+                int to = (y * lit.Width + x) * 4, px = x - lit.HotSpotX, py = y - lit.HotSpotY;
+                rgba[to + 3] = 255;
+                if (px < 0 || py < 0 || px >= picture.Width || py >= picture.Height)
+                    continue;
+                int from = (py * picture.Width + px) * 4;
+                var c = new Rgb(picture.Rgba[from], picture.Rgba[from + 1], picture.Rgba[from + 2]);
+                if (lit.Rgba[to + 3] != 0)
+                    c = PlanetSurfaces.AddModulated(c, new Rgb(lit.Rgba[to], lit.Rgba[to + 1], lit.Rgba[to + 2]), factor);
+                (rgba[to], rgba[to + 1], rgba[to + 2]) = (c.R, c.G, c.B);
+            }
+        return lit with { Rgba = rgba };
+    }
 
     /// <summary>The version, right-aligned at (SCREEN_WIDTH - 3, SCREEN_HEIGHT - 2) in white.</summary>
     public DrawnText VersionText() =>

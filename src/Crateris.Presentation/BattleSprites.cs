@@ -27,14 +27,17 @@ public sealed class BattleSprites
 {
     private readonly Dictionary<string, SpriteImage[]> _sheets = new();
 
-    public BattleSprites(ContentPackage package, AnimationSheets sheets, IEnumerable<ShipDescription> ships, PlanetTypes planets)
+    /// <param name="others">More sheets to draw with them (<see cref="SystemSprites.GroupSheets"/>).</param>
+    public BattleSprites(ContentPackage package, AnimationSheets sheets, IEnumerable<ShipDescription> ships, PlanetTypes planets,
+        IEnumerable<string>? others = null)
     {
         try
         {
             var maps = new ColorMaps();
             maps.Set(BinaryTable.Load(package, "colortable.main")[0]);
             // The battle's own resources, and the pick screen's frame (stage 4b item 10), drawn over the space window.
-            foreach (string resource in BattleResources.All(ships, planets).Append(PickScreenDrawing.PickSheet).Distinct())
+            foreach (string resource in BattleResources.All(ships, planets).Append(PickScreenDrawing.PickSheet)
+                         .Concat(others ?? Enumerable.Empty<string>()).Distinct())
             {
                 var frames = SpriteSheet.Load(sheets, resource);
                 _sheets[resource] = Enumerable.Range(0, frames.Count).Select(f => frames.Render(f, maps)).ToArray();

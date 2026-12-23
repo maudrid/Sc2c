@@ -33,6 +33,19 @@ public sealed partial class GameWorld
     public int AddFleetShips(string race, int count) =>
         Fleet.Add(FleetRules, race, count, FleetRandom);
 
+    /// <summary>
+    /// The Earthling cruiser a new game's flagship comes with
+    /// (InitGameStructures: CloneShipFragment (HUMAN_SHIP, built_ship_q)),
+    /// its captain drawn from <paramref name="seed"/> (UQM's from the
+    /// clock); without the story's rules, which say what a race's ship is,
+    /// none.
+    /// </summary>
+    public void AddFirstCruiser(uint seed)
+    {
+        if (Story is not null)
+            Fleet.Add(FleetRules, "HUMAN_SHIP", 1, new TfbRandom(seed).Next);
+    }
+
     /// <summary>The rules fleets are made by: the story's (each race's ship).</summary>
     internal StoryRules FleetRules => Story?.Rules ?? throw new InvalidOperationException("a fleet needs the story's rules");
 

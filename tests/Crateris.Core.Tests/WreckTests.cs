@@ -995,7 +995,7 @@ public class WreckTests
     public void TheLastGuestLeavingAsTheFlagshipExplodesEndsTheGameAndTheHostSaysSo()
     {
         var host = HostSession.New(new GameSettings(), NewGameData.Load(DataDir, WorldBattleTests.Systems.Value.Map), "host", "Host",
-            WorldBattleTests.Systems.Value, TestContent.Shapes);
+            WorldBattleTests.Systems.Value, TestContent.Shapes).Alone();
         host.World.BattleKit = Kit();
         host.StartBattle(Ilwrath);
         host.Hello(1, "g1", "Guest 1", Protocol.Version);
@@ -1042,7 +1042,7 @@ public class WreckTests
     public void TheHostsSaveIsKeptFromTheFlagshipsDeathAndLateGuestsAreRefused()
     {
         var host = HostSession.New(new GameSettings(), NewGameData.Load(DataDir, WorldBattleTests.Systems.Value.Map), "host", "Host",
-            WorldBattleTests.Systems.Value, TestContent.Shapes);
+            WorldBattleTests.Systems.Value, TestContent.Shapes).Alone();
         host.World.BattleKit = Kit();
         var log = new List<string>();
         host.Logged += log.Add;
@@ -1100,7 +1100,7 @@ public class WreckTests
     public void TheHostLogsRescuesUntilTheWireSendsThem()
     {
         var host = HostSession.New(new GameSettings(), NewGameData.Load(DataDir, WorldBattleTests.Systems.Value.Map), "host", "Host",
-            WorldBattleTests.Systems.Value, TestContent.Shapes);
+            WorldBattleTests.Systems.Value, TestContent.Shapes).Alone();
         host.World.BattleKit = Kit();
         var log = new List<string>();
         host.Logged += log.Add;

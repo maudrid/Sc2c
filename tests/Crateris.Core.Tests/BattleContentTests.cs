@@ -228,4 +228,18 @@ public class BattleContentTests
         var sheets = BattleResources.ContactSheets(new[] { Ilwrath }, Planets).ToDictionary(id => id, id => id == "ship.ilwrath.graphics.avenger.large" ? one : Sheets.Value[id]);
         Assert.Throws<ContentPackageException>(() => BattleShapes.Load(new AnimationSheets(sheets), new[] { Ilwrath }, Planets));
     }
+
+    // A system's groups are drawn by their races' melee icons (spawn_ip_group), the Ur-Quan drone's at Earth too, which
+    // no battle loads: without its sheet the drone flew unseen (the owner, 2026-12-23).
+    [ContentFact]
+    public void EveryGroupsIconLoadsTheDronesToo()
+    {
+        Assert.Contains("ship.drone.meleeicons", SystemSprites.GroupSheets(Ships));
+        var sprites = TestContent.With(p => new BattleSprites(p, new AnimationSheets(p), Fighters, Planets, SystemSprites.GroupSheets(Ships)));
+        foreach (string sheet in SystemSprites.GroupSheets(Ships))
+        {
+            var icon = sprites.Image(sheet, SystemSprites.GroupIconFrame);
+            Assert.Contains(Enumerable.Range(0, icon.Width * icon.Height), i => icon.Rgba[i * 4 + 3] != 0);
+        }
+    }
 }
