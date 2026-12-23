@@ -42,7 +42,7 @@ public class SurfaceSnapshotTests
     {
         int took = r.Next(13);
         return new(id, AnyInt(r), AnyInt(r), r.Next(16), AnyInt(r),
-            (LanderPhase)r.Next(4), r.Next(took + 1), (LanderFlash)r.Next(3), r.Next(2) == 0, r.Next(7), AnyInt(r), r.Next(101), r.Next(51),
+            (LanderPhase)r.Next(Enum.GetValues<LanderPhase>().Length), r.Next(took + 1), (LanderFlash)r.Next(3), r.Next(2) == 0, r.Next(7), AnyInt(r), r.Next(101), r.Next(51),
             r.Next(2) == 0 ? null : new MineralText(r.Next(32), AnyInt(r), r.Next(133), AnyInt(r), AnyInt(r)), took);
     }
 
@@ -244,7 +244,12 @@ public class SurfaceSnapshotTests
         var theirs = host.World.Find("host")!.Ship.Lander!;
         var receiver = new SnapshotReceiver();
         var heard = new HeardSounds();
-        var played = new List<(long Frame, LanderSound Sound)> { (host.World.Frame + 1, LanderSound.Departs) };   // its launch (stage 6c item 7)
+        // Their flights there over, and their launches' sounds no longer repeated.
+        while (mine.Phase == LanderPhase.Launching || theirs.Phase == LanderPhase.Launching)
+            host.Step(ShipInput.None);
+        for (int i = 0; i < BattleSoundFrame.RepeatFrames; ++i)
+            host.Step(ShipInput.None);
+        var played = new List<(long Frame, LanderSound Sound)>();
         for (int frame = 0; frame < 24 * 10; ++frame)
         {
             if (frame % 4 == 0)

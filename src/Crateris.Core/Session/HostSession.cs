@@ -1132,6 +1132,13 @@ public sealed class HostSession : IHosted
             World.DiscardCargo(id, category);
     }
 
+    /// <summary>A guest has read their lander's report (ignored with no lander held for one).</summary>
+    public void GuestReportRead(long peer)
+    {
+        if (_peers.TryGetValue(peer, out var id))
+            World.ReportRead(id);
+    }
+
     public void GuestUndockShown(long peer)
     {
         if (_peers.TryGetValue(peer, out var id))

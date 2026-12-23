@@ -68,6 +68,10 @@ public enum LanderPhase
     TakingOff,
     /// <summary>Back in orbit.</summary>
     Gone,
+    /// <summary>Its crew boarding, then flying from its ship to the planet (<see cref="LanderFlight"/>): seen from orbit, not on the surface yet.</summary>
+    Launching,
+    /// <summary>Flying from the planet back to its ship (<see cref="LanderFlight"/>): seen from orbit, off the surface.</summary>
+    Returning,
 }
 
 /// <summary>
@@ -80,8 +84,10 @@ public enum LanderPhase
 /// still under thrust until it turns. Its surface steps it
 /// (<see cref="PlanetsideSurface.Step"/>). It comes with the crew the ship
 /// sent out (<see cref="ShipHold.LanderLeaves"/>), who go back when it has
-/// taken off; UQM's animations of the crew boarding and of the launch from
-/// the ship take no frames here.
+/// taken off. Sent by <see cref="World.GameWorld.Dispatch"/> it takes the
+/// time UQM's animations of the crew boarding, the launch and the return
+/// take, before and after (<see cref="LanderPhase.Launching"/>,
+/// <see cref="LanderPhase.Returning"/>), meeting nothing on the surface meanwhile.
 /// </summary>
 public sealed class Lander
 {
@@ -126,7 +132,7 @@ public sealed class Lander
 
     private readonly PlanetsideSurface _surface;
     private readonly ShipHold _hold;
-    private readonly bool _fast, _quickShot;
+    private readonly bool _fast, _quickShot, _flown;
     private readonly int[] _minerals = new int[ShipHold.Categories];
     private Velocity _velocity;
     private int _turnWait, _weaponWait, _phaseFrame, _lastDx, _lastDy, _trip;
@@ -137,8 +143,11 @@ public sealed class Lander
     /// <see cref="RandomMiss"/> from the site each way, wrapping east and
     /// west and kept off the poles (InitPlanetSide).
     /// </summary>
-    internal Lander(PlanetsideSurface surface, ShipHold hold, int siteX, int siteY)
+    internal Lander(PlanetsideSurface surface, ShipHold hold, int siteX, int siteY, bool flown = false)
     {
+        _flown = flown;
+        if (flown)
+            Phase = FramePhase = LanderPhase.Launching;
         _surface = surface;
         _hold = hold;
         Crew = CrewTaken = hold.LanderOut!.Value.Crew;
@@ -227,6 +236,23 @@ public sealed class Lander
     public bool InTransit { get; private set; }
 
     /// <summary>
+    /// Whether it's between its ship and the planet (as its last frame was,
+    /// or its next is): not on the surface, where nothing meets it or shows it.
+    /// </summary>
+    public bool Away => FramePhase is LanderPhase.Launching or LanderPhase.Returning;
+
+    /// <summary>
+    /// Held on the ground till its player has read the report it takes off
+    /// with (DoDiscoveryReport, which UQM's game waits for before the
+    /// lander goes up): nothing touches it (<see cref="InTransit"/>) and
+    /// its keys aren't read, but the take-off's, which ends it.
+    /// </summary>
+    public bool Reading { get; private set; }
+
+    /// <summary>Its player has put the report away: it goes up.</summary>
+    internal void ReportRead() => Reading = false;
+
+    /// <summary>
     /// The lander report its player is shown (DoDiscoveryReport): the
     /// world's discovery, such as the Lunar base's; or, when another lander
     /// made it, word of it (decision 9). Null if none.
@@ -245,12 +271,13 @@ public sealed class Lander
     /// <summary>
     /// What a story world's generator does when the lander picks up its
     /// energy node (GenerateDefault_landerReport, SetLanderTakeoff): it shows
-    /// the report, and the lander goes up.
+    /// the report, and the lander goes up once it's read (<see cref="Reading"/>).
     /// </summary>
     internal void Takeoff(LanderReport? report)
     {
         Report = report;
         InTransit = true;
+        Reading = report is not null;
     }
 
     /// <summary>Whether lightning struck it this frame (KILL_CREW): it's hurt as the frame ends.</summary>
@@ -267,8 +294,9 @@ public sealed class Lander
     internal void Frame(LanderInput input)
     {
         FrameDrawn = true;
-        if (Phase == LanderPhase.Ground && Crew > 0 && _loss is null && ((input & LanderInput.TakeOff) != 0 || InTransit))
+        if (Phase == LanderPhase.Ground && Crew > 0 && _loss is null && ((input & LanderInput.TakeOff) != 0 || (InTransit && !Reading)))
         {
+            Reading = false;
             Phase = LanderPhase.TakingOff;
             _phaseFrame = 0;
             Play(LanderSound.Returns);
@@ -300,6 +328,26 @@ public sealed class Lander
         FramePhase = Phase;
         switch (Phase)
         {
+            case LanderPhase.Launching:
+                Height = OffScreen;
+                Scroll(0, 0);
+                ++_phaseFrame;
+                // AnimateLanderWarmup's end, before AnimateLaunch.
+                int warm = LanderFlight.WarmUpTicks(CrewTaken, _hold.Upgrades);
+                if (_phaseFrame == LanderFlight.SurfaceFrames(warm))
+                    Play(LanderSound.Departs);
+                if (_phaseFrame == LanderFlight.SurfaceFrames(warm + LanderFlight.LaunchPictures * LanderFlight.FlightTick))
+                {
+                    Phase = LanderPhase.Landing;
+                    _phaseFrame = 0;
+                }
+                break;
+            case LanderPhase.Returning:
+                Height = OffScreen;
+                Scroll(0, 0);
+                if (++_phaseFrame == LanderFlight.SurfaceFrames(LanderFlight.ReturnPictures * LanderFlight.FlightTick))
+                    Phase = LanderPhase.Gone;
+                break;
             case LanderPhase.Landing:
                 Height = _phaseFrame < LandingWaitFrames
                     ? OffScreen
@@ -309,16 +357,16 @@ public sealed class Lander
                     Land();
                 break;
             case LanderPhase.Ground:
-                if (Crew > 0 && _loss is null)
+                if (Crew > 0 && _loss is null && !Reading)
                     Drive(input);
                 else
-                    Scroll(0, 0);   // dead, or held while its crew are lost: no keys
+                    Scroll(0, 0);   // dead, or held while its crew are lost or its report is read: no keys
                 break;
             case LanderPhase.TakingOff:
                 Height = _phaseFrame < Heights.Count ? Heights[_phaseFrame] : OffScreen;
                 Scroll(0, 0);
                 if (++_phaseFrame == Heights.Count + TakeOffWaitFrames)
-                    Phase = LanderPhase.Gone;
+                    (Phase, _phaseFrame) = (_flown ? LanderPhase.Returning : LanderPhase.Gone, 0);
                 break;
             case LanderPhase.Gone:
                 throw new InvalidOperationException("the lander has gone back to orbit");
@@ -335,7 +383,7 @@ public sealed class Lander
     /// </summary>
     internal void Draw()
     {
-        Drawn = Crew > 0 || DamageIndex > 0 || ExplosionIndex < 3;
+        Drawn = !Away && (Crew > 0 || DamageIndex > 0 || ExplosionIndex < 3);
         Flash = !Drawn || DamageIndex == 0 ? LanderFlash.None : ShieldHit ? LanderFlash.Shield : LanderFlash.Damage;
         if (Flash != LanderFlash.None)
             DamageIndex--;

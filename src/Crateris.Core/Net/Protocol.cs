@@ -320,7 +320,12 @@ public static class Protocol
     /// side), and each player's second one's name is with theirs (MeleePlayer.Second).
     /// 59: a talk's lines paged as UQM's Left and Right page them
     /// (TalkPage.Back, Forward and Last), where Left played them all again.
-    public const int Version = 59;
+    /// 60: a lander's flight from its ship and back is part of its visit
+    /// (<see cref="Planetside.LanderPhase"/>'s Launching and Returning), and
+    /// a lander that takes off with a report waits for its player to have
+    /// read it (ReportRead, reliable, empty).
+    /// </summary>
+    public const int Version = 60;
     public const int DefaultPort = 24642;
 
     /// <summary>

@@ -1894,11 +1894,14 @@ public sealed partial class GameWorld
         var surface = SurfaceOf(world) ?? NewSurface(world, orbit);
         ship.Flight.Fuel -= Landing.FuelNeeded(orbit.Report!);
         ship.Hold.LanderLeaves();
-        var lander = surface.Land(ship.Hold, siteX, siteY);
+        var lander = surface.Land(ship.Hold, siteX, siteY, flown: true);
         ship.Lander = lander;
         _landerPlayers[lander] = player;
         return DispatchRefusal.None;
     }
+
+    /// <summary>A player has read their lander's report (put away): the lander it holds goes up (<see cref="Lander.Reading"/>).</summary>
+    public void ReportRead(string id) => Find(id)?.Ship.Lander?.ReportRead();
 
     // A world's surface as a first lander finds it: its nodes not yet
     // taken (GeneratePlanetSide), its creatures, its hazards; its own

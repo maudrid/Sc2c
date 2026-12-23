@@ -235,9 +235,11 @@ public sealed class PlanetsideSurface
     /// A ship's lander, sent out with its crew (<see cref="ShipHold.LanderLeaves"/>,
     /// which <see cref="GameWorld.Dispatch"/> does with the fuel), comes
     /// down at a site (planetside map units), with the ship's lander
-    /// upgrades (<see cref="Lander"/>). It starts with the next frame.
+    /// upgrades (<see cref="Lander"/>). It starts with the next frame;
+    /// <paramref name="flown"/>, with its flight from the ship, and back to
+    /// it at the end (<see cref="LanderFlight"/>).
     /// </summary>
-    public Lander Land(ShipHold hold, int siteX, int siteY)
+    public Lander Land(ShipHold hold, int siteX, int siteY, bool flown = false)
     {
         if (siteX is < 0 or >= PlanetsideMap.Width || siteY is < 0 or >= PlanetsideMap.Height)
             throw new ArgumentOutOfRangeException(nameof(siteX), $"the site ({siteX}, {siteY}) is off the map");
@@ -245,10 +247,11 @@ public sealed class PlanetsideSurface
             throw new InvalidOperationException("the ship hasn't sent a lander out");
         if (_landers.Any(l => l.Hold == hold))
             throw new InvalidOperationException("that ship's lander is already here");
-        var lander = new Lander(this, hold, siteX, siteY);
+        var lander = new Lander(this, hold, siteX, siteY, flown);
         _landers.Add(lander);
-        // AnimateLanderWarmup's end, before the launch: heard with the first frame's, the warm-up taking none here.
-        PlaySound(lander, LanderSound.Departs);
+        // AnimateLanderWarmup's end, before the launch: heard with the first frame's, unless the warm-up is gone through.
+        if (!flown)
+            PlaySound(lander, LanderSound.Departs);
         return lander;
     }
 
@@ -271,10 +274,12 @@ public sealed class PlanetsideSurface
         foreach (var lander in landers)
         {
             lander.Struck = false;
-            if (lander.FrameDrawn)
+            if (lander.FrameDrawn && !lander.Away)
                 StartHazards(lander);
         }
-        MoveElements();
+        // With every lander between its ship and the planet nothing goes on here, as in UQM, whose surface comes with the landing.
+        if (!landers.All(l => l.FrameDrawn && l.Away))
+            MoveElements();
         foreach (var lander in landers)
         {
             if (!lander.FrameDrawn)
@@ -698,15 +703,15 @@ public sealed class PlanetsideSurface
     /// </summary>
     internal Lander? Nearest(SurfaceElement e)
     {
-        bool anyCrewed = _landers.Any(l => l.Crew > 0);
+        bool anyCrewed = _landers.Any(l => l.Crew > 0 && !l.Away);
         Lander? best = null;
         long bestDistance = long.MaxValue;
         // Every lander still on the surface, the one whose take-off ends this
         // frame too (it's there until the frame is over).
         foreach (var l in _landers)
         {
-            if (anyCrewed && l.Crew == 0)
-                continue;
+            if (l.Away || (anyCrewed && l.Crew == 0))
+                continue;   // one between its ship and the planet isn't here
             long dx = Math.Abs(l.X - e.X);
             dx = Math.Min(dx, PlanetsideMap.Width - dx);
             long dy = l.Y - e.Y;

@@ -1133,6 +1133,9 @@ public partial class Main : Node2D
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void ReportRead() => _host?.GuestReportRead(Multiplayer.GetRemoteSenderId());
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void DiscardCargo(int category) => _host?.GuestDiscard(Multiplayer.GetRemoteSenderId(), category);
 
     [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -1579,6 +1582,8 @@ public partial class Main : Node2D
             {
                 foreach (int category in discards)
                     _host.World.DiscardCargo(_host.HostId, category);
+                if (_player.TakeReportRead())
+                    _host.World.ReportRead(_host.HostId);
                 if (inGame && _player.TakeDeviceUse() is int device)
                     _player.DeviceUsed(_host.UseDevice(_host.HostId, device), _host.Game);
                 if (landing is { } site && _host.Dispatch(_host.HostId, site.X, site.Y) is var refusal
@@ -1674,6 +1679,8 @@ public partial class Main : Node2D
                     RpcId(1, MethodName.RequestLanding, site.X, site.Y);
                 foreach (int category in discards)
                     RpcId(1, MethodName.DiscardCargo, category);
+                if (_player.TakeReportRead())
+                    RpcId(1, MethodName.ReportRead);
                 if (_player.TakeDeviceUse() is int device)
                     RpcId(1, MethodName.UseDevice, device, _player.Game);
                 if (_player.TakeReply() is var (round, reply))
@@ -2160,6 +2167,7 @@ public partial class Main : Node2D
             _reportView.Show(reportText);
             _reportOnSystem = screen == PlayerScreen.System;
         }
+        player.FollowReports(_reportView.Active);
         _reportView.Visible = PlayerSession.ShowsReports(screen)
                               || (screen == PlayerScreen.System && _reportOnSystem && _reportView.Active);
         _commView.Visible = screen == PlayerScreen.Comm;

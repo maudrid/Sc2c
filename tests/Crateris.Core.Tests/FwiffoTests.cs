@@ -150,6 +150,7 @@ public class FwiffoTests
     // Waits for a player's lander to be back aboard (or lost).
     private static void Back(GameWorld world, string id)
     {
+        world.ReportRead(id);   // his report, put away
         for (int i = 0; i < 400 && world.Find(id)!.Ship.Lander is not null; ++i)
             Frames(world, 1);
         Assert.Null(world.Find(id)!.Ship.Lander);

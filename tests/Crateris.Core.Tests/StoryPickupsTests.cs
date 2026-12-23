@@ -356,7 +356,10 @@ public class StoryPickupsTests
         // The finder's place in the text is gone; the other's stays (each ship's own).
         Assert.Null(guest.Ship.Discovery);
         Assert.NotNull(world.Host.Ship.Discovery);
-        // The finder's lander goes up and is back aboard; the other stays on the ground.
+        // The finder's lander goes up once its report is read, and is back aboard; the other stays on the ground.
+        Frames(world, 100);
+        Assert.Equal(LanderPhase.Ground, guestLander.Phase);
+        world.ReportRead("guest");
         for (int i = 0; i < 400 && guest.Ship.Lander is not null; ++i)
             Frames(world, 1);
         Assert.Null(guest.Ship.Lander);
@@ -457,6 +460,7 @@ public class StoryPickupsTests
         Assert.True(host.InTransit);
         Assert.Equal(report with { FoundBy = "host" }, guest.Report);
         Assert.False(world.Planets.IsRetrieved(at, ScanType.Energy, 0));
+        world.ReportRead("host");
         for (int i = 0; i < 400 && world.Host.Ship.Lander is not null; ++i)
             Frames(world, 1);
         Assert.Null(world.Host.Ship.Lander);

@@ -734,6 +734,9 @@ public class MenuSoundTests
         }
         Assert.Equal(DispatchRefusal.None, world.Dispatch("host", 484, 148));
         Run(2);
+        Assert.Empty(atHost);   // the crew boarding first (AnimateLanderWarmup)
+        while (world.Host.Ship.Lander!.Phase == LanderPhase.Launching)
+            Run(1);
         Assert.Equal(new[] { "Departs" }, atHost);
         Assert.Empty(atGuest);
         Assert.Equal(DispatchRefusal.None, world.Dispatch("guest", 100, 100));
@@ -763,7 +766,7 @@ public class MenuSoundTests
         // The take-off: heard as it starts.
         atHost.Clear();
         Run(1, id => id == "host" ? ShipInput.TakeOff : ShipInput.None);
-        Run(60);
+        Run(80);
         Assert.Null(world.Host.Ship.Lander);
         Assert.Equal(1, atHost.Count(s => s == "Returns"));
         Assert.DoesNotContain("Returns", atGuest);

@@ -97,6 +97,8 @@ public class OpeningTests
         // It animates through its sheet as a creature does, a frame every five.
         int before = node.Frame;
         Run(world, 10);
+        Assert.Equal(before, node.Frame);   // nothing goes on till the lander has flown there
+        Run(world, 60);
         Assert.NotEqual(before, node.Frame);
     }
 
@@ -113,7 +115,17 @@ public class OpeningTests
         Assert.Equal(new LanderReport(StoryWorlds.MoonbaseReport), lander.Report);
         Assert.Equal((1, 1), (world.Story!.Get("MOONBASE_DESTROYED"), world.Story.Get("MOONBASE_ON_SHIP")));
         Assert.True(world.Planets.IsRetrieved(Moon, ScanType.Energy, 0));
-        // It goes up by itself and comes back aboard with its crew.
+        // DoDiscoveryReport: it waits on the ground while its player reads, its keys not read, nothing touching it.
+        Assert.True(lander.Reading);
+        var stood = (lander.X, lander.Y, lander.Facing);
+        for (int i = 0; i < 200; ++i)
+        {
+            world.SubmitInput("host", world.Frame + 1, ShipInput.Thrust | ShipInput.Left | ShipInput.Fire);
+            world.Step();
+        }
+        Assert.Equal((LanderPhase.Ground, 12, stood), (lander.Phase, lander.Crew, (lander.X, lander.Y, lander.Facing)));
+        // Read, it goes up by itself and comes back aboard with its crew.
+        world.ReportRead("host");
         for (int i = 0; i < 400 && world.Host.Ship.Lander is not null; ++i)
             Run(world, 1);
         Assert.Null(world.Host.Ship.Lander);
@@ -136,6 +148,10 @@ public class OpeningTests
         var guest = world.Find("guest")!.Ship.Lander!;
         DriveToTheBase(world, "host");
         Assert.Equal(new LanderReport(StoryWorlds.MoonbaseReport, FoundBy: "host"), guest.Report);
+        world.ReportRead("guest");   // word of it only: nothing waits for that
+        Run(world, 100);
+        Assert.Same(host, world.Host.Ship.Lander);
+        world.ReportRead("host");
         Run(world, 100);
         Assert.Null(world.Host.Ship.Lander);
         Assert.Equal(LanderPhase.Ground, guest.Phase);

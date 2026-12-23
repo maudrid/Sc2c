@@ -99,8 +99,11 @@ public class SharedSurfaceTests
         Assert.Equal(11, s.Elements.Count);   // the creatures and the Lunar base
         Assert.All(snapshot.Ships, sh => Assert.Equal(Activity.Planetside, sh.Activity));
 
-        // 35 surface frames a second: the landing's 48 take under a second and a half.
+        // The flight there: the guest's crew of 10 aboard sooner than the host's 12; then 35 surface frames a second, the
+        // landing's 48 taking under a second and a half.
         Run(world, 24);
+        Assert.Equal(LanderPhase.Launching, LanderOf(world, "host").Phase);
+        Run(world, 36);
         Assert.Equal(LanderPhase.Landing, LanderOf(world, "host").Phase);
         Land(world, "host", "guest");
     }
@@ -128,6 +131,8 @@ public class SharedSurfaceTests
         var hold = world.Host.Ship.Hold;
         Run(world, 2, id => id == "host" ? ShipInput.TakeOff : ShipInput.None);
         Run(world, 40);
+        Assert.Equal(LanderPhase.Returning, LanderOf(world, "host").Phase);
+        Run(world, 24);
         Assert.Equal(Activity.Orbit, world.Host.Ship.Activity);
         Assert.Null(world.Host.Ship.Lander);
         Assert.Equal(carried, hold.MineralMass);
@@ -136,7 +141,7 @@ public class SharedSurfaceTests
 
         // The guest takes off too: the surface goes. A new one has the deposit gone.
         Run(world, 2, _ => ShipInput.TakeOff);
-        Run(world, 40);
+        Run(world, 64);
         Assert.Empty(world.Surfaces);
         world.Dispatch("guest", 484, 148);
         Assert.DoesNotContain(world.SurfaceOf(Moon)!.Elements, e => e.Kind == SurfaceElementKind.Mineral && e.Node == deposit.Node);
@@ -259,7 +264,7 @@ public class SharedSurfaceTests
         var host = LanderOf(world, "host");
         var guest = LanderOf(world, "guest");
         var seen = new HashSet<SurfaceElement>();
-        for (int i = 0; i < 48 && world.Surfaces.Count > 0; ++i)
+        for (int i = 0; i < 100 && world.Surfaces.Count > 0; ++i)
         {
             Run(world, 1);
             foreach (var e in surface.Elements.Where(e => e.Hazard && seen.Add(e)))

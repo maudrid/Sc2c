@@ -661,7 +661,7 @@ public sealed partial class PlayerSession
     {
         foreach (var other in SnapshotCodec.SurfaceSeen(Snapshot, PlayerId)?.Landers ?? Array.Empty<LanderSnapshot>())
         {
-            if (other.PlayerId != PlayerId && _seenLanders.Add(other.PlayerId))
+            if (other.PlayerId != PlayerId && other.Phase != LanderPhase.Launching && _seenLanders.Add(other.PlayerId))
                 Log($"Saw {other.PlayerId}'s lander");
         }
         var lander = MyLander;
@@ -953,7 +953,35 @@ public sealed partial class PlayerSession
             Notify($"{who}'s lander found it:\n{text}", ReportSeconds);
         }
         else
+        {
             _ownReports.Enqueue((Story.StoryWorlds.IsArrivalReport(report.Resource), text));
+            _reportUnread = true;
+        }
+    }
+
+    private bool _reportUnread, _reportRead;
+
+    /// <summary>
+    /// Every frame, after the reports to show were taken: with the player's
+    /// own all shown (or turned into notices) and the screen's put away
+    /// (not <paramref name="up"/>), the host is to be told, since a lander
+    /// may wait for it (<see cref="TakeReportRead"/>). A script has no keys
+    /// for a report, so its lander doesn't wait.
+    /// </summary>
+    public void FollowReports(bool up)
+    {
+        if (!_reportUnread || _ownReports.Count > 0 || (up && !Scripted))
+            return;
+        _reportUnread = false;
+        _reportRead = true;
+    }
+
+    /// <summary>Whether the player has just read their lander reports (once each time): sent to the host.</summary>
+    public bool TakeReportRead()
+    {
+        bool read = _reportRead;
+        _reportRead = false;
+        return read;
     }
 
     // The report's text: its table's entry the finder's place in it gave (DiscoveryString's), "" for one it hasn't.
