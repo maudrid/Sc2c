@@ -73,7 +73,7 @@ public partial class BattleScreenView : Node2D
     /// <summary>The battle's sprites, once the content is read (Super Melee's screen has the same).</summary>
     public BattleSprites? Sprites => _sprites;
 
-    /// <summary>Whether the screen couldn't be drawn (its content broken): the battle is said in the status lines then.</summary>
+    /// <summary>Whether the screen couldn't be drawn (its content broken): the message strip says so then, and the debug text has the battle in words.</summary>
     public bool Broken { get; private set; }
 
     private string RaceString(ShipDescription d, int index)

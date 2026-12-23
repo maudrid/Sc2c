@@ -48,7 +48,7 @@ public partial class FlightPanelView : Node2D
     public static bool On(PlayerScreen screen) => screen is PlayerScreen.Hyperspace or PlayerScreen.System or PlayerScreen.Orbit
         or PlayerScreen.Planetside or PlayerScreen.Comm or PlayerScreen.Encounter or PlayerScreen.BattleWon;
 
-    /// <summary>The content is here: the screen is drawn afresh.</summary>
+    /// <summary>The content is here, or another game: the screen is drawn afresh.</summary>
     public void Reset()
     {
         _panel = null;
@@ -59,13 +59,13 @@ public partial class FlightPanelView : Node2D
         _panel = new FlightPanel(area.Canvas, area.Screens, area.Strings, _raceIndex);
     }
 
-    /// <summary>The player's ship as their snapshot has it: whether there's anything to show.</summary>
-    public bool Show(PlayerSession player)
+    /// <summary>The player's ship as their snapshot has it, with the crew still to board its lander (<see cref="OrbitView.CrewToBoard"/>): whether there's anything to show.</summary>
+    public bool Show(PlayerSession player, int crewToBoard)
     {
         if (!On(player.Screen))
             return false;
         if (_panel is not null && player.Snapshot is { } snapshot && player.Me is { } me
-            && _panel.Frame(me, snapshot.Month, snapshot.Day, snapshot.Year))
+            && _panel.Frame(me, snapshot.Month, snapshot.Day, snapshot.Year, crewToBoard))
         {
             _raster!.Paint(_canvas!.Drawn);
             _canvas.Drawn.Clear();

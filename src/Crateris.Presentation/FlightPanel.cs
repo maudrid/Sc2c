@@ -47,12 +47,13 @@ public sealed class FlightPanel
     /// anything was drawn (on the canvas, to be painted over the picture as
     /// it stands). A snapshot without the ship's modules or hold draws nothing.
     /// </summary>
-    public bool Frame(ShipSnapshot ship, int month, int day, int year)
+    /// <param name="crewToBoard">The crew gone to the lander who are still to be seen boarding it (AnimateLanderWarmup): the ship's yet.</param>
+    public bool Frame(ShipSnapshot ship, int month, int day, int year, int crewToBoard = 0)
     {
         if (ship is not { Modules: not null, Hold: { } hold })
             return false;
         var fleet = ship.Fleet?.Ships.Select(s => new HangarShip(s.Slot, _raceIndex(s.Race), s.Crew)).ToArray() ?? Array.Empty<HangarShip>();
-        var sis = RosterFollower.Sis(ship, hold.Crew, fleet, _strings);
+        var sis = RosterFollower.Sis(ship, hold.Crew + crewToBoard, fleet, _strings);
         string date = SisBoxes.Date(month, day, year, i => _strings[i]);
         string shows = Shows(sis, date);
         if (shows == _shown)

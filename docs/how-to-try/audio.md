@@ -54,7 +54,7 @@ Two players in one talk, one with the voices and one without, each see the pages
 Shortcuts, windowed (each on a `--save` of its own):
 
 ```
-godot --path game -- --host --name Host --skip-intro --start-battle vux --save /tmp/crateris-a.json          # a battle: its music, the ships' sounds, a ditty
+godot --path game -- --host --name Host --skip-intro --start-fleet "" --start-battle vux --save /tmp/crateris-a.json          # a battle: its music, the ships' sounds, a ditty
 godot --path game -- --host --name Host --skip-intro --start-encounter spathi --save /tmp/crateris-b.json    # the red alert, then a talk (Hail)
 godot --path game -- --host --name Host --skip-intro --start-docked --save /tmp/crateris-c.json              # the starbase's screens and the commander
 ```
@@ -78,7 +78,7 @@ For instance (with `CRATERIS_CONTENT` set; the add-ons are taken from Godot's us
 
 ```
 godot --headless --path game -- --host --no-upnp --port 24791 --name Host --settings /tmp/crateris-set.json --save /tmp/crateris-a.json \
-  --start-battle ilwrath --script "none:20,fire+special:600" --quit-after 700 --report /tmp/crateris-a-report.json
+  --start-fleet "" --start-battle ilwrath --script "none:20,fire+special:600" --quit-after 700 --report /tmp/crateris-a-report.json
 ```
 
 loses the flagship to the Ilwrath: `music` is `music.battle`, `ditties` `ship.ilwrath.ditty`, over a hundred `effects`, and the last lines are "Ditty play ship.ilwrath.ditty", "Music volume 80" (lowered under it), then the end. And

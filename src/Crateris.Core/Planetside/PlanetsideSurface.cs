@@ -73,10 +73,13 @@ public sealed class PlanetsideSurface
     /// A lander's sound played (PlaySound with LanderSounds' <paramref name="sound"/>):
     /// none for a lander given up (the call that ends a lost lander's wait
     /// draws and moves nothing in UQM, so a quake still going round it is
-    /// silent then; here the surface goes on for the others).
+    /// silent then; here the surface goes on for the others), and only its
+    /// own departure and return for one between its ship and the planet.
     /// </summary>
     internal void PlaySound(Lander lander, LanderSound sound)
     {
+        if (lander.Away && sound is not (LanderSound.Departs or LanderSound.Returns))
+            return;
         if (lander.Phase != LanderPhase.Gone || lander.FrameDrawn)
             _sounds.Add((lander, sound));
     }
@@ -288,7 +291,8 @@ public sealed class PlanetsideSurface
             // ScrollPlanetSide: contact on the ground only, while it has crew.
             // Its own bolts and explosion touch nothing (they're the
             // lander's own drawable), so with only those there's nothing to test.
-            if (lander.FramePhase == LanderPhase.Ground && lander.Crew > 0
+            // One held for its report touches nothing, nor do its bolts: UQM's surface stands still then.
+            if (lander.FramePhase == LanderPhase.Ground && lander.Crew > 0 && !lander.Reading
                     && _elements.Any(e => !e.LanderShot))
                 CheckObjectCollision(lander, null);
             lander.TextFrame();

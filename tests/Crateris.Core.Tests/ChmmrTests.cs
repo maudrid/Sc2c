@@ -838,6 +838,7 @@ public class ChmmrTests
         hostScreen.Observe(world.Snapshot());
         Assert.True(hostScreen.BombShipHeld);
         Assert.Contains(PlayerSession.BombShipHeldLine, hostScreen.StatusLines());
+        Assert.Contains(PlayerSession.BombShipHeldLine, hostScreen.MessageLines());
         // Not while another story pause holds everyone (review round 3): its screen shows the pause.
         var other = world.StartStoryPause(guest, "a test's skip", 1)!;
         Frames(world, 1);

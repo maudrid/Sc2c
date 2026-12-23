@@ -232,11 +232,17 @@ public sealed partial class PlayerSession
     public string OrbitMessage
     {
         get => _orbitMessage;
-        private set => (_orbitMessage, _orbitMessageUntil) = (value, _time + MessageSeconds);
+        private set => (_orbitMessage, _orbitMessageUntil) = (value, _messageTime + MessageSeconds);
     }
 
     private string _orbitMessage = "", _flightMessage = "", _status = "";
     private double _orbitMessageUntil, _flightMessageUntil, _statusUntil;
+
+    // The message lines' clock: it stands while nothing shows them (the intro, MessagesHidden), what's said meanwhile kept for after.
+    private double _messageTime;
+
+    /// <summary>Whether the message lines are out of sight (the main menu's host screen, an error's), set by the Godot layer: their time stands meanwhile.</summary>
+    public bool MessagesHidden { get; set; }
 
     /// <summary>How long the message lines show a menu's message and a changed <see cref="Status"/>.</summary>
     public const double MessageSeconds = 8;
@@ -254,7 +260,7 @@ public sealed partial class PlayerSession
     public string FlightMessage
     {
         get => _flightMessage;
-        private set => (_flightMessage, _flightMessageUntil) = (value, _time + MessageSeconds);
+        private set => (_flightMessage, _flightMessageUntil) = (value, _messageTime + MessageSeconds);
     }
 
     /// <summary>
@@ -378,12 +384,12 @@ public sealed partial class PlayerSession
         set
         {
             if (value != _status)
-                (_status, _statusUntil) = (value, _time + MessageSeconds);
+                (_status, _statusUntil) = (value, _messageTime + MessageSeconds);
         }
     }
 
     /// <summary>The notice being shown (a long one's page), or "" once it has run out.</summary>
-    public string Notice => _notice.FirstOrDefault(p => _time < p.Until).Text ?? "";
+    public string Notice => _notice.FirstOrDefault(p => _messageTime < p.Until).Text ?? "";
 
     /// <summary>Whether a first-time guest's undocking scene is showing.</summary>
     public bool Undocking => _undockFrames >= 0 && !UndockDone;
@@ -400,17 +406,17 @@ public sealed partial class PlayerSession
     /// it). One too long for a page (a lander report) is shown a page at a
     /// time (<see cref="NoticePages"/>), each numbered and up for as long as
     /// it takes to read (and for its share of <paramref name="seconds"/>, if
-    /// longer), so the status panel's other lines stay on the screen.
+    /// longer), so it doesn't cover the screen.
     /// </summary>
     public void Notify(string message, double seconds = NoticeSeconds)
     {
         var pages = NoticePages(message);
         _notice = new();
         if (pages.Count == 1)
-            _notice.Add((pages[0], _time + seconds));   // the message, or it squeezed to fit (its blank lines and runs of spaces)
+            _notice.Add((pages[0], _messageTime + seconds));   // the message, or it squeezed to fit (its blank lines and runs of spaces)
         else
         {
-            double until = _time;
+            double until = _messageTime;
             for (int i = 0; i < pages.Count; ++i)
             {
                 until += Math.Max(Math.Max(NoticeSeconds, pages[i].Length / ReadingPace), seconds / pages.Count);
@@ -421,22 +427,21 @@ public sealed partial class PlayerSession
     }
 
     /// <summary>
-    /// The lines of the status panel a page of a notice is let take, as
-    /// <see cref="NoticeLines"/> reckons them (its number one more): with the
-    /// panel's other lines for four players, about all the window has room
-    /// for. Measured in the game, every page of the content's lander
-    /// reports leaves those lines on the screen, a line to spare.
+    /// The short lines a page of a notice is let take, as
+    /// <see cref="NoticeLines"/> reckons them (its number one more): two or
+    /// three of the message strip's lines when the text has no breaks, and
+    /// about all the debug text's column has room for with four players.
     /// </summary>
     public const int NoticePageLines = 9;
 
-    /// <summary>The characters reckoned to a line of the status panel (about as many capitals as it holds, wrapped between words).</summary>
+    /// <summary>The characters reckoned to a line of the debug text's column (about as many capitals as it holds, wrapped between words).</summary>
     public const int NoticeLineChars = 22;
 
     /// <summary>How fast a long notice's page is taken to be read, in characters a second.</summary>
     public const double ReadingPace = 20;
 
     /// <summary>
-    /// The lines of the status panel a notice's text is reckoned to take,
+    /// The lines of that column a notice's text is reckoned to take,
     /// <see cref="NoticeLineChars"/> to a line: an estimate, not a bound
     /// (long words of wide letters wrap to more).
     /// </summary>
@@ -1305,7 +1310,6 @@ public sealed partial class PlayerSession
         return m.Planet is int p ? $"{ships} at {_names?.PlanetOrMoon(at, p, m.Moon) ?? $"planet {p}"}, {cluster}" : $"{ships} at {cluster}";
     }
 
-    // The encounter screen's choices in words (the screen itself drawn since item 11, its menu not).
     /// <summary>
     /// The encounter screen's menu (UQM's PM_CONVERSE box) as it stands:
     /// its entries and the cursor's place, or null when it isn't offered.
@@ -2120,6 +2124,8 @@ public sealed partial class PlayerSession
     public void Advance(double seconds, HeldKeys held = HeldKeys.None)
     {
         _time += seconds;
+        if (!MessagesHidden && Screen != PlayerScreen.Intro)
+            _messageTime += seconds;
         StepStarMap(seconds);   // the star map's frames (stage 6b item 7)
         if (Trade is not null)
             held = HeldKeys.None;   // the arrows are the giving screen's then, not the landing site's
@@ -2302,9 +2308,11 @@ public sealed partial class PlayerSession
     public IReadOnlyList<string> MessageLines(bool holdStatus = false)
     {
         var lines = new List<string>();
-        if (holdStatus || _time < _statusUntil)
+        if (Screen == PlayerScreen.Intro)
+            return lines;
+        if (holdStatus || _messageTime < _statusUntil)
             lines.Add(Status);
-        if (_time < KeyHelpSeconds)
+        if (_messageTime < KeyHelpSeconds)
             lines.Add("F1: the keys");
         lines.Add(Notice);
         if (WorldHeldForMenu && Snapshot?.Ships.Count > 1)   // alone, it's as UQM's menu holds its game
@@ -2316,9 +2324,10 @@ public sealed partial class PlayerSession
             lines.Add(Settings is null ? GameMenuMessage : SettingsMessage);
         }
         bool roster = OpenMenu?.Roster is not null;   // drawn whole, its message only says it in words
-        if (Screen == PlayerScreen.Orbit && !roster && _time < _orbitMessageUntil)
+        // (As a landing site is picked UQM's own say it: the gauges, the fuel in the status message box.)
+        if (Screen == PlayerScreen.Orbit && !roster && OrbitMenu?.Picking != true && _messageTime < _orbitMessageUntil)
             lines.Add(OrbitMessage);
-        if (Screen is PlayerScreen.Hyperspace or PlayerScreen.System && !roster && _time < _flightMessageUntil)
+        if (Screen is PlayerScreen.Hyperspace or PlayerScreen.System && !roster && _messageTime < _flightMessageUntil)
             lines.Add(FlightMessage);
         if (Me is not null && BombShipHeld)
             lines.Add(BombShipHeldLine);

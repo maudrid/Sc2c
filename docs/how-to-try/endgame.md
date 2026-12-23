@@ -301,7 +301,7 @@ The Sa-Matra's battle code (`lastbat.c`) and the last battle's rules, in the eng
 
 Tried headless, each host with `--host --no-upnp --port 24760 --id host --name Host --save FILE` (a scratch file), the ship given no keys:
 
-- Without the bomb: `--start-battle lastbat --quit-after 600`:
+- Without the bomb: `--start-fleet "" --start-battle lastbat --quit-after 600`:
 
   ```
   New game
@@ -317,7 +317,7 @@ Tried headless, each host with `--host --no-upnp --port 24760 --id host --name H
   ```
 
   (Sitting still, the new game's flagship is worn down by the comets and sentinels and the gate stays shut.) *[Since item 5 the logs name it "the Sa-Matra": run again for item 11, "In battle against the Sa-Matra.", "Battle 1 against the Sa-Matra lost: host destroyed" and "Your ship was destroyed fighting the Sa-Matra.", the frames the same.]*
-- With the bomb: `--start-bomb-ship --start-battle lastbat --quit-after 1500`:
+- With the bomb: `--start-bomb-ship --start-fleet "" --start-battle lastbat --quit-after 1500`:
 
   ```
   New game
@@ -355,7 +355,7 @@ The last battle as UQM draws it, on each player's screen: the Sa-Matra's sprites
 
 Tried windowed (a host under `xvfb-run`, `--host --no-upnp --port 24761 --id host --name Host --save FILE`, a scratch file, the ship given no keys; `--screenshot FILE.png` taken as it quits):
 
-- With the bomb: `--start-bomb-ship --start-battle lastbat --quit-after 260 --screenshot bomb.png`:
+- With the bomb: `--start-bomb-ship --start-fleet "" --start-battle lastbat --quit-after 260 --screenshot bomb.png`:
 
   ```
   New game
@@ -369,7 +369,7 @@ Tried windowed (a host under `xvfb-run`, `--host --no-upnp --port 24761 --id hos
   ```
 
   The screenshot: the status panel's top half the Sa-Matra's captain's window, the flagship's panel below it (Vindicator, Zelnick, crew 44 of 51 by then); in the space window the stars and two green sentinels coming; the minimap shows the flagship and the Sa-Matra far apart.
-- Without the bomb: `--start-battle lastbat --quit-after 260 --screenshot nobomb.png`: the same lines but "Starting in the last battle against the Sa-Matra by Earth, without the bomb" and no bomb line, and the same screen: nothing in the drawing tells the bomb's carrier (the black gate is drawn alike; only the carrier's touch ends the battle).
+- Without the bomb: `--start-fleet "" --start-battle lastbat --quit-after 260 --screenshot nobomb.png`: the same lines but "Starting in the last battle against the Sa-Matra by Earth, without the bomb" and no bomb line, and the same screen: nothing in the drawing tells the bomb's carrier (the black gate is drawn alike; only the carrier's touch ends the battle).
 
 At the default arena (1.5 times UQM's each way, `differences.md` row 7) the flagship starts farther from the Sa-Matra than the widest view shows, so the camera, between them, shows neither until the ship closes in; the minimap shows both. The Sa-Matra itself, its parts and the black gate were seen by drawing the recorded `samatra-bomb` battle (UQM's arena) through `BattleScreen` frame by frame, as the client does: the generators round the hull with the gate's force field below at frame 200, the hull alone with the gate black once the generators are gone at frame 1,060.
 

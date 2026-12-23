@@ -733,6 +733,11 @@ public class SessionTests
         var player = Player("guest");
         player.PlayIntro();
         Assert.Equal(PlayerScreen.Intro, player.Screen);
+        // What's said meanwhile isn't shown over it, and waits for its end however long it plays.
+        player.Status = "Connected.";
+        player.Notify("Hello");
+        player.Advance(100);
+        Assert.Empty(player.MessageLines());
         // The host flies on meanwhile: the ship joins where the host is as the intro ends.
         for (int i = 0; i < 48; ++i)
             host.Step(ShipInput.Thrust);
@@ -755,6 +760,8 @@ public class SessionTests
         // Then its undocking scene, as any first join's.
         player.Observe(host.Step(ShipInput.None));
         Assert.True(player.UndockTick() || player.Undocking);
+        Assert.Equal(new[] { "Connected.", "F1: the keys", "Hello" }, player.MessageLines().Take(3));
+        Assert.Contains("Undocking from Host's flagship...", player.MessageLines());
     }
 
     [ContentFact]

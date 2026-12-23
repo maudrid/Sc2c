@@ -1424,6 +1424,8 @@ public partial class Main : Node2D
         _introView.Reset();
         _systemView.Reset();   // the frames start again from the save's: the clocks and smoothing taking them
         _orbitView.Reset();
+        _panelView.Reset();
+        _sisBoxesView.Reset();
         _fade = new ScreenFade();
     }
 
@@ -2164,11 +2166,13 @@ public partial class Main : Node2D
         _view.Visible = shown == PlayerScreen.Hyperspace;
         _systemView.Visible = shown == PlayerScreen.System;
         // A lander on its way to the planet or back is seen from orbit.
-        bool flies = screen == PlayerScreen.Planetside && OrbitView.Flies(player.MyLander?.Phase);
-        _orbitView.Lander = flies ? player.MyLander : null;
+        // (its flight goes on from where it was after a story talk over it).
+        var lander = OrbitView.Flies(player.MyLander?.Phase) ? player.MyLander : null;
+        bool flies = screen == PlayerScreen.Planetside && lander is not null;
+        _orbitView.Lander = lander;
         _orbitView.Visible = screen == PlayerScreen.Orbit || flies;
         _planetsideView.Visible = screen == PlayerScreen.Planetside && !flies;
-        _panelView.Visible = !Headless && _panelView.Show(player);
+        _panelView.Visible = !Headless && _panelView.Show(player, _orbitView.CrewToBoard);
         // The player's own lander report, over the scan map's area of the planet-side and orbit views (and of the
         // system view while Procyon's starbase's, shown there, is up).
         if (Headless)
@@ -2248,7 +2252,7 @@ public partial class Main : Node2D
         }
         _starbaseView.Visible = screen == PlayerScreen.Starbase;
         _starbaseView.Show(player.Starbase);
-        // The battle, drawn as the host sends each frame (said in the status lines if it can't be).
+        // The battle, drawn as the host sends each frame (said in the message strip if it can't be).
         if (screen == PlayerScreen.Battle && !Headless)
             _battleView.Visible = _battleView.Show(player);
         else
@@ -2354,11 +2358,12 @@ public partial class Main : Node2D
         // The Manifest's Devices list, while it's open in orbit or from those menus. One that can't be drawn is closed.
         _devicesView.Visible = !Headless && !_rescueView.Visible && (screen == PlayerScreen.Orbit || flight) && _devicesView.Show(player);
         // The title, message and status boxes (stage 6b item 6), drawn from this player's ship; the status message
-        // not over what covers the status area (the cargo display, the roster, the Devices list, the giving, rescue
+        // not over what covers the status area (the landing's fuel, the cargo display, the roster, the Devices list, the giving, rescue
         // and selling screens), which draws its own there as UQM's does.
         _sisBoxesView.StatusCovered = _givingView.Visible || _rescueView.Visible || _devicesView.Visible || _sellingView.Visible
             || (flight && (player.FlightMenu?.CargoOpen == true || player.FlightMenu?.Roster is not null))
-            || (screen == PlayerScreen.Orbit && (player.OrbitMenu?.CargoOpen == true || player.OrbitMenu?.Roster is not null));
+            || (screen == PlayerScreen.Orbit && (player.OrbitMenu?.CargoOpen == true || player.OrbitMenu?.Roster is not null
+                || player.OrbitMenu?.Picking == true));
         _sisBoxesView.Visible = !Headless && _sisBoxesView.Show(player);
         // The radar (stage 6b item 8) while the flight menu's closed, not under the giving or rescue screens.
         _radarView.Visible = !Headless && !_givingView.Visible && !_rescueView.Visible && _radarView.Show(player);
@@ -2399,6 +2404,14 @@ public partial class Main : Node2D
             _screens.MoveChild(_about, -1);
     }
 
+    // Whether the player's screen is one that can't be drawn (its content broken): the debug text has it in words.
+    private bool Undrawn(PlayerScreen screen) => !SisScreen.DebugText && !Headless && screen switch
+    {
+        PlayerScreen.Battle => _battleView.Broken,
+        PlayerScreen.Encounter => _encounterView.Broken,
+        _ => false,
+    };
+
     private void UpdateHud()
     {
         AboutOnTop();
@@ -2414,12 +2427,15 @@ public partial class Main : Node2D
             _hud.Text = _player == null ? _status : string.Join("\n", _player.StatusLines());
             _hud.Size = new Vector2(_hud.Size.X, 0);   // as tall as its text
         }
+        if (_player != null)
+            _player.MessagesHidden = alone || _menu is not null;
         // The port's messages: the main menu's Load's own; before the game's there, the connection's.
         _strip.Show(alone || (_menu is not null && _menu.Phase != MainMenuPhase.Load) ? Array.Empty<string>()
             : _menu is not null ? new[] { MenuStatus() }
             : _player is null ? new[] { _status }
             : (_rescueView.Visible ? RescueView.Words : _givingView.Visible ? _givingView.Words : Array.Empty<string>())
-                .Concat(_player.MessageLines(holdStatus: _host is null && !_connected)).ToList());
+                .Concat(_player.MessageLines(holdStatus: _host is null && !_connected))
+                .Append(Undrawn(_player.Screen) ? "This screen couldn't be drawn. F3: what's on it, in words." : "").ToList());
     }
 
     // ---------------------------------------------------- quit / report

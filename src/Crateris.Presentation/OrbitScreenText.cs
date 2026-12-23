@@ -107,6 +107,13 @@ public sealed class OrbitScreenText
     public DrawnMenu EncounterMenu(IReadOnlyList<Core.World.EncounterEntry> entries, int selected) =>
         Menu(entries.Select(e => _strings[GameStrings.MainMenuBase + PmConverse + (int)e]).ToList(), selected);
 
+    /// <summary>The landing's fuel in the status message box while its site is picked (drawLandingFuelUsage: "Fuel Use:0.5"), <paramref name="fuel"/> in hundredths of a unit.</summary>
+    public DrawnMenu LandingFuel(uint fuel) => StatusMessage(LandingFuelText(fuel));
+
+    /// <summary>The words of <see cref="LandingFuel"/>.</summary>
+    public string LandingFuelText(uint fuel) => _strings[GameStrings.NavigationBase + 5]
+        + (fuel / 100.0).ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>DrawStatusMessage with a text, in the status area's coordinates: its message box filled and the text centred in it.</summary>
     public DrawnMenu StatusMessage(string text)
     {

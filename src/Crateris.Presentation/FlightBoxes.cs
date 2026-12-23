@@ -14,6 +14,7 @@
 // its readout), Copyright Paul Reiche, Fred Ford and Toys for Bob, Inc.
 // 1992-2002, and the UQM contributors, under the GNU GPL 2 or later.
 
+using Crateris.Core.Content;
 using Crateris.Core.Hyperspace;
 
 namespace Crateris.Presentation;
@@ -171,6 +172,20 @@ public sealed class FlightBoxes
             HyperFrame(c, now, s.Universe, s.Autopilot, s.OutOfFuel, !s.Lost, place);
         else if (s.View != FlightView.Orbit)
             Blink.Draw(c, now, s.Autopilot, s.OutOfFuel, !s.Lost, place, _gs);
+    }
+
+    /// <summary>The starbase commander's talk (comm.c, with the starbase the player's): "Starbase Commander" and "Starbase".</summary>
+    public void Commander(UqmCanvas c)
+    {
+        SisBoxes.Message(c, _gs(GameStrings.StarbaseBase + 1));
+        SisBoxes.Title(c, _gs(GameStrings.StarbaseBase));
+    }
+
+    /// <summary>Another screen's with nothing left by the flight (comm.c's default titles): the place's name and the planet's.</summary>
+    public void Place(UqmCanvas c, SisPlace place, string cluster, string planet)
+    {
+        SisBoxes.Message(c, SisBoxes.PlaceMessage(place, cluster, _gs));
+        SisBoxes.Title(c, planet);
     }
 
     private string PlaceMessage(FlightBoxState s) => SisBoxes.PlaceMessage(s.View switch

@@ -805,7 +805,7 @@ public partial class ShipyardTests
         public string Captain(string ship, int captain) => $"{ship} captain {captain}";
     }
 
-    private static BattleSnapshot PickBattle(int frame, BattlePickSnapshot? pick, bool canPick = true) =>
+    internal static BattleSnapshot PickBattle(int frame, BattlePickSnapshot? pick, bool canPick = true) =>
         new(1, 8192, 7680, new BattleShipStatus("ilwrath", 22, 22, 16, 16, 5), 3000, 3000,
             new[]
             {

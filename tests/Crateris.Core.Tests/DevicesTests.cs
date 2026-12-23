@@ -146,6 +146,7 @@ public class DevicesTests
         Assert.Equal(4, me.TakeDeviceUse());
         me.DeviceUsed(world.UseDevice("guest", 4));
         Assert.Equal("Nothing happens.", me.OrbitMessage);
+        Assert.Contains("Nothing happens.", me.MessageLines());
         me.PressMenu(MenuKey.Cancel);
         Assert.Null(me.OrbitMenu.DeviceList);
         // The game unable to draw it closes it as Esc does, not by a key: back at the Manifest, the message gone.

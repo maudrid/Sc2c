@@ -30,7 +30,9 @@ namespace Crateris.Game;
 /// UQM's screen (<see cref="ScreenRaster"/>, kept between frames) and shown
 /// at the system screen's scale. In hyperspace, QuasiSpace, a system and
 /// orbit; on the space window's other screens (a landing, a talk, an
-/// encounter) the title and message boxes stand as they were. The
+/// encounter) the title and message boxes stand as they were, but for the
+/// starbase commander's talk, which has its own, and where the flight has
+/// drawn none yet (a game loaded at a talk): the place's names. The
 /// star map's readout goes in the same boxes (<see cref="MapReadout"/>,
 /// 6b item 7's view sets it while the map is open).
 /// </summary>
@@ -45,6 +47,11 @@ public partial class SisBoxesView : Node2D
     private ImageTexture? _texture;
     private Names? _names;
     private bool _changed;
+    private Func<(ScreenRaster, FlightBoxes)>? _new;
+
+    // What the title and message boxes have in them.
+    private enum Holds { Nothing, Flight, Commander, Place }
+    private Holds _holds;
 
     /// <param name="map">The stars (a system's place and name).</param>
     public SisBoxesView(StarMap map)
@@ -74,8 +81,21 @@ public partial class SisBoxesView : Node2D
         var strings = GameStrings.Load(content);
         _names = names;
         _canvas = new UqmCanvas(_ => 1, (_, _) => default, new System.Collections.Generic.Dictionary<string, int> { ["tiny"] = tiny.Leading });
-        _raster = new ScreenRaster((_, _) => throw new InvalidOperationException("the SIS boxes draw no frames"), _ => tiny);
-        _boxes = new FlightBoxes(i => strings[i], tiny);
+        _new = () => (new ScreenRaster((_, _) => throw new InvalidOperationException("the SIS boxes draw no frames"), _ => tiny),
+            new FlightBoxes(i => strings[i], tiny));
+        Reset();
+    }
+
+    /// <summary>Another game: the boxes are drawn afresh.</summary>
+    public void Reset()
+    {
+        if (_new is null)
+            return;
+        (_raster, _boxes) = _new();
+        _texture = null;
+        _changed = false;
+        _holds = Holds.Nothing;
+        QueueRedraw();
     }
 
     /// <summary>
@@ -88,17 +108,41 @@ public partial class SisBoxesView : Node2D
             return false;
         var state = State(player);
         _flying = state.View != FlightView.None;
-        if (!_flying)
-            return FlightPanelView.On(player.Screen) && _texture is not null;   // as they were
+        QueueRedraw();
         _boxes.Frame(_canvas, state, Now);
+        if (_flying)
+            _holds = Holds.Flight;
+        else if (!FlightPanelView.On(player.Screen))
+            return false;
+        else if (player.Screen == PlayerScreen.Comm && player.Talk?.Script == "starbas")
+        {
+            if (_holds != Holds.Commander)
+                _boxes.Commander(_canvas);
+            _holds = Holds.Commander;
+        }
+        else if (_holds is Holds.Nothing or Holds.Commander && player.Me is { } me)
+        {
+            var (star, planet) = Place(me);
+            _boxes.Place(_canvas, star is not null ? SisPlace.System : me.InQuasiSpace ? SisPlace.QuasiSpace : SisPlace.Hyperspace,
+                star is { } s ? _names.Cluster(s) : "", planet);
+            _holds = Holds.Place;
+        }
         if (_canvas.Drawn.Count > 0)
         {
             _raster.Paint(_canvas.Drawn);
             _canvas.Drawn.Clear();
             _changed = true;
         }
-        QueueRedraw();
-        return true;
+        return _flying || _changed || _texture is not null;
+    }
+
+    // The ship's star (null outside systems) and its planet's name ("" at none).
+    private (Star? Star, string Planet) Place(ShipSnapshot me)
+    {
+        if (me.SystemStar is not int number || number < 0 || number >= _map.Stars.Count)
+            return (null, "");
+        var star = _map.Stars[number];
+        return (star, (me.InnerPlanet ?? me.OrbitPlanet) is int p ? _names!.PlanetName(star, p) : "");
     }
 
     private bool _flying;   // whether the boxes are drawn as the ship goes, not left as they were
@@ -120,15 +164,13 @@ public partial class SisBoxesView : Node2D
         string cluster = "", planet = "";
         if (view is not (FlightView.Hyperspace or FlightView.QuasiSpace or FlightView.None))
         {
-            if (me.SystemStar is not int number || number < 0 || number >= _map.Stars.Count)
+            if (Place(me) is not ({ } star, var name))
                 view = FlightView.None;
             else
             {
-                var star = _map.Stars[number];
                 universe = (star.X, star.Y);
                 cluster = _names!.Cluster(star);
-                if ((me.InnerPlanet ?? me.OrbitPlanet) is int p)
-                    planet = _names.PlanetName(star, p);
+                planet = name;
             }
         }
         return new FlightBoxState(view, universe, cluster, planet, me.Autopilot is not null, me.Fuel == 0, me.Wrecked,

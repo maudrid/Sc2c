@@ -471,6 +471,8 @@ public partial class OrbitView : Control
     private long _sphereStep = -1;
     private Task<OrbitedWorld>? _building;   // the surface and sphere, being made off the main thread
     private static ImageTexture? _shieldHalo;
+    private static Image? _shieldImage;
+    private Image? _sphereImage;
     private readonly PlaybackClock _clock = new();   // the shared world time the planet turns by
     private long _lastFrame = -1;
 
@@ -478,8 +480,10 @@ public partial class OrbitView : Control
     // was ready to be drawn; null once it's in its place.
     private (int Dx, int Dy, double Seconds)? _zoom;
 
-    // The lander on its way there or back (LanderFlight): its phase, and the seconds since this view first had it.
-    private (LanderPhase Phase, double Seconds)? _flight;
+    private bool _flew;   // whether the ship has been seen in flight since the game was started or loaded
+    private ImageTexture? _zoomedSphere, _zoomedHalo;
+
+    private readonly FlightClock _flight = new();   // the lander's way there or back
     private LanderSnapshot? _lander;
 
     public OrbitView(SystemCatalog systems)
@@ -506,12 +510,15 @@ public partial class OrbitView : Control
         set
         {
             _lander = value;
-            if (value is null)
-                _flight = null;
-            else if (_flight?.Phase != value.Phase)
-                _flight = (value.Phase, 0);
+            _flight.Follow(value?.Phase, _snapshot?.Frame ?? 0);
         }
     }
+
+    /// <summary>The lander's crew still to board it as it warms up: AnimateLanderWarmup takes each from the ship's as they do (DeltaSISGauges (-1, 0, 0)).</summary>
+    public int CrewToBoard => _flight.Phase == LanderPhase.Launching && _lander is { } lander && MyHold is { } hold
+        ? lander.CrewTaken - LanderFlight.WarmUpAt(_flight.Ticks, lander.CrewTaken, hold.Upgrades).Crew : 0;
+
+    private HoldSnapshot? MyHold => _snapshot?.Ships.FirstOrDefault(s => s.Id == _me)?.Hold;
 
     /// <summary>Whether a lander flies in <paramref name="phase"/>, seen from orbit.</summary>
     public static bool Flies(LanderPhase? phase) => phase is LanderPhase.Launching or LanderPhase.Returning;
@@ -530,8 +537,9 @@ public partial class OrbitView : Control
             _surfaceMap = null;
             _tintedMaps.Clear();
             _building = null;
+            // From a corner chosen at random; a game loaded in orbit has the planet in its place (LoadPlanet's WaitMode).
             int corner = Random.Shared.Next();
-            _zoom = (1 - (corner & 1) * 2, 1 - (corner & 2), 0);   // from a corner chosen at random
+            _zoom = _flew ? (1 - (corner & 1) * 2, 1 - (corner & 2), 0) : null;
             if (menu.Orbit.Report is { } report && Surfaces != null)
             {
                 // Made off the main thread (some milliseconds), so entering orbit
@@ -557,6 +565,7 @@ public partial class OrbitView : Control
         _taken = taken;
         _snapshot = snapshot;
         _me = me;
+        _flew |= snapshot?.Ships.FirstOrDefault(s => s.Id == me)?.Activity is Activity.Hyperspace or Activity.OuterSystem or Activity.InnerSystem;
         if (Roster is not null && _systems.StoryRules is { } rules)
             Roster.Update(menu?.Roster, menu?.Fleet, snapshot?.Ships.FirstOrDefault(s => s.Id == me), rules.RaceIndex,
                 (long)(Time.GetTicksMsec() * 840 / 1000));
@@ -606,10 +615,10 @@ public partial class OrbitView : Control
             SisScreen.OrbitMarker(this, centre, radius, SisScreen.ShipColor(s, _me), s.Name, i++);
 
         // The lander on its way: over the planet, the scan and the menu not shown.
-        if (_flight is { } flight && _lander is { } lander && Sprites is not null)
+        if (_flight.Phase is { } phase && _lander is { } lander && Sprites is not null)
         {
             DrawMap(font, mapTop, false);
-            DrawFlight(flight.Phase, (int)(flight.Seconds * Core.Planetside.Lander.TicksPerSecond), lander);
+            DrawFlight(phase, _flight.Ticks, lander);
             return;
         }
 
@@ -633,7 +642,7 @@ public partial class OrbitView : Control
     // corner, and the lander's gauges, its crew boarding one by one before it leaves.
     private void DrawFlight(LanderPhase phase, int ticks, LanderSnapshot lander)
     {
-        if (_snapshot?.Ships.FirstOrDefault(s => s.Id == _me)?.Hold is not { } hold)
+        if (MyHold is not { } hold)
             return;
         bool out_ = phase == LanderPhase.Launching;
         if ((out_ ? LanderFlight.LaunchPicture(ticks, lander.CrewTaken, hold.Upgrades) : LanderFlight.ReturnPicture(ticks)) is int picture)
@@ -750,8 +759,7 @@ public partial class OrbitView : Control
             _menuLayout = (items, _menu.Selected, Text!.Menu(items, items.ToList().IndexOf(_menu.Selected)));
         var menu = _menuLayout.Value.Menu;
         var origin = SisScreen.StatusOrigin(this);
-        var myHold = _snapshot?.Ships.FirstOrDefault(s => s.Id == _me)?.Hold;
-        if (_menu.CargoOpen && Sprites != null && myHold is { } cargo)
+        if (_menu.CargoOpen && Sprites != null && MyHold is { } cargo)
         {
             // The Manifest's cargo display, in the status area (DrawCargoStrings),
             // the selected category's description in the status message box (DrawStatusMessage).
@@ -762,8 +770,12 @@ public partial class OrbitView : Control
             UqmText.Draw(this, menu, origin, SisScreen.Scale);
             UqmText.Draw(this, Text.StatusMessage(Text.Cargo(2 + _menu.CargoSelected)), origin, SisScreen.Scale);
         }
-        else if (_menu.Picking && Sprites != null && myHold is { } hold)
-            DrawGauges(LanderGauges.Idle(hold));   // while the site is picked, in the menu's place (InitLander)
+        else if (_menu.Picking && Sprites != null && MyHold is { } hold)
+        {   // while the site is picked: the gauges in the menu's place (InitLander), the landing's fuel in the date's (drawLandingFuelUsage)
+            DrawGauges(LanderGauges.Idle(hold));
+            if (!MenuCovered)
+                UqmText.Draw(this, Text.LandingFuel(_menu.LandingFuel), origin, SisScreen.Scale);
+        }
         else
             UqmText.Draw(this, menu, origin, SisScreen.Scale);
     }
@@ -774,8 +786,7 @@ public partial class OrbitView : Control
         _clock.Advance(seconds);
         if (_zoom is { } z && _sphere is not null && Visible)
             _zoom = PlanetZoom.At(z.Seconds + seconds, z.Dx, z.Dy) is null ? null : z with { Seconds = z.Seconds + seconds };
-        if (_flight is { } f)
-            _flight = f with { Seconds = f.Seconds + seconds };
+        _flight.Advance(seconds);
     }
 
     /// <summary>
@@ -788,6 +799,7 @@ public partial class OrbitView : Control
         _lastFrame = -1;
         _clock.Reset();
         _sphereStep = -1;
+        _flew = false;
     }
 
     // The rotating planet as UQM draws it (DrawPlanetSphere): the sphere, then the
@@ -800,35 +812,45 @@ public partial class OrbitView : Control
         long steps = PlanetSphere.StepAt(_clock.Time);
         if (steps != _sphereStep)
         {
-            using var image = Image.CreateFromData(PlanetSphere.Diameter, PlanetSphere.Diameter, false, Image.Format.Rgba8,
+            _sphereImage = Image.CreateFromData(PlanetSphere.Diameter, PlanetSphere.Diameter, false, Image.Format.Rgba8,
                 _sphere!.Render(_sphere.Offset(steps)));
             if (_sphereTexture == null)
-                _sphereTexture = ImageTexture.CreateFromImage(image);
+                _sphereTexture = ImageTexture.CreateFromImage(_sphereImage);
             else
-                _sphereTexture.Update(image);
+                _sphereTexture.Update(_sphereImage);
             _sphereStep = steps;
         }
-        // Coming in as the ship enters orbit (ZoomInPlanetSphere), scaled smoothly as UQM scales it.
+        // Coming in as the ship enters orbit (ZoomInPlanetSphere): made smaller at UQM's own resolution, as UQM does.
         var zoomed = _zoom is { } z ? PlanetZoom.At(z.Seconds, z.Dx, z.Dy) : null;
         var (scale, x, y) = zoomed ?? (1.0, PlanetSphere.CenterX, PlanetSphere.CenterY);
-        TextureFilter = zoomed is null ? TextureFilterEnum.Nearest : TextureFilterEnum.Linear;
-        DrawBall(_sphereTexture!, PlanetSphere.Radius + 1, PlanetSphere.Diameter);
+        DrawBall(zoomed is null ? _sphereTexture! : _zoomedSphere = Smaller(_sphereImage!), PlanetSphere.Radius + 1, PlanetSphere.Diameter);
         if (_menu!.Shielded)
         {
-            _shieldHalo ??= ImageTexture.CreateFromImage(Image.CreateFromData(PlanetSphere.ShieldDiameter, PlanetSphere.ShieldDiameter,
-                false, Image.Format.Rgba8, PlanetSphere.ShieldHalo()));
-            DrawBall(_shieldHalo, PlanetSphere.ShieldRadius + 1, PlanetSphere.ShieldDiameter);
+            _shieldImage ??= Image.CreateFromData(PlanetSphere.ShieldDiameter, PlanetSphere.ShieldDiameter,
+                false, Image.Format.Rgba8, PlanetSphere.ShieldHalo());
+            _shieldHalo ??= ImageTexture.CreateFromImage(_shieldImage);
+            DrawBall(zoomed is null ? _shieldHalo : _zoomedHalo = Smaller(_shieldImage), PlanetSphere.ShieldRadius + 1, PlanetSphere.ShieldDiameter);
         }
 
-        // A square picture about the planet's middle at its scale, what's off the scan screen (PlanetContext) cut away.
+        // The picture at the zoom's scale (kept in a field till the next is drawn: the drawing refers to it).
+        ImageTexture Smaller(Image image)
+        {
+            using var small = (Image)image.Duplicate();
+            int size = Math.Max(1, (int)Math.Round(image.GetWidth() * scale));
+            small.Resize(size, size, Image.Interpolation.Trilinear);
+            return ImageTexture.CreateFromImage(small);
+        }
+
+        // A square picture about the planet's middle, what's off the scan screen (PlanetContext) cut away.
         void DrawBall(ImageTexture texture, int hotSpot, int size)
         {
-            var whole = new Rect2((float)(x - hotSpot * scale), (float)(y - hotSpot * scale), (float)(size * scale), (float)(size * scale));
+            int side = zoomed is null ? size : texture.GetWidth();
+            var whole = new Rect2(x - (int)Math.Round(hotSpot * scale), y - (int)Math.Round(hotSpot * scale), side, side);
             var seen = whole.Intersection(new Rect2(0, 0, IpGeometry.ScreenWidth, zoomed is null ? IpGeometry.ScreenHeight : PlanetZoom.ScreenHeight));
             if (!seen.HasArea())
                 return;
             DrawTextureRectRegion(texture, new Rect2(seen.Position * SisScreen.Scale, seen.Size * SisScreen.Scale),
-                new Rect2((seen.Position - whole.Position) / (float)scale, seen.Size / (float)scale));
+                new Rect2(seen.Position - whole.Position, seen.Size));
         }
     }
 

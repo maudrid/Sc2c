@@ -23,7 +23,7 @@ namespace Crateris.Game;
 /// does, each device's icon and its name a word a line, the cursor's row
 /// lit, painted by <see cref="ScreenRaster"/> into the status area's part
 /// for it, where the Manifest's cargo display goes, at the space screen's
-/// scale (the status panel's text hidden meanwhile). It's drawn whole with
+/// scale, over the flight panel. It's drawn whole with
 /// the cursor's row lit whenever that changes, which is the picture UQM's
 /// drawing leaves after each key.
 /// </summary>

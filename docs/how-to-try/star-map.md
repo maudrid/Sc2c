@@ -121,7 +121,7 @@ The map in QuasiSpace is green with its 16 stars (the Arilou's homeworld bigger)
 
 ## The title, message and status boxes (item 6)
 
-In hyperspace, QuasiSpace, systems and orbit the title box (the coordinates, or the planet's name in a planet's view and in orbit), the message box (HyperSpace, QuasiSpace or the system's name, AUTO-PILOT, OUT OF FUEL, the map's readout) and the status message (the date) are drawn as UQM's `sis.c` draws them, about the space window. While your map is open its readout owns them; the date waits for its end. The rest of the flight screens' status area is still the status panel's words (row 64).
+In hyperspace, QuasiSpace, systems and orbit the title box (the coordinates, or the planet's name in a planet's view and in orbit), the message box (HyperSpace, QuasiSpace or the system's name, AUTO-PILOT, OUT OF FUEL, the map's readout) and the status message (the date) are drawn as UQM's `sis.c` draws them, about the space window. While your map is open its readout owns them; the date waits for its end. The rest of the status area (your ship, its fuel and crew, the menus) is drawn as UQM's too.
 
 ## The radar (item 8)
 
@@ -139,6 +139,6 @@ The world goes on while a map is open (rule 9), so the ship moves and the map fo
 
 ## Left for later
 
-- **The look:** the map's fade in (`ScreenTransition`) isn't drawn, and the flight screens' status area round the boxes and the radar is still the status panel (rows 64, 116): the visual-fidelity pass.
+- **The look:** the map's fade in (`ScreenTransition`) isn't drawn (row 116): the visual-fidelity pass.
 - **The other menus' keys:** the port's other menus take Space as Select and Backspace as Cancel where `menu.key` has Space as Cancel and Backspace as the text's key; the map takes `menu.key`'s (`differences.md` row 130, the owner's choice).
 - **Not run by hand:** the map with friends in a window, flying to a chosen player, and the spheres' walk are checked by the tests and the network test, not yet by eye (the radar was seen windowed under Xvfb with its grid, stars and ship's blip): for the owner's playtesting.

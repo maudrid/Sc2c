@@ -34,7 +34,7 @@ In a battle, as in 4a: left and right turn, up thrusts, Space, Enter or Ctrl fir
 ## Every race's ship: `--start-battle RACE`
 
 ```
-godot --path game -- --host --name Host --start-battle orz --save /tmp/battle.json
+godot --path game -- --host --name Host --start-fleet "" --start-battle orz --save /tmp/battle.json
 godot --path game -- --join 127.0.0.1 --name Guest --id guest-1
 ```
 
@@ -63,7 +63,7 @@ godot --path game -- --host --name Host --start-fleet spathi:5,arilou,urquan:20,
 
 1. **Choosing.** Enter sends the ship under the cursor in; the host flies it as their own ship (their camera, the status panel, the enemy's target). Choosing the flagship is the last choice: the fleet ships can't be picked after it.
 2. **Its death or retreat.** When it dies or retreats, the pick screen opens again: a ship destroyed is marked with an X and gone from the fleet for good; one that retreated is shown filled blue, keeps its crew, and can't be picked again in that battle. When the host's last ship leaves (the flagship retreating), the flagship pays the 5 units of fuel. The flagship's death is still the game over.
-3. **Alone or not.** With nobody else fighting in it, the battle waits while the host chooses, as UQM's does. With a guest fighting, it runs on behind the pick screen, and the guest's status lines say "Host is choosing their next ship."; a guest flying in while it waits joins once the host has chosen. The host on the pick screen is in the battle: it isn't lost meanwhile, and if the enemy's last ship dies, it's won, the pick screen closes and the host has a share.
+3. **Alone or not.** With nobody else fighting in it, the battle waits while the host chooses, as UQM's does. With a guest fighting, it runs on behind the pick screen, and the message strip at the foot of the guest's window says "Host is choosing their next ship."; a guest flying in while it waits joins once the host has chosen. The host on the pick screen is in the battle: it isn't lost meanwhile, and if the enemy's last ship dies, it's won, the pick screen closes and the host has a share.
 4. **Salvage** is one share per player in the battle when it's won, whatever ship they fly.
 5. **After the battle,** each fleet ship has the crew it ended with (a Syreen may come back with more than it started with). A save during the battle has the fleet as it joined, without the ships destroyed meanwhile.
 

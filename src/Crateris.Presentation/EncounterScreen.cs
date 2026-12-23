@@ -77,7 +77,7 @@ public static class EncounterScreen
             c.Text(tx, ty + 12, TextAlign.Center, cluster);
             c.Text(tx, ty + 24, TextAlign.Center, world);
         }
-        // DrawSISMessage (NULL): the message line, outside the window (the status lines say where).
+        // DrawSISMessage (NULL): the message line, outside the window (as the flight left it).
         int mx = clip.W >> 1, my = clip.H >> 1;
         c.Stamp(wellSheet, 0, mx, my);
         for (int i = 0; i < shipIcons.Count && i < MostShips; ++i)
@@ -167,7 +167,7 @@ public static class EncounterScreen
 /// "Debris Scavenged" fading in, two seconds or a key, and out. A key held
 /// cuts each fade to its last colour and the ships' flashes short; Escape
 /// held after a wait leaves the rest out. The status area's parts (the
-/// frame, the resource units counting up) are the status lines'.
+/// frame, the ship) are the flight panel's; the resource units counting up aren't drawn.
 /// </summary>
 public sealed class BattleWonScreen
 {

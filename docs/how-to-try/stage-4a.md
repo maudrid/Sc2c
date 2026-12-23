@@ -58,9 +58,11 @@ Any player flying free (not in a battle, a talk, orbit or docked) with more than
 ## A battle after the opening: `--start-battle`
 
 ```
-godot --path game -- --host --name Host --start-battle ilwrath --save /tmp/battle.json
+godot --path game -- --host --name Host --start-fleet "" --start-battle ilwrath --save /tmp/battle.json
 godot --path game -- --join 127.0.0.1 --name Guest --id guest-1
 ```
+
+`--start-fleet ""` starts the host without the Earthling cruiser every new game has since 2026-12-23 (as UQM's), so the flagship fights at once; without it the battle opens on the pick screen.
 
 *[since endgame item 9 a guest's first join plays the intro on its screen first, its escort joining when it ends (Esc ends it); add `--skip-intro` to the guest to follow the steps as written]*
 
@@ -88,8 +90,8 @@ As in stage 3a (`docs/how-to-try/stage-3a.md`'s table), and new in 4a:
 What should happen with each (each was run this way, headless):
 
 - `--start-visit base-report --script "none:300,select:1,none:400,select:1,none:400"`: the first reply ("We found the base, but it was abandoned years ago."), the Ilwrath hails, its first reply ("Where the hell did you come from?"); each talk's last lines are heard out on its own screen, the battle after the Ilwrath's. Left unflown, the flagship is destroyed: "Battle 1 against the ilwrath lost: ... destroyed", then "Game over: the flagship was lost."
-- `--start-battle ilwrath --script "none:40,takeoff:60,none:200" --seconds-per-day 5 --quit-after 300`: the flagship warps in, retreats, and is out of the battle by frame 190: "You got away."; its fuel is 5 units, from 10.
-- `--start-battle ilwrath --script "none:40,pause:1,none:100" --seconds-per-day 5 --quit-after 140`: "The host paused the game"; the report's `host_paused` is true.
+- `--start-fleet "" --start-battle ilwrath --script "none:40,takeoff:60,none:200" --seconds-per-day 5 --quit-after 300`: the flagship warps in, retreats, and is out of the battle by frame 190: "You got away."; its fuel is 5 units, from 10.
+- `--start-fleet "" --start-battle ilwrath --script "none:40,pause:1,none:100" --seconds-per-day 5 --quit-after 140`: "The host paused the game"; the report's `host_paused` is true.
 - `tools/test_network.py`: a host with `--start-battle ilwrath --guests-in-battle` and a guest through the lossy relay: the guest is told it joined and is sent its battle every frame.
 
 ## The parts, and what checks them

@@ -27,7 +27,7 @@ namespace Crateris.Game;
 /// <see cref="ScreenRaster"/> and shown in the system screen's place. The
 /// encounter screen is drawn once a meeting (its menu is <see cref="GameMenuView"/>'s); the battle-won screen runs on the client's clock, a key held
 /// hurrying it and Escape ending it, and closes the session's tally at its
-/// end. Anything that can't be drawn is left to the status lines.
+/// end. Anything that can't be drawn is said in the message strip, and in words in the debug text.
 /// </summary>
 public partial class EncounterView : Node2D
 {
@@ -104,6 +104,9 @@ public partial class EncounterView : Node2D
     // The meeting (and well) whose screen couldn't be drawn: not tried again until another.
     private (int Id, int Well)? _failed;
 
+    /// <summary>Whether the meeting's screen couldn't be drawn.</summary>
+    public bool Broken => _failed is not null;
+
     /// <summary>
     /// The player's meeting at its encounter screen: drawn once a meeting
     /// (and again for another). False if it can't be (no content, or a
@@ -133,6 +136,7 @@ public partial class EncounterView : Node2D
             _changed = true;
             _drawnMeeting = meeting;
             _drawnTally = null;
+            _failed = null;
             QueueRedraw();
             return true;
         }

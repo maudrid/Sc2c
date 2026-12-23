@@ -9,6 +9,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using Crateris.Core.Comm;
 using Crateris.Core.Content;
 using Crateris.Core.Data;
 using Crateris.Core.Net;
@@ -155,5 +156,111 @@ public class FlightPanelTests
         me.Advance(PlayerSession.MessageSeconds + 0.1);
         me.WorldHeldForMenu = true;
         Assert.Contains(me.MessageLines(), l => l.StartsWith("The game waits"));
+    }
+
+    [ContentFact]
+    public void TheMessagesTimeStandsWhileNothingShowsThem()
+    {
+        var host = Host();
+        var me = Player("host");
+        me.Status = "Hosting.";
+        me.Observe(host.Step(Hyperspace.ShipInput.None));
+        me.MessagesHidden = true;   // the host screen up
+        me.Advance(100);
+        me.MessagesHidden = false;
+        Assert.Equal(new[] { "Hosting.", "F1: the keys" }, me.MessageLines());
+        me.Advance(PlayerSession.KeyHelpSeconds + 0.1);
+        Assert.Empty(me.MessageLines());
+    }
+
+    [ContentFact]
+    public void TheMessagesNameWhoTheOthersWaitFor()
+    {
+        var host = Host();
+        host.Hello(2, "guest", "Guest", Protocol.Version);
+        host.World.UndockShown("guest");
+        var snapshot = host.Step(Hyperspace.ShipInput.None);
+        const string Choosing = "Host is choosing their next ship.", Replies = "The story's talk: Host replies; the game waits.";
+        foreach (string id in new[] { "guest", "host" })
+        {
+            // The host at the pick screen, a guest in the battle with them.
+            var me = Player(id);
+            me.Observe(snapshot with { Battles = new[] { ShipyardTests.PickBattle(1, new BattlePickSnapshot(0, 5)) } });
+            Assert.Equal(id == "guest", me.MessageLines().Contains(Choosing));
+            me.Observe(snapshot with { Frame = snapshot.Frame + 1, Battles = new[] { ShipyardTests.PickBattle(2, null) } });
+            Assert.DoesNotContain(Choosing, me.MessageLines());
+            // A story talk the host answers.
+            me = Player(id);
+            me.Observe(snapshot with { StoryPause = "host" });
+            me.ShowTalk(new TalkView(VisitStep.Story, "starbas", new[] { "..." }, new[] { "Yes" }, Replier: "host"));
+            Assert.Equal(PlayerScreen.Comm, me.Screen);
+            Assert.Equal(id == "guest", me.MessageLines().Contains(Replies));
+        }
+    }
+
+    [Fact]
+    public void TheLandersFlightKeepsTheHostsTimeAndStandsWithIt()
+    {
+        var clock = new FlightClock();
+        clock.Advance(1);
+        Assert.Equal((null, 0.0), (clock.Phase, clock.Seconds));
+        clock.Follow(LanderPhase.Launching, 100);
+        clock.Advance(0.02);
+        Assert.Equal(0.02, clock.Seconds, 6);
+        // Paused: the snapshots stay at the frame, and so does the flight, a frame on at most.
+        for (int i = 0; i < 100; ++i)
+        {
+            clock.Follow(LanderPhase.Launching, 100);
+            clock.Advance(0.02);
+        }
+        Assert.Equal(1 / 24.0, clock.Seconds, 6);
+        // On again: at the local clock's pace.
+        clock.Follow(LanderPhase.Launching, 104);
+        clock.Advance(0.02);
+        Assert.Equal(1 / 24.0 + 0.02, clock.Seconds, 6);
+        // Far behind (frames of ours lost): caught up.
+        clock.Follow(LanderPhase.Launching, 148);
+        clock.Advance(0.02);
+        Assert.Equal((48 - FlightClock.MostBehind) / 24.0, clock.Seconds, 6);
+        // On the ground, none; the way back starts afresh.
+        clock.Follow(LanderPhase.Ground, 150);
+        Assert.Null(clock.Phase);
+        clock.Follow(LanderPhase.Returning, 200);
+        Assert.Equal((LanderPhase.Returning, 0.0), (clock.Phase, clock.Seconds));
+    }
+
+    [ContentFact]
+    public void ALandersCrewLeaveTheShipsCountAsTheyBoardAndItsFuelIsSaidAsTheSiteIsPicked()
+    {
+        var host = Host();
+        var mine = host.Step(Hyperspace.ShipInput.None).Ships.Single();
+        var canvas = StarbaseScreensTests.Canvas();
+        var panel = new FlightPanel(canvas, new StarbaseScreens(canvas, StarbaseScreensTests.Placeholder, StarbaseScreensTests.TestRace),
+            TestContent.With(GameStrings.Load), ShipyardTests.RaceOf);
+        mine = mine with { Hold = mine.Hold! with { Crew = 38 } };   // twelve gone to the lander
+        foreach (int toBoard in new[] { 12, 11, 0 })
+        {
+            canvas.Drawn.Clear();
+            Assert.True(panel.Frame(mine, 2, 17, 2155, toBoard));
+            Assert.Contains(canvas.Drawn, d => d.Kind == UqmDrawKind.Text && d.Text == (38 + toBoard).ToString());
+        }
+        Assert.Equal("Fuel Use:0.6", TestContent.With(OrbitScreenText.Load).LandingFuelText(56));
+    }
+
+    [ContentFact]
+    public void TheCommandersTalkHasItsOwnTitles()
+    {
+        var strings = TestContent.With(GameStrings.Load);
+        var boxes = new FlightBoxes(i => strings[i]);
+        var canvas = StarbaseScreensTests.Canvas();
+        (string, string) Said(Action draw)
+        {
+            canvas.Drawn.Clear();
+            draw();
+            string In(URect box) => canvas.Drawn.Single(d => d.Kind == UqmDrawKind.Text && d.Clip.Equals(box)).Text;
+            return (In(SisBoxes.MessageRect), In(SisBoxes.TitleRect));
+        }
+        Assert.Equal(("Starbase Commander", "Starbase"), Said(() => boxes.Commander(canvas)));
+        Assert.Equal(("Sol", "Earth"), Said(() => boxes.Place(canvas, SisPlace.System, "Sol", "Earth")));
     }
 }

@@ -62,8 +62,8 @@ namespace Crateris.Game;
 /// battle against a fleet of ported races' ships, by data/ships.json's id: ilwrath, arilou, spathi, supox, druuge, yehat,
 /// zoqfot, thradd, umgah, utwig, mycon, androsyn, mmrnmhrm, chenjesu, slylandr, urquan, blackurq (the Kohr-Ah), human
 /// (the Earthling), chmmr, shofixti, syreen, orz, melnorme, vux or pkunk; up to 14 ships, each warping in when the one
-/// before it dies, and a win pays the first ship's race's bounty for each; Escape retreats; with fleet ships, from
-/// --start-fleet, the host chooses each ship to send in on the pick screen, the flagship the last choice; or lastbat alone:
+/// before it dies, and a win pays the first ship's race's bounty for each; Escape retreats; with fleet ships (the
+/// Earthling cruiser every new game starts with, or --start-fleet's; none with --start-fleet ""), the host chooses each ship to send in on the pick screen, the flagship the last choice; or lastbat alone:
 /// the last battle against the Sa-Matra (endgame item 3), paying nothing, its black gate ending it for the host's flagship
 /// as the bomb's carrier with --start-bomb-ship (won: the victory, as --start-ending's; endgame item 6), solid to any
 /// other ship),

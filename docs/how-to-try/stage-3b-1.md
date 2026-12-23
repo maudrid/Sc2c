@@ -4,7 +4,7 @@ Stage 3b-1 brings alien ships into space. Groups of ships appear in hyperspace r
 
 **The clock's rate in these runs:** the runs below were tried at 5 s a game day, the default until 2026-11-29 (now 45 s), unless the command names another rate. To repeat one as it was tried, give the host's new game `--seconds-per-day 5` where its command names no rate; a run that loads a save keeps the rate the save was made with.
 
-![The encounter screen: "ENCOUNTER IN DEEP SPACE", the battle's planet in the middle and three Spathi ships round it; the choices in the status lines](../screenshots/stage3b1-encounter.png)
+![The encounter screen: "ENCOUNTER IN DEEP SPACE", the battle's planet in the middle and three Spathi ships round it; the choices then in the status lines](../screenshots/stage3b1-encounter.png)
 
 ## Set up
 
@@ -29,7 +29,7 @@ What should happen: every topic passes and none is skipped (2,384 tests in 16 to
 
 ## Keys
 
-Flying, as before: the arrows turn and thrust. At the encounter screen, up and down move between Hail and Attack (and, for the host, Game menu), Enter chooses; the status lines show the cursor ("> Hail <   Attack     Game menu"). Game menu opens the game menu over the screen, which stays up under it (since stage 6a item 3, (`docs/how-to-try/menus.md`); a guest has Hail and Attack only). In a talk, as in stage 3a: Esc skips the alien's lines and then shows the summary, Left and Right go a page back and on (Left once they're over plays the last page again), up and down choose a reply, Enter says it. On the battle-won screen any key held hurries its fades, and Esc pressed afresh ends it.
+Flying, as before: the arrows turn and thrust. At the encounter screen, up and down move between Hail and Attack (and, for the host, Game menu), Enter chooses, in UQM's menu box at the right. Game menu opens the game menu over the screen, which stays up under it (since stage 6a item 3, (`docs/how-to-try/menus.md`); a guest has Hail and Attack only). In a talk, as in stage 3a: Esc skips the alien's lines and then shows the summary, Left and Right go a page back and on (Left once they're over plays the last page again), up and down choose a reply, Enter says it. On the battle-won screen any key held hurries its fades, and Esc pressed afresh ends it.
 
 ## Play it: the drone at Earth
 
@@ -66,7 +66,7 @@ A group of that ship's race (`data/ships.json`'s id, as `--start-battle`'s: `urq
 - **The probes.** In a new game, before the alliance, a Slylandro probe comes in hyperspace, one at a time. Tried headless: `--start-at 5800:6100 --seconds-per-day 1 --quit-after 3000` met "a group of 1 Slylandro ship" within the run.
 - **The spheres.** Inside a race's sphere groups appear roll by roll (a roll every 5 s of real time since 2026-11-30, a day each until then) and give chase. A sphere's centre is its ship's `fleet` home in `data/ships.json` and its radius strength × 11 / 2 universe units (`SPHERE_RADIUS_INCREMENT`, `check_hyperspace_encounter`): the Spathi's is 2549:3600 with a radius of 990; the Ur-Quan's 5750:6000, 2662. Tried headless (a new game at 5 s a day, the default when this was tried; at the 45 s default, the rolls on their own 5 s beat since 2026-11-30, it meets them too): `--seconds-per-day 5 --start-at 2549:3600 --quit-after 3000` met "a group of 4 Spathi ships"; at 5800:6100, inside the Ur-Quan's sphere and the Kohr-Ah's (6000:6250, 2662), a group of four Ur-Quan came of its own after the `--start-encounter` Spathi had gone (the run below). Before the alliance a probe comes too, from day one, and may come first (at 5800:6100 with `--seconds-per-day 1`, and at the Ilwrath's 48:1700, a probe met the host first): talk to it, fight it or flee it, and the sphere's own groups come after. With two players far apart in hyperspace each meets groups as they would alone.
 - **Systems.** In a system inside a sphere, groups orbit the worlds and turn on a player who comes near, as UQM's turn on the flagship. A system's groups are kept for the players who were there.
-- **Worlds.** Orbiting the Ilwrath homeworld (`--start-orbit 220:0`) starts the Ilwrath's talk against their endless fleet: the log shows "host at the encounter screen: an infinite fleet of Ilwrath ships" and the status lines "Encounter: an endless fleet of Ilwrath ships at Planet I, Alpha Tauri". Spathiwa's moon was orbited as any world until the Spathi at home (`spahome.c`) came with stage 3b-2 item 2 (the owner kept it so till then, question 5): `docs/how-to-try/stage-3b-2.md`.
+- **Worlds.** Orbiting the Ilwrath homeworld (`--start-orbit 220:0`) starts the Ilwrath's talk against their endless fleet: the log shows "host at the encounter screen: an infinite fleet of Ilwrath ships" and the debug text (F3) "Encounter: an endless fleet of Ilwrath ships at Planet I, Alpha Tauri". Spathiwa's moon was orbited as any world until the Spathi at home (`spahome.c`) came with stage 3b-2 item 2 (the owner kept it so till then, question 5): `docs/how-to-try/stage-3b-2.md`.
 - **A friend in the same system.** When another player meets a group, its race's ships stand down toward everyone there; when that meeting ends in peace or a battle, everyone is told, as they are of a battle starting and the race turning on them (in words in the status area: notices are told to every player).
 
 ## Save and load
@@ -114,7 +114,7 @@ Each is a row of `docs/differences.md`:
 ## Known limits of stage 3b-1
 
 - **Five races.** Only the Ur-Quan (and drone), Kohr-Ah, Ilwrath, Spathi and Slylandro probes fly and talk; the rest, their homeworlds and the Melnorme's trading are 3b-2's (built: `docs/how-to-try/stage-3b-2.md`).
-- **What isn't drawn.** The encounter screen's menu and message line, and the battle-won screen's status area (its frame, the resource units counting up), are the status lines'; the host's fleet ships aren't drawn in the battle-won screen's pick frame; the groups' radar blips weren't drawn (no hyperspace radar) *[drawn since stage 6b item 8]*; the talk's opening fade (`SetCommIntroMode`) isn't sent (since stage 3c item 2 it is, and a fade-in is drawn: `docs/how-to-try/stage-3c.md`; the crossfades still cut).
+- **What isn't drawn.** The battle-won screen's resource units counting up (in the debug text, F3) *[its status area and the encounter screen's menu are drawn since 2026-12-23]*; the host's fleet ships aren't drawn in the battle-won screen's pick frame; the groups' radar blips weren't drawn (no hyperspace radar) *[drawn since stage 6b item 8]*; the talk's opening fade (`SetCommIntroMode`) isn't sent (since stage 3c item 2 it is, and a fade-in is drawn: `docs/how-to-try/stage-3c.md`; the crossfades still cut).
 - **The game menu** at the host's encounter screen came with stage 6a item 3 (`docs/how-to-try/menus.md`).
 - **Nothing moves the spheres** in 3b-1: the races' growth and missions are 3c's events (they run since its items 1, 3 and 4: `docs/how-to-try/stage-3c.md`).
 - **No sound or music**, as before. *[since stage 6c the game has its sound: `docs/how-to-try/audio.md`]*
