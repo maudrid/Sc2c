@@ -75,7 +75,7 @@ With friends in the melee too, two at one computer count as one of its four play
 
 ## With friends
 
-Each computer needs the program built from the same version of the code (another is refused: "Version mismatch"), and UQM's content, which the game downloads the first time it starts.
+Each computer needs the program built from the same version of the code, and UQM's content, which the game offers to download the first time it starts. (A version whose network messages differ is refused, "Version mismatch"; one that differs otherwise isn't, so check.)
 
 One player opens Super Melee and gives the others the address and port on the first screen. Over the internet the port must be open: the game asks the router, and says if it has to be forwarded by hand. It's **UDP 24642**, unless Setup's Network page or `--port` changes it. If the router can't be opened, Tailscale or ZeroTier works too: join with the host's address there. The others choose **New Game**, then **Join**, type them in and connect: they find out it's a melee and see its setup screen. (`godot --path game -- --join ADDRESS` does the same.) Up to four play, the host with them. A friend can come in at any time; in the middle of a battle they watch it.
 
