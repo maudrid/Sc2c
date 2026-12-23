@@ -293,6 +293,39 @@ public sealed class MeleeSetupDrawingTests : IDisposable
         Assert.True(Draws(Take(view), ShipSeven, Theirs, GuestsIcon));
     }
 
+    /// <summary>The status line under the fleets (DrawMeleeStatusMessage: stage 6d item 8): its place put back and drawn when it's another, in lines as wide as the fleets, and again once something was put back over it.</summary>
+    [Fact]
+    public void TheStatusLineIsDrawnWhenItChanges()
+    {
+        var view = Open(Setup(Two, One));
+        long t = Press(view, 0, "");
+        Take(view);
+        view.Screen.Status = "Waiting for Ann to confirm.";
+        view.Screen.Step(t += Frame);
+        var calls = Take(view);
+        Assert.Contains(calls, c => c.StartsWith("[\"t\",\"micro\",2,", StringComparison.Ordinal) && c.Contains("Waiting", StringComparison.Ordinal));
+        view.Screen.Step(t += Frame);
+        Assert.DoesNotContain(Take(view), c => c.Contains("Waiting", StringComparison.Ordinal));
+        // One wider than the fleets goes on in another line, below; none, and it's gone.
+        view.Screen.Status = string.Join(" ", Enumerable.Repeat("Waiting", 12));
+        view.Screen.Step(t += Frame);
+        Assert.InRange(Take(view).Count(c => c.Contains("Waiting", StringComparison.Ordinal)), 2, 3);
+        view.Screen.Status = "";
+        view.Screen.Step(t += Frame);
+        calls = Take(view);
+        Assert.NotEmpty(calls);
+        Assert.DoesNotContain(calls, c => c.Contains("Waiting", StringComparison.Ordinal));
+        // Drawn afresh with the screen, after a battle.
+        view.Screen.Status = "Again.";
+        view.Screen.Step(t += Frame);
+        view.Screen.Begin();
+        view.Screen.BattleOver();
+        Take(view);
+        view.Screen.Step(t += Frame);
+        view.Screen.Step(t += Frame);
+        Assert.Contains(Take(view), c => c.Contains("Again.", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void SavingIsUpUntilTheNextTurnAndABattlesReturnDrawsAfresh()
     {

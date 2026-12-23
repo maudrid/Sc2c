@@ -240,9 +240,9 @@ logs `Naming the captain` and `The captain renamed "Gee"`, and the host `guest-g
 - **Starmap** in the flight and orbit menus still says it comes later: stage 6b. *[since stage 6b item 7 it opens the star map: `docs/how-to-try/star-map.md`; the map takes UQM's `menu.key` keys, where these menus take Space as Select, a difference waiting on the owner (`docs/handoff.md`)]*
 - **Waiting on the owner:** an empty name kept in the Settings stays empty, as UQM's text entry keeps it (the stage 6 plan's item 8, reading (fb)); whether to ignore empty names instead is the owner's to say. *[the owner kept it as UQM's, 2026-12-19: the plan's item 8 row]*
 
-## Super Melee, so far (stage 6d items 6 and 7)
+## Super Melee, so far (stage 6d items 6 to 8)
 
-Choose **Super Melee** in the main menu: the screen goes black, and the host screen says the port it's open on and that a melee can't be joined yet; Enter closes it. (`--melee` goes there at once, with no menu and no host screen.) UQM's setup screen fades in, drawn as UQM draws it, with its menu sounds: each side's fleet and team name, the ship picker over them, Load's list, Save. **Battle!** fades to the picks, both sides' boxes over black, then the battle: one picture for everyone, the camera keeping both ships in view, the top side's ship in the upper status slot and the bottom's in the lower, no minimap. A ship destroyed, its side picks the next in a box over the battle, the lost ones crossed out. At the end both boxes show what's left; a key, or four seconds between two computers, fades back to the setup screen. The battle's music plays from its first frame, and the winner's ditty plays on over the game over. UQM's content has no music for the setup screen (`music.meleemenu`: a package that has one is heard).
+Choose **Super Melee** in the main menu: the screen goes black, and the host screen says how friends join it, as for a game; Enter closes it. (`--melee` goes there at once, with no menu and no host screen.) UQM's setup screen fades in, drawn as UQM draws it, with its menu sounds: each side's fleet and team name, the ship picker over them, Load's list, Save. **Battle!** fades to the picks, both sides' boxes over black, then the battle: one picture for everyone, the camera keeping both ships in view, the top side's ship in the upper status slot and the bottom's in the lower, no minimap. A ship destroyed, its side picks the next in a box over the battle, the lost ones crossed out. At the end both boxes show what's left; a key, or four seconds between two computers, fades back to the setup screen. The battle's music plays from its first frame, and the winner's ditty plays on over the game over. UQM's content has no music for the setup screen (`music.meleemenu`: a package that has one is heard).
 
 ![The setup screen, picking a ship](../screenshots/stage6d-melee-setup.png)
 
@@ -252,9 +252,21 @@ Choose **Super Melee** in the main menu: the screen goes black, and the host scr
 
 The keys are UQM's: on the setup screen the arrows, Enter and Escape (Escape goes from the menu to the fleets), Delete to empty a slot; in a pick and the battle your flight keys. P or Pause pauses a pick, the battle and the game over, not the setup screen, as in UQM (UQM's "Game paused" box in the middle); F10 asks "Really Quit?", whose Yes gives up a battle, and on the setup screen or at the game over leaves for the main menu. The last setup is kept in the settings file as you leave (the menu says so if it couldn't be written). Two computers left alone start their battle after ten seconds.
 
-The port is open meanwhile, but a friend who joins is told that a melee can't be joined yet (item 8).
+### With friends (item 8)
 
-Headless, `--melee-script` gives the keys, `--melee-setup FILE` the setup (never kept), and the report's `melee` each battle's result. Both also work with a start at the main menu (`--menu-script "key,down,down,select,select"` goes to Super Melee and past its host screen), the script afresh each time Super Melee is opened. `--fixed-fps 24` (Godot's own option) runs it as fast as it goes:
+One player opens Super Melee and gives the others the address and port on the host screen (the port forwarded, as for a game, if the router doesn't do it: UPnP). The others choose **New Game**, **Join a friend's game**, type them and connect: they find out it's a melee, and see its setup screen (`--join ADDRESS` does the same). Up to four play, the host with them; one who joins in the middle of a battle watches it.
+
+- **Taking a side:** everyone comes in watching. Go to a side's control (the top right or bottom right button) and press Enter: the side is yours, "Human Control" to you and "Network Control" to the others; Enter again leaves it. A side the computer had gets your own last team. The host's Enter goes round Human, the three computers and a friend who's watching. Two or more on a side take turns, ship by ship.
+- **The teams:** change, load (from your own team files) or save your own side's; the other side's is its players'. The computer's are the host's.
+- **Battle!:** it starts once everyone on the sides has chosen it. The green line under the fleets says who's still waited for; any change takes the confirmations back.
+- **The battle:** you see the others' cursors in the picks, and everyone sees the same battle. The line under the picture says who has each side and whose turn it is. At the end each player on a side presses a key.
+- **Leaving:** F10. On a side in a battle, its Yes ends the battle for everyone; watching, at the game over or on the setup screen it takes you alone to your main menu. If a friend drops out, the next player on their side flies on, or the computer (Good). The host leaving ends it for all. Only the host can pause.
+
+![The host at the left, a guest at the right: Battle! confirmed by one, the picks, the battle, the game over](../screenshots/stage6d-melee-guests.png)
+
+To try it on one computer, two windows: `godot --path game -- --melee --name Hal`, then `godot --path game -- --join 127.0.0.1 --name Ann --id ann --settings /tmp/ann.json` (its own settings file, so the two don't share one).
+
+Headless, `--melee-script` gives the keys, `--melee-setup FILE` the setup (never kept), and the report's `melee` each battle's result. Both also go with `--join`, for a guest's keys and own setup, and with a start at the main menu (`--menu-script "key,down,down,select,select"` goes to Super Melee and past its host screen), the script afresh each time Super Melee is opened. `--fixed-fps 24` (Godot's own option) runs it as fast as it goes:
 
 ```
 cat > /tmp/melee.json <<'END'

@@ -9,6 +9,7 @@
 using Crateris.Core.Combat;
 using Crateris.Core.Content;
 using Crateris.Core.Melee;
+using Crateris.Core.Net;
 using Crateris.Core.Session;
 using Crateris.Core.World;
 using Crateris.Presentation;
@@ -47,10 +48,11 @@ public sealed class MeleeScreenTests
         private readonly Dictionary<string, UqmFont> _fonts;
         private readonly ContentPackage _content;
         public readonly GameStrings Strings;
-        public readonly MeleeHost Melee;
+        public readonly MeleeSession Session;
+        public MeleeHost Melee => (MeleeHost)Session;
         public readonly MeleeScreen Screen;
 
-        public Shown(ContentPackage p, MeleeSetup? setup = null)
+        public Shown(ContentPackage p, MeleeSetup? setup = null, bool guest = false)
         {
             _content = p;
             var animations = new AnimationSheets(p);
@@ -58,9 +60,10 @@ public sealed class MeleeScreenTests
             _maps.Set(BinaryTable.Load(p, "colortable.main")[0]);
             Strings = GameStrings.Load(p);
             _fonts = new[] { "starcon", "tiny", "micro" }.ToDictionary(f => f, f => UqmFont.Load(p, "font." + f));
-            Melee = new MeleeHost(new MeleeSetupScreen(setup ?? Sides, PrebuiltTeams.All(Strings), null, null, null, 0), BattleReplay.Kit.Value, () => 77);
-            Screen = new MeleeScreen(Melee, Canvas, Raster(), MeleeSetupScreenTests.Ships, Strings, f => _fonts[f], RaceString);
-            Melee.Advance(0);
+            var screen = new MeleeSetupScreen(setup ?? Sides, PrebuiltTeams.All(Strings), null, null, null, 0);
+            Session = guest ? new MeleeGuest(screen, MeleeSetupScreenTests.Ships, own: false) : new MeleeHost(screen, BattleReplay.Kit.Value, () => 77);
+            Screen = new MeleeScreen(Session, Canvas, Raster(), MeleeSetupScreenTests.Ships, Strings, f => _fonts[f], RaceString);
+            Session.Advance(0);
         }
 
         public string RaceString(ShipDescription d, int i) => StringTable.Load(_content, d.RaceStrings!)[i];
@@ -325,6 +328,64 @@ public sealed class MeleeScreenTests
             Assert.True(Differ(playing, it.Now, MeleePickDrawing.BoxOf(side)) > 5000);
         Assert.Equal(0, Differ(playing, it.Now, slot));
         Assert.Null(it.Screen.ElementPlace(0));
+    });
+
+    /// <summary>A guest who watches sees what the host does, to the pixel: the picks with the cursors, every frame of the battle, the next pick, the game over (stage 6d item 8).</summary>
+    [ContentFact]
+    public void AGuestSeesTheHostsPictures() => TestContent.With(p =>
+    {
+        var (host, guest) = (new Shown(p), new Shown(p, guest: true));
+        var melee = (MeleeGuest)guest.Session;
+        Assert.Equal(JoinResult.Joined, host.Melee.Hello(5, Protocol.EncodeHandshake(new Protocol.Hello("ann", "Ann", false)))!.Result);
+        void Step(MeleeScript? script = null)
+        {
+            script?.Next(host.Melee);
+            host.Melee.Advance(MeleeSession.FrameTicks);
+            foreach (var (_, state) in host.Melee.StateUpdates())
+                melee.ReceiveState(state);
+            foreach (var (_, frame) in host.Melee.FrameUpdates())
+                melee.ReceiveFrame(frame);
+            melee.Advance(MeleeSession.FrameTicks);
+            host.Melee.GuestKeys(5, melee.Keys());
+        }
+        void Play(string keys, Action? each = null)
+        {
+            var script = MeleeScript.Parse(keys);
+            for (int n = 0; !script.Done; ++n)
+            {
+                Assert.True(n < 4000, $"not there: {host.Melee.Phase}, {melee.Phase}");
+                Step(script);
+                each?.Invoke();
+            }
+        }
+        Play("none:20");
+        // The setup screen: the same but for the controls (the host's side is the network's to her) and the lit entry.
+        Assert.Equal(0, Differ(host.Now, guest.Now, new URect(0, 0, 245, ScreenRaster.Height)));
+        Play("select,until:pick,left,left,thrust,none:20");
+        // The picks: the other's cursor flashes slowly, so all but its slot.
+        Assert.Equal((1, 5, false), melee.Pick!.CursorOf(Bottom));
+        Assert.InRange(Differ(host.Now, guest.Now, Whole), 0, 700);
+        Play("thrust,right,right,right,fire,until:battle,none:4");
+        int frames = 0;
+        Play("thrust:20,fire:20,none:20", () =>
+        {
+            Assert.Equal(host.Melee.BattleSoFar.Frames, melee.BattleSoFar.Frames);
+            Assert.Equal(0, Differ(host.Now, guest.Now, Whole));
+            ++frames;
+        });
+        Assert.InRange(frames, 60, 70);
+        foreach (int side in new[] { Top, Bottom, Bottom })
+        {
+            host.Kill(side);
+            for (int n = 0; host.Melee.Fighting; ++n)
+            {
+                Assert.True(n < 400, "still fighting");
+                Step();
+            }
+            Play(host.Melee.Pick!.CursorOf(Bottom) is null ? "none:40" : "none:4,fire,none:40");
+        }
+        Assert.Equal((MeleePickState.Over, MeleePickState.Over), (host.Melee.Pick!.State, melee.Pick.State));
+        Assert.Equal(0, Differ(host.Now, guest.Now, Whole));
     });
 
     /// <summary>Everyone's camera is UQM's, both ships in view as its own is, all through the battles UQM's own code fought.</summary>

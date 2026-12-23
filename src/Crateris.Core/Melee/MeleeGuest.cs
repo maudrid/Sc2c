@@ -210,10 +210,7 @@ public sealed class MeleeGuest : MeleeSession
         if (frame.Number <= _frameNumber || Phase == MeleePhase.Closed)
             return;
         _frameNumber = frame.Number;
-        // (One without the battle, which this guest has said it has.)
-        if (frame.Shown is null && _incoming is { Shown: { } shown } last && last.Battle == frame.Battle && last.Frames == frame.Frames)
-            frame = frame with { Shown = shown };
-        _incoming = frame;
+        _incoming = frame;   // (one without the battle's picture is of a frame this guest has shown, and said so)
         if (Phase == MeleePhase.Battle && frame.Battle == _battleNumber && frame.Frames > _frames)
             Due = Math.Min(Due, Now);   // shown now, not at the next turn's own time
     }

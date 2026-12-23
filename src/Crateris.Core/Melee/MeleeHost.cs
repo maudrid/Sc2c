@@ -173,7 +173,6 @@ public sealed partial class MeleeHost : MeleeSession, IHosted
                 Due = Math.Max(pick.Due, Now);
                 break;
             case MeleePickState.Battle when battle.Picking.Count == 0 && !battle.Over:
-                TakeTurns();   // a side that has picked: asked again in this very frame, it's another turn
                 battle.Step(KeysOf);
                 ++_frames;
                 Shown = _view!.Snapshot();

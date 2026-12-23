@@ -363,6 +363,26 @@ public sealed class MeleeGuestTests
         Assert.Equal(t.Host.Setup.Setup.Bottom.Team, ann.Melee.Setup.Setup.Bottom.Team);
     }
 
+    /// <summary>What a guest has changed since the state they're sent stays over it; what the host has dealt with doesn't, so a teammate's later change shows.</summary>
+    [Fact]
+    public void AGuestsChangesStayUntilTheHostHasDealtWithThem()
+    {
+        var t = new Table { Delay = 6 };
+        var (ann, bob) = (t.Join("Ann"), t.Join("Bob"));
+        t.Play(null, TakeTop + ",until:playing", TakeTop + ",until:playing");
+        t.Settle();
+        t.Play(null, "cancel,delete,none:4,delete");   // the second on its way as the first's answer comes
+        for (int i = 0; i < 30; ++i)
+        {
+            Assert.Equal((MeleeShip.None, MeleeShip.None), (ann.Melee.Setup.Setup.Top.Team[0], ann.Melee.Setup.Setup.Top.Team[1]));
+            t.Step();
+        }
+        t.Play(null, null, "cancel,select,menuright,select");
+        t.Settle();
+        Assert.NotEqual(MeleeShip.None, t.Host.Setup.Setup.Top.Team[0]);
+        Assert.Equal(t.Host.Setup.Setup.Top.Team, ann.Melee.Setup.Setup.Top.Team);
+    }
+
     [Fact]
     public void AGuestLoadsATeamFromTheirOwnList()
     {
@@ -551,12 +571,21 @@ public sealed class MeleeGuestTests
             kinds.AddRange(cues.Select(c => c.Kind));
         }
         Assert.Contains(SoundCueKind.Sound, kinds);
-        // A frame lost: its sounds come with the next.
-        ann.Lost = _ => true;
-        t.Run(3);
+        // Three frames of four lost: their sounds come with the fourth.
+        ann.Lost = frame => frame % 4 != 0;
+        t.Until(() => t.Now % 4 == 0);
+        t.Host.Heard.Take();
+        ann.Melee.Heard.Take();
+        var (his, hers) = (new List<SoundCue>(), new List<SoundCue>());
+        for (int i = 0; i < 25; ++i)
+        {
+            t.Run(4);
+            his.AddRange(t.Host.Heard.Take());
+            hers.AddRange(ann.Melee.Heard.Take());
+        }
+        Assert.InRange(his.Count, 3, 1000);
+        Assert.Equal(his, hers);
         ann.Lost = null;
-        t.Run(1);
-        Assert.Equal(t.Host.Heard.Take(), ann.Melee.Heard.Take());
         Assert.Equal(t.Host.MusicScene, ann.Melee.MusicScene);
     }
 
@@ -585,6 +614,34 @@ public sealed class MeleeGuestTests
         Assert.NotEqual(StatusFlags.None, Current(t, Top) & StatusFlags.Thrust);
         t.Run(12);
         Assert.Equal(StatusFlags.None, Current(t, Top) & StatusFlags.Thrust);
+    }
+
+    /// <summary>A pick made isn't offered again while it's on its way, nor the host's frames sent whole to one who has them.</summary>
+    [Fact]
+    public void APickOnItsWayIsNotAskedForAgain()
+    {
+        var (t, ann) = InPick(delay: 6);
+        t.Settle();
+        Assert.InRange(t.Host.FrameUpdates().Single().Frame.Length, 1, 40);
+        t.Play("fire", "none:20,right,fire");
+        bool picked = false;
+        for (int i = 0; ann.Melee.BattleSoFar.Frames == 0; ++i)
+        {
+            Assert.True(i < 100, "no battle");
+            picked |= ann.Melee.Pick!.State == MeleePickState.Battle;
+            Assert.Equal(picked ? MeleePickState.Battle : MeleePickState.Pick, ann.Melee.Pick.State);
+            t.Step();
+        }
+        Assert.True(picked);
+        // The next pick, the battle standing on its last frame: what she has isn't sent her again.
+        t.Kill(Top);
+        t.Until(() => ann.Melee.Pick!.State == MeleePickState.Pick);
+        t.Run(20);
+        Assert.InRange(t.Host.FrameUpdates().Single().Frame.Length, 1, 40);
+        ann.Lost = _ => true;
+        var bob = t.Join("Bob");
+        t.Run(1);
+        Assert.InRange(t.Host.FrameUpdates().Single(f => f.Peer == bob.Peer).Frame.Length, 100, 1200);
     }
 
     private static StatusFlags Current(Table t, int side) => t.Host.Battle!.Sides[side].Flying!.Ship.CurStatusFlags;
@@ -1047,7 +1104,8 @@ public sealed class MeleeGuestTests
         Ask(bob, new MeleeRequest.Edit(new MeleeEdit.Team(MeleePlace.Top, MeleeTeam.Empty)));
         Ask(bob, new MeleeRequest.Edit(new MeleeEdit.Name(MeleePlace.Bottom, "Bob's")));
         Assert.Equal(setup, t.Host.Setup.Setup);
-        Ask(bob, new MeleeRequest.Confirm(100));
+        for (int revision = 0; revision < 10; ++revision)
+            Ask(bob, new MeleeRequest.Confirm(revision));   // on no side
         Ask(ann, new MeleeRequest.Confirm(100));   // of a setup that isn't yet
         Ask(bob, new MeleeRequest.Sit(MeleePlace.Bottom));
         Ask(bob, new MeleeRequest.Stand());
@@ -1133,7 +1191,7 @@ public sealed class MeleeGuestTests
         Send(ann, 1, t.Host.BattleSoFar.Frames, thrust, BattleInput.None);          // the host's side
         Send(bob, 1, t.Host.BattleSoFar.Frames, thrust, thrust);                    // on none
         Send(ann, 2, t.Host.BattleSoFar.Frames, thrust, thrust);                    // no such battle
-        Send(ann, 1, t.Host.BattleSoFar.Frames + 1000, thrust, thrust);             // no such frame
+        Send(ann, 1, t.Host.BattleSoFar.Frames + 3, thrust, thrust);                // no such frame yet
         Send(ann, 1, t.Host.BattleSoFar.Frames, thrust, thrust, n: 5);              // an old message
         t.Host.GuestKeys(ann.Peer, new byte[] { 1, 2, 3 });
         t.Host.GuestKeys(ann.Peer, new byte[500]);
@@ -1142,10 +1200,36 @@ public sealed class MeleeGuestTests
             t.Step();
             Assert.Equal(StatusFlags.None, (Current(t, Top) | Current(t, Bottom)) & StatusFlags.Thrust);
         }
-        // Hers, however old the frame she had.
+        // Hers, from the frame the input delay after the one she had.
+        Send(ann, 1, t.Host.BattleSoFar.Frames, BattleInput.None, thrust);
+        t.Run(MeleeSession.InputDelayFrames);
+        Assert.Equal(StatusFlags.None, Current(t, Top) & StatusFlags.Thrust);
+        t.Run(1);
+        Assert.NotEqual(StatusFlags.None, Current(t, Top) & StatusFlags.Thrust);
+        t.Run(20);
+        Assert.Equal(StatusFlags.None, Current(t, Top) & StatusFlags.Thrust);
+        // However old that was.
         Send(ann, 1, 0, BattleInput.None, thrust);
         t.Run(3);
         Assert.NotEqual(StatusFlags.None, Current(t, Top) & StatusFlags.Thrust);
+    }
+
+    [Fact]
+    public void OnlyWhoeverPicksMovesASidesCursor()
+    {
+        var (t, ann) = InPick();
+        var bob = t.Join("Bob");
+        t.Settle();
+        foreach (var g in t.Guests)
+            g.Lost = _ => true;
+        void Move(Friend who, int number, int column) => t.Host.GuestKeys(who.Peer, MeleeCodec.Encode(
+            new MeleeKeys(number, 1, 0, new MeleeSideKeys(BattleInput.None, (0, column)), new MeleeSideKeys(BattleInput.None, (0, column)))));
+        Move(bob, 100000, 3);
+        t.Run(2);
+        Assert.Equal(((0, 7, false), (0, 7, false)), (t.Host.Pick!.CursorOf(Bottom)!.Value, t.Host.Pick.CursorOf(Top)!.Value));
+        Move(ann, 100000, 4);
+        t.Run(2);
+        Assert.Equal(((0, 7, false), (0, 4, false)), (t.Host.Pick.CursorOf(Bottom)!.Value, t.Host.Pick.CursorOf(Top)!.Value));
     }
 
     [Fact]
@@ -1159,6 +1243,14 @@ public sealed class MeleeGuestTests
         ann.Melee.ReceiveFrame(old);
         ann.Melee.Advance(0);
         Assert.Equal(frames, ann.Melee.BattleSoFar.Frames);
+        // (From before the pause too.)
+        t.Play("pause,none:3");
+        Assert.True(ann.Melee.Paused);
+        ann.Melee.ReceiveFrame(old);
+        ann.Melee.Advance(0);
+        Assert.True(ann.Melee.Paused);
+        t.Play("pause,none:10");
+        frames = ann.Melee.BattleSoFar.Frames;
         Assert.Throws<InvalidDataException>(() => ann.Melee.ReceiveFrame(old[..^3]));
         Assert.Throws<InvalidDataException>(() => ann.Melee.ReceiveState(new byte[] { 1, 2, 3 }));
         t.Run(5);
