@@ -314,7 +314,11 @@ public static class Protocol
     /// (MeleeFrame, unreliable), and send what they ask for (MeleeRequest,
     /// reliable) and their keys (MeleeKeys, unreliable), all in
     /// <see cref="MeleeCodec"/>'s bytes. A story game's messages are as they were.
-    public const int Version = 57;
+    /// 58: two players at one keyboard in a melee (stage 6d item 9): a
+    /// guest may have both sides, each taken and left by itself
+    /// (MeleeRequest.Sit with the second player's name, and Stand with its
+    /// side), and each player's second one's name is with theirs (MeleePlayer.Second).
+    public const int Version = 58;
     public const int DefaultPort = 24642;
 
     /// <summary>

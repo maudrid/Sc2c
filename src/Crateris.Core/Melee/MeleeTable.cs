@@ -8,15 +8,27 @@
 
 namespace Crateris.Core.Melee;
 
-/// <summary>Someone in a hosted melee: a number of their own in it (the host's is <see cref="MeleeTable.Host"/>), and their name.</summary>
-public sealed record MeleePlayer(int Number, string Name)
+/// <summary>Someone in a hosted melee, at a computer of their own: a number of their own in it (the host's is <see cref="MeleeTable.Host"/>), and their name.</summary>
+/// <param name="Second">
+/// The name of a second player at their keyboard (stage 6d item 9), null for <see cref="SecondPlayer"/>: whoever has the
+/// top side when both sides are this computer's (<see cref="MeleeTable.NameOn"/>). They have no number of their own.
+/// </param>
+public sealed record MeleePlayer(int Number, string Name, string? Second = null)
 {
+    /// <summary>What a second player without a name is called.</summary>
+    public const string SecondPlayer = "Player 2";
+
     /// <summary>The most of a name the screen's lines show.</summary>
     public const int MostShown = 20;
 
     /// <summary>The name as the screen's lines say it: cut if it's long.</summary>
-    public string Shown => Name.Length <= MostShown ? Name
-        : string.Concat(Name.EnumerateRunes().Take(MostShown - 3).Select(r => r.ToString())) + "...";
+    public string Shown => Cut(Name);
+
+    /// <summary>The second player's.</summary>
+    public string SecondShown => Cut(Second ?? SecondPlayer);
+
+    private static string Cut(string name) => name.Length <= MostShown ? name
+        : string.Concat(name.EnumerateRunes().Take(MostShown - 3).Select(r => r.ToString())) + "...";
 }
 
 /// <summary>Who has a side: its players in the order they took it, or with none the computer, at a rating.</summary>
@@ -58,6 +70,14 @@ public sealed record MeleeTable(IReadOnlyList<MeleePlayer> Players, MeleeSeats T
     /// <summary>A player's name as the screen's lines say it.</summary>
     public string NameOf(int number) => Player(number)?.Shown ?? "Someone";
 
+    /// <summary>
+    /// The name of whoever has a side at a player's computer: the player, but
+    /// for the top side with the bottom theirs too, which is the second player's at
+    /// their keyboard (rule 22; UQM's players: the first at the bottom, the second at the top).
+    /// </summary>
+    public string NameOn(MeleePlace place, int number) =>
+        place == MeleePlace.Top && Top.Has(number) && Bottom.Has(number) && Player(number) is { } p ? p.SecondShown : NameOf(number);
+
     /// <summary>Whether a player is on either side; one who isn't watches.</summary>
     public bool Plays(int number) => Top.Has(number) || Bottom.Has(number);
 
@@ -71,11 +91,16 @@ public sealed record MeleeTable(IReadOnlyList<MeleePlayer> Players, MeleeSeats T
     public int? Watcher => Players.Where(p => p.Number != Host && !Plays(p.Number)).Select(p => (int?)p.Number).FirstOrDefault();
 
     /// <summary>Names in a line: "Ann", "Ann and Bob", "Ann, Bob and Cid".</summary>
-    public string NamesOf(IReadOnlyList<int> numbers) => numbers.Count switch
+    public string NamesOf(IReadOnlyList<int> numbers) => Words(numbers.Select(NameOf).ToArray());
+
+    /// <summary>A side's players in a line (<see cref="NameOn"/>).</summary>
+    public string NamesOn(MeleePlace place) => Words(this[place].Players.Select(p => NameOn(place, p)).ToArray());
+
+    private static string Words(string[] names) => names.Length switch
     {
         0 => "nobody",
-        1 => NameOf(numbers[0]),
-        _ => $"{string.Join(", ", numbers.Take(numbers.Count - 1).Select(NameOf))} and {NameOf(numbers[^1])}",
+        1 => names[0],
+        _ => $"{string.Join(", ", names[..^1])} and {names[^1]}",
     };
 
     /// <summary>The computer at a rating, in words.</summary>

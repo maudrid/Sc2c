@@ -516,7 +516,7 @@ public partial class Main
         _host = null;
         _melee = null;
         _meleeAudio = null;
-        _meleeScript = null;
+        _meleeScript = _meleeScript2 = null;
         _meleeKeys.Clear();
         _player = null;   // (nothing of the old game acts from here: every handler asks for the game running)
         if (Multiplayer.MultiplayerPeer is ENetMultiplayerPeer enet)

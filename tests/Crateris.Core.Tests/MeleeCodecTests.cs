@@ -21,7 +21,7 @@ public sealed class MeleeCodecTests
     private static readonly MeleeTeam Odd = MeleeTeam.Of("Ödd", MeleeShip.Chmmr, MeleeShip.None, MeleeShip.ZoqFotPik);
 
     private static MeleeState State() => new(3, MeleePhase.Battle, 7, MeleePickOutcome.GivenUp, 900, 1, 41,
-        new MeleeTable(new[] { new MeleePlayer(0, "Hal"), new MeleePlayer(1, "Ann"), new MeleePlayer(3, "Bob Ø") },
+        new MeleeTable(new[] { new MeleePlayer(0, "Hal"), new MeleePlayer(1, "Ann", "Eve Ø"), new MeleePlayer(3, "Bob Ø") },
             new MeleeSeats(MeleeControl.Awesome, new[] { 3, 1 }), new MeleeSeats(MeleeControl.Good, Array.Empty<int>()), new[] { 1 }),
         Odd, MeleeTeam.Empty, new[] { MeleeTeam.Of("B", MeleeShip.Orz), MeleeTeam.Of("T", MeleeShip.Vux) },
         new[] { new MeleeNotice(4, "Ann has joined."), new MeleeNotice(6, "") });
@@ -52,7 +52,7 @@ public sealed class MeleeCodecTests
         new MeleeRequest.Edit(new MeleeEdit.Name(MeleePlace.Top, "Ünder")),
         new MeleeRequest.Edit(new MeleeEdit.Name(MeleePlace.Bottom, "")),
         new MeleeRequest.Edit(new MeleeEdit.Team(MeleePlace.Bottom, Odd)),
-        new MeleeRequest.Sit(MeleePlace.Top), new MeleeRequest.Sit(MeleePlace.Bottom), new MeleeRequest.Stand(),
+        new MeleeRequest.Sit(MeleePlace.Top), new MeleeRequest.Sit(MeleePlace.Bottom, "Eve Ø"), new MeleeRequest.Stand(MeleePlace.Bottom),
         new MeleeRequest.Confirm(int.MaxValue), new MeleeRequest.Unconfirm(),
         new MeleeRequest.Pick(3, 1, 9, 13), new MeleeRequest.Pick(3, 0, 9, 0), new MeleeRequest.Pick(3, 0, 9, null),
         new MeleeRequest.GiveUp(300), new MeleeRequest.Seen(300),

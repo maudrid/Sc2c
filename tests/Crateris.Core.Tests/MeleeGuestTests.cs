@@ -256,7 +256,7 @@ public sealed class MeleeGuestTests
         t.Settle();
         Assert.Equal(new[] { 0, 2 }, bob.Melee.Table.Bottom.Players);
         Assert.Equal(MeleeControl.Human, t.Host.Setup.Setup.Bottom.Control);
-        t.Play(null, null, TakeTop);
+        t.Play(null, null, TakeTop + "," + TakeBottom);   // (the one he had, left)
         t.Settle();
         Assert.Equal(new[] { 0 }, ann.Melee.Table.Bottom.Players);
         Assert.Equal(new[] { 1, 2 }, ann.Melee.Table.Top.Players);
@@ -314,7 +314,7 @@ public sealed class MeleeGuestTests
         t.Settle();
         var changed = t.Host.Setup.Setup.Top.Team;
         Assert.NotEqual(mine, changed);
-        t.Play(null, TakeBottom);
+        t.Play(null, TakeBottom + "," + TakeTop);
         t.Settle();
         Assert.Equal(Opened.Bottom.Team, t.Host.Setup.Setup.Bottom.Team);
         Assert.True(ann.Melee.SetupChanged);
@@ -1225,7 +1225,7 @@ public sealed class MeleeGuestTests
         // A side asked for now is refused; to the setup screen, where it's hers to take.
         t.Host.GuestRequest(ann.Peer, MeleeCodec.Encode(new MeleeRequest.Sit(MeleePlace.Top)));
         Assert.Equal(t.Host.Phase == MeleePhase.Setup, t.Host.Table.Plays(1));
-        t.Host.GuestRequest(ann.Peer, MeleeCodec.Encode(new MeleeRequest.Stand()));
+        t.Host.GuestRequest(ann.Peer, MeleeCodec.Encode(new MeleeRequest.Stand(MeleePlace.Top)));
         if (when == "the pause")
             t.Play("pause,none:2");
         if (when == "the game over")
@@ -1422,7 +1422,7 @@ public sealed class MeleeGuestTests
         Assert.Empty(t.Host.Table.Confirmed);
         Ask(ann, new MeleeRequest.Confirm(100));   // of a setup that isn't yet
         Ask(bob, new MeleeRequest.Sit(MeleePlace.Bottom));
-        Ask(bob, new MeleeRequest.Stand());
+        Ask(bob, new MeleeRequest.Stand(MeleePlace.Bottom));
         Ask(ann, new MeleeRequest.Confirm(2));     // nor any more, Bob having changed it
         Assert.Empty(t.Host.Table.Confirmed);
         // Nothing of a battle that isn't on.
@@ -1443,7 +1443,7 @@ public sealed class MeleeGuestTests
         t.Play("until:ready,select,until:pick", "select,until:pick");
         // In the battle: the setup stands, and a pick is for whoever's turn it is, for a ship that's there, once.
         Ask(ann, new MeleeRequest.Edit(new MeleeEdit.Ship(MeleePlace.Top, 0, MeleeShip.Chmmr)));
-        Ask(ann, new MeleeRequest.Stand());
+        Ask(ann, new MeleeRequest.Stand(MeleePlace.Top));
         Assert.Equal(Opened.Top.Team, t.Host.Setup.Setup.Top.Team);
         Ask(ann, new MeleeRequest.Pick(1, Bottom, 1, null));
         Ask(bob, new MeleeRequest.Pick(1, Top, 1, null));
@@ -1486,7 +1486,7 @@ public sealed class MeleeGuestTests
         t.Host.GuestRequest(ann.Peer, MeleeCodec.Encode(new MeleeRequest.Edit(new MeleeEdit.Name(MeleePlace.Top, "Again"))));
         Assert.Equal("Again", t.Host.Setup.Setup.Top.Team.Name);
         // Whoever isn't in the melee isn't heard at all.
-        t.Host.GuestRequest(999, MeleeCodec.Encode(new MeleeRequest.Stand()));
+        t.Host.GuestRequest(999, MeleeCodec.Encode(new MeleeRequest.Stand(MeleePlace.Top)));
         t.Host.GuestKeys(999, ann.Melee.Keys());
     }
 

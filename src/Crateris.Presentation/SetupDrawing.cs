@@ -68,8 +68,8 @@ public static class SetupDrawing
     public const char BarMark = '|';
 
     /// <summary>
-    /// What a line of the Sound page does and when it's heard, and what the
-    /// Controls page's Down is for (UQM's tooltips, Widget_DrawToolTips; the
+    /// What a line of the Sound page does and when it's heard, what the
+    /// Controls page's Down is for, and the second player (stage 6d item 9) (UQM's tooltips, Widget_DrawToolTips; the
     /// port's words), or null for a line that says enough by itself.
     /// </summary>
     public static string? About(SetupLine line) => line switch
@@ -80,6 +80,8 @@ public static class SetupDrawing
         SetupLine.PositionalSound => "Battle sounds to the left or right, louder near and quieter far, as they are on your screen.\nHeard once Setup is left.",
         SetupLine.Music3do => "The 3DO version's music in place of the original where it has a track. Needs its add-on (F1).\nTakes effect from the game's next start.",
         SetupLine.Speech => "The aliens' lines spoken, as in the 3DO version. Needs the voiceovers' add-on (F1).\nTakes effect from the game's next start.",
+        SetupLine.SecondPlayer => "The name and keys of a second player at this keyboard, in Super Melee.\nWith both sides played here, the top one is theirs.",
+        SetupLine.SecondName => "What friends in the same melee see the second player as.",
         SetupLine.Down => "Moves down as you pick a ship in Super Melee, where Thrust moves up.\nA ship in flight has no use for it.",
         _ => null,
     };
@@ -123,7 +125,7 @@ public static class SetupDrawing
             {
                 if (slot > 0)
                     pieces.Add(new SetupPiece("  ", SetupInk.Option));
-                string key = s.Settings.Keys.At(control, slot) ?? "-";
+                string key = s.Keys.At(control, slot) ?? "-";
                 bool marked = focused && slot == s.Slot;
                 pieces.Add(new SetupPiece(marked ? $"{HighlightOpen}{key}{HighlightClose}" : key, marked ? SetupInk.Highlight : SetupInk.Value));
             }

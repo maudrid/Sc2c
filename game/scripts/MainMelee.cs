@@ -38,11 +38,11 @@ public partial class Main
     private MeleeSession? _melee;
     private MeleeView _meleeView = null!;
     private MeleeAudio? _meleeAudio;
-    private MeleeScript? _meleeScript;
+    private MeleeScript? _meleeScript, _meleeScript2;
     private bool _meleeSetupGiven;   // --melee-setup's: a testing setup, never kept
 
     // The keys down in a melee, each with what it was bound to as it went down.
-    private readonly Dictionary<Key, (MenuKeys Menu, BattleInput Ship)> _meleeKeys = new();
+    private readonly Dictionary<Key, (MenuKeys Menu, BattleInput First, BattleInput Second)> _meleeKeys = new();
 
     /// <summary>Whatever this program hosts, for the connections that come to it: a story game or a melee; null for neither.</summary>
     private IHosted? Hosting => (IHosted?)_host ?? _melee as MeleeHost;
@@ -62,7 +62,7 @@ public partial class Main
         if (NewMeleeScreen() is not { } screen)
             return;
         ++_gamesStarted;
-        var host = new MeleeHost(screen, _battleKit!) { Version = _handshakeVersion, HostId = _ownPlayerId, HostName = _name, MaxPlayers = GameSettings.DefaultMaxPlayers };
+        var host = new MeleeHost(screen, _battleKit!) { Version = _handshakeVersion, HostId = _ownPlayerId, HostName = _name, SecondName = _settings.SecondName, MaxPlayers = GameSettings.DefaultMaxPlayers };
         OpenMelee(host);
         int port = HostPort;
         var err = OpenServer(port, host.MaxPlayers);
@@ -120,6 +120,7 @@ public partial class Main
             ElementPlace = id => _meleeView.Screen?.ElementPlace(id),
         };
         _meleeScript = _options.MeleeScript?.Afresh();
+        _meleeScript2 = _options.MeleeScript2?.Afresh();
     }
 
     /// <summary>
@@ -136,12 +137,12 @@ public partial class Main
         ResetViews();
         _player = null;   // the story's session, made to join with
         _playerId = welcome.PlayerId;
-        var guest = new MeleeGuest(screen, _ships!, own);
+        var guest = new MeleeGuest(screen, _ships!, own) { SecondName = _settings.SecondName };
         OpenMelee(guest);
         guest.Welcomed(welcome.Message);
     }
 
-    // ------------------------------------------------------------ the messages (protocol 57)
+    // ------------------------------------------------------------ the messages (protocols 57 and 58)
 
     /// <summary>What a melee's guest asks of the host (<see cref="MeleeRequest"/>).</summary>
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -230,6 +231,7 @@ public partial class Main
             return;
         }
         _meleeScript?.Next(melee);
+        _meleeScript2?.Next(melee);
         melee.Advance(MeleeSession.FrameTicks);
         _meleeView.Follow();
         SendMelee(melee);
@@ -255,12 +257,12 @@ public partial class Main
 
     /// <summary>
     /// A key going down in a melee: UQM's menu keys by its menu.key, the
-    /// player's flight keys, F10 and the pause, and the text it types. A
+    /// player's flight keys and a second player's (one key can be both's), F10 and the pause, and the text it types. A
     /// scripted melee has none.
     /// </summary>
     private void MeleeKey(MeleeSession melee, InputEventKey k)
     {
-        if (_meleeScript is not null)
+        if (_meleeScript is not null || _meleeScript2 is not null)
             return;
         if (!k.Echo)
         {
@@ -273,14 +275,12 @@ public partial class Main
                 melee.TogglePause();
             else if (!_meleeKeys.ContainsKey(k.PhysicalKeycode))
             {
-                var ship = BattleInput.None;
-                for (int i = 0; i < FlightKeys.Controls.Count; ++i)
-                    if (Array.IndexOf(_controlKeys[i], k.Keycode) >= 0)
-                        ship |= FlightKeys.BattleKeyOf(FlightKeys.Controls[i]);
-                var bound = (Menu: MenuKeyBindings.Of(UqmKeyName(k) ?? ""), Ship: ship);
+                BattleInput Ship(FlightKeys keys) => keys.BattleKeysOf(name => OS.FindKeycodeFromString(name) == k.Keycode);
+                var bound = (Menu: MenuKeyBindings.Of(UqmKeyName(k) ?? ""), First: Ship(_settings.Keys), Second: Ship(_settings.SecondKeys));
                 _meleeKeys[k.PhysicalKeycode] = bound;
                 melee.Input.KeyDown(bound.Menu);
-                melee.Input.BattleKeyDown(0, bound.Ship);
+                melee.Input.BattleKeyDown(0, bound.First);
+                melee.Input.BattleKeyDown(1, bound.Second);
             }
         }
         if (k.Unicode >= 32 && k.Unicode != 127)
@@ -292,7 +292,8 @@ public partial class Main
         if (!_meleeKeys.Remove(physical, out var bound) || _melee is not { } melee)
             return;
         melee.Input.KeyUp(bound.Menu);
-        melee.Input.BattleKeyUp(0, bound.Ship);
+        melee.Input.BattleKeyUp(0, bound.First);
+        melee.Input.BattleKeyUp(1, bound.Second);
     }
 
     // The window's focus gone: the keys held come up elsewhere.
@@ -313,7 +314,7 @@ public partial class Main
         hosting = m is MeleeHost,
         you = m.You,
         players = m.Table.Players.Select(p => p.Name).ToList(),
-        sides = new { top = m.Table.Top.Players.Select(m.Table.NameOf).ToList(), bottom = m.Table.Bottom.Players.Select(m.Table.NameOf).ToList() },
+        sides = new { top = m.Table.Top.Players.Select(p => m.Table.NameOn(MeleePlace.Top, p)).ToList(), bottom = m.Table.Bottom.Players.Select(m.Table.NameOf).ToList() },
         line = m.Line,
         setup_status = m.Setup.Status,
         phase = m.Phase.ToString(),
@@ -323,6 +324,7 @@ public partial class Main
         setup_state = m.Setup.State.ToString(),
         setup_kept = _settingsFile.Settings.Melee == m.Kept,   // the file's, as last read or written
         script_done = _meleeScript?.Played,
+        script2_done = _meleeScript2?.Played,
         battles = m.BattlesOver,
         battle = m.Pick is { } pick ? new
         {

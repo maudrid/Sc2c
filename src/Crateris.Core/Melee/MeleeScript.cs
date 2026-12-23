@@ -14,7 +14,9 @@ namespace Crateris.Core.Melee;
 
 /// <summary>
 /// The testing option --melee-script: the keys of a melee, played a frame at
-/// a time (<see cref="Next"/>, before each <see cref="MeleeSession.Advance"/>).
+/// a time (<see cref="Next"/>, before each <see cref="MeleeSession.Advance"/>);
+/// --melee-script2 another beside it, whose ship's keys are the second player's
+/// at the same keyboard (stage 6d item 9).
 /// Steps by commas:
 /// <list type="bullet">
 /// <item>keys, joined by +: a tap (down for a frame, up for one), or with :N
@@ -62,14 +64,15 @@ public sealed class MeleeScript
     };
 
     private readonly IReadOnlyList<Step> _steps;
+    private readonly int _keySet;   // whose battle keys its ship's are: MenuInput's 0 or 1
     private int _at, _frame;
     private MenuKeys _menu;
     private BattleInput _ship;
 
-    private MeleeScript(IReadOnlyList<Step> steps) => _steps = steps;
+    private MeleeScript(IReadOnlyList<Step> steps, int keySet) => (_steps, _keySet) = (steps, keySet);
 
     /// <summary>The same script from its start: for another melee.</summary>
-    public MeleeScript Afresh() => new(_steps);
+    public MeleeScript Afresh() => new(_steps, _keySet);
 
     /// <summary>Whether every step has been played.</summary>
     public bool Done => _at >= _steps.Count;
@@ -77,8 +80,8 @@ public sealed class MeleeScript
     /// <summary>Whether its last step has at least begun: a tap that leaves Super Melee isn't let go of in it.</summary>
     public bool Played => Done || _at == _steps.Count - 1 && _frame > 0;
 
-    /// <summary>The script a text says; an <see cref="ArgumentException"/> says what's wrong with one that says none.</summary>
-    public static MeleeScript Parse(string text)
+    /// <summary>The script a text says, for the first player's battle keys or (1) the second's; an <see cref="ArgumentException"/> says what's wrong with one that says none.</summary>
+    public static MeleeScript Parse(string text, int keySet = 0)
     {
         var steps = new List<Step>();
         foreach (string raw in text.Split(',', StringSplitOptions.RemoveEmptyEntries))
@@ -127,7 +130,7 @@ public sealed class MeleeScript
             }
             steps.Add(new Step(menu, ship, colon >= 0 ? frames : 2, Tap: colon < 0));
         }
-        return new MeleeScript(steps);
+        return new MeleeScript(steps, keySet);
     }
 
     /// <summary>The frame's keys, given to the melee as a keyboard's would be: before the frame.</summary>
@@ -162,8 +165,8 @@ public sealed class MeleeScript
     {
         melee.Input.KeyUp(_menu & ~menu);
         melee.Input.KeyDown(menu & ~_menu);
-        melee.Input.BattleKeyUp(0, _ship & ~ship);
-        melee.Input.BattleKeyDown(0, ship & ~_ship);
+        melee.Input.BattleKeyUp(_keySet, _ship & ~ship);
+        melee.Input.BattleKeyDown(_keySet, ship & ~_ship);
         (_menu, _ship) = (menu, ship);
     }
 }

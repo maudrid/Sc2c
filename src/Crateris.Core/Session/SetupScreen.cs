@@ -15,13 +15,14 @@
 using System.Globalization;
 using System.Text;
 using Crateris.Core.Content;
+using Crateris.Core.Melee;
 using Crateris.Core.Net;
 using Crateris.Core.World;
 
 namespace Crateris.Core.Session;
 
 /// <summary>Setup's pages: the first (the others' buttons), then one a part of the settings.</summary>
-public enum SetupPage { Main, Display, Sound, Controls, Player, Network }
+public enum SetupPage { Main, Display, Sound, Controls, SecondPlayer, Player, Network }
 
 /// <summary>Setup's lines, page by page (<see cref="SetupScreen.Lines"/>).</summary>
 public enum SetupLine
@@ -32,8 +33,10 @@ public enum SetupLine
     Fullscreen, WindowScale, ShowFps,
     // Sound: sliders, then choices.
     MusicVolume, EffectsVolume, SpeechVolume, PositionalSound, Music3do, Speech,
-    // Controls: a control entry a flight control, then the defaults' button.
-    Thrust, Down, Left, Right, Weapon, Special, Escape, DefaultKeys,
+    // Controls: a control entry a flight control, then the defaults' button and the second player's page's.
+    Thrust, Down, Left, Right, Weapon, Special, Escape, DefaultKeys, SecondPlayer,
+    // The second player's: a text entry, then the controls' lines as the Controls page has them.
+    SecondName,
     // Player: text entries.
     Name, PlayerId,
     // Network: a text entry and a choice.
@@ -96,6 +99,9 @@ public enum SetupPress { None, Changed, Leave }
 /// Down move the focus, wrapping (Widget_HandleEventMenuScreen), and Cancel
 /// goes to the page's last line and selects it: Done, back to the first page
 /// with its focus where it was (quit_sub_menu), or, on the first, Quit Setup.
+/// The Controls page's Player 2 opens a page of its own (stage 6d item 9:
+/// UQM's "Edit Controls", its control sets): the name and the keys of a
+/// second player at this keyboard, in Super Melee; its Done is back on Controls.
 /// A choice (fullscreen, the window's scale, FPS shown, UPnP): Left and
 /// Right move its highlight, wrapping, and Select chooses it; the highlight
 /// starts on the choice each time the focus comes to it
@@ -206,18 +212,33 @@ public sealed class SetupScreen
         SetupPage.Controls => new[]
         {
             SetupLine.Thrust, SetupLine.Down, SetupLine.Left, SetupLine.Right, SetupLine.Weapon, SetupLine.Special, SetupLine.Escape,
-            SetupLine.DefaultKeys, SetupLine.Done,
+            SetupLine.DefaultKeys, SetupLine.SecondPlayer, SetupLine.Done,
+        },
+        SetupPage.SecondPlayer => new[]
+        {
+            SetupLine.SecondName, SetupLine.Thrust, SetupLine.Down, SetupLine.Left, SetupLine.Right, SetupLine.Weapon, SetupLine.Special,
+            SetupLine.Escape, SetupLine.DefaultKeys, SetupLine.Done,
         },
         SetupPage.Player => new[] { SetupLine.Name, SetupLine.PlayerId, SetupLine.Done },
         _ => new[] { SetupLine.Port, SetupLine.Upnp, SetupLine.Done },
     };
 
-    /// <summary>The page a first page's button opens.</summary>
+    /// <summary>The page a page's Done goes back to.</summary>
+    private static SetupPage PageBefore(SetupPage page) => page == SetupPage.SecondPlayer ? SetupPage.Controls : SetupPage.Main;
+
+    /// <summary>The flight keys a page's controls are: the player's, or on its own page the second player's.</summary>
+    public FlightKeys Keys => Page == SetupPage.SecondPlayer ? Settings.SecondKeys : Settings.Keys;
+
+    private ClientSettings WithKeys(FlightKeys keys) =>
+        Page == SetupPage.SecondPlayer ? Settings with { SecondKeys = keys } : Settings with { Keys = keys };
+
+    /// <summary>The page a button opens.</summary>
     private static SetupPage? PageOf(SetupLine line) => line switch
     {
         SetupLine.Display => SetupPage.Display,
         SetupLine.Sound => SetupPage.Sound,
         SetupLine.Controls => SetupPage.Controls,
+        SetupLine.SecondPlayer => SetupPage.SecondPlayer,
         SetupLine.Player => SetupPage.Player,
         SetupLine.Network => SetupPage.Network,
         _ => null,
@@ -230,6 +251,7 @@ public sealed class SetupScreen
         SetupPage.Display => "Display",
         SetupPage.Sound => "Sound",
         SetupPage.Controls => "Controls",
+        SetupPage.SecondPlayer => MeleePlayer.SecondPlayer,
         SetupPage.Player => "Player",
         _ => "Network",
     };
@@ -260,7 +282,8 @@ public sealed class SetupScreen
         SetupLine.Special => "Special",
         SetupLine.Escape => "Escape",
         SetupLine.DefaultKeys => DefaultKeysLabel,
-        SetupLine.Name => "Name",
+        SetupLine.SecondPlayer => MeleePlayer.SecondPlayer,
+        SetupLine.Name or SetupLine.SecondName => "Name",
         SetupLine.PlayerId => "Player id",
         SetupLine.Port => "Port",
         SetupLine.Upnp => "UPnP",
@@ -303,7 +326,8 @@ public sealed class SetupScreen
     /// 3DO music and the speech, which load as the program starts (as
     /// UQM's), the next start a change waits for, or their add-on missing;
     /// on the music's and effects' volumes, the in-game Settings' Music or
-    /// Sound turned off.
+    /// Sound turned off; on a control, a key of it that the other player at
+    /// this keyboard has too (in Super Melee it's both's; Escape does nothing there).
     /// </summary>
     public string? NoteOf(SetupLine line)
     {
@@ -315,6 +339,11 @@ public sealed class SetupScreen
                 return "Music is OFF in the game's Settings";
             case SetupLine.EffectsVolume when !Settings.SoundOn:
                 return "Sound is OFF in the game's Settings";
+            case var _ when ControlOf(line) is { } control and not FlightControl.Escape:
+                bool second = Page == SetupPage.SecondPlayer;
+                var others = second ? Settings.Keys : Settings.SecondKeys;
+                var shared = Keys[control].Where(key => others.ControlOf(key) is not (null or FlightControl.Escape)).ToArray();
+                return shared.Length == 0 ? null : $"{string.Join(", ", shared)}: player {(second ? 1 : 2)}'s too";
             case SetupLine.Music3do or SetupLine.Speech when _addons is not null:
                 bool on = Chosen(line) == 1;
                 return _addons(line) switch
@@ -328,7 +357,7 @@ public sealed class SetupScreen
         return null;
     }
 
-    public static bool IsText(SetupLine line) => line is SetupLine.Name or SetupLine.PlayerId or SetupLine.Port;
+    public static bool IsText(SetupLine line) => line is SetupLine.Name or SetupLine.SecondName or SetupLine.PlayerId or SetupLine.Port;
 
     /// <summary>The flight control a control entry is, or null.</summary>
     public static FlightControl? ControlOf(SetupLine line) => line switch
@@ -388,6 +417,7 @@ public sealed class SetupScreen
         return line switch
         {
             SetupLine.Name => Settings.Name ?? "",
+            SetupLine.SecondName => Settings.SecondName ?? "",
             SetupLine.PlayerId => Settings.PlayerId ?? "",
             _ => Settings.Port.ToString(CultureInfo.InvariantCulture),
         };
@@ -452,9 +482,9 @@ public sealed class SetupScreen
                 return SetupPress.Changed;
             case TextKey.Delete when ControlOf(Focus) is FlightControl cleared:
             {
-                var before = Settings.Keys;
-                Settings = Settings with { Keys = before.Without(cleared, Slot) };
-                return before.Equals(Settings.Keys) ? SetupPress.None : SetupPress.Changed;
+                var before = Keys;
+                Settings = WithKeys(before.Without(cleared, Slot));
+                return before.Equals(Keys) ? SetupPress.None : SetupPress.Changed;
             }
             case TextKey.Cancel:
                 // Widget_HandleEventMenuScreen's cancel: the focus to the last line, which is selected.
@@ -479,14 +509,14 @@ public sealed class SetupScreen
             return SetupPress.Leave;
         if (Focus == SetupLine.Done)
         {
-            // quit_sub_menu: the first page, its focus where it was.
-            Page = SetupPage.Main;
-            FocusOn(_lastFocus.GetValueOrDefault(SetupPage.Main, SetupLine.Display));
+            // quit_sub_menu: the page it was opened from, its focus where it was.
+            Page = PageBefore(Page);
+            FocusOn(_lastFocus[Page]);
             return SetupPress.Changed;
         }
         if (PageOf(Focus) is SetupPage page)
         {
-            _lastFocus[SetupPage.Main] = Focus;
+            _lastFocus[Page] = Focus;
             Page = page;
             FocusOn(Lines(page)[0]);
             return SetupPress.Changed;
@@ -505,7 +535,7 @@ public sealed class SetupScreen
         }
         if (Focus == SetupLine.DefaultKeys)
         {
-            Settings = Settings with { Keys = FlightKeys.Defaults };
+            Settings = WithKeys(Page == SetupPage.SecondPlayer ? FlightKeys.SecondDefaults : FlightKeys.Defaults);
             return SetupPress.Changed;
         }
         if (IsText(Focus))
@@ -519,7 +549,7 @@ public sealed class SetupScreen
 
     // The slot's key as the binding prompt says it.
     private string ControlKeyText(FlightControl control, int slot) =>
-        Settings.Keys.At(control, slot) is { } key ? $"now {key}" : "now none";
+        Keys.At(control, slot) is { } key ? $"now {key}" : "now none";
 
     /// <summary>
     /// The key pressed while a slot waits for one (by the keyboard's name for
@@ -543,8 +573,8 @@ public sealed class SetupScreen
             (State, Message) = (SetupState.Message, $"{key} can't be bound: {Label(Focus)} keeps its keys.");
             return SetupPress.Changed;
         }
-        Settings = Settings with { Keys = Settings.Keys.With(control, Slot, key) };
-        Slot = Settings.Keys[control].ToList().FindIndex(k => k == key);   // where it went (an empty slot's key after the control's others)
+        Settings = WithKeys(Keys.With(control, Slot, key));
+        Slot = Keys[control].ToList().FindIndex(k => k == key);   // where it went (an empty slot's key after the control's others)
         (State, Message) = (SetupState.Lines, null);
         return SetupPress.Changed;
     }
@@ -584,10 +614,11 @@ public sealed class SetupScreen
     {
         switch (line)
         {
-            case SetupLine.Name:
+            case SetupLine.Name or SetupLine.SecondName:
                 if (Protocol.PlayerProblem("x", text) is { } nameProblem)
                     return nameProblem;
-                Settings = Settings with { Name = text.Length == 0 ? null : text };
+                string? name = text.Length == 0 ? null : text;
+                Settings = line == SetupLine.Name ? Settings with { Name = name } : Settings with { SecondName = name };
                 return null;
             case SetupLine.PlayerId:
                 if (Protocol.PlayerProblem(text, "") is { } idProblem)
@@ -630,9 +661,9 @@ public sealed class SetupScreen
         if (IsSlider(line))
             return $"{Volume(line)}%";
         if (ControlOf(line) is FlightControl c)
-            return Settings.Keys[c].Count == 0 ? "none" : string.Join(", ", Settings.Keys[c]);
-        if (line == SetupLine.Name && Text(line) is "" && !(State == SetupState.Editing && Focus == line))
-            return $"({SystemName})";   // the system's user name
+            return Keys[c].Count == 0 ? "none" : string.Join(", ", Keys[c]);
+        if (line is SetupLine.Name or SetupLine.SecondName && Text(line) is "" && !(State == SetupState.Editing && Focus == line))
+            return $"({(line == SetupLine.Name ? SystemName : MeleePlayer.SecondPlayer)})";   // the name an empty one stands for
         return Text(line);
     }
 

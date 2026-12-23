@@ -12,7 +12,7 @@ using Crateris.Core.Melee;
 namespace Crateris.Core.Net;
 
 /// <summary>
-/// A hosted melee's messages as bytes (stage 6d item 8, protocol 57):
+/// A hosted melee's messages as bytes (stage 6d item 8, protocols 57 and 58):
 /// <see cref="MeleeState"/> and <see cref="MeleeFrame"/> from the host,
 /// <see cref="MeleeRequest"/> and <see cref="MeleeKeys"/> from a guest. Each
 /// ends where its bytes do, and one that doesn't, ends early or holds a
@@ -21,8 +21,8 @@ namespace Crateris.Core.Net;
 /// </summary>
 public static class MeleeCodec
 {
-    /// <summary>The longest a guest's messages get, in bytes: a whole team is the longest request, about 50.</summary>
-    public const int MostRequestBytes = 128, MostKeysBytes = 64;
+    /// <summary>The longest a guest's messages get, in bytes: the longest request is a side taken, with the longest of names, about 200.</summary>
+    public const int MostRequestBytes = 256, MostKeysBytes = 64;
 
     /// <summary>The longest a state gets, in bytes.</summary>
     public const int MostStateBytes = 16384;
@@ -69,6 +69,7 @@ public static class MeleeCodec
         {
             w.UInt((ulong)p.Number);
             w.String(p.Name);
+            w.String(p.Second);
         }
         foreach (var seats in new[] { s.Table.Top, s.Table.Bottom })
         {
@@ -108,9 +109,10 @@ public static class MeleeCodec
         {
             int number = Any(ref r, "player");
             string name = r.String() ?? throw Bad("name");
-            if (name.Length > Protocol.MostNameChars || players.Take(i).Any(p => p.Number == number))
+            string? second = r.String();
+            if (name.Length > Protocol.MostNameChars || second?.Length > Protocol.MostNameChars || players.Take(i).Any(p => p.Number == number))
                 throw Bad("player");
-            players[i] = new MeleePlayer(number, name);
+            players[i] = new MeleePlayer(number, name, second);
         }
         var top = Seats(ref r, players);
         var bottom = Seats(ref r, players);
@@ -308,9 +310,11 @@ public static class MeleeCodec
             case MeleeRequest.Sit sit:
                 w.Byte((byte)Kind.Sit);
                 w.Byte((byte)sit.Side);
+                w.String(sit.Second);
                 break;
-            case MeleeRequest.Stand:
+            case MeleeRequest.Stand stand:
                 w.Byte((byte)Kind.Stand);
+                w.Byte((byte)stand.Side);
                 break;
             case MeleeRequest.Confirm confirm:
                 w.Byte((byte)Kind.Confirm);
@@ -350,8 +354,8 @@ public static class MeleeCodec
             Kind.Ship => new MeleeRequest.Edit(new MeleeEdit.Ship(Place(ref r), Number(r.Byte(), MeleeTeam.Slots - 1, "slot"), Ship(ref r))),
             Kind.Name => new MeleeRequest.Edit(new MeleeEdit.Name(Place(ref r), TeamName(ref r))),
             Kind.Team => new MeleeRequest.Edit(new MeleeEdit.Team(Place(ref r), Team(ref r))),
-            Kind.Sit => new MeleeRequest.Sit(Place(ref r)),
-            Kind.Stand => new MeleeRequest.Stand(),
+            Kind.Sit => new MeleeRequest.Sit(Place(ref r), SecondName(ref r)),
+            Kind.Stand => new MeleeRequest.Stand(Place(ref r)),
             Kind.Confirm => new MeleeRequest.Confirm(Any(ref r, "revision")),
             Kind.Unconfirm => new MeleeRequest.Unconfirm(),
             Kind.Pick => new MeleeRequest.Pick(Any(ref r, "battle"), Number(r.Byte(), 1, "side"), Any(ref r, "pick"),
@@ -365,6 +369,10 @@ public static class MeleeCodec
     }
 
     private static MeleeShip Ship(ref WireReader r) => (MeleeShip)r.Byte() is var ship && MeleeShips.IsValid(ship) ? ship : throw Bad("ship");
+
+    // A second player's name, as a hello's is checked (HostConnections.RefusePlayer).
+    private static string? SecondName(ref WireReader r) =>
+        r.String() is not { } name ? null : Protocol.PlayerProblem("x", name) is null ? name : throw Bad("name");
 
     private static string TeamName(ref WireReader r) =>
         r.String() is { } name && System.Text.Encoding.UTF8.GetByteCount(name) <= MeleeTeam.MaxNameBytes && !name.Contains('\0')

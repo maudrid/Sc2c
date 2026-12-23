@@ -81,6 +81,13 @@ public sealed partial class MeleeHost
         }
     }
 
+    /// <summary>The name of a second player at the host's keyboard, or null (<see cref="MeleePlayer.Second"/>).</summary>
+    public string? SecondName
+    {
+        get => _table.Player(MeleeTable.Host)!.Second;
+        init => _table = _table with { Players = _table.Players.Select(p => p.Number == MeleeTable.Host ? p with { Second = value } : p).ToArray() };
+    }
+
     /// <summary>The most players in a melee, the host with them.</summary>
     public int MaxPlayers { get; init; } = GameSettings.DefaultMaxPlayers;
 
@@ -189,9 +196,6 @@ public sealed partial class MeleeHost
     // ------------------------------------------------------------ the battle's turns
 
     private static MeleeTurns[] TurnsOf(MeleeTable table) => new[] { new MeleeTurns(table.Bottom.Players), new MeleeTurns(table.Top.Players) };
-
-    public override int KeySetOf(int side) =>
-        side == MeleeBattle.Top && (Battle is null ? _table.Bottom.Has(MeleeTable.Host) : _turns[MeleeBattle.Bottom].Players.Contains(MeleeTable.Host)) ? 1 : 0;
 
     // Each side asked for its next ship is its next player's (question 37).
     private void TakeTurns()
@@ -355,7 +359,7 @@ public sealed partial class MeleeHost
                     continue;
                 if (Battle is not null)
                     Control(side);
-                words += $" {(_turns[side].Player is int next ? _table.NameOf(next) : "The computer")} plays the {(side == MeleeBattle.Top ? "top" : "bottom")} side now.";
+                words += $" {(_turns[side].Player is int next ? _table.NameOn(MeleeTable.PlaceOf(side), next) : "The computer")} plays the {(side == MeleeBattle.Top ? "top" : "bottom")} side now.";
             }
         }
         else
@@ -421,16 +425,18 @@ public sealed partial class MeleeHost
                     Changed(number, () => Setup.Apply(edit));
                 }
                 return null;
-            case MeleeRequest.Sit(var place):
+            case MeleeRequest.Sit(var place, var second):
                 if (_table[place].Has(number))
                     return "there already";
-                Reseat(number, _table with { Top = _table.Top.Without(number), Bottom = _table.Bottom.Without(number) } is var free
-                    ? free.With(place, free[place].With(number)) : _table);
+                Reseat(number, _table.With(place, _table[place].With(number)) with
+                {
+                    Players = _table.Players.Select(p => p.Number == number ? p with { Second = second } : p).ToArray(),
+                });
                 return null;
-            case MeleeRequest.Stand:
-                if (!_table.Plays(number))
-                    return "on no side";
-                Reseat(number, _table with { Top = _table.Top.Without(number), Bottom = _table.Bottom.Without(number) });
+            case MeleeRequest.Stand(var place):
+                if (!_table[place].Has(number))
+                    return "not on that side";
+                Reseat(number, _table.With(place, _table[place].Without(number)));
                 return null;
             case MeleeRequest.Confirm(var revision):
                 if (!_table.Plays(number))

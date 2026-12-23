@@ -259,10 +259,10 @@ public abstract class MeleeSession
 
     /// <summary>
     /// Which of <see cref="Input"/>'s two sets of battle keys a side's player
-    /// uses: the first, but for the top side's with this player at the bottom
-    /// too, who has the second (UQM's templates; the second's keys are item 9's).
+    /// here uses (<see cref="FlightKeys"/>): the first, but for the top side's with the bottom
+    /// this computer's too: a second player's at the same keyboard, who has the second (stage 6d item 9).
     /// </summary>
-    public abstract int KeySetOf(int side);
+    public int KeySetOf(int side) => side == MeleeBattle.Top && Table.Bottom.Has(You) ? 1 : 0;
 
     // ------------------------------------------------------------ time
 
@@ -453,12 +453,12 @@ public abstract class MeleeSession
             if (Phase == MeleePhase.Battle && Pick is { } pick)
             {
                 string Turn(int side) => $"{(side == MeleeBattle.Top ? "Top" : "Bottom")}: "
-                    + (PlayerOf(side) is int p ? table.NameOf(p) : "the computer") + (pick.CursorOf(side) is { Done: false } ? " picks" : "");
+                    + (PlayerOf(side) is int p ? table.NameOn(MeleeTable.PlaceOf(side), p) : "the computer") + (pick.CursorOf(side) is { Done: false } ? " picks" : "");
                 return $"{Turn(MeleeBattle.Top)}    {Turn(MeleeBattle.Bottom)}";
             }
-            string Side(MeleeSeats s) => s.Players.Count == 0 ? MeleeTable.ComputerWords(s.Computer) : table.NamesOf(s.Players);
+            string Side(MeleePlace place) => table[place] is { Players.Count: 0 } s ? MeleeTable.ComputerWords(s.Computer) : table.NamesOn(place);
             var watching = table.Players.Where(p => !table.Plays(p.Number)).Select(p => p.Number).ToArray();
-            return $"Top: {Side(table.Top)}    Bottom: {Side(table.Bottom)}" + (watching.Length > 0 ? $"    Watching: {table.NamesOf(watching)}" : "");
+            return $"Top: {Side(MeleePlace.Top)}    Bottom: {Side(MeleePlace.Bottom)}" + (watching.Length > 0 ? $"    Watching: {table.NamesOf(watching)}" : "");
         }
     }
 

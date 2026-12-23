@@ -62,10 +62,13 @@ public sealed class MeleeGuest : MeleeSession
         setup.Attract = () => false;
         setup.Controls = place =>
         {
-            Send(Table[place].Has(You) ? new MeleeRequest.Stand() : new MeleeRequest.Sit(place));
+            Send(Table[place].Has(You) ? new MeleeRequest.Stand(place) : new MeleeRequest.Sit(place, SecondName));
             return null;
         };
     }
+
+    /// <summary>The name of a second player at this keyboard, or null (<see cref="MeleePlayer.Second"/>): told to the host with each side taken.</summary>
+    public string? SecondName { get; init; }
 
     private static readonly MeleeTable Nobody = new(Array.Empty<MeleePlayer>(), new MeleeSeats(MeleeControl.Standard, Array.Empty<int>()),
         new MeleeSeats(MeleeControl.Standard, Array.Empty<int>()), Array.Empty<int>());
@@ -109,9 +112,6 @@ public sealed class MeleeGuest : MeleeSession
 
     /// <summary>Black until the host's melee is known, and then as any.</summary>
     public override double Black => _state is null ? 1 : base.Black;
-
-    /// <summary>The first keys, whichever side (a guest's second player is item 9's).</summary>
-    public override int KeySetOf(int side) => 0;
 
     protected override int? PlayerOf(int side) => _incoming is { } f && f.Battle == _battleNumber ? f[side].Player : null;
 

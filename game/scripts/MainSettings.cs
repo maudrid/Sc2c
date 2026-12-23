@@ -305,7 +305,8 @@ public partial class Main
     private static string SettingsWords(ClientSettings s) =>
         $"{(s.Fullscreen ? "fullscreen" : "windowed")} {s.WindowScale}%, FPS {(s.ShowFps ? "shown" : "hidden")}, "
         + $"name {(s.Name is { } n ? $"\"{n}\"" : "(the system's)")}, id {s.PlayerId ?? "(none)"}, port {s.Port}, "
-        + $"UPnP {(s.Upnp ? "on" : "off")}, {SoundWords(s)}, positional sound {(s.PositionalSound ? "on" : "off")}, keys {s.Keys}";
+        + $"UPnP {(s.Upnp ? "on" : "off")}, {SoundWords(s)}, positional sound {(s.PositionalSound ? "on" : "off")}, keys {s.Keys}; "
+        + $"second player {(s.SecondName is { } second ? $"\"{second}\"" : "(no name)")}, keys {s.SecondKeys}";
 
     /// <summary>
     /// A key (and the characters typed with it, or the key a slot waits for
@@ -388,6 +389,8 @@ public partial class Main
         sound_on = _settings.SoundOn,
         music_on = _settings.MusicOn,
         keys = FlightKeys.Controls.ToDictionary(FlightKeys.ControlName, c => _settings.Keys[c].ToArray()),
+        second_name = _settings.SecondName,
+        second_keys = FlightKeys.Controls.ToDictionary(FlightKeys.ControlName, c => _settings.SecondKeys[c].ToArray()),
         run = new { name = _name, id = _ownPlayerId, port = HostPort, upnp = UseUpnp },
         // Setup, if it's up.
         setup = _menu?.Setup is { } s

@@ -33,7 +33,9 @@ public enum FlightControl { Thrust, Down, Left, Right, Weapon, Special, Escape }
 /// keyboard gives it (Godot's key names: "Up", "Enter", "Ctrl", "Kp 8", "W").
 /// A key is one control's at most: binding it to one takes it from any
 /// other. The port's own keys (<see cref="Reserved"/>) can't be bound.
-/// Immutable; compared by value.
+/// A player has a set of them; the second player at a keyboard (Super Melee's,
+/// stage 6d item 9) another, which may have the first one's keys too, as
+/// UQM's templates may: such a key is both players'. Immutable; compared by value.
 /// </summary>
 public sealed class FlightKeys : IEquatable<FlightKeys>
 {
@@ -65,6 +67,15 @@ public sealed class FlightKeys : IEquatable<FlightKeys>
     public static readonly FlightKeys Defaults = new(new[]
     {
         new[] { "Up" }, new[] { "Down" }, new[] { "Left" }, new[] { "Right" }, new[] { "Enter", "Space", "Ctrl" }, new[] { "Shift" }, new[] { "Escape" },
+    });
+
+    /// <summary>
+    /// The second player's keys: UQM's second set (uqm.key's "WASD"), W, S, A
+    /// and D, V the weapon and B the special, Escape as the first player's.
+    /// </summary>
+    public static readonly FlightKeys SecondDefaults = new(new[]
+    {
+        new[] { "W" }, new[] { "S" }, new[] { "A" }, new[] { "D" }, new[] { "V" }, new[] { "B" }, new[] { "Escape" },
     });
 
     private readonly string[][] _keys;   // by FlightControl; each a list of up to Slots names, no gaps
@@ -177,6 +188,13 @@ public sealed class FlightKeys : IEquatable<FlightKeys>
         _ => BattleInput.Escape,
     };
 
+    /// <summary>
+    /// The battle keys a key going down or coming up is, in Super Melee: of
+    /// the controls that have it by name (a name <paramref name="isIt"/> says is the key's).
+    /// </summary>
+    public BattleInput BattleKeysOf(Func<string, bool> isIt) =>
+        Controls.Where(c => _keys[(int)c].Any(isIt)).Aggregate(BattleInput.None, (keys, c) => keys | BattleKeyOf(c));
+
     /// <summary>The keys as the settings file has them: each control's name and its keys.</summary>
     public JsonObject ToJson()
     {
@@ -190,8 +208,8 @@ public sealed class FlightKeys : IEquatable<FlightKeys>
     public static string ControlName(FlightControl control) => control.ToString().ToLowerInvariant();
 
     /// <summary>
-    /// The keys from the settings file (a control it doesn't name keeps its
-    /// default keys, but for any the file gives another control): an
+    /// The keys from the settings file's <paramref name="field"/> (a control it doesn't name keeps its
+    /// keys of <paramref name="defaults"/>, <see cref="Defaults"/> if null, but for any the file gives another control): an
     /// <see cref="ArgumentException"/> says what's wrong with their shape (not
     /// an object, a control unknown, not a list of names, more than
     /// <see cref="Slots"/>). A key itself that can't be taken is left out,
@@ -199,22 +217,23 @@ public sealed class FlightKeys : IEquatable<FlightKeys>
     /// round 1): one the keyboard doesn't know by <paramref name="knownKey"/>,
     /// a reserved key, a key the control has already, a key an earlier control has.
     /// </summary>
-    public static FlightKeys FromJson(JsonNode? node, Func<string, bool> knownKey, ICollection<string>? warnings = null)
+    public static FlightKeys FromJson(JsonNode? node, Func<string, bool> knownKey, ICollection<string>? warnings = null,
+                                      FlightKeys? defaults = null, string field = "keys")
     {
         if (node is not JsonObject o)
-            throw new ArgumentException("keys is an object of the controls' keys");
+            throw new ArgumentException($"{field} is an object of the controls' keys");
         var given = new string[]?[Controls.Count];
         foreach (var (name, value) in o)
         {
             if (Controls.Where(c => ControlName(c) == name).Select(c => (FlightControl?)c).FirstOrDefault() is not FlightControl control)
-                throw new ArgumentException($"keys has no control \"{name}\" ({string.Join(", ", Controls.Select(ControlName))})");
+                throw new ArgumentException($"{field} has no control \"{name}\" ({string.Join(", ", Controls.Select(ControlName))})");
             if (value is not JsonArray list || list.Count > Slots)
-                throw new ArgumentException($"keys.{name} is a list of up to {Slots} key names");
+                throw new ArgumentException($"{field}.{name} is a list of up to {Slots} key names");
             var names = new List<string>();
             foreach (var item in list)
             {
                 if (item is not JsonValue v || !v.TryGetValue(out string? key) || string.IsNullOrWhiteSpace(key))
-                    throw new ArgumentException($"keys.{name} is a list of key names");
+                    throw new ArgumentException($"{field}.{name} is a list of key names");
                 names.Add(key);
             }
             given[(int)control] = names.ToArray();
@@ -236,7 +255,7 @@ public sealed class FlightKeys : IEquatable<FlightKeys>
                     : null;
                 if (why is not null)
                 {
-                    warnings?.Add($"keys.{ControlName(c)}'s \"{key}\" {why}: left out");
+                    warnings?.Add($"{field}.{ControlName(c)}'s \"{key}\" {why}: left out");
                     continue;
                 }
                 mine.Add(key);
@@ -245,7 +264,7 @@ public sealed class FlightKeys : IEquatable<FlightKeys>
             keys[(int)c] = mine.ToArray();
         }
         foreach (var c in Controls)
-            keys[(int)c] ??= Defaults._keys[(int)c].Where(k => !taken.Any(t => Same(t, k))).ToArray();
+            keys[(int)c] ??= (defaults ?? Defaults)._keys[(int)c].Where(k => !taken.Any(t => Same(t, k))).ToArray();
         return new FlightKeys(keys);
     }
 
@@ -267,7 +286,8 @@ public sealed class FlightKeys : IEquatable<FlightKeys>
 /// kept in <c>user://settings.json</c> (<see cref="ClientSettingsFile"/>),
 /// never sent but the name at a join: the display (windowed or fullscreen,
 /// the window's scale, the frames a second shown), the flight and battle
-/// keys, the player's name and id, the network port and UPnP, the last
+/// keys, the player's name and id, the name and keys of a second player at
+/// the same keyboard (Super Melee's, stage 6d item 9), the network port and UPnP, the last
 /// join's address and port, and the sound (stage 6c item 9, rule 19: UQM's
 /// config.musicvol, sfxvol, speechvol, positionalsfx, 3domusic and speech with
 /// uqm.c's defaults, and the in-game Settings' Sound and Music, which UQM
@@ -335,6 +355,12 @@ public sealed record ClientSettings
     /// <summary>The flight and battle keys.</summary>
     public FlightKeys Keys { get; init; } = FlightKeys.Defaults;
 
+    /// <summary>The name of a second player at this keyboard, in Super Melee, or null for <see cref="MeleePlayer.SecondPlayer"/>.</summary>
+    public string? SecondName { get; init; }
+
+    /// <summary>The second player's keys, for the picks and the battle of a melee both of whose sides are played here.</summary>
+    public FlightKeys SecondKeys { get; init; } = FlightKeys.SecondDefaults;
+
     /// <summary>Super Melee's setup as it was last left (UQM's melee.cfg; question 42), or null for the default one (<see cref="MeleeSetup.Default"/>).</summary>
     public MeleeSetup? Melee { get; init; }
 
@@ -361,6 +387,8 @@ public sealed record ClientSettings
             ["sound_on"] = SoundOn,
             ["music_on"] = MusicOn,
             ["keys"] = Keys.ToJson(),
+            ["second_name"] = SecondName,
+            ["second_keys"] = SecondKeys.ToJson(),
             ["melee"] = Melee?.ToJson(),
         };
         return o.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
@@ -414,12 +442,8 @@ public sealed record ClientSettings
         }
         if (o.TryGetPropertyValue("show_fps", out var fps))
             s = s with { ShowFps = Bool(fps, "show_fps") };
-        if (o.TryGetPropertyValue("name", out var name) && name is not null)
-        {
-            string v = Text(name, "name");
-            if (!string.IsNullOrWhiteSpace(v))
-                s = Protocol.PlayerProblem("x", v) is { } problem ? throw new ArgumentException($"name: {problem}") : s with { Name = v };
-        }
+        if (o.TryGetPropertyValue("name", out var name))
+            s = s with { Name = NameOf(name, "name") };
         if (o.TryGetPropertyValue("id", out var id) && id is not null)
         {
             string v = Text(id, "id");
@@ -451,6 +475,10 @@ public sealed record ClientSettings
             s = s with { MusicOn = Bool(musicOn, "music_on") };
         if (o.TryGetPropertyValue("keys", out var keys))
             s = s with { Keys = FlightKeys.FromJson(keys, knownKey, warnings) };
+        if (o.TryGetPropertyValue("second_name", out var secondName))
+            s = s with { SecondName = NameOf(secondName, "second_name") };
+        if (o.TryGetPropertyValue("second_keys", out var secondKeys))
+            s = s with { SecondKeys = FlightKeys.FromJson(secondKeys, knownKey, warnings, FlightKeys.SecondDefaults, "second_keys") };
         if (o.TryGetPropertyValue("melee", out var melee) && melee is not null)
         {
             try
@@ -474,6 +502,15 @@ public sealed record ClientSettings
 
     private static string Text(JsonNode node, string field) =>
         node is JsonValue v && v.TryGetValue(out string? t) ? t : throw new ArgumentException($"{field} is a string or null");
+
+    // A player's name, or null for none: an empty one, or only spaces, is none.
+    private static string? NameOf(JsonNode? node, string field)
+    {
+        string? name = node is null ? null : Text(node, field);
+        if (string.IsNullOrWhiteSpace(name))
+            return null;
+        return Protocol.PlayerProblem("x", name) is { } problem ? throw new ArgumentException($"{field}: {problem}") : name;
+    }
 
     private static int Volume(JsonNode? node, string field)
     {

@@ -70,7 +70,7 @@ public sealed record MeleeSideKeys(BattleInput Keys, (int Row, int Column)? Curs
 /// <summary>
 /// What a guest sends every frame, unreliably, wherever the melee is: the
 /// host takes a guest it doesn't hear from as gone. Both sides' are in it,
-/// for a guest with two players (6d item 9); the host reads those whose turn
+/// for a guest who has them both (two players at their keyboard: 6d item 9); the host reads those whose turn
 /// is this guest's.
 /// </summary>
 /// <param name="Number">Counts the guest's messages: one not after the last taken is dropped.</param>
@@ -89,11 +89,12 @@ public abstract record MeleeRequest
     /// <summary>A change to a team of a side the guest is on: a ship, the name, or the whole team (a control is the host's to change).</summary>
     public sealed record Edit(MeleeEdit Change) : MeleeRequest;
 
-    /// <summary>To play a side, after those who have it, leaving the other one.</summary>
-    public sealed record Sit(MeleePlace Side) : MeleeRequest;
+    /// <summary>To play a side, after those who have it; the other one too if it's the guest's already: two players at their keyboard.</summary>
+    /// <param name="Second">The second one's name, or null (<see cref="MeleePlayer.Second"/>).</param>
+    public sealed record Sit(MeleePlace Side, string? Second = null) : MeleeRequest;
 
-    /// <summary>To watch.</summary>
-    public sealed record Stand : MeleeRequest;
+    /// <summary>To leave a side: to watch, or play the other one alone.</summary>
+    public sealed record Stand(MeleePlace Side) : MeleeRequest;
 
     /// <summary>Battle!, with the setup as of a revision (<see cref="MeleeState.Revision"/>).</summary>
     public sealed record Confirm(int Revision) : MeleeRequest;

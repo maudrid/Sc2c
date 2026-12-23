@@ -19,7 +19,7 @@ namespace Crateris.Game;
 /// opaque panel over the main menu with the heading, the settings file's
 /// problem, the page's lines as <see cref="SetupDrawing"/> has them (the
 /// line with the focus lit, the highlighted option or slot marked), the
-/// line's explanation on the Sound page, the keys' help and a popup (a
+/// line's explanation where the page has any, the keys' help and a popup (a
 /// message, or the binding's prompt). The keys are the main menu's
 /// (<see cref="Main"/>); the view only shows.
 /// </summary>

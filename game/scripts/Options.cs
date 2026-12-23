@@ -177,7 +177,9 @@ namespace Crateris.Game;
 /// thrust, back, fire, special, escape; none:N, nothing for N frames; until:STATE, nothing until the melee is at its setup, a pick,
 /// the battle or its game over; f10; pause; type:TEXT (a team's name). A headless run, or one with --report, ends as the melee is
 /// quit, or at --quit-after's frame. With guests its states are also joined (someone else is in the melee), playing (this player has a side),
-/// alone (nobody else has) and ready (another player has one, and all but this one have confirmed the battle). Both go with --join (a guest's own setup, and keys, if the game there is a melee) and a start at the main menu too, for its Super Melee (the script afresh each time it's opened); the report's "melee" has each battle's result (seed, frames, outcome, winner, each side's ships left and lost).
+/// alone (nobody else has) and ready (another player has one, and all but this one have confirmed the battle).
+/// --melee-script2 KEYS plays beside it, its ship's keys the second player's at this keyboard (stage 6d item 9: with both
+/// sides played here, the top side's). They all go with --join (a guest's own setup, and keys, if the game there is a melee) and a start at the main menu too, for its Super Melee (the script afresh each time it's opened); the report's "melee" has each battle's result (seed, frames, outcome, winner, each side's ships left and lost).
 /// With no options naming a game (Options.ShowsMenu: not --host, --join, --melee, --load, --save nor an option of the host's
 /// game) the program starts at the title and the main menu (stage 6a item 5): New Game hosts a new game with the intro
 /// or opens the join screen (the host's address and port, the player's name; stage 6a item 6), Load Game opens the
@@ -204,6 +206,10 @@ public sealed class Options
 
     /// <summary>--melee-script: the melee's keys (testing: <see cref="Crateris.Core.Melee.MeleeScript"/>).</summary>
     public Crateris.Core.Melee.MeleeScript? MeleeScript { get; private set; }
+
+    /// <summary>--melee-script2: a second player's at the same keyboard, beside it (testing).</summary>
+    public Crateris.Core.Melee.MeleeScript? MeleeScript2 { get; private set; }
+
     public string Address { get; private set; } = "127.0.0.1";
     /// <summary>
     /// --port: the port a host listens on, and a join's when <c>--join</c> names none, over the settings' (null:
@@ -415,6 +421,7 @@ public sealed class Options
                 case "--melee": o.Melee = true; break;
                 case "--melee-setup": o.MeleeSetupPath = Next(); break;
                 case "--melee-script": o.MeleeScript = Crateris.Core.Melee.MeleeScript.Parse(Next()); break;
+                case "--melee-script2": o.MeleeScript2 = Crateris.Core.Melee.MeleeScript.Parse(Next(), keySet: 1); break;
                 case "--port": o.Port = Protocol.ParsePort(Next(), "--port"); break;
                 case "--name": o.Name = Next(); break;
                 case "--id": o.PlayerId = Next(); break;
@@ -549,8 +556,8 @@ public sealed class Options
         }
         if (o.Melee && (o.NamesStory || o.Script != null || o.SaveScreen != null))
             throw new ArgumentException("--melee is a game of its own: not with --host, --join, --load, --save, --script or the host's game's options");
-        if (!o.Melee && !o.Join && !o.ShowsMenu && (o.MeleeSetupPath != null || o.MeleeScript != null))
-            throw new ArgumentException("--melee-setup and --melee-script go with --melee, --join, or a start at the main menu");
+        if (!o.Melee && !o.Join && !o.ShowsMenu && (o.MeleeSetupPath != null || o.MeleeScript != null || o.MeleeScript2 != null))
+            throw new ArgumentException("--melee-setup, --melee-script and --melee-script2 go with --melee, --join, or a start at the main menu");
         if (o.MenuScript != null && !o.ShowsMenu)
             throw new ArgumentException("--menu-script is for a start at the main menu, which --host, --join, --melee, --load, --save and the host's game's options skip");
         if (o.StartAt != null && o.StartOrbit != null)
