@@ -166,7 +166,7 @@
   "src/Crateris.Core/Planetside/PlanetsideSurface.cs": "93b901ffde932ee5",
   "src/Crateris.Core/Planetside/SurfaceElement.cs": "cd86596fbc17e8c1",
   "src/Crateris.Core/Session/BattleNotice.cs": "58d410a56cd33aa2",
-  "src/Crateris.Core/Session/ClientSettings.cs": "350dff099eb3e210",
+  "src/Crateris.Core/Session/ClientSettings.cs": "bce227fbadcf041b",
   "src/Crateris.Core/Session/HeardSounds.cs": "a1381cbefea05a08",
   "src/Crateris.Core/Session/HostConnections.cs": "5a1935df0a43ed65",
   "src/Crateris.Core/Session/HostScreen.cs": "c978b36d716f95d3",
