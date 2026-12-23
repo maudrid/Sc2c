@@ -896,14 +896,15 @@ public sealed partial class PlayerSession
             return;
         // A talk with the commander from the starbase's menu over: its
         // closing lines show as a notice over the menu.
-        if (view is { Step: VisitStep.Menu, Lines.Count: > 0 } && _lastView is { Step: not (VisitStep.Menu or VisitStep.Done) })
+        if (view is { Step: VisitStep.Menu, Lines.Count: > 0 } && _lastView is { Step: not (VisitStep.Menu or VisitStep.Done or VisitStep.StoryClosing) })
             Notify(string.Join("\n", view.Lines.Select(OneLine)));
+        bool heard = _lastView is { Step: VisitStep.StoryClosing } held && view is not null && held.Lines.SequenceEqual(view.Lines);
         _lastView = view;
         if (view is null || view.Step == VisitStep.Done)
             _answered = -1;   // the next talk's rounds are new
         if (view?.Step == VisitStep.Done)
         {
-            if (view.Lines.Count > 0)
+            if (view.Lines.Count > 0 && !heard)   // the last words heard out on the talk's screen aren't told again
                 Notify(string.Join("\n", view.Lines.Select(OneLine)));
             view = null;
         }

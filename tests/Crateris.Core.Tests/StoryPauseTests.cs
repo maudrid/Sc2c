@@ -315,6 +315,7 @@ public class StoryPauseTests
             var talk = visit.Talk!;
             int r = talk.Replies.Select(x => x.Phrase).ToList().IndexOf(goodbye);
             Assert.True(world.ChooseReply("g", Math.Max(r, 0), visit.Round));
+            world.Hear();
         }
         Assert.Null(world.Visit);
         Run(world, 1);

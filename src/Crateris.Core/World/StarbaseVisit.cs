@@ -74,10 +74,11 @@ public enum VisitStep
     Story,
 
     /// <summary>
-    /// Not a visit's: a story pause's talk over, its closing lines held on
-    /// everyone's screen with no replies until its replier has gone through
-    /// them (<see cref="StoryPause.HoldsClosing"/>: the Black Ur-Quan's last
-    /// talk, stage 3c item 4). Numbered last.
+    /// A talk over, its closing lines held on its screen (a story's on
+    /// everyone's) with no replies until its replier has gone through them:
+    /// every talk of a visit (<see cref="StarbaseVisit.At"/> says which), and
+    /// a story pause's (<see cref="StoryPause.HoldsClosing"/>: the Black
+    /// Ur-Quan's last talk, stage 3c item 4). Numbered last.
     /// </summary>
     StoryClosing,
 }
@@ -189,7 +190,16 @@ public sealed class StarbaseVisit : TalkSequence
     /// that: it settles its own part (<see cref="StarterSettled"/>) and the
     /// fight goes on.
     /// </summary>
-    public bool Opening => Step < VisitStep.Menu || Step == VisitStep.IlwrathFight;
+    public bool Opening => At < VisitStep.Menu || At == VisitStep.IlwrathFight;
+
+    /// <summary>
+    /// The step it's at, a talk whose closing lines are held
+    /// (<see cref="VisitStep.StoryClosing"/>) still being that talk's.
+    /// </summary>
+    public VisitStep At => Step == VisitStep.StoryClosing ? _closing : Step;
+
+    // The step of the talk whose closing lines are held.
+    private VisitStep _closing;
 
     /// <summary>
     /// The Ilwrath's battle by Earth, once its talk has ended in it
@@ -257,9 +267,11 @@ public sealed class StarbaseVisit : TalkSequence
     /// </summary>
     public bool StarterSettled { get; private set; }
 
-    /// <summary>A world frame: the fade while time passes, and the days at its end.</summary>
+    /// <summary>A world frame: what follows a talk whose closing lines have been heard; the fade while time passes, and the days at its end.</summary>
     internal void Frame()
     {
+        if (GoOn())
+            return;
         if (Step != VisitStep.TimePassing || !_days!.Frame(_world))
             return;
         // The game lost during the days (the Kohr-Ah's genocide, stage 3c item 4): VisitStarBase returns at once
@@ -274,6 +286,15 @@ public sealed class StarbaseVisit : TalkSequence
         // whether he has greeted this player on this visit is theirs, and
         // the visit is new. His screen fades in from the skip's black.
         StartTalk(VisitStep.StarbaseReady, "starbas", new() { ["GLOBAL_FLAGS_AND_DATA"] = 0xFF }, AfterTheDays);
+    }
+
+    /// <summary>On to what follows a talk whose closing lines have been heard; false if none has.</summary>
+    internal bool GoOn()
+    {
+        if (Step != VisitStep.StoryClosing || !HeardClosing)
+            return false;
+        AfterTalk(_closing);
+        return true;
     }
 
     // A talk of the visit, story or not by its rule (decision 6).
@@ -297,11 +318,26 @@ public sealed class StarbaseVisit : TalkSequence
             _trackedBefore.TryAdd(race, before);
     }
 
+    // Every talk's last words are heard out on its own screen before what follows it (DoCommunication's last replay):
+    // the commander's before the Ilwrath's screen, the Ilwrath's before the fight, the commander's before the two weeks
+    // and the menu. It waits for its replier (GameWorld.StoryClosingDone), as a meeting does.
     private protected override void TalkEnded()
+    {
+        if (TalkView.Of(this) is not { Lines.Count: > 0 })
+        {
+            AfterTalk(Step);
+            return;
+        }
+        (_closing, Step) = (Step, VisitStep.StoryClosing);
+        HeardClosing = false;
+        ClosingRound = _world.NewRound();
+    }
+
+    private void AfterTalk(VisitStep step)
     {
         var story = _world.Story!;
         var talk = Talk!;
-        switch (Step)
+        switch (step)
         {
             case VisitStep.Commander:
                 _world.CommanderMet = talk.OwnFields.GetValueOrDefault("STARBASE_VISITED") != 0;

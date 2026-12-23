@@ -396,6 +396,7 @@ public class FleetTests
         var visit = world.Find("guest")!.Ship.Visit!;
         int bye = visit.Talk!.Replies.Select(r => r.Phrase).ToList().IndexOf(Scripts["starbas"].PhraseNumber("goodbye_commander"));
         Assert.True(world.ChooseReply("guest", bye, visit.Round));
+        world.Hear();
         Assert.Equal(1u << 5, world.Story!.Get32("STARBASE_BULLETS0") & (1u << 5));
         world.StarbaseKey("guest", MenuKey.Select, out _);
         Assert.Empty(visit.Talk!.Events.OfType<EscortsAdded>());
@@ -429,6 +430,7 @@ public class FleetTests
         Assert.Equal(3, world.Fleet.CountOf(Arilou));
         int bye = visit.Talk!.Replies.Select(r => r.Phrase).ToList().IndexOf(Scripts["starbas"].PhraseNumber("goodbye_commander"));
         Assert.True(world.ChooseReply("host", bye, visit.Round));
+        world.Hear();
         Assert.DoesNotContain(world.TakeNotices(), n => n.Event is NoticeEvent.ShipsGiven);
     }
 
@@ -469,6 +471,7 @@ public class FleetTests
         var visit = world.Host.Ship.Visit!;
         int bye = visit.Talk!.Replies.Select(r => r.Phrase).ToList().IndexOf(Scripts["starbas"].PhraseNumber("goodbye_commander"));
         Assert.True(world.ChooseReply("host", bye, visit.Round));
+        world.Hear();
         Assert.Equal(1u << 5, world.Story!.Get32("STARBASE_BULLETS0") & (1u << 5));
     }
 

@@ -91,6 +91,26 @@ public abstract class TalkSequence
     /// <summary>Whether it's over.</summary>
     public bool Done => Step == VisitStep.Done;
 
+    /// <summary>
+    /// The round the talk's held closing lines go by, its own
+    /// (<see cref="GameWorld.NewRound"/>), which its replier's
+    /// <see cref="GameWorld.StoryClosingDone"/> names: two talks one after
+    /// the other, the second offering no replies, aren't taken for one
+    /// another. Null before they're held, and once the next talk starts.
+    /// </summary>
+    internal int? ClosingRound { get; private protected set; }
+
+    // Its replier has gone through its held closing lines: it goes on at its next frame.
+    private protected bool HeardClosing { get; set; }
+
+    /// <summary>Its replier has gone through its held closing lines (<see cref="VisitStep.StoryClosing"/>); false if none are held or it's said already.</summary>
+    internal bool LinesHeard()
+    {
+        if (Step != VisitStep.StoryClosing || HeardClosing)
+            return false;   // said once: a repeat changes nothing
+        return HeardClosing = true;
+    }
+
     /// <summary>Its time skip, once it has one (the starbase's two weeks; a story pause's days); null for none.</summary>
     public virtual TimeSkip? Skip => null;
 
@@ -113,6 +133,8 @@ public abstract class TalkSequence
     {
         get
         {
+            if (ClosingRound is int closing)
+                return closing;
             int round = FirstRound, before = 0;
             foreach (var t in Talks)
             {
@@ -173,6 +195,7 @@ public abstract class TalkSequence
         CommIntro? intro = null)
     {
         Step = step;
+        ClosingRound = null;
         uint seed = unchecked((uint)_world.Frame * 2_654_435_761u + (uint)++_talks * 40_503u);
         foreach (char c in Starter.Id)
             seed = unchecked(seed * 31 + c);

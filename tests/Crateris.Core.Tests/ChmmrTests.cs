@@ -493,6 +493,7 @@ public class ChmmrTests
         Assert.Equal(2, world.Story!.Get("CHMMR_BOMB_STATE"));
         int bye = visit.Talk.Replies.Select(r => r.Phrase).ToList().IndexOf(Scripts["starbas"].PhraseNumber("goodbye_commander"));
         Assert.True(world.ChooseReply("h", bye, visit.Round));
+        world.Hear();
         Assert.Equal(3, world.Story.Get("CHMMR_BOMB_STATE"));
         Assert.Equal(VisitStep.Menu, visit.Step);
         Assert.False(world.StoryPaused);
@@ -525,6 +526,7 @@ public class ChmmrTests
         ThroughTheFade(world, () => visit.Step == VisitStep.TimePassing);
         int bye = visit.Talk!.Replies.Select(r => r.Phrase).ToList().IndexOf(Scripts["starbas"].PhraseNumber("goodbye_commander"));
         Assert.True(world.ChooseReply("h", bye, visit.Round));
+        world.Hear();
         var story = world.Story!;
         Assert.Equal((0, 0), (story.ModuleCost("PLANET_LANDER"), story.ModuleCost("STORAGE_BAY")));
         // The host's flagship: no lander, no module in the bomb's slots; one past them.
@@ -599,6 +601,7 @@ public class ChmmrTests
         ThroughTheFade(world, () => visit.Step == VisitStep.TimePassing);
         int bye = visit.Talk!.Replies.Select(r => r.Phrase).ToList().IndexOf(Scripts["starbas"].PhraseNumber("goodbye_commander"));
         Assert.True(world.ChooseReply("h", bye, visit.Round));
+        world.Hear();
         Assert.Equal(3, world.Story!.Get("CHMMR_BOMB_STATE"));
         Assert.Empty(d.Groups);
     }
@@ -678,6 +681,7 @@ public class ChmmrTests
             Assert.Equal(state, world.TalkFor(id)!.Sale!.BombState);
             int bye = talk.Replies.Select(r => r.Phrase).ToList().IndexOf(Scripts["starbas"].PhraseNumber("goodbye_commander"));
             Assert.True(world.ChooseReply(id, bye));
+            world.Hear();
         }
     }
 
@@ -858,6 +862,7 @@ public class ChmmrTests
         var talk = guest.Ship.Visit!.Talk!;
         int bye = talk.Replies.Select(r => r.Phrase).ToList().IndexOf(Scripts["starbas"].PhraseNumber("goodbye_commander"));
         Assert.True(world.ChooseReply("g", bye));
+        world.Hear();
         Assert.Equal((VisitStep.Menu, 2), (guest.Ship.Visit!.Step, world.Story.Get("CHMMR_BOMB_STATE")));
         Frames(world, 1);
         Assert.Equal(VisitStep.TimePassing, host.Visit!.Step);

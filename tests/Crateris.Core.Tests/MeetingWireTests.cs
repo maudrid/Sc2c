@@ -1857,7 +1857,9 @@ public class MeetingWireTests
         Assert.Equal(new[] { world.Visit.Round, meetingRound }.Order(), world.HeldReplies.Where(h => h.Id == "h").Select(h => h.Round!.Value).Order());
         Assert.Equal("comandr", host.TalkFor("h")!.Script);
         Assert.True(host.TogglePause());
-        // The story's made as the pause lifts; the meeting's waits for the story's end.
+        // The story's made as the pause lifts (his last words heard, the Ilwrath's talk); the meeting's waits for the story's end.
+        Assert.Equal(("comandr", VisitStep.StoryClosing), (host.TalkFor("h")!.Script, host.TalkFor("h")!.Step));
+        world.Hear();
         Assert.Equal("ilwrath", host.TalkFor("h")!.Script);
         Assert.Equal((MeetingStep.Talk, sets), (m.Step, m.Talk.Offers));
         // The Ilwrath's answered: its fight has no starter (g1 gone), so the
@@ -1928,6 +1930,7 @@ public class MeetingWireTests
         int i = talk.Replies.Select(r => r.Phrase).ToList().IndexOf(n);
         Assert.True(i >= 0, $"{phrase} isn't offered");
         Assert.True(host.ChooseReply(host.World.Visit.Replier.Id, host.World.Visit.Round, i));
+        host.World.Hear();
     }
 
     // ---- story pauses (stage 3c item 2)

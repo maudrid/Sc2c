@@ -103,18 +103,6 @@ public sealed class StoryPause : TalkSequence
     /// </summary>
     public bool HoldsClosing { get; init; }
 
-    // Its replier has gone through its held closing lines: it ends at its next frame.
-    private bool _linesHeard;
-
-    /// <summary>Its replier has gone through its held closing lines (<see cref="HoldsClosing"/>); false if none are held or it's said already.</summary>
-    internal bool LinesHeard()
-    {
-        if (Step != VisitStep.StoryClosing || _linesHeard)
-            return false;   // said once: a repeat changes nothing
-        _linesHeard = true;
-        return true;
-    }
-
     /// <summary>Whether its talk, if any, has been held so far (the replier's lines and replies).</summary>
     public bool Talked => Talks.Count > 0;
 
@@ -144,7 +132,7 @@ public sealed class StoryPause : TalkSequence
         // returns at once (starbase.c:494): no talk, nothing after (the game's end takes over).
         if (Step == VisitStep.TimePassing && Skip!.Frame(_world) && !_world.GameOver && !_world.KohrAhVictorious)
             AfterDays();
-        else if (Step == VisitStep.StoryClosing && _linesHeard)
+        else if (Step == VisitStep.StoryClosing && HeardClosing)
             Finish();
     }
 

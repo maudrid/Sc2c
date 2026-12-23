@@ -905,6 +905,7 @@ public class WorldBattleTests
         var talk = visit.Talk!;
         int n = ConversationScripts.Load(DataDir)["comandr"].PhraseNumber("base_was_abandoned");
         Assert.True(world.ChooseReply("host", talk.Replies.Select(r => r.Phrase).ToList().IndexOf(n)));
+        world.Hear();
         Assert.Equal(VisitStep.Ilwrath, visit.Step);
         Assert.Equal(IpFlight.EscapeFrames, world.Host.Ship.Ip!.EscapeCounter);
         // Taken back, the visit leaves none.
@@ -937,6 +938,7 @@ public class WorldBattleTests
         var talk = world.Visit!.Talk!;
         int n = ConversationScripts.Load(DataDir)["starbas"].PhraseNumber("goodbye_commander");
         Assert.True(world.ChooseReply("g1", talk.Replies.Select(r => r.Phrase).ToList().IndexOf(n)));
+        world.Hear();
         Assert.False(world.StoryPaused);
         Assert.Equal((seed, at), (wb.Battle.Random.Seed, Places()));
         Run(world, 1);

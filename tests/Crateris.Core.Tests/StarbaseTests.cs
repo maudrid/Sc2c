@@ -122,12 +122,14 @@ public class StarbaseTests
         int hello = Scripts["starbas"].PhraseNumber("NORMAL_HELLO_A0");
         Assert.Contains(visit.Talk!.Events.OfType<LineQueued>(), l => l.Phrase >= hello && l.Phrase < hello + 16);
         Assert.True(world.ChooseReply("host", Reply(world, "host", "goodbye_commander"), visit.Round));
+        world.Hear();
         Assert.Equal((VisitStep.Menu, StarbaseScreen.Menu), (visit.Step, world.StarbaseFor("host")!.Screen));
         Assert.Null(world.DialogueLocks.Holder("COMMANDER_CONVERSATION"));
         // Again: greeted already this visit (RETURN_HELLO).
         Keys(world, "host", MenuKey.Select);
         Assert.Contains(visit.Talk!.Events.OfType<LineQueued>(), l => l.Phrase == Scripts["starbas"].PhraseNumber("RETURN_HELLO"));
         world.ChooseReply("host", Reply(world, "host", "goodbye_commander"));
+        world.Hear();
         // A new visit greets again (DoStarBase's leaving clears STARBASE_VISITED).
         Keys(world, "host", MenuKey.Up, MenuKey.Select);
         Docked(world);
@@ -151,6 +153,7 @@ public class StarbaseTests
         Keys(world, "guest", MenuKey.Cancel, MenuKey.Up);
         // Once the host is done, the guest may talk.
         world.ChooseReply("host", Reply(world, "host", "goodbye_commander"));
+        world.Hear();
         Keys(world, "guest", MenuKey.Select);
         Assert.Equal(VisitStep.MenuTalk, world.Find("guest")!.Ship.Visit!.Step);
         Assert.Equal("", world.StarbaseFor("guest")!.Busy);
@@ -567,6 +570,7 @@ public class StarbaseTests
         Assert.Equal((StarbaseScreen.Menu, (byte)StarbaseMenu.TalkCommander), (me.Starbase!.Screen, me.Starbase.State));
         // Once he's free the talk begins, nothing refused.
         world.ChooseReply(talker, Reply(world, talker, "goodbye_commander"));
+        world.Hear();
         Assert.Equal("Success: nothing", Pressed(MenuKey.Select));
         Assert.Equal(StarbaseScreen.Talk, me.Starbase!.Screen);
     }
@@ -586,6 +590,7 @@ public class StarbaseTests
         me.Observe(world.Snapshot());
         me.ShowTalk(world.TalkFor("host"));
         world.ChooseReply("host", Reply(world, "host", "goodbye_commander"));
+        world.Hear();
         me.Observe(world.Snapshot());
         me.ShowTalk(world.TalkFor("host"));
         string goodbye = me.Notice;
@@ -656,6 +661,7 @@ public class StarbaseTests
             world.Step();
         }
         world.ChooseReply("host", world.Visit!.Talk!.Replies.Select(r => r.Function).ToList().IndexOf("ByeBye"));
+        world.Hear();
         Assert.Null(world.Visit);
         Assert.Null(guest.Ship.Visit);
         Assert.Equal(JoinResult.Rejoined, world.Join("guest", "Guest"));
@@ -896,6 +902,7 @@ public class StarbaseTests
         Keys(world, "host", MenuKey.Select);          // Talk: the communication screen, nothing drawn here
         Assert.Empty(world.TakeStarbaseDrawing("host"));
         world.ChooseReply("host", Reply(world, "host", "goodbye_commander"), host.Ship.Visit!.Round);
+        world.Hear();
         Assert.Equal(new[] { new ScreenOp(ScreenOpKind.MenuOpened, StarbaseMenu.TalkCommander) },
             world.TakeStarbaseDrawing("host").Single().Ops);
         // --start-docked: a new game, the opening over, docked at the menu.
@@ -1046,6 +1053,7 @@ public class StarbaseTests
         world.Give(new Gift("guest", "host", 10, none, 0));
         Assert.Empty(Drawn(world));
         world.ChooseReply("host", Reply(world, "host", "goodbye_commander"), host.Ship.Visit!.Round);
+        world.Hear();
         Keys(world, "host", MenuKey.Down, MenuKey.Select);
         Assert.Equal(new[] { ScreenOpKind.MenuOpened, ScreenOpKind.MenuMoved, ScreenOpKind.OutfitOpened },
             Drawn(world).Select(d => d.Ops[0].Kind));

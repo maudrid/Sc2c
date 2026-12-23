@@ -663,7 +663,7 @@ Undocked. You're flying your escort.
 
 and the host's `G (guest-g): Intro`, then `G (guest-g): the intro is over, Joined`. (Run again in review round 1 with the first welcome's new words, the same otherwise.) A guest K quitting during its intro: the host's `guest-k left during the intro, before their ship joined`, and nothing of K's in the save.
 
-Tried windowed (under `xvfb-run -a -s "-screen 0 1280x960x24"`, the window 1024 by 768, `--screenshot FILE.png` as each quits), a new game's host quitting at frames 60, 290 and 680: at 60 (tick 1940) "Interstellar Frungy League presents"; at 290 (tick 9970) The Ur-Quan Masters with "Based on the source code of STAR CONTROL II" under it; at 680 (tick 23500) the galaxy with "There were many great battles..." above it. With the script's Esc at frame 73, quitting at 160: the game, the host's flagship in hyperspace. A windowed guest joining a headless `--skip-intro` host, quitting at frame 200: The Ur-Quan Masters fading in on its screen.
+Tried windowed (under `xvfb-run -a -s "-screen 0 1280x960x24"`, the window 1024 by 768, `--screenshot FILE.png` as each quits), a new game's host quitting at frames 60, 290 and 680: at 60 (tick 1940) "Interstellar Frungy League presents"; at 290 (tick 9970) The Ur-Quan Masters with "Based on the source code of STAR CONTROL II" under it; at 680 (tick 23500) the galaxy with "There were many great battles..." above it. With the script's Esc at frame 73, quitting at 160: the game, the host's flagship in hyperspace *[since 2026-12-23 inside the Sol system]*. A windowed guest joining a headless `--skip-intro` host, quitting at frame 200: The Ur-Quan Masters fading in on its screen.
 
 ### What's different from UQM
 

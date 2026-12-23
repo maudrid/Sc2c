@@ -202,6 +202,7 @@ public class OpeningTests
         int i = talk.Replies.Select(r => r.Phrase).ToList().IndexOf(n);
         Assert.True(i >= 0, $"{phrase} isn't offered: {string.Join(", ", talk.Replies.Select(r => r.Phrase))}");
         Assert.True(world.ChooseReply(world.Visit.Replier.Id, i));
+        world.Hear();
     }
 
     [ContentFact]
@@ -450,7 +451,12 @@ public class OpeningTests
         host.GuestChooseReply(1, 2, 0);
         view = TalkView.Decode(Assert.Single(host.TalkUpdates()).Data)!;
         host.GuestChooseReply(1, view.Round, IndexOf(host, "guest", "ok_i_will_get_radios"));
-        // Over: its closing line (THANKS_FOR_HELPING) still goes, with no replies.
+        // Its closing line (THANKS_FOR_HELPING), with no replies, held until the guest has heard it; then it's over.
+        view = TalkView.Decode(Assert.Single(host.TalkUpdates()).Data)!;
+        Assert.Equal((VisitStep.StoryClosing, 1, 0), (view.Step, view.Lines.Count, view.Replies.Count));
+        host.GuestStoryClosingDone(1, view.Round - 1);   // for other lines: ignored
+        Assert.NotNull(host.World.Visit);
+        host.GuestStoryClosingDone(1, view.Round);
         view = TalkView.Decode(Assert.Single(host.TalkUpdates()).Data)!;
         Assert.Equal((VisitStep.Done, 1, 0), (view.Step, view.Lines.Count, view.Replies.Count));
         Assert.Null(host.World.Visit);
@@ -628,10 +634,12 @@ public class OpeningTests
         Say(world, "ilwrath", "surrender");
         Say(world, "comandr", "cook_their_butts");
         int round = visit.Round, lines = TalkView.Of(visit)!.LinesHash;
-        Say(world, "comandr", "name_2");   // the talk ends: new lines, no new replies, the round the same
-        Assert.Equal(round, visit.Round);
+        Say(world, "comandr", "name_2");   // the talk ends: new lines, no new replies, a round of their own
+        Assert.Equal(round + 1, visit.Round);
+        (int old, round) = (round, visit.Round);
         int now = TalkView.Of(visit)!.LinesHash;
         Assert.NotEqual(lines, now);
+        Assert.False(world.PageTalk("host", old, lines, TalkPage.Skip));
         Assert.False(world.PageTalk("host", round, lines, TalkPage.Skip));
         Assert.True(world.PageTalk("host", round, now, TalkPage.Skip));
     }
@@ -1037,6 +1045,63 @@ public class OpeningTests
         return host;
     }
 
+    // As the owner met it (2026-12-23): the commander's last words played on the Ilwrath's screen, the Ilwrath's after
+    // their battle, and the commander's again after the two weeks. Each talk's last words belong to its own screen,
+    // once, before what follows (DoCommunication, VisitStarBase).
+    [ContentFact]
+    public void EachTalksLastWordsAreHeardOnItsOwnScreenOnceBeforeWhatFollows()
+    {
+        var world = Reported(2);
+        world.VisitStarbase(world.Host);
+        var visit = world.Visit!;
+        TalkView View() => world.TalkFor("host")!;
+        void Reply(string script, string phrase)
+        {
+            int i = visit.Talk!.Replies.Select(r => r.Phrase).ToList().IndexOf(Scripts[script].PhraseNumber(phrase));
+            Assert.True(world.ChooseReply("host", i));
+        }
+        // His last words, on his screen, for as long as the replier listens; nobody else says they're heard.
+        List<string> Held(string script, VisitStep at)
+        {
+            var v = View();
+            Assert.Equal((VisitStep.StoryClosing, at, script, 0), (v.Step, visit.At, v.Script, v.Replies.Count));
+            Assert.NotEmpty(v.Lines);
+            world.Step();
+            Assert.True(View().Same(v));
+            Assert.False(world.StoryClosingDone("g1", v.Round));
+            Assert.True(world.StoryClosingDone("host", v.Round));
+            Assert.False(world.StoryClosingDone("host", v.Round));
+            return v.Lines.ToList();
+        }
+        Reply("comandr", "base_was_abandoned");
+        var commanders = Held("comandr", VisitStep.Commander);
+        Assert.Equal((VisitStep.Ilwrath, "ilwrath", ""), (View().Step, View().Script, View().Said));
+        Assert.Empty(View().Lines.Intersect(commanders));
+        Reply("ilwrath", "surrender");
+        Assert.Null(world.Host.Ship.Battle);   // not before the Ilwrath has finished
+        var ilwraths = Held("ilwrath", VisitStep.Ilwrath);
+        Assert.Equal(VisitStep.IlwrathFight, visit.Step);
+        Disarmed(world, visit.Fight!, 30, _ => ShipInput.None);   // its warp-in done
+        KillTheIlwrath(world, visit.Fight!);
+        Assert.Equal((VisitStep.Alliance, "comandr"), (View().Step, View().Script));
+        Assert.NotEmpty(View().Lines);
+        Assert.Empty(View().Lines.Intersect(ilwraths));
+        while (visit.Step == VisitStep.Alliance)
+            Assert.True(world.ChooseReply("host", 0));
+        var goodbyes = Held("comandr", VisitStep.Alliance);
+        // The two weeks, under his last screen: the same lines, so they aren't played again.
+        Assert.Equal(VisitStep.TimePassing, visit.Step);
+        Assert.Equal(goodbyes, View().Lines);
+        string key = View().LinesKey;
+        while (visit.Step == VisitStep.TimePassing)
+        {
+            Assert.Equal(key, View().LinesKey);
+            world.Step();
+        }
+        Assert.Equal((VisitStep.StarbaseReady, "starbas"), (View().Step, View().Script));
+        Assert.Empty(View().Lines.Intersect(goodbyes));
+    }
+
     [ContentFact]
     public void ARepliersSecondVisitTakesItsReplies()
     {
@@ -1046,13 +1111,15 @@ public class OpeningTests
         var me = new PlayerSession(Systems, null, "host", TestContent.Shapes.HyperFlagship.Count);
         me.Observe(host.Step(ShipInput.None));
         Answer(host, me, "yes_this_is_supply_ship", "i_lied", "ok_i_will_get_radios");
+        host.World.Hear();
         Assert.Null(host.World.Visit);
         var story = host.World.Story!;
         story.Set("RADIOACTIVES_PROVIDED", 1);
         story.Set("MOONBASE_DESTROYED", 1);
         host.World.VisitStarbase(host.World.Host);
-        Assert.Equal(4, host.World.Visit!.Round);
+        Assert.Equal(5, host.World.Visit!.Round);   // three sets, his last words' own round, this one
         Answer(host, me, "base_was_abandoned");
+        host.World.Hear();
         Assert.Equal(VisitStep.Ilwrath, host.World.Visit!.Step);
     }
 

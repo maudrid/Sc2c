@@ -836,10 +836,12 @@ public sealed partial class GameWorld
                 case Activity.Talk:
                     // Replies come as their own messages (ChooseReply), as
                     // does a meeting's encounter screen's choice (EncounterChoice).
-                    if (p.Ship.Visit is not null && p.Ship.Visit == Visit)
+                    // The commander's last words in a talk from the menu
+                    // heard, the menu is back.
+                    if (p.Ship.Visit is { } own && (own == Visit || own.Step == VisitStep.StoryClosing))
                     {
-                        Visit!.Frame();
-                        AfterVisit(Visit!);
+                        own.Frame();
+                        AfterVisit(own);
                     }
                     break;
                 case Activity.Starbase:
@@ -1286,17 +1288,32 @@ public sealed partial class GameWorld
     }
 
     /// <summary>
-    /// The replier of a story pause that holds its closing lines
-    /// (<see cref="StoryPause.HoldsClosing"/>: the Black Ur-Quan's last
-    /// talk, stage 3c item 4) has gone through them, for the set of replies
-    /// <paramref name="round"/> (the view's): the pause ends at the next
-    /// frame the host's pause doesn't hold, and the sequence that took it
-    /// goes on (the game over). False, changing nothing, from anyone else,
+    /// The replier of a talk that holds its closing lines (a story pause's,
+    /// <see cref="StoryPause.HoldsClosing"/>: the Black Ur-Quan's last
+    /// talk, stage 3c item 4; every talk of a starbase visit) has gone
+    /// through them, for the set of replies <paramref name="round"/> (the
+    /// view's): the pause ends at the next frame the host's pause doesn't
+    /// hold, and the sequence that took it goes on (the game over); a visit
+    /// goes on at once to what follows the talk, as a reply does, or once
+    /// the pause holding it (the host's, another player's story) lifts. False, changing nothing, from anyone else,
     /// for another round, with no such lines shown, or said already.
     /// </summary>
-    public bool StoryClosingDone(string id, int round) =>
-        !GameOver && Find(id) is { Present: true } && Pause is { Step: VisitStep.StoryClosing } pause && StoryShown == pause
-        && pause.Replier.Id == id && pause.Round == round && pause.LinesHeard();
+    public bool StoryClosingDone(string id, int round)
+    {
+        if (GameOver || Find(id) is not { Present: true } player)
+            return false;
+        // The story's, or the player's own from the starbase's menu (heard as another's story came up: kept).
+        bool Theirs(TalkSequence? t) => t is { Step: VisitStep.StoryClosing } && t.Replier == player && t.Round == round;
+        var talk = Theirs(StoryShown) ? StoryShown! : Theirs(player.Ship.Visit) ? player.Ship.Visit! : null;
+        if (talk is null || !talk.LinesHeard())
+            return false;
+        if (talk is StarbaseVisit visit && !HostPaused && (StoryShown is null || StoryShown == visit))
+        {
+            visit.GoOn();
+            AfterVisit(visit);
+        }
+        return true;
+    }
 
     /// <summary>What a docked player's request to talk to the commander came to.</summary>
     public enum CommanderTalk
@@ -1402,7 +1419,7 @@ public sealed partial class GameWorld
                             else
                             {
                                 m.Busy = null;
-                                if (visit.Step == VisitStep.MenuTalk)
+                                if (visit.At == VisitStep.MenuTalk)
                                     m.Screen = Starbase.StarbaseScreen.Talk;
                             }
                             break;
@@ -1506,7 +1523,7 @@ public sealed partial class GameWorld
 
     /// <summary>A docked player's starbase screen, as their client is shown it; null if not docked.</summary>
     public Starbase.StarbaseView? StarbaseFor(string id) =>
-        Find(id)?.Ship.Visit is { Step: VisitStep.Menu or VisitStep.MenuTalk, Menu: { } m } ? m.View() : null;
+        Find(id)?.Ship.Visit is { At: VisitStep.Menu or VisitStep.MenuTalk, Menu: { } m } ? m.View() : null;
 
     /// <summary>
     /// A sequence takes a story pause (stage 3c item 2): a time skip of
@@ -1614,7 +1631,7 @@ public sealed partial class GameWorld
         // the Arilou's ships), told to the others; a story talk is shown to them.
         foreach (var talk in v.Talks.Where(t => !v.IsStoryTalk(t)))
             TellTalkEffects(v.Replier, talk);
-        if (v.Step != VisitStep.MenuTalk)
+        if (v.At != VisitStep.MenuTalk)
             DialogueLocks?.Release("COMMANDER_CONVERSATION", v.Starter.Id);
         if (v == Visit && v.Step == VisitStep.IlwrathFight && v.Fight is null)
             StartTheFight(v);

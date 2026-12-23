@@ -456,6 +456,7 @@ public class DruugeMyconTests
         Assert.True(Said(talk, "STARBASE_BULLETIN_28"));
         Assert.False(Said(talk, "STARBASE_BULLETIN_27") || Said(talk, "STARBASE_BULLETIN_30"));
         Assert.True(world.ChooseReply("h", Reply(talk, "goodbye_commander"), host.Visit.Round));
+        world.Hear();
         // The shipyard's crew: one hired.
         foreach (var k in new[] { MenuKey.Down, MenuKey.Down, MenuKey.Select, MenuKey.Select, MenuKey.Select, MenuKey.Up })
             world.StarbaseKey("h", k, out _);

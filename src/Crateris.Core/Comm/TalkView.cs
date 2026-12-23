@@ -15,8 +15,8 @@ namespace Crateris.Core.Comm;
 /// What the player in a talk is shown, in words, until the communication
 /// screen (stage 3a, item 11): who is talking (the script), the alien's
 /// lines since the player's last reply (each track with what was spliced
-/// into it; across the visit's talks, so a talk's closing lines show
-/// before the next one's), the replies offered, and which set of replies
+/// into it; the visit's last talk's alone, each talk's closing lines held
+/// on its own screen until they're heard: <see cref="VisitStep.StoryClosing"/>), the replies offered, and which set of replies
 /// this is (<see cref="Round"/>, which a reply is sent with, so one meant
 /// for a set already answered can't answer the next). Once the visit is
 /// over, its closing lines with no replies (<see cref="VisitStep.Done"/>).
@@ -132,8 +132,9 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
     {
         if (visit is null)
             return null;
-        // From the player's last reply, through the talks after it.
-        int talkFrom = 0, eventFrom = 0, round = visit.FirstRound, before = 0;
+        // The last talk's, from the player's last reply in it: an earlier talk's closing lines were heard on its own screen.
+        int last = visit.Talks.Count - 1;
+        int eventFrom = 0, round = visit.FirstRound, before = 0;
         string said = "";
         RepliesOffered? offered = null;
         int linesRound = -1;
@@ -146,9 +147,11 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
             {
                 if (events[i] is ReplyChosen chosen)
                 {
-                    (talkFrom, eventFrom) = (t, i + 1);
-                    said = offered?.Replies[chosen.Index].Text ?? "";
                     answer = true;
+                    if (t != last)
+                        continue;
+                    eventFrom = i + 1;
+                    said = offered?.Replies[chosen.Index].Text ?? "";
                 }
                 else if (events[i] is RepliesOffered o)
                 {
@@ -160,22 +163,20 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
             }
             before += k;
         }
+        if (visit.ClosingRound is int closing)
+            (round, linesRound) = (closing, linesRound < 0 || answer ? closing : linesRound);   // its closing lines' own
         var lines = new List<string>();
         var speakers = new List<string>();
         var parts = new List<List<LinePart>>();
         MineralSale? sale = null;
         World.Player? seller = null;
-        // The screen is the last talk's (its script's), its lines after the others' (another talk's closing lines).
-        int screenTalk = visit.Talks.Count - 1, screenLine = 0;
-        for (int t = talkFrom; t < visit.Talks.Count; ++t)
+        if (last >= 0)
         {
-            if (t == screenTalk)
-                screenLine = lines.Count;
-            foreach (var (at, sold) in visit.Talks[t].Sales)
-                if (t > talkFrom || at >= eventFrom)
-                    (sale, seller) = (sold, visit.SellerOf(t, at));
-            bool join = false;   // each talk's tracks its own
-            foreach (var e in visit.Talks[t].Events.Skip(t == talkFrom ? eventFrom : 0))
+            foreach (var (at, sold) in visit.Talks[last].Sales)
+                if (at >= eventFrom)
+                    (sale, seller) = (sold, visit.SellerOf(last, at));
+            bool join = false;
+            foreach (var e in visit.Talks[last].Events.Skip(eventFrom))
                 AddLine(lines, speakers, parts, e, ref join);
         }
         var talk = visit.Talk;
@@ -185,9 +186,9 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
             // The talk sells its answerer's hold: counted down on their screen while they reply (the
             // replies passed on to another player since, nobody's).
             Sale: seller is not null && seller == visit.Replier ? sale : null, Speakers: SpeakersOf(speakers),
-            Screen: screenTalk >= 0 ? TalkScreen.Of(visit.Talks[screenTalk], screenTalk == talkFrom ? eventFrom : 0, screenLine) : null,
+            Screen: last >= 0 ? TalkScreen.Of(visit.Talks[last], eventFrom, 0) : null,
             LinesRound: linesRound < 0 ? round : linesRound,
-            Song: screenTalk >= 0 ? SongOf(visit.Talks[screenTalk]) : null, Parts: PartsOf(parts));
+            Song: last >= 0 ? SongOf(visit.Talks[last]) : null, Parts: PartsOf(parts));
         return visit.Paging is { } paging && paging.Key == view.LinesKey ? view with { Paging = paging.Pages.ToList() } : view;
     }
 

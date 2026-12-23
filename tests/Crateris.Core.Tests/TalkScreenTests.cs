@@ -340,6 +340,7 @@ public class TalkScreenTests
         int i = talk.Replies.Select(r => r.Phrase).ToList().IndexOf(Phrase(script, phrase));
         Assert.True(i >= 0, $"{phrase} isn't offered");
         Assert.True(world.ChooseReply(visit.Replier.Id, i));
+        world.Hear();
     }
 
     [ContentFact]
@@ -367,8 +368,7 @@ public class TalkScreenTests
         Assert.Equal(world.Visit!.Talk!.Events.OfType<SongChosen>().Last().Resource, view.Song);
         Assert.Equal(view.Song, sent.Song);
 
-        // A view over two talks (the commander's closing lines, then the Ilwrath's): the screen is the last
-        // talk's, whose lines come after his.
+        // The Ilwrath's talk after the commander's: its view has its own lines, screen and song, none of his.
         world = WithTalks();
         var story = world.Story!;
         story.Set("RADIOACTIVES_PROVIDED", 1);
@@ -380,9 +380,8 @@ public class TalkScreenTests
         var visit = world.Visit!;
         Assert.Equal(VisitStep.Ilwrath, visit.Step);
         view = TalkView.Of(visit)!;
-        int his = Lines(visit.Talks[0], visit.Talks[0].Events.ToList().FindLastIndex(e => e is ReplyChosen) + 1).Count;
-        Assert.True(his > 0 && view.Lines.Count > his);
-        Assert.True(view.Screen!.Same(TalkScreen.Of(visit.Talks[1], 0, his)));
+        Assert.Equal(Lines(visit.Talks[1], 0).Count, view.Lines.Count);
+        Assert.True(view.Screen!.Same(TalkScreen.Of(visit.Talks[1], 0, 0)));
         Assert.Equal(Scripts["ilwrath"].Description.Ambient.Count, view.Screen.Ambient.Count);
         WithinLines(view);
         // The song is the screen's talk's too, the Ilwrath's, not his.
