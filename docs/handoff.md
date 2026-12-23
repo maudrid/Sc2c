@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-12-23. Stage 6 is finished. The owner has begun playing the game; what they report is fixed as it comes (first: a new game started in hyperspace instead of inside Sol). No decision waits on the owner.
+**Last updated:** 2026-12-23. Stage 6 is finished. The owner has begun playing the game; what they report is fixed as it comes (first: a new game started in hyperspace instead of inside Sol). Two questions wait on the owner (*Decisions waiting*).
 
 ## Where things are
 
