@@ -145,6 +145,8 @@ public class SpeechTests
     private sealed class Voices : IVoiceClips
     {
         private readonly Dictionary<string, (string Name, VoiceClip? Clip, int[] Stamps)> _clips;
+        public Dictionary<(string Clip, string Text), string> Said { get; } = new();
+        public string? Words(string clip, string text) => Said.GetValueOrDefault((clip, text));
         public Voices(params (string Name, VoiceClip? Clip, int[] Stamps)[] clips) => _clips = clips.ToDictionary(c => c.Name);
         public VoiceClip? Find(string clip) => _clips.GetValueOrDefault(clip).Clip;
         public IReadOnlyList<int> TimeStamps(string clip) => _clips.GetValueOrDefault(clip).Stamps ?? Array.Empty<int>();
@@ -231,30 +233,29 @@ public class SpeechTests
     }
 
     [Fact]
-    public void ThePagesPastTheTimestampsShareWhatIsLeftOfTheClip()
+    public void WhereTheAddonsTextDiffersThePagesAreOfWhatsSaid()
     {
-        // The base text's pages past its timestamps (three of the four here): the rest of the clip as their lengths are
-        // (each at least a second's text).
+        // The clip and the timestamps are for the add-on's words: they're the pages, with what's added to the line after.
+        var voices = new Voices(Voice("a.ogg", 10, 2000)) { Said = { [("a.ogg", "One.\nTwo.\nThree.")] = "First.\nLast." } };
+        var said = Track(voices, new[] { Say("a.ogg", "One.\nTwo.\nThree."), Add(" Bye.") }, new[] { Say("b.ogg", "Next.") });
+        Assert.Equal(new[] { ("First.", 1680, 0), ("Last. Bye.", 6720, 0), ("Next.", 840, 1) }, Pages(said));
+        // The other line that has the clip (two clips are two lines' each), and a clip that isn't here: the base text.
+        Assert.Equal(new[] { "Other.", "Words." }, Pages(Track(voices, new[] { Say("a.ogg", "Other.\nWords.") })).Select(p => p.Item1));
+        var gone = new Voices(Named("a.ogg", 2000)) { Said = { [("a.ogg", "One.\nTwo.")] = "Said." } };
+        Assert.Equal(new[] { ("One.", 1680, 0), ("Two.", 840, 0) }, Pages(Track(gone, new[] { Say("a.ogg", "One.\nTwo.") })));
+    }
+
+    [Fact]
+    public void PagesAreUqmsWithTooFewTimestampsOrTooMany()
+    {
+        // Pages past the timestamps' and one are dropped with their sound (SpliceTrack's warning); no line of the
+        // add-on's has them (EveryLinesPagesAreItsTextsAndItsClipPlaysToItsEnd).
         string text = "One.\n" + new string('b', 25) + ".\n" + new string('c', 51) + ".\nd.";
-        var t = Track(new Voices(Voice("a.ogg", 9.24f, 2000)), new[] { Say("a.ogg", text) });
-        Assert.Equal(4, t.Pages.Count);
-        double rest = 7240.0 / (26 * 80 + 52 * 80 + 1000);
-        int[] want = { 1680, (int)(26 * 80 * rest * .84), (int)(52 * 80 * rest * .84), (int)(1000 * rest * .84) };
-        Assert.All(t.Pages.Zip(want), p => Assert.InRange(p.First.Ticks, p.Second - 2, p.Second + 2));
-        Assert.Equal((int)(9.24f * 840), t.Pages.Sum(p => p.Ticks));
-        Assert.Equal(new[] { (0L, 7761L) }, t.Speech!.Pieces.Select(p => (p.Start, p.End)));
-        // With no timestamps at all and a clip the last page starts within (7.24 s of text before it), UQM's: each at its
-        // text's pace, the last to the clip's end.
+        var few = Track(new Voices(Voice("a.ogg", 9.24f, 2000)), new[] { Say("a.ogg", text) });
+        Assert.Equal(new[] { "One.", new string('b', 25) + "." }, few.Pages.Select(p => Encoding.UTF8.GetString(p.Text)));
+        // With no timestamps, each at its text's pace, the last to the clip's end.
         var none = Track(new Voices(Voice("a.ogg", 9.24f)), new[] { Say("a.ogg", text) });
         Assert.Equal(new[] { 840, 26 * 80 * 840 / 1000, 52 * 80 * 840 / 1000, 7761 - 840 - 1747 - 3494 }, none.Pages.Select(p => p.Ticks));
-        // The last page cut short is still UQM's (8.24 s of text in all).
-        var cut = Track(new Voices(Voice("a.ogg", 7.5f)), new[] { Say("a.ogg", text) });
-        Assert.Equal(new[] { 840, 1747, 3494, 6300 - 840 - 1747 - 3494 }, cut.Pages.Select(p => p.Ticks));
-        // A clip that ends before the last page would start is shared out by their text's length: none passes unseen.
-        var brief = Track(new Voices(Voice("a.ogg", 2.5f)), new[] { Say("a.ogg", text) });
-        int[] shared = { 1000, 26 * 80, 52 * 80, 1000 };
-        Assert.All(brief.Pages.Zip(shared, (p, millis) => (p.Ticks, Want: millis * 2100 / 8240)), p => Assert.InRange(p.Ticks, p.Want - 2, p.Want + 2));
-        Assert.Equal((4, 2100), (brief.Pages.Count(p => p.Text.Length > 0), brief.Pages.Sum(p => p.Ticks)));
         // More timestamps than pages: a page of no words to the end, as UQM's.
         var more = Track(new Voices(Voice("a.ogg", 10, 2000, 3000)), new[] { Say("a.ogg", "One.\nTwo.") });
         Assert.Equal(new[] { ("One.", 1680, 0), ("Two.", 2520, 0), ("", 4200, 0) }, Pages(more));
@@ -284,13 +285,16 @@ public class SpeechTests
         {
             var voices = new VoiceClips(package);
             Assert.Equal(2217, voices.Count);
-            int voiced = 0, reworded = 0, silent = 0;
-            var unstamped = new List<string>();
+            int voiced = 0, silent = 0;
+            var reworded = new List<string>();
             foreach (string id in Golden.Load("speech").GetProperty("conversations").EnumerateObject().Select(p => p.Name).Sample())
                 foreach (var e in Conversation.Load(package, id).Entries.Where(e => e.Clip is not null && e.Text.Length > 0))
                 {
                     var t = SpeechTrack.Of(new[] { TextOf(e) }, new[] { new[] { LinePart.Track(e.Clip!, e.Text) } }, voices);
-                    var texts = CommText.SplitPages(TextOf(e));
+                    string? words = voices.Words(e.Clip!, e.Text);   // what's said, where it isn't the base text
+                    if (words is not null)
+                        reworded.Add(e.Clip!);
+                    var texts = CommText.SplitPages(words is null ? TextOf(e) : Utf8(words));
                     var pages = texts.Select(p => Encoding.UTF8.GetString(p.Page)).ToList();
                     var stamps = Conversation.ParseTimeStamps(e.TimeStamps);
                     Assert.Equal(stamps, voices.TimeStamps(e.Clip!));
@@ -306,34 +310,18 @@ public class SpeechTests
                         continue;
                     }
                     ++voiced;
-                    reworded += stamps.Length > 0 && pages.Count > stamps.Length + 1 ? 1 : 0;
+                    Assert.True(pages.Count <= stamps.Length + 1, $"{id} {e.Name}: {pages.Count} pages, {stamps.Length} timestamps");   // none dropped
                     var piece = Assert.Single(t.Speech!.Pieces);
                     Assert.Equal((0L, 0.0, t.Speech.Ticks), (piece.Start, piece.From, piece.End));
                     Assert.InRange(piece.End, (long)(clip.Length * 840) - 1, (long)(clip.Length * 840) + 1);
                     // Every page is shown for a time.
                     Assert.All(t.Pages, p => Assert.True(p.Ticks > 0, $"{id} {e.Name}: a page of {p.Ticks} ticks"));
-                    if (stamps.Length == 0 && pages.Count > 1)
-                    {
-                        Assert.Equal(pages.Count, t.Pages.Count);
-                        if (texts.SkipLast(1).Sum(p => p.Millis) < clip.Length * 1000)
-                        {
-                            // No timestamps, but every page starts within the clip: UQM's, each at its text's pace, the last to the clip's end.
-                            Assert.All(t.Pages.SkipLast(1).Zip(texts), p => Assert.InRange(p.First.Ticks, (int)(p.Second.Millis * .84) - 1, (int)(p.Second.Millis * .84) + 1));
-                            unstamped.Add($"{clip.Name} as UQM's, {string.Join(" ", t.Pages.Select(p => p.Ticks))} ticks");
-                            continue;
-                        }
-                        // No timestamps, and more text than the clip has time for: each page's share as its text's length is.
-                        double share = clip.Length * 1000 / texts.Sum(p => p.Millis);
-                        Assert.All(t.Pages.Zip(texts), p => Assert.InRange(p.First.Ticks, (int)(p.Second.Millis * share * .84) - 2, (int)(p.Second.Millis * share * .84) + 2 + pages.Count));
-                        unstamped.Add($"{clip.Name} {pages.Count} pages, {t.Pages.Min(p => p.Ticks)} ticks at least");
-                    }
                 }
             if (!Golden.Mapping)
                 {
-                Assert.Equal((2219, 8, 30), (voiced, reworded, silent));   // two clips are two lines' each
-                // The shortest pages of the worst are far too short to read (35 ticks: 0.04 s); the summary has them.
-                Assert.Equal(new[] { "melnorme-013.ogg 17 pages, 52 ticks at least", "syreen-069.ogg as UQM's, 873 1210 1415 ticks", "utwig-040.ogg 12 pages, 35 ticks at least" },
-                    unstamped.Order(StringComparer.Ordinal));
+                Assert.Equal((2219, 30), (voiced, silent));   // two clips are two lines' each
+                Assert.Equal(new[] { "arilou-043", "melnorme-013", "mycon-043", "mycon-051", "mycon-056", "mycon-062", "mycon-066", "syreen-022",
+                    "syreen-069", "utwig-033", "utwig-040", "utwig-042", "utwig-074" }, reworded.Select(c => c.Replace(".ogg", "")).Order(StringComparer.Ordinal));
             }
             return 0;
         });
@@ -459,7 +447,7 @@ public class SpeechTests
         screen.Update(start + 5040);
         Assert.False(screen.Talking);
         Assert.Equal(ScopeSource.Music, screen.Scope(null));   // ended by a line without a clip: UQM's keeps its null decoder
-        screen.Page(TalkPage.Replay);
+        screen.Page(TalkPage.Last);
         Assert.Equal(ScopeSource.Blank, screen.Scope(null));
         screen.Page(TalkPage.Skip);
         Assert.Equal(ScopeSource.Blank, screen.Scope(null));
@@ -516,23 +504,31 @@ public class SpeechTests
         audio.Speak(start + late + 1680, screen.Speech);
         Assert.Equal((1, 1680L), (screen.PageShown, screen.Speech!.Value.At));
         Assert.Empty(output.Take());
-        // A replay mid-lines, seen late: from its start too.
-        screen.Page(TalkPage.Replay);
-        Show(screen, start + late + 1680 + 500);
-        audio.Speak(start + late + 1680 + 500, screen.Speech);
-        Assert.Equal(new[] { "stop", $"play {screen.Speech!.Value.Run} at 0" }, output.Take());
+        // A page back or on mid-lines, seen late: from its page's start too, and the page stays with the voice.
+        long now = start + late + 1680;
+        foreach (var (page, shown, from) in new[] { (TalkPage.Back, 0, 0L), (TalkPage.Forward, 1, 1680L), (TalkPage.Forward, 2, 4200L), (TalkPage.Back, 1, 1680L) })
+        {
+            screen.Page(page);
+            Show(screen, now += late);
+            audio.Speak(now, screen.Speech);
+            run = screen.Speech!.Value.Run;
+            Assert.Equal(new[] { "stop", $"play {run} at {from}" }, output.Take());
+            screen.FollowStream(now, run, from);
+            screen.Update(now);
+            Assert.Equal((shown, from), (screen.PageShown, screen.Speech!.Value.At));
+        }
     }
 
     [ContentFact]
-    public void ASkipStopsTheSpeechAndAReplayStartsItAgain()
+    public void ASkipStopsTheSpeechAndAPageBackStartsItAgain()
     {
         var screen = Screen("urquan", TwoVoices());
         Show(screen, 0);
         long start = Started(screen, 0);
         int run = screen.Speech!.Value.Run;
         screen.Update(start + 3000);
-        // Left while they play: again from the first page, at once (UQM's moves the stream), the clips again.
-        screen.Page(TalkPage.Replay);
+        // Left while they play: the page before, at once (UQM's moves the stream), its clip again.
+        screen.Page(TalkPage.Back);
         screen.Update(start + 3010);
         var again = screen.Speech!.Value;
         Assert.NotEqual(run, again.Run);
@@ -541,12 +537,29 @@ public class SpeechTests
         screen.Page(TalkPage.Skip);
         Assert.False(screen.Talking);
         Assert.Null(screen.Speech);
-        // Left once they're over: another playing, after the alien's intro again.
+        // Left once they're over: the last page, after the alien's intro again, during which Left and Right do nothing
+        // (TalkSegue reads no key before its track plays) and no page shows.
         long over = start + 3010;
-        screen.Page(TalkPage.Replay);
+        screen.Page(TalkPage.Last);
         Assert.Null(screen.Speech);
-        Assert.True(Started(screen, over + 14) > over + 14);
+        screen.Update(over + 14);
+        Assert.Equal((true, -1), (screen.Talking, screen.PageShown));
+        Assert.Equal((null, null, TalkPage.Skip), (screen.PageFor(MenuKey.Left), screen.PageFor(MenuKey.Right), screen.PageFor(MenuKey.Cancel)));
+        long t = over + 14;
+        while (screen.Speech is null)
+            screen.Update(t += 14);
+        Assert.True(t > over + 14);
         Assert.NotEqual(again.Run, screen.Speech!.Value.Run);
+        Assert.Equal((2, 4200L, 4200L), (screen.PageShown, screen.Speech.Value.At, screen.Speech.Value.From));
+        // A watcher whose lines wait for the intro as the replier pages back or on: from that page, once it's over.
+        var watcher = Screen("urquan", TwoVoices());
+        Show(watcher, 0);
+        watcher.Update(14);
+        watcher.Page(TalkPage.Forward);
+        Assert.Null(watcher.Speech);
+        for (t = 14; watcher.Speech is null; t += 14)
+            watcher.Update(t);
+        Assert.Equal((1, 1680L), (watcher.PageShown, watcher.Speech!.Value.At));
         // The summary ends them too, and a skip while they wait.
         screen.Page(TalkPage.Summary);
         Assert.Null(screen.Speech);

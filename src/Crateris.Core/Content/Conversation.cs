@@ -330,20 +330,21 @@ public sealed class Conversation
     /// <summary>
     /// Reads a CONVERSATION resource (<c>file[:voice folder[:timestamps]]</c>,
     /// split at its first two ':'s as <c>_GetConversationData</c> splits it).
-    /// The text is always the base content's (stage 6 question 28: the
-    /// voice add-on's own text for six races, reworded to match their
-    /// recordings, isn't shown); the voice folder and the timestamps are
-    /// the resource's as the add-ons leave it (with the voices loaded, the
-    /// voice add-on's). A timestamp file that isn't there gives none, as
+    /// The text is the base content's (stage 6 question 28: the talks are
+    /// the same for everyone, with the voices or without), or with
+    /// <paramref name="addonText"/> the resource's as the add-ons leave it
+    /// (the voice add-on's own for six races, reworded in places to match
+    /// their recordings: <see cref="Audio.VoiceClips.Words"/>); the voice
+    /// folder and the timestamps are always the latter's. A timestamp file that isn't there gives none, as
     /// UQM's <c>uio_fopen</c> failing does.
     /// </summary>
-    public static Conversation Load(ContentPackage package, string resourceId)
+    public static Conversation Load(ContentPackage package, string resourceId, bool addonText = false)
     {
         var entry = package.Resource(resourceId);
         if (entry.Type != "CONVERSATION")
             throw new ContentPackageException($"{resourceId} is {entry.Type}, not a conversation");
         string[] parts = entry.Value.Split(':', 3);
-        string file = package.BaseResources.TryGetValue(resourceId, out var baseEntry) && baseEntry.Type == "CONVERSATION"
+        string file = !addonText && package.BaseResources.TryGetValue(resourceId, out var baseEntry) && baseEntry.Type == "CONVERSATION"
             ? baseEntry.Value.Split(':')[0]
             : parts[0];
         string? folder = parts.Length > 1 ? parts[1] : null;

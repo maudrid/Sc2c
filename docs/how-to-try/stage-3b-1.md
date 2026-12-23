@@ -29,7 +29,7 @@ What should happen: every topic passes and none is skipped (2,384 tests in 16 to
 
 ## Keys
 
-Flying, as before: the arrows turn and thrust. At the encounter screen, up and down move between Hail and Attack (and, for the host, Game menu), Enter chooses; the status lines show the cursor ("> Hail <   Attack     Game menu"). Game menu opens the game menu over the screen, which stays up under it (since stage 6a item 3, (`docs/how-to-try/menus.md`); a guest has Hail and Attack only). In a talk, as in stage 3a: Esc skips the alien's lines and then shows the summary, Left plays them again, up and down choose a reply, Enter says it. On the battle-won screen any key held hurries its fades, and Esc pressed afresh ends it.
+Flying, as before: the arrows turn and thrust. At the encounter screen, up and down move between Hail and Attack (and, for the host, Game menu), Enter chooses; the status lines show the cursor ("> Hail <   Attack     Game menu"). Game menu opens the game menu over the screen, which stays up under it (since stage 6a item 3, (`docs/how-to-try/menus.md`); a guest has Hail and Attack only). In a talk, as in stage 3a: Esc skips the alien's lines and then shows the summary, Left and Right go a page back and on (Left once they're over plays the last page again), up and down choose a reply, Enter says it. On the battle-won screen any key held hurries its fades, and Esc pressed afresh ends it.
 
 ## Play it: the drone at Earth
 

@@ -400,6 +400,13 @@ public class CreditsTests
             screen.Update(1000 + ticks);
             Assert.False(screen.Talking, $"{list[i].Script}: still talking at {ticks}");
             long now = 1000 + ticks + 100;
+            // The lines again from their first page: the last page (Left once they're over), then lefts to the first.
+            static void FromTheFirst(CommScreen on)
+            {
+                on.Page(TalkPage.Last);
+                while (on.PageShown > 0)
+                    on.Page(TalkPage.Back);
+            }
             void TalksFor(long left, string what)
             {
                 screen.Update(now + left - 1);
@@ -412,21 +419,21 @@ public class CreditsTests
                 // The screen's rights as the player's: from the last page but one to the last, then from the last to the
                 // end at once.
                 screen.Update(now);
-                screen.Page(TalkPage.Replay);
+                FromTheFirst(screen);
                 now += StartOf(zfp, zfp.Length - 2) + zfp[^2] / 2;
                 screen.Update(now);
-                screen.Forward();
+                screen.Page(TalkPage.Forward);
                 Assert.True(screen.Talking, "zoqfot: a right on the last page but one ended the lines");
                 screen.Update(now + zfp[^1] / 2);
                 Assert.True(screen.Talking, "zoqfot: the last page over before its time");
-                screen.Forward();
+                screen.Page(TalkPage.Forward);
                 Assert.False(screen.Talking, "zoqfot: a right on the last page didn't end the lines");
                 now += zfp[^1] / 2;
                 screen.Update(now);
-                screen.Page(TalkPage.Replay);
+                FromTheFirst(screen);
                 now += zfp[0] / 2;
                 screen.Update(now);
-                screen.Forward();
+                screen.Page(TalkPage.Forward);
                 TalksFor(zfp.Skip(1).Sum(), "a right on the first page");
                 // The talk's intro (the Zoq-Fot-Pik's alone of the out-takes have one), on a screen without the
                 // speakers' callbacks (their switches run it too): a replay started as the last lines' talking stops
@@ -443,46 +450,46 @@ public class CreditsTests
                 }
                 Frames(q + ticks);
                 Assert.False(quiet.Talking, "zoqfot: the quiet screen's lines still on");
-                quiet.Page(TalkPage.Replay);
+                FromTheFirst(quiet);
                 Frames(q + zfp[0] + zfp[1] / 2);
                 Assert.True(quiet.Window.Animation.Running, "zoqfot: a replay started as the talking stopped doesn't talk");
                 Assert.False(quiet.Window.Animation.Intro, "zoqfot: the talk's intro still on halfway through the second page");
-                quiet.Back();
+                quiet.Page(TalkPage.Back);
                 Assert.False(quiet.Window.Animation.Intro, "zoqfot: a left mid-lines ran the talk's intro again");
                 Frames(q + ticks + Credits.OneSecond);
                 Assert.False(quiet.Talking || quiet.Window.Animation.Running, "zoqfot: the quiet screen still talking");
-                quiet.Back();
+                quiet.Page(TalkPage.Back);
                 Assert.True(quiet.Window.Animation.Intro, "zoqfot: a left after the lines didn't run the talk's intro");
             }
             else if (i == 3)
             {
                 // The screen's left on the third page: the second from its start, talking till the player's end.
                 screen.Update(now);
-                screen.Page(TalkPage.Replay);
+                FromTheFirst(screen);
                 now += fourthBack - fourth;
                 screen.Update(now);
-                screen.Back();
+                screen.Page(TalkPage.Back);
                 TalksFor(fourthEnd - fourthBack, "a left");
             }
             else if (i == 4)
             {
                 // The screen's left after the lines: the last page alone; another halfway through it, the page before.
                 screen.Update(now);
-                screen.Back();
+                screen.Page(TalkPage.Back);
                 TalksFor(pages[4][^1], "a left after the lines");
                 now += pages[4][^1];
-                screen.Back();
+                screen.Page(TalkPage.Back);
                 now += pages[4][^1] / 2;
                 screen.Update(now);
-                screen.Back();
+                screen.Page(TalkPage.Back);
                 TalksFor(pages[4][^2] + pages[4][^1], "a left on the last page");
                 // And on the first page, that page again.
                 now += pages[4][^2] + pages[4][^1];
                 screen.Update(now);
-                screen.Page(TalkPage.Replay);
+                FromTheFirst(screen);
                 now += pages[4][0] / 2;
                 screen.Update(now);
-                screen.Back();
+                screen.Page(TalkPage.Back);
                 TalksFor(pages[4].Sum(), "a left on the first page");
             }
         }

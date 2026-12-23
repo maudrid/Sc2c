@@ -1038,17 +1038,17 @@ public class MusicDirectorTests
         var told = new TalkView(VisitStep.Story, "starbas", new[] { "Hello" }, new[] { "Yes" }, Replier: "h", Song: "comm.commander.music");
         story.ShowTalk(told with { Paging = new[] { TalkPage.Skip } });
         Assert.Equal(new MusicScene(MusicPlace.Comm, "starbas\u0001", Song: "comm.commander.music", LinesOver: true), story.MusicScene());
-        story.ShowTalk(told with { Paging = new[] { TalkPage.Skip, TalkPage.Replay } });
+        story.ShowTalk(told with { Paging = new[] { TalkPage.Skip, TalkPage.Last } });
         Assert.False(story.MusicScene().LinesOver);
-        story.ShowTalk(told with { Paging = new[] { TalkPage.Skip, TalkPage.Replay, TalkPage.Summary, TalkPage.SummaryTurn } });
+        story.ShowTalk(told with { Paging = new[] { TalkPage.Skip, TalkPage.Last, TalkPage.Summary, TalkPage.SummaryTurn } });
         Assert.True(story.MusicScene().LinesOver);
-        story.ShowTalk(told with { Paging = new[] { TalkPage.Replay, TalkPage.SummaryTurn } });
+        story.ShowTalk(told with { Paging = new[] { TalkPage.Last, TalkPage.SummaryTurn } });
         Assert.False(story.MusicScene().LinesOver);
         // Lines the screen makes no pages of (all empty) never play, a replay of them neither.
         var blank = told with { Lines = new[] { "", "" } };
         story.ShowTalk(blank);
         Assert.True(story.MusicScene().LinesOver);
-        story.ShowTalk(blank with { Paging = new[] { TalkPage.Skip, TalkPage.Replay } });
+        story.ShowTalk(blank with { Paging = new[] { TalkPage.Skip, TalkPage.Last } });
         Assert.True(story.MusicScene().LinesOver);
         story.ShowTalk(told with { Lines = new[] { "", "Hello" } });
         Assert.False(story.MusicScene().LinesOver);

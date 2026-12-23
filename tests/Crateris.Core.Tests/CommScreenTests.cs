@@ -166,18 +166,18 @@ public class CommScreenTests
         while (screen.TextPlace.X != ZoqFotPikSpeakers.ZoqBaseX && screen.Talking)
             screen.Update(t += 21);
         Assert.Equal((18, 5, 23), anim.Talking);
-        // Played again (Left): no ZFPTalkSegue (UQM's replay has none), so the first page's SelectAlienZOQ runs with the
-        // last speaker as the lines left him (LastAlien), here Pik, whose talking plays out first (TALK_DONE). Replaying
-        // from the first page is the port's (differences.md row 77): UQM's, once the lines have ended, plays only the
-        // last page, so it wouldn't make this Pik-to-Zoq change.
+        // Played again (Left): the last page alone, its callback with no ZFPTalkSegue (UQM's replay has none), so Pik's
+        // still. A page back from it runs the page before's: SelectAlienZOQ from Pik, whose talking plays out first.
         screen.Show(new[] { "Zoq speaks.", "Pik ends." }, "", new[] { "Bye" }, 2, t, new[] { "SelectAlienZOQ", "SelectAlienPIK" });
         while (screen.Talking)
             screen.Update(t += 21);
         Assert.Equal(ZoqFotPikSpeakers.PikBaseX, screen.TextPlace.X);
-        screen.Page(TalkPage.Replay);
-        Assert.Equal((29, 2, 26), anim.Talking);   // no segue: Pik's still, until the first page plays
+        screen.Page(TalkPage.Last);
+        Assert.Equal((1, (29, 2, 26)), (screen.PageShown, anim.Talking));
         screen.Update(t += 1);
-        Assert.Equal((18, 5, 23), anim.Talking);
+        Assert.Equal((29, 2, 26), anim.Talking);
+        screen.Page(TalkPage.Back);
+        Assert.Equal((0, (18, 5, 23)), (screen.PageShown, anim.Talking));
         Assert.Equal(ZoqFotPikSpeakers.ZoqBaseX, screen.TextPlace.X);
         // A race without speakers keeps its description's place.
         Assert.Null(CommSpeakers.For("starbas"));
@@ -243,7 +243,7 @@ public class CommScreenTests
         Assert.True(ColorsAre(screen, colors, 0));
         // Played again: the script has run, nothing is made again (the flicker turned back on by hand stays on).
         anim.SetAmbientFlags(2, anim.AmbientFlags[2] & ~CommAnimationFlags.Disabled);
-        screen.Page(TalkPage.Replay);
+        screen.Page(TalkPage.Last);
         while (screen.Talking)
             screen.Update(t += 21);
         Assert.False(FlickerOff(screen));
@@ -363,7 +363,7 @@ public class CommScreenTests
             screen.Update(t += 21);
         Assert.False(On(screen));   // once
         // Played again by the replier (Left): the script has run, the strobe isn't started again.
-        screen.Page(TalkPage.Replay);
+        screen.Page(TalkPage.Last);
         while (screen.Talking)
             screen.Update(t += 21);
         for (int k = 0; k < 10; ++k)
@@ -562,12 +562,32 @@ public class CommScreenTests
         Assert.Contains(fb.Below, b => b.Source == 0 && b.Color == CommText.Feedback);
         // While they play: the replies' keys do nothing, Cancel ends them.
         Assert.Equal(CommKeyResult.Ignored, screen.Press(MenuKey.Select));
+        // Left and Right go a page back and on, each from the page's start; the first again from the first, and on from
+        // the last the lines' end (FastReverse_Page, FastForward_Page).
+        int last = new[] { First, Second }.Sum(l => CommText.SplitPages(Encoding.UTF8.GetBytes(l)).Count) - 1;
+        Assert.True(last > 0);
+        void Paged(MenuKey key, TalkPage page, int shown)
+        {
+            Assert.Equal(CommKeyResult.Used, screen.Press(key, out var paged));
+            Assert.Equal((page, shown), (paged, screen.PageShown));
+        }
+        Paged(MenuKey.Left, TalkPage.Back, 0);
+        for (int page = 1; page <= last; ++page)
+            Paged(MenuKey.Right, TalkPage.Forward, page);
+        for (int page = last - 1; page >= 0; --page)
+            Paged(MenuKey.Left, TalkPage.Back, page);
+        for (int page = 1; page <= last; ++page)
+            screen.Press(MenuKey.Right);
+        Paged(MenuKey.Right, TalkPage.Skip, -1);
+        Assert.False(screen.Talking);
+        screen.Press(MenuKey.Left);
         Assert.Equal(CommKeyResult.Used, screen.Press(MenuKey.Cancel));
         Assert.False(screen.Talking);
-        // At the replies: up, down and select are the session's; Left plays the lines again.
+        // At the replies: up, down and select are the session's, Right nothing; Left plays the last page again.
         Assert.Equal(CommKeyResult.Replies, screen.Press(MenuKey.Down));
         Assert.Equal(CommKeyResult.Used, screen.Press(MenuKey.Left));
         Assert.True(screen.Talking);
+        Assert.Equal(last, screen.PageShown);
         screen.Press(MenuKey.Cancel);
         // Cancel: the summary, turned a page at a time and closed after the last.
         Assert.Equal(CommKeyResult.Used, screen.Press(MenuKey.Cancel));
@@ -618,7 +638,7 @@ public class CommScreenTests
                 Assert.True(animation.Running && (animation.TalkFlags & CommAnimationFlags.TalkDone) != 0,
                     $"{what}: the talking isn't stopping");
                 if (replay)
-                    screen.Page(TalkPage.Replay);
+                    screen.Page(TalkPage.Last);
                 else
                     screen.Show(new[] { First, Second }, "Hello.", new[] { "Bye." }, 2, t);
                 Assert.True(screen.Talking, $"{what}: the lines don't play");
@@ -631,9 +651,8 @@ public class CommScreenTests
                 Assert.False(animation.Intro, $"{what}: the talk's intro still on");
             }
         }
-        // A story talk's replay mid-lines runs the talk's intro again (its start from the first page is the port's,
-        // TalkSegue's start: differences.md row 77); UQM's Left only moves the stream, its intro only at TalkSegue's
-        // start.
+        // A page back or on mid-lines doesn't run the talk's intro again: UQM's keys only move the stream, its intro
+        // only at TalkSegue's start.
         var urquan = Opened("urquan", null, out _);
         urquan.Show(new[] { First, Second }, "", new[] { "Hello." }, 1, 0);
         long u = 0;
@@ -641,8 +660,12 @@ public class CommScreenTests
             urquan.Update(u += AlienAnimation.FrameTicks);
         Assert.True(urquan.Talking && urquan.Window.Animation.Running, "urquan: the intro outlasted the lines");
         Assert.False(urquan.Window.Animation.Intro);
-        urquan.Page(TalkPage.Replay);
-        Assert.True(urquan.Window.Animation.Intro, "urquan: a replay mid-lines didn't run the talk's intro again");
+        foreach (var page in new[] { TalkPage.Back, TalkPage.Forward })
+        {
+            urquan.Page(page);
+            Assert.True(urquan.Talking && urquan.Window.Animation.Running, $"urquan: {page} mid-lines stopped the talking");
+            Assert.False(urquan.Window.Animation.Intro, $"urquan: {page} mid-lines ran the talk's intro again");
+        }
     }
 
     [ContentFact]
@@ -698,9 +721,21 @@ public class CommScreenTests
         watcher.Page(TalkPage.SummaryTurn);
         watcher.Page(TalkPage.Skip);
         Assert.False(watcher.Talking || watcher.SummaryOpen);
-        // Played again: from the start.
-        watcher.Page(TalkPage.Replay);
+        // The last page played again; a page on with the lines over does nothing, a page back (the replier's lines still
+        // on) plays the last.
+        watcher.Page(TalkPage.Forward);
+        Assert.False(watcher.Talking);
+        watcher.Page(TalkPage.Last);
         Assert.True(watcher.Talking);
+        int last = watcher.PageShown;
+        watcher.Page(TalkPage.Skip);
+        watcher.Page(TalkPage.Back);
+        Assert.Equal((true, last), (watcher.Talking, watcher.PageShown));
+        // One still at its first page as the replier plays the last again: that one too.
+        watcher.Page(TalkPage.Back);
+        Assert.Equal(last - 1, watcher.PageShown);
+        watcher.Page(TalkPage.Last);
+        Assert.Equal(last, watcher.PageShown);
         watcher.Page(TalkPage.Skip);
         Assert.False(watcher.Talking);
     }
@@ -712,7 +747,7 @@ public class CommScreenTests
         // Opened mid-talk (a player joining): the replier is hearing the lines again, from now.
         var joiner = Starbase(out _);
         joiner.Show(new[] { First, Second }, "", new[] { "Hello." }, 1, 50_000);
-        paging.AddRange(new[] { TalkPage.Skip, TalkPage.Replay });
+        paging.AddRange(new[] { TalkPage.Skip, TalkPage.Last });
         joiner.Follow("a", paging);
         joiner.Update(50_010);
         Assert.True(joiner.Talking);
@@ -728,11 +763,11 @@ public class CommScreenTests
         replier.Show(new[] { First, Second }, "", new[] { "Hello." }, 1, 0);
         replier.Follow("a", Array.Empty<TalkPage>());
         replier.Update(10);
-        replier.Press(MenuKey.Left, out _);     // played again
+        replier.Press(MenuKey.Left, out _);     // a page back
         replier.Press(MenuKey.Cancel, out _);   // skipped
-        replier.Follow("a", new[] { TalkPage.Replay });
+        replier.Follow("a", new[] { TalkPage.Back });
         Assert.False(replier.Talking);
-        replier.Follow("a", new[] { TalkPage.Replay, TalkPage.Skip });
+        replier.Follow("a", new[] { TalkPage.Back, TalkPage.Skip });
         Assert.False(replier.Talking);
         // The replier's screen opened afresh, even before the echo of their page came: followed when it does.
         var reopened = Starbase(out _);
@@ -767,20 +802,20 @@ public class CommScreenTests
         Assert.False(was.Talking);
         was.Follow("a", Array.Empty<TalkPage>());
         // The new replier plays the lines again, then skips: both followed.
-        was.Follow("a", new[] { TalkPage.Replay });
+        was.Follow("a", new[] { TalkPage.Last });
         Assert.True(was.Talking);
-        was.Follow("a", new[] { TalkPage.Replay, TalkPage.Skip });
+        was.Follow("a", new[] { TalkPage.Last, TalkPage.Skip });
         Assert.False(was.Talking);
         // The new replier's page the same as the refused one: followed too (here the same either way).
         var same = Starbase(out _);
         same.Show(new[] { First, Second }, "", new[] { "Hello." }, 1, 0);
         same.Follow("a", Array.Empty<TalkPage>());
         same.Update(10);
-        same.Press(MenuKey.Left, out _);     // played again here, refused
+        same.Press(MenuKey.Left, out _);     // a page back here, refused
         same.Press(MenuKey.Cancel, out _);   // and skipped, refused
-        same.Follow("a", new[] { TalkPage.Replay });   // the other's replay: taken for the echo of this one's
+        same.Follow("a", new[] { TalkPage.Back });   // the other's page back: taken for the echo of this one's
         Assert.False(same.Talking);
-        same.Follow("a", new[] { TalkPage.Replay, TalkPage.Replay });   // the other's next: not this one's skip, followed
+        same.Follow("a", new[] { TalkPage.Back, TalkPage.Last });   // the other's next: not this one's skip, followed
         Assert.True(same.Talking);
     }
 }

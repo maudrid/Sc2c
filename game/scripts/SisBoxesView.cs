@@ -25,7 +25,7 @@ namespace Crateris.Game;
 /// The SIS boxes in flight (stage 6b item 6): UQM's title box (the
 /// coordinates, a planet's name) and message box (the place's name, the
 /// AUTO-PILOT or OUT OF FUEL blink) above the system screen, and the status
-/// area's message box (the date) where the status area is, drawn by
+/// area's message box (the date) at the top of the left panel, drawn by
 /// <see cref="FlightBoxes"/> from this player's ship in the snapshot onto
 /// UQM's screen (<see cref="ScreenRaster"/>, kept between frames) and shown
 /// at the system screen's scale. In hyperspace, QuasiSpace, a system and
@@ -63,6 +63,19 @@ public partial class SisBoxesView : Node2D
 
     /// <summary>Whether something covers the status area (the cargo display, the roster...): its message box isn't drawn.</summary>
     public bool StatusCovered { get; set; }
+
+    /// <summary>
+    /// Where the status area's message box (the date) is drawn: at the top
+    /// of the left panel, level with the title and message boxes, the
+    /// status text starting below it (<see cref="TextTop"/>), as long as
+    /// that may be. UQM's is under the flagship's picture, which the port's
+    /// text is in place of.
+    /// </summary>
+    private Rect2 StatusBox => new(_statusAt.X, _screenAt.Y + (SisBoxes.TitleRect.Y - UqmCanvas.SisOrgY) * SisScreen.Scale,
+        SisBoxes.StatusRect.W * SisScreen.Scale, SisBoxes.StatusRect.H * SisScreen.Scale);
+
+    /// <summary>Where the status text starts below the message box, or null with none shown.</summary>
+    public float? TextTop => Visible && !StatusCovered ? StatusBox.End.Y + 4 : null;
 
     /// <summary>The star map's readout while this player's map is open (6b item 7), else null.</summary>
     public Func<StarMapReadout?>? MapReadout { get; set; }
@@ -153,9 +166,9 @@ public partial class SisBoxesView : Node2D
         var sisOrigin = new Vector2(UqmCanvas.SisOrgX, UqmCanvas.SisOrgY);
         Box(SisBoxes.TitleRect, _screenAt, sisOrigin);
         Box(SisBoxes.MessageRect, _screenAt, sisOrigin);
-        // The status area's message box, where the status area is.
+        // The status area's message box, above the status text.
         if (!StatusCovered)
-            Box(SisBoxes.StatusRect, _statusAt, new Vector2(UqmCanvas.SpaceWidth + UqmCanvas.SafeX, UqmCanvas.SafeY));
+            Box(SisBoxes.StatusRect, StatusBox.Position, new Vector2(SisBoxes.StatusRect.X, SisBoxes.StatusRect.Y));
         // The message box's flash (the star map's search): half again as bright every other sixteenth of a second.
         if (_boxes?.Flash is { } f && Now / FlashTicks % 2 == 0)
         {

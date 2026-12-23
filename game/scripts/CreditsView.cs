@@ -284,11 +284,11 @@ public partial class CreditsView : Node2D
                     break;
                 case "replay":
                     _comm?.Update(at);
-                    _comm?.Back();
+                    _comm?.Page(TalkPage.Back);
                     break;
                 case "forward":
                     _comm?.Update(at);
-                    _comm?.Forward();
+                    _comm?.Page(TalkPage.Forward);
                     break;
                 case "end":
                     _commOver = true;   // its last picture stays in the window till the next

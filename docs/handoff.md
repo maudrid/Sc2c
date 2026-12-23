@@ -2,12 +2,12 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-12-23. Stage 6 is finished. The owner has begun playing the game; what they report is fixed as it comes (first: a new game started in hyperspace instead of inside Sol). Two questions wait on the owner (*Decisions waiting*).
+**Last updated:** 2026-12-23. Stage 6 is finished. The owner has begun playing the game; what they report is fixed as it comes (first: a new game started in hyperspace instead of inside Sol). Nothing waits on the owner.
 
 ## Where things are
 
 - **Branch:** `claude/ac2c-coop-engine-setup-wuj7hq` on `github.com/maudrid/Sc2c`. Everything is pushed.
-- **Last plan finished:** `docs/plans/stage-6.md` (below). The endgame's plan, `docs/plans/endgame.md`, 11 items, is finished: all built and reviewed (each one's Progress row; item 9's row stops at its review round 4, its round 5's findings are in the plan's Decided bullet) and reported to the owner (items 1 to 8, 10 and 11 by their commits, rows 10 and 11 too; item 9 with its round 5 question, `9c9532d`, inferred from item 10's go-ahead following it); item 9's fifth-round findings fixed (`5ba0cb9`, the owner's word, 2026-12-19); item 11 accepted as it stands. Protocol 58 (since stage 6d item 9) and save version 22 (since stage 6b item 4). **Stage 6 (`docs/plans/stage-6.md`)** is all built: 6a, 6b and 6c (items 1-9 each) and 6d (items 1-10) done, reviewed and reported. Its Progress rows have the rounds.
+- **Last plan finished:** `docs/plans/stage-6.md` (below). The endgame's plan, `docs/plans/endgame.md`, 11 items, is finished: all built and reviewed (each one's Progress row; item 9's row stops at its review round 4, its round 5's findings are in the plan's Decided bullet) and reported to the owner (items 1 to 8, 10 and 11 by their commits, rows 10 and 11 too; item 9 with its round 5 question, `9c9532d`, inferred from item 10's go-ahead following it); item 9's fifth-round findings fixed (`5ba0cb9`, the owner's word, 2026-12-19); item 11 accepted as it stands. Protocol 59 (since the talks' paging, 2026-12-23) and save version 22 (since stage 6b item 4). **Stage 6 (`docs/plans/stage-6.md`)** is all built: 6a, 6b and 6c (items 1-9 each) and 6d (items 1-10) done, reviewed and reported. Its Progress rows have the rounds.
 - **The talks' recordings** are one file per script since item 1 (`tests/golden/talks-NAME.json`); `golden_uqm.py --only talks` writes them all (about 45 s) and they re-record byte for byte; `GOLDEN_TALKS=melnorm` (comma-separated) records only those scripts.
 - **Debugging aid:** a UQM run of one recorded battle with every frame whole can be had with a small script on `tools/extract/golden_uqm.py`'s `BattleProgram` (build `battle`, `strings` and `images` with its `build`, then `run_race_battles` on the recorded input).
 - **Last checks** (2026-12-23): `run_tests.py` (every topic, all three content variables) 4,766 passed, 0 failed, 0 skipped at `b70829ce`; after the review rounds' fixes the classes they touch; the Godot build exit 0; the network scenarios `talk,save-screen,no-slots,menu-starbase,lost` 19 checks passed at `9bcd2c20`. The new game's start in Sol: 14 scenarios, 75 checks. The whole network test last at `b02aade8`: 202 checks passed.
@@ -42,12 +42,11 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Next step
 
-**Next:** the owner is playing the game and reporting what's wrong; fix what they report. The full review of conversation playback they asked for on 2026-12-23 is done, in two audits (the order of talks against UQM; text, voice, mouth and music, measured on recorded sound), and its faults fixed (`differences.md`'s history of that day). Then two questions wait (below). After that, what the plans leave is the visual-fidelity pass (no plan yet, not to be started unasked).
+**Next:** the owner is playing the game and reporting what's wrong; fix what they report. The full review of conversation playback they asked for on 2026-12-23 is done, in two audits (the order of talks against UQM; text, voice, mouth and music, measured on recorded sound), and its faults fixed (`differences.md`'s history of that day), and so are the three changes the owner said yes to after it (the text as the voice says it, Left and Right a page back and on, the date's box off the status text). After that, what the plans leave is the visual-fidelity pass (no plan yet, not to be started unasked).
 
 ## Decisions waiting on the owner
 
-- **The text of 13 voiced lines** (asked 2026-12-23): the voice add-on says something else than the base text in 13 lines (the worst the Melnorme's `HELLO_AND_DOWN_TO_BUSINESS_2`: 3.3 s of voice under 17 pages; also the Utwig's `TOO_LATE`, `ABOUT_US_3`, `OK_ATTACK_KOHRAH` and `NO_ULTRON_AT_BOMB`, the Syreen's `ABOUT_HOMEWORLD` and `LATER`, five of the Mycon's, and one word of the Arilou's). Question 28 (`stage-6.md`) had the base text shown to everyone. Recommended now: a client with the clip shows the add-on's text for these, the summary keeping the base text; client only, as `LinePart` carries the clip's name (match on clip and base text: two clips are shared by two lines each).
-- **Left and Right in a talk** (asked 2026-12-23): UQM's go back and on a page (`comm.c`, `trackplayer.c`); here Left plays the lines from their start and Right does nothing (row 77). Recommended: as UQM's (new `TalkPage` values on the wire, and the voice started from the page's place).
+None.
 
 ## Left for later (the owner, 2026-11-13: visual fidelity is fixed later)
 

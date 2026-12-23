@@ -409,7 +409,7 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
         ulong linesRound = round - linesBack;
         var paging = new List<TalkPage>();
         for (ulong n = Count(r.UInt(), MostPaging); n > 0; --n)
-            paging.Add(r.Byte() is var p && p <= (byte)TalkPage.SummaryTurn ? (TalkPage)p
+            paging.Add(r.Byte() is var p && p <= (byte)TalkPage.Last ? (TalkPage)p
                 : throw new InvalidDataException($"Bad talk paging {p}."));
         var sale = r.Byte() switch
         {

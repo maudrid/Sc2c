@@ -376,7 +376,8 @@ public sealed class ClientAudio
     /// <summary>
     /// The speech this frame (stage 6c item 8), as the communication
     /// screen has it (<see cref="SpeechNow"/>; null for none): one starting,
-    /// or starting again, played from its start, however far the screen has
+    /// or starting again, played from where it begins (the lines' start, or
+    /// the page gone back or on to: <see cref="SpeechNow.From"/>), however far the screen has
     /// got (it starts the lines a frame before the sound sees them, and that
     /// frame may be a slow one: no first word is cut, and the screen's pages
     /// go where the stream is, CommScreen.FollowStream); one heard before,
@@ -399,7 +400,7 @@ public sealed class ClientAudio
             _speechPaused = false;
             if (speech is { } started && started.At < started.Stream.Ticks)
             {
-                long from = started.Run == _heardRun ? started.At : 0;
+                long from = started.Run == _heardRun ? started.At : started.From;
                 _heardRun = started.Run;
                 _spoken = started.Stream.Pieces.TakeWhile(c => c.End <= from).Count();
                 Log.SpeechStarted();

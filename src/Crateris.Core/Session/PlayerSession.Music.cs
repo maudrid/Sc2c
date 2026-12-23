@@ -86,18 +86,18 @@ public sealed partial class PlayerSession
     }
 
     // Whether the talk's lines are over as its view says (or it has none the screen makes pages of): the communication screen's following of
-    // the paging so far (CommScreen.Page: the lines play as it's shown, a skip or the summary ends them, a replay
-    // plays them again), so a screen first shown with them over never plays them.
+    // the paging so far (CommScreen.Page: the lines play as it's shown, a skip or the summary ends them, a page
+    // back or the last again plays them), so a screen first shown with them over never plays them.
     internal static bool LinesOverIn(Comm.TalkView talk)
     {
         if (!talk.Lines.Any(HasPages))
-            return true;   // nothing the screen plays: no pages to replay either
+            return true;   // nothing the screen plays: no pages to go back to either
         bool playing = true;
         foreach (var page in talk.PagingSoFar)
             playing = page switch
             {
                 Comm.TalkPage.Skip or Comm.TalkPage.Summary => false,
-                Comm.TalkPage.Replay => true,
+                Comm.TalkPage.Back or Comm.TalkPage.Last => true,
                 _ => playing,
             };
         return !playing;

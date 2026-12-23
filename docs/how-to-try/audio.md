@@ -106,7 +106,7 @@ The tests that need an add-on are skipped without its variable. By item: `SoundD
 
 - **Everything, by ear.** Above all: the music's loudness against the effects' and the voices'; the MOD songs beside UQM's own; whether the battle's music lowered under a ditty, not stopped, sounds right; the ditty over the next screen; crackling or gaps on a slow machine; the volume sliders' steps.
 - **Positional sound** through two speakers or headphones.
-- **The words with the voices:** the text is the base content's, a little different from the recordings in about 80 lines, and the recordings leave out the captain's and ship's names (`differences.md` row 136); in 10 lines some pages pass too fast to read (row 133), and the summary has them.
+- **The words with the voices:** a player with the voices reads what's said, the voice add-on's own text in the 13 lines where it isn't the base content's (the summary has the base text), but the recordings leave out the captain's and ship's names, which the text has (`differences.md` row 136). Left and Right while the lines play go a page back and on, the voice with them (row 77).
 - **Super Melee** (`docs/how-to-try/super-melee.md`): the setup screen's and the picks' sounds, a battle's first shot after its music starts, the winner's ditty on over the game over and the setup screen.
 - **Several players** in one talk or battle, each at their own machine.
 

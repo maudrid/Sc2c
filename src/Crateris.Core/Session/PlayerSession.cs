@@ -2296,8 +2296,8 @@ public sealed partial class PlayerSession
                 lines.Add("Time passes...");
             if (Replying)
                 lines.Add(Replying && talk.Replies.Count > 0
-                    ? "Esc: skip the lines, then the summary; Left: hear them again; Up, down: choose a reply; Enter: say it"
-                    : "Esc: skip the lines, then the summary; Left: hear them again");
+                    ? "Esc: skip the lines, then the summary; Left, right: a page back or on; Up, down: choose a reply; Enter: say it"
+                    : "Esc: skip the lines, then the summary; Left, right: a page back or on");
             // Watching a story talk: the replier pages the lines, and this screen follows (decision 7).
         }
         else if (Me?.Activity == Activity.Talk && Meeting is { OffersChoice: true } meeting)

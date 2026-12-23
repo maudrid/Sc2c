@@ -2410,6 +2410,7 @@ public partial class Main : Node2D
             || _devicesView.Visible;
         _hud.Visible = _firstRun == null && _contentError == null && _saveError == null && !box && !_sellingView.Visible && !_givingView.Visible
             && !_rescueView.Visible && _melee is null && (_menu is null || _menu.Phase == MainMenuPhase.Load);   // the menu's picture covers it, Super Melee's too
+        _hud.Position = new Vector2(12, _sisBoxesView.TextTop ?? 8);   // below the date's box while it's drawn
         _boxNotice.Text = _player?.Notice ?? "";
         _boxNotice.Visible = _firstRun == null && _contentError == null && _saveError == null && box && !_sellingView.Visible && !_givingView.Visible
             && !_rescueView.Visible && _boxNotice.Text != "";

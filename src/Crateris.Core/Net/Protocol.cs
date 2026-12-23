@@ -318,7 +318,9 @@ public static class Protocol
     /// guest may have both sides, each taken and left by itself
     /// (MeleeRequest.Sit with the second player's name, and Stand with its
     /// side), and each player's second one's name is with theirs (MeleePlayer.Second).
-    public const int Version = 58;
+    /// 59: a talk's lines paged as UQM's Left and Right page them
+    /// (TalkPage.Back, Forward and Last), where Left played them all again.
+    public const int Version = 59;
     public const int DefaultPort = 24642;
 
     /// <summary>

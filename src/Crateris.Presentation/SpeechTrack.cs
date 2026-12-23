@@ -93,7 +93,7 @@ public sealed class SpeechSplicer
     /// each of the clip's timestamps and one more to its end; without
     /// timestamps, the pages at their text's pace, the last to the end.
     /// Pages past the timestamps' are dropped with their sound, as UQM
-    /// drops them (<see cref="SpeechTrack"/> gives such a line timestamps).
+    /// drops them.
     /// </summary>
     public void SpliceTrack(VoiceClip? clip, ReadOnlySpan<byte> text, IReadOnlyList<int>? timeStamps, bool callback = false)
     {
@@ -212,18 +212,11 @@ public readonly record struct SpeechPage(byte[] Text, int Ticks, int Line);
 /// the voices, silence in the speech meanwhile.
 /// </para>
 /// <para>
-/// The text shown is the base content's (question 28), and 10 voiced lines
-/// have more pages than their clips are timed for (the voice add-on's own
-/// text for them, reworded to its recordings, is cut otherwise). Eight have
-/// timestamps for fewer pages than they have: UQM's track player drops the
-/// pages past them and stops the clip short. Two have no timestamps and
-/// more text than their clips have time for: UQM's keeps each page at its
-/// text's pace, and those past the clip's end pass unseen. Here the pages
-/// the timestamps don't reach (with none, all of them) share what's left of
-/// the clip, each as much of it as its text is of theirs, so every page is
-/// shown, the port's choice (docs/differences.md row 133). A line without
-/// timestamps whose last page still starts within its clip is paged as
-/// UQM's: each at its text's pace, the last to the clip's end.
+/// A line's text is the base content's, but where the voice add-on's own
+/// for a clip here differs (13 lines, reworded to their recordings), the
+/// pages are of what's said (<see cref="IVoiceClips.Words"/>), which the
+/// add-on's timestamps are for, as UQM shows it (docs/differences.md rows
+/// 133 and 136); the summary keeps the base text.
 /// </para>
 /// </summary>
 public sealed class SpeechTrack
@@ -268,10 +261,17 @@ public sealed class SpeechTrack
         var stamps = parts.Select(p => p.Spliced || p.Clips.Count == 0 ? Array.Empty<int>() : voices.TimeStamps(p.Clips[0])).ToList();
         if (!(clips.Any(c => c.Any(v => v is not null)) || stamps.Any(s => s.Count > 0)) || parts.Sum(p => (long)p.Length) != line.Length)
             return null;
-        var splicer = new SpeechSplicer();
+        var texts = new List<byte[]>();
         for (int p = 0, at = 0; p < parts.Count; at += parts[p++].Length)
         {
             var text = line.AsSpan(at, parts[p].Length);
+            texts.Add(!parts[p].Spliced && clips[p].FirstOrDefault() is { } clip && voices.Words(clip.Name, Encoding.UTF8.GetString(text)) is { } said
+                ? Encoding.UTF8.GetBytes(said) : text.ToArray());
+        }
+        var splicer = new SpeechSplicer();
+        for (int p = 0; p < parts.Count; ++p)
+        {
+            var text = texts[p];
             if (parts[p].Spliced)
                 splicer.SpliceMultiTrack(clips[p], text);
             else if (parts[p].Clips.Count == 0)
@@ -279,10 +279,9 @@ public sealed class SpeechTrack
             else
             {
                 // The track's text with what's added to it, up to the next track.
-                int end = at + parts[p].Length;
-                for (int q = p + 1; q < parts.Count && (parts[q].Spliced || parts[q].Clips.Count == 0); ++q)
-                    end += parts[q].Length;
-                splicer.SpliceTrack(clips[p][0], text, Stamps(clips[p][0], stamps[p], line.AsSpan(at, end - at)));
+                var whole = text.Concat(texts.Skip(p + 1).Zip(parts.Skip(p + 1)).TakeWhile(t => t.Second.Spliced || t.Second.Clips.Count == 0)
+                    .SelectMany(t => t.First)).ToArray();
+                splicer.SpliceTrack(clips[p][0], text, clips[p][0] is null ? Stamps(stamps[p], whole) : stamps[p]);
             }
         }
         var chunks = splicer.Chunks;
@@ -313,18 +312,8 @@ public sealed class SpeechTrack
         return from;
     }
 
-    // The clip's timestamps; or, if its text has more pages than they reach, those and the rest of the clip shared out among
-    // the pages past them by their text's length (at least a millisecond each), or for a clip that isn't here, which is as
-    // long as its pages, their text's length itself. With none at all, and the clip long enough at the text's pace for the last
-    // page to start in it, none (text appended with pages of its own would still pass unseen, as UQM's; no talk does it).
-    private static IReadOnlyList<int> Stamps(VoiceClip? clip, IReadOnlyList<int> stamps, ReadOnlySpan<byte> text)
-    {
-        var past = CommText.SplitPages(text).Skip(stamps.Count).ToList();
-        if (past.Count <= 1)
-            return stamps;
-        if (stamps.Count == 0 && (clip is null || past.SkipLast(1).Sum(p => (double)p.Millis) < clip.Length * 1000.0))
-            return stamps;   // (the last page runs to the clip's end, whatever its text's length)
-        double share = clip is null ? 1 : Math.Max(0, clip.Length * 1000.0 - stamps.Sum(t => (double)t)) / past.Sum(p => (double)p.Millis);
-        return stamps.Concat(past.SkipLast(1).Select(p => Math.Max(1, (int)(share * p.Millis)))).ToList();
-    }
+    // The timestamps of a clip that isn't here, and past them its text's pages at their own pace: silence lasts as long
+    // as its pages, so none is dropped (the Kohr-Ah's out-take).
+    private static IReadOnlyList<int> Stamps(IReadOnlyList<int> stamps, ReadOnlySpan<byte> text) =>
+        stamps.Count == 0 ? stamps : stamps.Concat(CommText.SplitPages(text).Skip(stamps.Count).SkipLast(1).Select(p => p.Millis)).ToList();
 }

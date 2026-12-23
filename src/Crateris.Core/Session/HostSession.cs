@@ -1134,7 +1134,7 @@ public sealed class HostSession : IHosted
     /// <summary>A guest pages the story talk it replies in, in that round (anything wrong is ignored).</summary>
     public void GuestPageTalk(long peer, int round, int lines, int page)
     {
-        if (_peers.TryGetValue(peer, out var id) && page is >= 0 and <= (int)TalkPage.SummaryTurn)
+        if (_peers.TryGetValue(peer, out var id) && page is >= 0 and <= (int)TalkPage.Last)
             World.PageTalk(id, round, lines, (TalkPage)page);
     }
 

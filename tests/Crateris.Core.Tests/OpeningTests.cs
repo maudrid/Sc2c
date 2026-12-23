@@ -482,7 +482,7 @@ public class OpeningTests
         Assert.True(view.Same(TalkView.Decode(view.Encode())));
         Assert.False(view.Same(view with { Round = 8 }));
         // The replier's paging, for watchers to follow.
-        var paged = view with { Paging = new[] { TalkPage.Skip, TalkPage.Summary, TalkPage.SummaryTurn } };
+        var paged = view with { Paging = Enum.GetValues<TalkPage>() };
         Assert.Equal(paged.PagingSoFar, TalkView.Decode(paged.Encode())!.PagingSoFar);
         Assert.False(view.Same(paged));
         var bad = paged.Encode();
@@ -1216,7 +1216,7 @@ public class OpeningTests
         Assert.False(host.PageTalk("host", round - 1, Lines(), TalkPage.Skip));
         Assert.False(host.PageTalk("host", round, Lines() + 1, TalkPage.Skip));   // lines a reply has just replaced
         Assert.True(host.PageTalk("host", round, Lines(), TalkPage.Skip));
-        host.GuestPageTalk(1, round, Lines(), (int)TalkPage.Replay);   // a watcher's: ignored
+        host.GuestPageTalk(1, round, Lines(), (int)TalkPage.Back);   // a watcher's: ignored
         Assert.True(host.PageTalk("host", round, Lines(), TalkPage.Summary));
         var watched = host.TalkFor("guest")!;
         Assert.Equal(new[] { TalkPage.Skip, TalkPage.Summary }, watched.PagingSoFar);
@@ -1229,8 +1229,8 @@ public class OpeningTests
         Assert.True(host.ChooseReply("host", round, IndexOf(host, "host", "yes_this_is_supply_ship")));
         Assert.Empty(host.TalkFor("guest")!.PagingSoFar);
         Assert.False(host.PageTalk("host", world.Visit!.Round, old, TalkPage.Skip));
-        Assert.True(host.PageTalk("host", world.Visit!.Round, Lines(), TalkPage.Replay));
-        Assert.Equal(new[] { TalkPage.Replay }, host.TalkFor("guest")!.PagingSoFar);
+        Assert.True(host.PageTalk("host", world.Visit!.Round, Lines(), TalkPage.Back));
+        Assert.Equal(new[] { TalkPage.Back }, host.TalkFor("guest")!.PagingSoFar);
         // The replier leaves: the replies, and the paging, pass to the guest; the one who left is refused.
         world.Leave("host");
         Assert.Equal("guest", world.Visit!.Replier.Id);
@@ -1239,11 +1239,16 @@ public class OpeningTests
         host.GuestPageTalk(1, world.Visit.Round, lines, (int)TalkPage.Skip);
         host.GuestPageTalk(1, world.Visit.Round, lines, 256);   // past the pages: not one cut down to Skip
         host.GuestPageTalk(1, world.Visit.Round, lines, -1);
-        Assert.Equal(new[] { TalkPage.Replay, TalkPage.Skip }, host.TalkFor("guest")!.PagingSoFar);
+        Assert.Equal(new[] { TalkPage.Back, TalkPage.Skip }, host.TalkFor("guest")!.PagingSoFar);
+        // Every page has its number on the wire, and one past the last is refused.
+        host.GuestPageTalk(1, world.Visit.Round, lines, (int)TalkPage.Last);
+        host.GuestPageTalk(1, world.Visit.Round, lines, (int)TalkPage.Forward);
+        host.GuestPageTalk(1, world.Visit.Round, lines, Enum.GetValues<TalkPage>().Length);
+        Assert.Equal(new[] { TalkPage.Back, TalkPage.Skip, TalkPage.Last, TalkPage.Forward }, host.TalkFor("guest")!.PagingSoFar);
         // Bounded.
-        for (int i = 2; i < TalkView.MostPaging; ++i)
-            Assert.True(world.PageTalk("guest", world.Visit.Round, lines, TalkPage.Replay));
-        Assert.False(world.PageTalk("guest", world.Visit.Round, lines, TalkPage.Replay));
+        for (int i = 4; i < TalkView.MostPaging; ++i)
+            Assert.True(world.PageTalk("guest", world.Visit.Round, lines, TalkPage.Back));
+        Assert.False(world.PageTalk("guest", world.Visit.Round, lines, TalkPage.Back));
     }
 
     // ------------------------------------------------------------ the Ilwrath's fight (stage 4a item 9)

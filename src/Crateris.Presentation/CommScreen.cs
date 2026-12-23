@@ -42,17 +42,11 @@ public enum CommKeyResult
 /// alien talking (its talking animation) until they end; over them, the
 /// reply the player chose (FeedbackPlayerPhrase). Then the replies, the
 /// lit one the replier's cursor (none lit for a player watching). As
-/// UQM's keys, but for the replay's start and Right while the lines play
-/// (below): while they play, Cancel skips to their end and Left plays
-/// them again from the start; at the replies, Cancel shows the summary
-/// of the lines (a page at a time; Select, Cancel or Right turns it, and
-/// closes it after the last) and Left plays the lines again. The replay
-/// from the first page is the port's (docs/differences.md row 77): UQM's
-/// Left goes back one page while the lines play, and after them plays
-/// only the last page with a subtitle (FastReverse_Page); and its Right
-/// (FastForward_Page) goes on a page while they play, which the port
-/// lacks; but the out-takes over the credits page back and on as UQM's
-/// (<see cref="Back"/>, <see cref="Forward"/>).
+/// UQM's keys: while they play, Cancel skips to their end, and Left and
+/// Right go a page back and on (FastReverse_Page, FastForward_Page); at
+/// the replies, Cancel shows the summary of the lines (a page at a time;
+/// Select, Cancel or Right turns it, and closes it after the last) and
+/// Left plays the last page again.
 /// With the voice add-on (<see cref="IVoiceClips"/>, stage 6c item 8) a
 /// line with a clip is paged by it (<see cref="SpeechTrack"/>), and
 /// <see cref="Speech"/> says what's to be heard, for the client's sound to
@@ -100,8 +94,8 @@ public sealed class CommScreen
     private List<byte[]> _lines = new();
     private byte[] _said = Array.Empty<byte>();
     private List<byte[]> _replies = new();
-    private long _start;
-    private int _shownPage = -1;
+    private long _start, _from;   // when the lines' first page started, or would have; how far into them this playing began
+    private int _shownPage = -1, _firstPage;   // the page this playing began at
     private bool _talking;
     // The client's voices, the lines' speech (null: none of them voiced here), which playing of the lines this is, and
     // whether they wait for the alien's intro into talking, or were skipped.
@@ -215,21 +209,21 @@ public sealed class CommScreen
         Play(now, segue: true);
     }
 
-    // The lines from their start: new lines after the script's segue (the
-    // Zoq-Fot-Pik's ZFPTalkSegue), or a replay, which plays them again with
-    // no segue of the script's: its speakers as the last page left them, each
-    // page's callback running again as UQM's pages do. The replay's start
-    // from the first page is the port's (UQM's Left goes back a page, or
-    // after the lines plays only the last: docs/differences.md row 77).
-    // With voices, new lines and a replay once they're over wait for the
-    // alien's intro into talking (TalkSegue plays the track only then); a
-    // replay while they play doesn't (UQM's moves the stream).
-    private void Play(long now, bool segue = false, bool startTalking = true)
+    // The lines playing from a page's start: new lines from their first,
+    // after the script's segue (the Zoq-Fot-Pik's ZFPTalkSegue); a page gone
+    // back or on to with no segue of the script's: its speakers as the last
+    // page left them, its callback running as UQM's does. With voices, new
+    // lines and the last page again once they're over wait for the alien's
+    // intro into talking (TalkSegue plays the track only then); a page back
+    // or on while they play doesn't (UQM's moves the stream).
+    private void Play(long now, int page = 0, bool segue = false, bool startTalking = true)
     {
-        _waiting = _speech is not null && startTalking && (segue || !_talking || _waiting);
+        _waiting = _speech is not null && (startTalking || _talking && _waiting);
         _skipped = false;
         _run = Interlocked.Increment(ref _runs);
-        _start = now;
+        _firstPage = page;
+        _from = _pages.Take(page).Sum(p => (long)p.Ticks);
+        _start = now - _from;
         _shownPage = -1;
         _talking = _pages.Count > 0;
         // The script's segue before its lines (the Zoq-Fot-Pik's ZFPTalkSegue: Zoq speaks first).
@@ -258,7 +252,7 @@ public sealed class CommScreen
     /// last clip plays out), and never there before.
     /// </summary>
     public SpeechNow? Speech => _speech is null || _waiting || _skipped ? null
-        : new SpeechNow(_speech, _run, _talking ? Math.Clamp(_now - _start, 0, _speech.Ticks - 1) : _speech.Ticks);
+        : new SpeechNow(_speech, _run, _talking ? Math.Clamp(_now - _start, 0, _speech.Ticks - 1) : _speech.Ticks, _from);
 
     /// <summary>
     /// What the oscilloscope draws now, as UQM's GraphForegroundStream
@@ -326,7 +320,7 @@ public sealed class CommScreen
             bool stopping = (animation.TalkFlags & CommAnimationFlags.TalkDone) != 0;
             bool off = (animation.TalkFlags & CommAnimationFlags.PauseTalking) != 0;
             _waiting = _talking && (_restartTalking ? stopping || !animation.Running : animation.Running && animation.Intro && !stopping && !off);
-            _start = now;
+            _start = now - _from;
         }
         if (_talking && !_waiting)
         {
@@ -343,8 +337,8 @@ public sealed class CommScreen
             }
             if (page != _shownPage)
             {
-                // The pages from the last shown to this one start playing: their callbacks run (DoTrackTag).
-                for (int p = Math.Max(_shownPage + 1, 0); page >= 0 && p <= page; ++p)
+                // The pages from the last shown (or the one gone to) to this one start playing: their callbacks run (DoTrackTag).
+                for (int p = Math.Max(_shownPage + 1, _firstPage); page >= 0 && p <= page; ++p)
                     if (_pages[p].Callback is { } callback)
                         _speakers?.Run(callback, Window.Animation);
                 _shownPage = page;
@@ -353,7 +347,7 @@ public sealed class CommScreen
             }
         }
         // The script's changes at the lines up to the one playing (all of them once the lines are over).
-        MakeChanges(!_talking ? int.MaxValue : _waiting ? _pages[0].Line : _shownPage >= 0 ? _pages[_shownPage].Line : -1);
+        MakeChanges(!_talking ? int.MaxValue : _waiting ? _pages[_firstPage].Line : _shownPage >= 0 ? _pages[_shownPage].Line : -1);
         // The talking started again (EnableTalkingAnim (TRUE)) at the next segue, once it has stopped.
         if (_restartTalking && (!_talking || !Window.Animation.Running))
         {
@@ -484,10 +478,11 @@ public sealed class CommScreen
         _talking || closing && _replayed || !closing && _summary is null ? null : MenuPair.Vertical.Of(key);
 
     /// <summary>
-    /// What a key does to the lines now: while they play, Cancel skips and
-    /// Left plays them again (UQM's Right, a page on, isn't ported: row
-    /// 77); at the replies, Cancel opens the summary and
-    /// Left plays the lines again; with the summary open, Select, Cancel
+    /// What a key does to the lines now: while they play, Cancel skips them
+    /// and Left and Right go a page back and on (DoTalkSegue), a page on
+    /// from the last being a skip, once the alien's intro is over (it takes
+    /// no key before); at the replies, Cancel opens the summary and Left
+    /// plays the last page again; with the summary open, Select, Cancel
     /// and Right turn its page. Null for none.
     /// </summary>
     public TalkPage? PageFor(MenuKey key)
@@ -495,21 +490,44 @@ public sealed class CommScreen
         if (_summary is not null)
             return key is MenuKey.Select or MenuKey.Cancel or MenuKey.Right ? TalkPage.SummaryTurn : null;
         if (_talking)
-            return key switch { MenuKey.Cancel => TalkPage.Skip, MenuKey.Left => TalkPage.Replay, _ => null };
+            return key switch
+            {
+                MenuKey.Cancel => TalkPage.Skip,
+                MenuKey.Left when !_waiting => TalkPage.Back,
+                MenuKey.Right when !_waiting => PageNow + 1 < _pages.Count ? TalkPage.Forward : TalkPage.Skip,
+                _ => null,
+            };
         return key switch
         {
             MenuKey.Cancel => TalkPage.Summary,
-            MenuKey.Left when _pages.Count > 0 => TalkPage.Replay,
+            MenuKey.Left when _pages.Count > 0 => TalkPage.Last,
             _ => null,
         };
     }
 
+    // The page playing (or waiting to): what UQM's cur_sub_chunk is.
+    private int PageNow
+    {
+        get
+        {
+            long t = _waiting ? _from : _now - _start, end = 0;
+            int page = 0;
+            while (page < _pages.Count - 1 && t >= (end += _pages[page].Ticks))
+                ++page;
+            return page;
+        }
+    }
+
     /// <summary>
     /// The lines paged, by this player's key or as the replier paged them
-    /// (a watcher following, whose screen may be a moment behind): a skip
-    /// with the lines over does nothing; the summary opens over lines
-    /// still playing as if they'd been skipped; a turn with no summary open
-    /// does nothing.
+    /// (a watcher following, whose screen may be a moment behind, or paged
+    /// otherwise, without the voices): a skip with the lines over does
+    /// nothing, nor does a page on; a page back then plays the last; the
+    /// summary opens over lines still playing as if they'd been skipped; a
+    /// turn with no summary open does nothing. A page back is UQM's
+    /// (FastReverse_Page, find_prev_page (cur_sub_chunk)): the one before
+    /// that playing, the first again from the first; and one on
+    /// (FastForward_Page) the next, or from the last the lines' end.
     /// </summary>
     public void Page(TalkPage page)
     {
@@ -518,10 +536,17 @@ public sealed class CommScreen
             case TalkPage.Skip when _talking:
                 EndLines();
                 break;
-            case TalkPage.Replay when _pages.Count > 0:
-                _summary = null;
-                _replayed |= !_talking;
-                Play(_now);
+            case TalkPage.Back when _talking:
+                GoTo(Math.Max(PageNow - 1, 0));
+                break;
+            case TalkPage.Back or TalkPage.Last when _pages.Count > 0:
+                GoTo(_pages.Count - 1);
+                break;
+            case TalkPage.Forward when _talking:
+                if (PageNow + 1 < _pages.Count)
+                    GoTo(PageNow + 1);
+                else
+                    EndLines();
                 break;
             case TalkPage.Summary:
                 if (_talking)
@@ -539,62 +564,15 @@ public sealed class CommScreen
         }
     }
 
-    /// <summary>
-    /// The lines a page back, as UQM's Left does (FastReverse_Page,
-    /// find_prev_page (cur_sub_chunk)): while they play, the page before
-    /// the one showing from its start (the first again from the first);
-    /// once they're over (cur_sub_chunk NULL), the last page alone. The
-    /// page's callback runs as it starts (DoTrackTag), with no segue of
-    /// the script's. Only the out-takes over the credits take it (endgame
-    /// item 10); a story talk's Left replays from the first page
-    /// (<see cref="TalkPage.Replay"/>, docs/differences.md row 77).
-    /// </summary>
-    public void Back()
+    // A page from its start. While the lines play the alien talks on (UQM
+    // only moves the stream): no intro again. After them the talking starts
+    // as at TalkSegue's start, through the intro (setRunIntroAnim).
+    private void GoTo(int page)
     {
-        if (_pages.Count == 0)
-            return;
-        int page = _pages.Count - 1;
-        if (_talking)
-        {
-            long t = _now - _start, end = 0;
-            page = 0;
-            while (page < _pages.Count && t >= (end += _pages[page].Ticks))
-                ++page;
-            page = Math.Max(Math.Min(page, _pages.Count - 1) - 1, 0);
-        }
-        long start = _pages.Take(page).Sum(p => (long)p.Ticks);
         _summary = null;
-        // Mid-lines the alien talks on (FastReverse_Page only moves the
-        // stream): no intro again. After them the talking starts as at
-        // TalkSegue's start, through the intro (setRunIntroAnim).
-        Play(_now, startTalking: !_talking);
-        _start = _now - start;
-        _shownPage = page - 1;   // so the page's callback runs as it shows
+        _replayed |= !_talking;
+        Play(_now, page, startTalking: !_talking);
         Update(_now);
-    }
-
-    /// <summary>
-    /// The lines a page on while they play, as UQM's Right does
-    /// (FastForward_Page): the next page from its start (its callback run
-    /// as it starts), or their end from the last page (no callback, as a
-    /// skip). Only the out-takes over the credits take it (endgame item
-    /// 10); a story talk's Right isn't ported (docs/differences.md row 77).
-    /// </summary>
-    public void Forward()
-    {
-        if (!_talking)
-            return;
-        long t = _now - _start, end = 0;
-        int page = 0;
-        while (page < _pages.Count && t >= (end += _pages[page].Ticks))
-            ++page;
-        if (page + 1 >= _pages.Count)
-            EndLines();
-        else
-        {
-            _start = _now - end;
-            Update(_now);
-        }
     }
 
     private string _followKey = "";

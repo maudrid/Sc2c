@@ -24,14 +24,20 @@ public enum TalkPage : byte
     /// <summary>The lines skipped to their end (Cancel while they play).</summary>
     Skip,
 
-    /// <summary>The lines played again from the start (Left).</summary>
-    Replay,
+    /// <summary>A page back, from its start (Left while the lines play).</summary>
+    Back,
 
     /// <summary>The summary of the lines opened (Cancel at the replies).</summary>
     Summary,
 
     /// <summary>The summary's page turned, or closed after its last (Select, Cancel or Right).</summary>
     SummaryTurn,
+
+    /// <summary>A page on (Right while the lines play; from the last page it's a <see cref="Skip"/>).</summary>
+    Forward,
+
+    /// <summary>The last page played again (Left once the lines are over).</summary>
+    Last,
 }
 
 /// <summary>The replier's paging of a story talk's current lines: <see cref="Key"/> the lines' (<see cref="TalkView.LinesKey"/>).</summary>
