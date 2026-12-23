@@ -264,7 +264,10 @@ public partial class Main
     {
         if (_meleeScript is not null || _meleeScript2 is not null)
             return;
-        if (!k.Echo)
+        // (Godot calls the second of the two Shifts, or Ctrls, to go down a repeat of the first.)
+        bool other = k.Echo && k.Location != KeyLocation.Unspecified && !_meleeKeys.ContainsKey((k.PhysicalKeycode, k.Location))
+            && _meleeKeys.Keys.Any(held => held.Key == k.PhysicalKeycode);
+        if (!k.Echo || other)
         {
             if (k.Keycode == Key.F10)
             {
