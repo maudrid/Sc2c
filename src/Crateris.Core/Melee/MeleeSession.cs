@@ -468,6 +468,9 @@ public abstract class MeleeSession
         Log(text);
     }
 
+    /// <summary>Something said that isn't so any more, taken away.</summary>
+    protected void Unsay(string text) => _notices.RemoveAll(n => n.Text == text);
+
     // ------------------------------------------------------------ leaving
 
     /// <summary>

@@ -136,8 +136,9 @@ public partial class Main
         ResetViews();
         _player = null;   // the story's session, made to join with
         _playerId = welcome.PlayerId;
-        OpenMelee(new MeleeGuest(screen, _ships!, own, welcome.InputDelayFrames));
-        _melee!.Notify(welcome.Message, 12);
+        var guest = new MeleeGuest(screen, _ships!, own);
+        OpenMelee(guest);
+        guest.Welcomed(welcome.Message);
     }
 
     // ------------------------------------------------------------ the messages (protocol 57)

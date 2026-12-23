@@ -79,7 +79,7 @@ public sealed class MeleeGuestTests
             var friend = new Friend
             {
                 Peer = peer, Log = new(),
-                Melee = new MeleeGuest(Screen(own ?? MeleeSetup.FromJson(Opened.ToJson())), WorldBattleTests.Kit().Ships, own is not null, welcome.InputDelayFrames),
+                Melee = new MeleeGuest(Screen(own ?? MeleeSetup.FromJson(Opened.ToJson())), WorldBattleTests.Kit().Ships, own is not null),
             };
             friend.Melee.Logged += friend.Log.Add;
             Guests.Add(friend);
@@ -240,8 +240,14 @@ public sealed class MeleeGuestTests
     {
         var t = new Table();
         var (ann, bob) = (t.Join("Ann"), t.Join("Bob"));
+        foreach (var g in t.Guests)
+            g.Melee.Welcomed(Protocol.MeleeWelcome);
+        t.Settle();
+        Assert.Contains(Protocol.MeleeWelcome, ann.Melee.Line);
         t.Play(null, TakeTop + ",until:playing");
         t.Settle();
+        Assert.DoesNotContain(Protocol.MeleeWelcome, ann.Melee.Line);   // said till she has a side
+        Assert.Contains(Protocol.MeleeWelcome, bob.Melee.Line);
         Assert.Equal((MeleeControl.Guest, MeleeControl.Human), (t.Host.Setup.Setup.Top.Control, t.Host.Setup.Setup.Bottom.Control));
         Assert.Equal((MeleeControl.Human, MeleeControl.Guest), (ann.Melee.Setup.Setup.Top.Control, ann.Melee.Setup.Setup.Bottom.Control));
         Assert.Equal((MeleeControl.Guest, MeleeControl.Guest), (bob.Melee.Setup.Setup.Top.Control, bob.Melee.Setup.Setup.Bottom.Control));

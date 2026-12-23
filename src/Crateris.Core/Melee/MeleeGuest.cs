@@ -33,7 +33,6 @@ public sealed class MeleeGuest : MeleeSession
     private readonly ShipDescriptions _ships;
     private readonly MeleeSetup _first;        // the setup the screen was made with
     private readonly MeleeSetup? _opened;      // that, if it's the guest's own last one
-    private readonly int _inputDelay;
     private readonly List<byte[]> _requests = new();
     private readonly List<(int Number, MeleeEdit Edit)> _pending = new();   // changes made here the host hasn't dealt with
     private MeleeSetup? _own;                  // _opened with the teams the guest has changed since
@@ -52,13 +51,11 @@ public sealed class MeleeGuest : MeleeSession
     /// <param name="setup">The guest's own setup screen, opened with their own last setup, or any if they've none.</param>
     /// <param name="ships">The ships: what they cost.</param>
     /// <param name="own">Whether that setup is the guest's last one: they bring its team to a side they take from the computer.</param>
-    /// <param name="inputDelay">The welcome's input delay.</param>
-    public MeleeGuest(MeleeSetupScreen setup, ShipDescriptions ships, bool own = true, int inputDelay = InputDelayFrames) : base(setup)
+    public MeleeGuest(MeleeSetupScreen setup, ShipDescriptions ships, bool own = true) : base(setup)
     {
         _ships = ships;
         _first = setup.Setup;
         _own = _opened = own ? _first : null;
-        _inputDelay = inputDelay;
         setup.MayEdit = place => Table[place].Has(You);
         setup.MayConfirm = () => Table.Plays(You);
         setup.Held = () => true;   // the host starts it
@@ -130,6 +127,15 @@ public sealed class MeleeGuest : MeleeSession
 
     // ------------------------------------------------------------ from the host
 
+    private string? _welcome;
+
+    /// <summary>The host's welcome, said until the guest has a side, for a while at most: it says how they get one.</summary>
+    public void Welcomed(string words)
+    {
+        _welcome = words;
+        Notify(words, 12);
+    }
+
     /// <summary>The melee as it stands (<see cref="MeleeState"/>); an <see cref="InvalidDataException"/> for one that isn't, nothing changed.</summary>
     public void ReceiveState(byte[] data)
     {
@@ -149,6 +155,11 @@ public sealed class MeleeGuest : MeleeSession
                 continue;
             _heardNotices = notice.Number;
             Notify(notice.Text);
+        }
+        if (_welcome is { } welcome && state.Table.Plays(You))
+        {
+            Unsay(welcome);
+            _welcome = null;
         }
         bool confirming = Setup.State == MeleeSetupState.Confirm;
         _pending.RemoveAll(p => p.Number <= state.Handled);
