@@ -284,7 +284,7 @@ public sealed class FlightKeys : IEquatable<FlightKeys>
 /// <summary>
 /// The client's own settings (stage 6a item 7, the stage 6 plan's rule 8),
 /// kept in <c>user://settings.json</c> (<see cref="ClientSettingsFile"/>),
-/// never sent but the name at a join: the display (windowed or fullscreen,
+/// never sent but the name at a join and the second player's as they take a side with friends there: the display (windowed or fullscreen,
 /// the window's scale, the frames a second shown), the flight and battle
 /// keys, the player's name and id, the name and keys of a second player at
 /// the same keyboard (Super Melee's, stage 6d item 9), the network port and UPnP, the last

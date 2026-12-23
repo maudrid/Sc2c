@@ -1821,7 +1821,7 @@ public partial class Main : Node2D
             if (!k.Pressed)
             {
                 _taken.Up((long)k.Keycode);
-                MeleeKeyUp(k.PhysicalKeycode);
+                MeleeKeyUp((k.PhysicalKeycode, k.Location));
             }
             if (k.Pressed)
                 _down[k.PhysicalKeycode] = k.Keycode;

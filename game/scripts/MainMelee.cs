@@ -42,7 +42,7 @@ public partial class Main
     private bool _meleeSetupGiven;   // --melee-setup's: a testing setup, never kept
 
     // The keys down in a melee, each with what it was bound to as it went down.
-    private readonly Dictionary<Key, (MenuKeys Menu, BattleInput First, BattleInput Second)> _meleeKeys = new();
+    private readonly Dictionary<(Key Key, KeyLocation Side), (MenuKeys Menu, BattleInput First, BattleInput Second)> _meleeKeys = new();
 
     /// <summary>Whatever this program hosts, for the connections that come to it: a story game or a melee; null for neither.</summary>
     private IHosted? Hosting => (IHosted?)_host ?? _melee as MeleeHost;
@@ -273,11 +273,11 @@ public partial class Main
             }
             if (k.Keycode is Key.P or Key.Pause)
                 melee.TogglePause();
-            else if (!_meleeKeys.ContainsKey(k.PhysicalKeycode))
+            else if (!_meleeKeys.ContainsKey((k.PhysicalKeycode, k.Location)))
             {
                 BattleInput Ship(FlightKeys keys) => keys.BattleKeysOf(name => OS.FindKeycodeFromString(name) == k.Keycode);
                 var bound = (Menu: MenuKeyBindings.Of(UqmKeyName(k) ?? ""), First: Ship(_settings.Keys), Second: Ship(_settings.SecondKeys));
-                _meleeKeys[k.PhysicalKeycode] = bound;
+                _meleeKeys[(k.PhysicalKeycode, k.Location)] = bound;
                 melee.Input.KeyDown(bound.Menu);
                 melee.Input.BattleKeyDown(0, bound.First);
                 melee.Input.BattleKeyDown(1, bound.Second);
@@ -287,9 +287,13 @@ public partial class Main
             melee.Input.Type(char.ConvertFromUtf32((int)k.Unicode));
     }
 
-    private void MeleeKeyUp(Key physical)
+    // (The two Shifts are one key to Godot, told apart by their side of the keyboard, as the Ctrls are: one let go leaves the
+    // other held. One that comes up with no side told is whichever was down.)
+    private void MeleeKeyUp((Key Key, KeyLocation Side) up)
     {
-        if (!_meleeKeys.Remove(physical, out var bound) || _melee is not { } melee)
+        if (!_meleeKeys.ContainsKey(up))
+            up = _meleeKeys.Keys.FirstOrDefault(k => k.Key == up.Key && (k.Side == KeyLocation.Unspecified || up.Side == KeyLocation.Unspecified), up);
+        if (!_meleeKeys.Remove(up, out var bound) || _melee is not { } melee)
             return;
         melee.Input.KeyUp(bound.Menu);
         melee.Input.BattleKeyUp(0, bound.First);
