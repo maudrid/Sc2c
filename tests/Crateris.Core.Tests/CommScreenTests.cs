@@ -790,9 +790,11 @@ public class CommScreenTests
     }
 
     // A replier's Left held down past what the host takes: the pages it refuses aren't waited for, so the skip and the
-    // summary after them are still taken for this screen's own.
-    [ContentFact]
-    public void PagesPastTheMostTheHostTakesArentWaitedFor()
+    // summary after them are still taken for this screen's own; the Lefts' echoes come as they're held, or only after.
+    [ContentTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PagesPastTheMostTheHostTakesArentWaitedFor(bool echoed)
     {
         var replier = Starbase(out _);
         replier.Show(new[] { First, Second }, "", new[] { "Hello." }, 1, 0);
@@ -806,7 +808,11 @@ public class CommScreenTests
                 host.Add(page.Value);
         }
         for (int i = 0; i < TalkView.MostPaging * 2; ++i)
+        {
             Press(MenuKey.Left);
+            if (echoed)
+                replier.Follow("a", host);
+        }
         Press(MenuKey.Cancel);   // the lines skipped
         Press(MenuKey.Cancel);   // the summary
         while (replier.SummaryOpen)

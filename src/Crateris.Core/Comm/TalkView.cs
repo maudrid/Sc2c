@@ -75,7 +75,7 @@ public sealed record TalkView(VisitStep Step, string Script, IReadOnlyList<strin
     /// <summary>The longest name a speaker's callback has on the wire.</summary>
     public const int MostSpeakerName = 64;
 
-    /// <summary>The most paging a view carries (<see cref="Paging"/>): past it, the replier's paging isn't followed.</summary>
+    /// <summary>The most paging a view carries (<see cref="Paging"/>): past it, the replier's paging isn't followed (Left's and Right's sooner: <see cref="Takes"/>).</summary>
     public const int MostPaging = 256;
 
     /// <summary>
