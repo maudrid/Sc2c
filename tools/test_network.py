@@ -525,7 +525,7 @@ def scenario_rejoin(t):
     save = os.path.join(out, "save.json")
     host = start(out, "host", "--host", "--no-upnp", "--port", PORT,
                  "--name", "Host", "--id", "host", "--save", save,
-                 "--script", "thrust:200,none:500", "--quit-after", "288")
+                 "--start-at", "1752:1450", "--script", "thrust:200,none:500", "--quit-after", "288")
     time.sleep(1)
     a1 = start(out, "a1", "--join", f"127.0.0.1:{PORT}", "--name", "A",
                "--id", "guest-a", "--script", "right:12,thrust:40,none:100",
@@ -711,7 +711,8 @@ def scenario_lossy(t):
     relay = LossyRelay(RELAY_PORT, PORT, 0.2)
     host5 = start(out, "host5", "--host", "--no-upnp", "--port", PORT,
                   "--name", "Host", "--id", "host", "--save", os.path.join(out, "save5.json"),
-                  "--script", "thrust:60,left:6,thrust:60,none:500", "--quit-after", "360")
+                  "--start-at", "1752:1450", "--script", "thrust:60,left:6,thrust:60,none:500",
+                  "--quit-after", "360")
     time.sleep(1)
     e = start(out, "e", "--join", f"127.0.0.1:{RELAY_PORT}", "--name", "E",
               "--id", "guest-e", "--script", "right:12,thrust:60,none:500", "--quit-after", "240")
@@ -845,7 +846,7 @@ def scenario_pause(t):
     # stopped, in the host's last snapshot and in P's.
     host8 = start(out, "host8", "--host", "--no-upnp", "--port", PORT,
                   "--name", "Host", "--id", "host", "--save", os.path.join(out, "save8.json"),
-                  "--script", "thrust:60,pause:1,thrust:500", "--quit-after", "300")
+                  "--start-at", "1752:1450", "--script", "thrust:60,pause:1,thrust:500", "--quit-after", "300")
     time.sleep(1)
     gp = start(out, "p", "--join", f"127.0.0.1:{PORT}", "--name", "P",
                "--id", "guest-p", "--script", "thrust:500", "--quit-after", "200")
@@ -1142,7 +1143,9 @@ def scenario_intro(t):
           and "The host's intro is over: the game starts" in hl13
           and hi.get("over") and any(s.endswith("cancel") for s in hi.get("shows", [])),
           "a new game's host played the intro, ended by its Esc, and the game started")
-    check(ship(h13["snapshot"], "host")["UniverseY"] > 1450 + 20, "the host flew once its intro was over")
+    x_host = ship(h13["snapshot"], "host")
+    check(x_host["SystemStar"] == 82 and (x_host["IpVelocityX"], x_host["IpVelocityY"]) != (0, 0),
+          "the new game started in the Sol system, and the host flew there once its intro was over")
     check(rx["welcome"] == "Joined" and "Intro: base/cutscene/intro/intro.txt ends (cancelled)" in xl
           and "Undocking" in xl and xl.index("The intro is over") < xl.index("Undocking"),
           "X's first join played the intro on X's screen, ended by X's Esc, then X undocked")

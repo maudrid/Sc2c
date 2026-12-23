@@ -789,6 +789,9 @@ public partial class Main : Node2D
             var host = _host;
             _player.GuestCount = () => host.Guests;   // a --script's guests:N steps (the network test's host waits on its guests)
         }
+        // A new game starts in the Sol system, as UQM's, unless a testing start puts the host elsewhere.
+        if (_menuGame || !_options.PlacesHost)
+            _host.BeginInSystem();
         if (!_menuGame)
             ApplyStartOptions(_host);   // the main menu's games are the player's own: no testing start
         _host.Version = _handshakeVersion;

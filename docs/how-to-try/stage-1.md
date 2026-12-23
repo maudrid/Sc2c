@@ -39,7 +39,7 @@ What should happen: `dotnet test` reports 26 passed at stage 1, and more after l
 
 What should happen:
 
-- Your ship (cyan triangle) starts at Sol, 175.2 : 145.0, with 10.00 fuel of 60.
+- Your ship (cyan triangle) starts at Sol, 175.2 : 145.0, with 10.00 fuel of 60. *[since 2026-12-23 a new game starts inside the Sol system, as UQM's: fly down off the outer view's edge to come out here, or add `--start-at 1752:1450` to start in hyperspace as written]*
 - Thrusting moves you across the stars and burns fuel: about 0.1 per map unit, as in UQM.
 - Letting go of thrust slows you to a stop, as UQM's flagship does in hyperspace.
 - The date at the top advances one day every 45 seconds (5 seconds when this stage was built; raised by the owner on 2026-11-29). That's a placeholder rate; the real one is still to be set.
@@ -68,7 +68,7 @@ Without `--id`, each machine makes up its own player id once and keeps it in the
 ## Known limits of stage 1
 
 - **No UQM content:** no star names, ship art or sound.
-- **Hyperspace only:** no solar systems, QuasiSpace, encounters or autopilot. The flagship starts in hyperspace at Sol, rather than inside the Sol system as in UQM.
+- **Hyperspace only:** no solar systems, QuasiSpace, encounters or autopilot. The flagship starts in hyperspace at Sol, rather than inside the Sol system as in UQM *[since 2026-12-23 inside it]*.
 - **Placeholder escort:** a guest's escort has the flagship's starting drives, one fuel tank and 10 fuel (its kit, a host setting; since stage 3a it buys more at the starbase, `docs/how-to-try/escort-upgrades.md`).
 - **Placeholder undocking scene:** a 2-second message.
 - **No pause or chat yet.**

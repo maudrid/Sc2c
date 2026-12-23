@@ -370,8 +370,15 @@ public sealed class Options
     /// never loads an autosave; a new game unless --load names one, saved only
     /// to a --save file or the --saves folder's autosave.
     /// </summary>
-    public bool StartsNewGame => StartAt != null || StartOrbit != null || StartVisit || StartDocked || StartBattle != null
-                                 || StartEncounter != null || StartQuasiSpace != null || StartEnding != null;
+    public bool StartsNewGame => PlacesHost || StartEnding != null;
+
+    /// <summary>
+    /// Whether an option puts the host somewhere, from hyperspace at Sol
+    /// (every one of <see cref="StartsNewGame"/>'s but --start-ending);
+    /// without one a new game starts in the Sol system, as UQM's.
+    /// </summary>
+    public bool PlacesHost => StartAt != null || StartOrbit != null || StartVisit || StartDocked || StartBattle != null
+                              || StartEncounter != null || StartQuasiSpace != null;
 
     /// <summary>
     /// Whether the program starts at the title and the main menu (stage 6a

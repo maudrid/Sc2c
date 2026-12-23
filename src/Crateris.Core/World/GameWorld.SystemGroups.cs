@@ -189,8 +189,9 @@ public sealed partial class GameWorld
 
     /// <summary>
     /// Puts a player in a system as a ship arriving from hyperspace has
-    /// it, its entry played (for testing and debugging); out of any other
-    /// system first.
+    /// it, its entry played (a new game's start in Sol:
+    /// <see cref="Session.HostSession.BeginInSystem"/>; testing and
+    /// debugging); out of any other system first.
     /// </summary>
     internal void PutInSystem(string id, int star)
     {

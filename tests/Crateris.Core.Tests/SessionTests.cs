@@ -946,6 +946,37 @@ public class SessionTests
         Assert.Empty(player.TakeEndingKeys());
     }
 
+    // UQM's InitGameStructures: IN_INTERPLANETARY | START_INTERPLANETARY at SOL_X, SOL_Y, then ExploreSolarSys.
+    [ContentFact]
+    public void ANewGameBeginsInTheSolSystemAndItsGuestsWithIt()
+    {
+        const int sol = 82;
+        var host = NewHost();
+        host.BeginInSystem();
+        var ship = host.World.Host.Ship;
+        var arrival = SystemTransition.Arrive(Systems.Map.Stars[sol]);
+        Assert.Equal((Activity.OuterSystem, (int?)sol), (ship.Activity, ship.SystemStar));
+        Assert.Equal((arrival.Location, arrival.Facing), (ship.Ip!.Location, ship.Ip.Facing));
+        Assert.Null(ship.Entry);   // no spin into the star, no keys held for one
+        // It stays there and flies at once: up, towards the sun.
+        for (int i = 0; i < 48; ++i)
+            host.Step(ShipInput.Thrust);
+        Assert.Equal(sol, ship.SystemStar);
+        Assert.True(ship.Ip.Location.Y < arrival.Location.Y);
+        // A guest joining for the first time comes in beside it.
+        host.Hello(5, "guest", "Guest", Protocol.Version);
+        Assert.Equal(sol, host.World.Find("guest")!.Ship.SystemStar);
+
+        // A loaded game stays where it was saved, and so does a host put elsewhere.
+        var hyper = NewHost();
+        var loaded = HostSession.Load(hyper.SaveJson()!, "Host", Systems, TestContent.Shapes);
+        loaded.BeginInSystem();
+        Assert.Equal(Activity.Hyperspace, loaded.World.Host.Ship.Activity);
+        hyper.StartAt(1000, 1000);
+        hyper.BeginInSystem();
+        Assert.Equal(Activity.Hyperspace, hyper.World.Host.Ship.Activity);
+    }
+
     [ContentFact]
     public void ANewGameStartsWithTheIntroOnTheHostsScreenTheGameWaitingForIt()
     {

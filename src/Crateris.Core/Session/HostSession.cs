@@ -124,10 +124,26 @@ public sealed class HostSession : IHosted
 
     public event Action<string>? Logged;
 
-    /// <summary>A new game: the host in the flagship, in hyperspace at the start.</summary>
+    /// <summary>
+    /// A new game: the host in the flagship, in hyperspace at the start, for
+    /// a testing start to put elsewhere; the game as it's played starts in
+    /// the system there (<see cref="BeginInSystem"/>).
+    /// </summary>
     public static HostSession New(GameSettings settings, NewGameData data, string hostId, string hostName,
         SystemCatalog systems, ContactShapes shapes) =>
         new(GameWorld.NewGame(settings, data, hostId, hostName, systems, shapes)) { NewGame = true };
+
+    /// <summary>
+    /// The new game starts in Sol, as UQM's (InitGameStructures'
+    /// IN_INTERPLANETARY | START_INTERPLANETARY, then ExploreSolarSys): the
+    /// flagship at the bottom of the outer view, facing up, as if it had
+    /// just come in. Nothing for a loaded game.
+    /// </summary>
+    public void BeginInSystem()
+    {
+        if (NewGame && World.Host.Ship is { Activity: Activity.Hyperspace, Flight.StarJustLeft: int star })
+            World.PutInSystem(HostId, star);
+    }
 
     /// <summary>Whether this is a new game (<see cref="New"/>), not a loaded one.</summary>
     public bool NewGame { get; private set; }

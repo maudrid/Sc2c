@@ -132,7 +132,7 @@ Found while porting, all kept as UQM does them:
 - Players in systems run 30 frames a second as 1 or 2 system frames per 24-a-second world frame (five every four). Every frame is UQM's, but they arrive in that rhythm rather than evenly spaced; the client can smooth it when drawing.
 - Touching a world where UQM starts a conversation (starbases, the Sa-Matra, the Umgah homeworld, the Slylandro gas giant) leaves the ship flying beside it until stage 3 (`docs/differences.md` row 27).
 - Autopilot isn't ported (the star map comes later); without it, UQM's controls are the only input.
-- A new game puts players in hyperspace on Sol (stage 1), so the new game marks Sol as the star just left, and a guest undocking from the host inherits it; otherwise the first thrust would drop them straight into the Sol system. The star just left is kept in the host save.
+- *[Since 2026-12-23 a new game starts inside the Sol system, `HostSession.BeginInSystem`; this holds for the testing starts]* A new game puts players in hyperspace on Sol (stage 1), so the new game marks Sol as the star just left, and a guest undocking from the host inherits it; otherwise the first thrust would drop them straight into the Sol system. The star just left is kept in the host save.
 - Until conversations exist (stage 3) no aliens are at their homeworlds, so a homeworld is orbited as when its owners are gone, as decided in decision 5. Two worlds can't be orbited even so, because UQM always starts a conversation there: the Umgah homeworld (the Talking Pet's planet) and the Slylandro gas giant. Starbases and the Sa-Matra can't be orbited either.
 
 ## Decisions
