@@ -842,6 +842,28 @@ public class MusicDirectorTests
         }, Cues(d));
     }
 
+    [Theory]
+    [InlineData(0)]     // at the calls' own times
+    [InlineData(1)]     // by a frames' clock (headless), the next show a tick early
+    [InlineData(841)]   // in one frame, a stall's
+    public void AShowsEndNeverStopsTheNextShowsTrack(int early)
+    {
+        var d = New();
+        d.Show(0, new MusicScene(MusicPlace.Slides));
+        d.Slide(0, "begin", "x.txt");
+        d.Slide(0, "music", "song");
+        d.Slide(3500, "end");
+        int next = 3500 + 841 - early;
+        d.Slide(next, "begin", "y.txt");
+        d.Slide(next, "music", "music.zoq");
+        d.Advance(9000);
+        Assert.Equal(new[]
+        {
+            "0 Music play song", "3500 Music fade to 0 over 840",
+            $"{next} Music stop", $"{next} Music volume 160", $"{next} Music play music.zoq",
+        }, Cues(d));
+    }
+
     [Fact]
     public void ASecondMusicCommandInAShowStopsItsFirstTrack()
     {

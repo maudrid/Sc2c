@@ -290,6 +290,7 @@ public sealed class MusicDirector
     // The slide shows (each nested show's whether it played a track), the credits' track and out-take.
     private readonly List<bool> _shows = new();
     private int _showsToken;
+    private Action? _showOver;   // a show's end, its music still to stop once its fade is over
     private string? _creditsTrack, _outTakeSong;
     private bool _lastReplay, _replaying;
 
@@ -512,12 +513,15 @@ public sealed class MusicDirector
     /// beginning, a MUSIC command (its file: played, not looping, in place
     /// of the show's last; a ditty played on cut short) and a show's end
     /// (intro.c's ShowSlidePresentation: the music faded out over a second,
-    /// then stopped and its volume set back to normal); the rest change
-    /// nothing.
+    /// then stopped and its volume set back to normal, at the latest as the
+    /// next show begins: called at a frame's time that can be a tick early);
+    /// the rest change nothing.
     /// </summary>
     public void Slide(long now, string name, string? arg = null)
     {
         Advance(now);
+        if (name is "begin" or "music" or "end")
+            _showOver?.Invoke();
         switch (name)
         {
             case "begin":
@@ -536,14 +540,20 @@ public sealed class MusicDirector
                     _shows.RemoveAt(_shows.Count - 1);
                 Fade(0, SlidesFadeTicks, literal: true);
                 int token = _showsToken;
-                At(_now + SlidesFadeTicks + 1, () =>
+                Action over = null!;
+                over = () =>
                 {
+                    if (_showOver != over)
+                        return;   // stopped already
+                    _showOver = null;
                     // (Gone from the slides by then: what came next has its own music.)
                     if (token != _showsToken)
                         return;
                     StopMusic(literal: true);
                     SetVolume(NormalVolume, literal: true);
-                });
+                };
+                _showOver = over;
+                At(_now + SlidesFadeTicks + 1, over);
                 break;
         }
     }
