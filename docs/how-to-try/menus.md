@@ -254,7 +254,7 @@ The keys are UQM's: on the setup screen the arrows, Enter and Escape (Escape goe
 
 ### With friends (item 8)
 
-One player opens Super Melee and gives the others the address and port on the host screen (the port forwarded, as for a game, if the router doesn't do it: UPnP). The others choose **New Game**, **Join a friend's game**, type them and connect: they find out it's a melee, and see its setup screen (`--join ADDRESS` does the same). Up to four play, the host with them; one who joins in the middle of a battle watches it.
+One player opens Super Melee and gives the others the address and port on the host screen (the port forwarded, as for a game, if the router doesn't do it: UPnP). The others choose **New Game**, then **Join**, type them and connect: they find out it's a melee, and see its setup screen (`--join ADDRESS` does the same). Up to four play, the host with them; one who joins in the middle of a battle watches it.
 
 - **Taking a side:** everyone comes in watching. Go to a side's control (the top right or bottom right button) and press Enter: the side is yours, "Human Control" to you and "Network Control" to the others; Enter again leaves it. A side the computer had gets your own last team. The host's Enter goes round Human, the three computers and a friend who's watching. Two or more on a side take turns, ship by ship.
 - **The teams:** change, load (from your own team files) or save your own side's; the other side's is its players'. The computer's are the host's.
