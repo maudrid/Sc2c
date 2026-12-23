@@ -17,23 +17,19 @@ namespace Crateris.Game;
 /// The game menu and "Really Quit?" (stage 6a item 3), over every view:
 /// the game menu as UQM's PC menu box (<see cref="OrbitScreenText.GameMenu"/>:
 /// DoGameOptions' DrawMenuStateStrings (PM_SAVE_GAME, ...)) where the menu
-/// it was opened from is drawn (the hyperspace, system and orbit menus' place
-/// in the status column at the left, or the starbase screen's own status
-/// area), hidden while the save/load screen it opened is up; "Really Quit?"
+/// it was opened from is drawn (the status area), hidden while the save/load screen it opened is up; "Really Quit?"
 /// (<see cref="OrbitScreenText.ConfirmQuit"/>) in the middle of UQM's
-/// screen, over the space window or the starbase's and the battle's whole
-/// screens. The in-game Settings (stage 6a item 8) in the menu's place
+/// screen. The in-game Settings (stage 6a item 8) in the menu's place
 /// while they're up (<see cref="OrbitScreenText.SettingsMenu"/>), and the
 /// name being typed in the status area's captain's or flagship's box
-/// (<see cref="OrbitScreenText.NameEntry"/>) where the port draws that
-/// status area: the starbase's (elsewhere the status lines say it). Its
-/// words and keys are in the status lines.
+/// (<see cref="OrbitScreenText.NameEntry"/>), with what the Settings say
+/// (DrawStatusMessage: "Sound ON", "Enter name") in its message box. And
+/// the encounter screen's menu (<see cref="OrbitScreenText.EncounterMenu"/>)
+/// in the same place while it's offered.
 /// </summary>
 public partial class GameMenuView : Control
 {
-    private DrawnMenu? _menu, _quit, _name;
-    private Vector2 _menuAt, _quitAt;
-    private float _menuScale, _quitScale;
+    private DrawnMenu? _menu, _quit, _name, _said;
 
     public GameMenuView()
     {
@@ -46,20 +42,18 @@ public partial class GameMenuView : Control
     public OrbitScreenText? Text { get; set; }
 
     /// <summary>
-    /// Shows the player's game menu and "Really Quit?" as they stand:
-    /// the menu's status area origin and scale on the window
-    /// (<paramref name="statusAt"/>), and UQM's whole screen's
-    /// (<paramref name="screenAt"/>). Whether anything is shown.
+    /// Shows the player's game menu (or the encounter's) and "Really
+    /// Quit?" as they stand: whether anything is shown.
     /// </summary>
-    public bool Show(PlayerSession player, (Vector2 At, float Scale) statusAt, (Vector2 At, float Scale) screenAt)
+    public bool Show(PlayerSession player)
     {
-        _menu = Text is null || player.GameMenu is not { } menu || player.SaveScreenUp ? null
+        _menu = Text is null || player.SaveScreenUp ? null
+            : player.GameMenu is not { } menu ? player.EncounterMenu is { } met ? Text.EncounterMenu(met.Entries, met.Selected) : null
             : player.Settings is { } settings ? Text.SettingsMenu(settings.Selected) : Text.GameMenu(menu.Selected);
-        _name = Text is not null && player.NameEntry is { } entry && player.Screen == PlayerScreen.Starbase
+        _name = Text is not null && player.NameEntry is { } entry
             ? Text.NameEntry(player.NamingCaptain, entry.Text, entry.Cursor, entry.JoystickMode) : null;
         _quit = Text is not null && player.QuitBox is { } box ? Text.ConfirmQuit(box.Yes) : null;
-        (_menuAt, _menuScale) = statusAt;
-        (_quitAt, _quitScale) = screenAt;
+        _said = _menu is not null && player.Settings is not null && player.SettingsFeedback is { } said ? Text!.StatusMessage(said) : null;
         QueueRedraw();
         return _menu is not null || _quit is not null;
     }
@@ -67,10 +61,12 @@ public partial class GameMenuView : Control
     public override void _Draw()
     {
         if (_menu is { } menu)
-            UqmText.Draw(this, menu, _menuAt, _menuScale);
+            UqmText.Draw(this, menu, SisScreen.StatusAt, SisScreen.Scale);
+        if (_said is { } said)
+            UqmText.Draw(this, said, SisScreen.StatusAt, SisScreen.Scale);
         if (_name is { } name)
-            UqmText.Draw(this, name, _menuAt, _menuScale);
+            UqmText.Draw(this, name, SisScreen.StatusAt, SisScreen.Scale);
         if (_quit is { } quit)
-            UqmText.Draw(this, quit, _quitAt, _quitScale);
+            UqmText.Draw(this, quit, SisScreen.ScreenAt, SisScreen.Scale);
     }
 }

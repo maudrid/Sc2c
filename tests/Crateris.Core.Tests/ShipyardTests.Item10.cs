@@ -25,7 +25,7 @@ namespace Crateris.Core.Tests;
 /// </summary>
 public partial class ShipyardTests
 {
-    private static int RaceOf(string race) => Rules.RaceIndex(race);
+    internal static int RaceOf(string race) => Rules.RaceIndex(race);
 
     [Fact]
     public void TheListToBuildShowsItsShipAsItOpensAndAsItMoves()

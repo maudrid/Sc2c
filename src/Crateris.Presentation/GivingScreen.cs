@@ -237,30 +237,7 @@ public static class GivingScreen
     }
 
     /// <summary>
-    /// The text below the box: the notice while there is one (a gift given
-    /// or refused, another player's report), else who it gives to
-    /// (<paramref name="to"/>), then the keys, in at most
-    /// <paramref name="most"/> lines (a <paramref name="most"/> under one taken as one) that
-    /// <paramref name="fits"/>. A notice
-    /// too long to leave the keys room has every line (the keys are back
-    /// once it's gone). Each line with whether it's the keys'.
-    /// </summary>
-    public static List<(string Line, bool Keys)> Below(string to, string notice, string keys, int most, Func<string, bool> fits)
-    {
-        most = Math.Max(1, most);
-        var keyLines = Wrap(keys, Math.Min(KeyLines, most - 1), fits);
-        var top = notice != "" ? notice : to;
-        if (notice != "" && Wrap(top, int.MaxValue, fits).Count + keyLines.Count > most)
-            keyLines.Clear();
-        return Wrap(top, most - keyLines.Count, fits).Select(l => (l, false))
-            .Concat(keyLines.Select(l => (l, true))).ToList();
-    }
-
-    /// <summary>The most lines the keys below the box take.</summary>
-    public const int KeyLines = 3;
-
-    /// <summary>
-    /// The text below the box (who it gives to, a notice, the keys) wrapped
+    /// A text of the port's (the message strip's) wrapped
     /// at words, and at its own line breaks (a blank line left out), into
     /// lines that <paramref name="fits"/>, at most
     /// <paramref name="most"/>: one cut short ends in an ellipsis, a word

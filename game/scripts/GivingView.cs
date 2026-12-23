@@ -20,12 +20,8 @@ namespace Crateris.Game;
 /// The giving screen (stage 3a, items 9 and 11), while it's open: the box
 /// <see cref="GivingScreen"/> lays out, painted by <see cref="ScreenRaster"/>
 /// into the status area's part for it, where the Manifest's cargo display
-/// and the minerals' count-down go, at the space screen's scale (the status
-/// panel's text hidden meanwhile); below it, in the engine's font as the
-/// cargo display's description goes below the orbit menu, who it gives to,
-/// or the notice (a gift given or refused, another player's report), and
-/// the keys, which a notice too long to leave them room has the lines of
-/// (<see cref="GivingScreen.Below"/>).
+/// and the minerals' count-down go, at the space screen's scale. Who it
+/// gives to and the keys (<see cref="Words"/>) are in the message strip.
 /// </summary>
 public partial class GivingView : Node2D
 {
@@ -38,9 +34,11 @@ public partial class GivingView : Node2D
 
     private ImageTexture? _texture;
     private List<UqmDraw>? _drawn;
-    private string _to = "", _notice = "";
 
-    /// <summary>The keys, below the box.</summary>
+    /// <summary>What the message strip says while it's open: who it gives to, and the keys.</summary>
+    public IReadOnlyList<string> Words { get; private set; } = Array.Empty<string>();
+
+    /// <summary>The keys, in the message strip.</summary>
     public const string Keys = "Up, down: the row. Left, right: who, how much (PgUp, PgDn: more). Enter: give. T, Esc, Backspace: close";
 
     public GivingView() => TextureFilter = TextureFilterEnum.Nearest;
@@ -89,11 +87,7 @@ public partial class GivingView : Node2D
         }
         var shown = trade.Follow(player.Snapshot, player.PlayerId);
         string to = To(shown);
-        if (to != _to || player.Notice != _notice)
-        {
-            (_to, _notice) = (to, player.Notice);
-            QueueRedraw();
-        }
+        Words = new[] { to, Keys };
         try
         {
             var canvas = new UqmCanvas(_ => { Frame(0); return _icons!.Count; }, (_, i) =>
@@ -127,7 +121,7 @@ public partial class GivingView : Node2D
     }
 
     /// <summary>
-    /// Who it gives to, below the box: where they are, what can go to them
+    /// Who it gives to, in words: where they are, what can go to them
     /// there (cargo only within a system, fuel only close by) and the room
     /// in their tanks for fuel.
     /// </summary>
@@ -148,36 +142,8 @@ public partial class GivingView : Node2D
         var area = GivingScreen.Area;
         var source = new Rect2(area.X, area.Y, area.W, area.H);
         DrawTextureRectRegion(_texture, new Rect2(Vector2.Zero, source.Size * SisScreen.Scale), source);
-        // Below the box, as the cargo display's description is below the orbit menu: who it gives to, or the
-        // notice while there is one (a gift given or refused, another's report), then the keys, in the lines
-        // there are (a long notice has them all).
-        var font = ThemeDB.FallbackFont;
-        float y = area.H * SisScreen.Scale + 12;
-        foreach (var (line, keys) in GivingScreen.Below(_to, _notice, Keys, MostLines,
-                     s => font.GetStringSize(s, HorizontalAlignment.Left, -1, FontSize).X <= Width))
-        {
-            DrawString(font, new Vector2(0, y), line, HorizontalAlignment.Left, Width, FontSize,
-                keys ? Colors.Gray : _notice != "" ? Colors.Khaki : Colors.White);
-            y += LineHeight;
-        }
     }
 
-    /// <summary>How wide the text below the box may be (to the space screen's left, less a margin).</summary>
-    public float Width { get; set; } = 260;
 
-    /// <summary>How many lines of text fit below the box: three above the lander's gauges, more elsewhere.</summary>
-    public int MostLines
-    {
-        get => _mostLines;
-        set
-        {
-            if (value != _mostLines)
-                QueueRedraw();
-            _mostLines = value;
-        }
-    }
 
-    private int _mostLines = 7;
-
-    private const int FontSize = 13, LineHeight = 15;
 }

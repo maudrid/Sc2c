@@ -133,7 +133,7 @@ namespace Crateris.Game;
 /// Enter and closing set it, the ship's own place clearing it; set after the place (--start-at, --start-quasispace,
 /// --start-orbit), from orbit leaving it as the map's closing does (stage 6b item 2), and refused as the host refuses a
 /// star map's autopilot (not in flight or orbit, the lander down); stage 6b item 1), --screenshot FILE.png
-/// (save the last frame on quit; needs a display, not --headless), --show-about (start with the about screen open; a new game's intro, on top, closes it
+/// (save the last frame on quit; needs a display, not --headless), --debug-text (the status lines over the space window, as F3 shows them), --show-about (start with the about screen open; a new game's intro, on top, closes it
 /// at once, so use it with --skip-intro or a testing start),
 /// --hello-version N (testing only: the handshake says this build is protocol N, to try a version mismatch),
 /// --first-run-tick FILE[,FILE] (the first-run screen ticks these add-ons, by file name, before --first-run-use),
@@ -236,6 +236,9 @@ public sealed class Options
 
     /// <summary>--first-run-tick FILE[,FILE]: add-ons (by file name) the first-run screen ticks (testing).</summary>
     public string[] FirstRunTick { get; private set; } = Array.Empty<string>();
+
+    /// <summary>--debug-text: the status lines are over the space window from the start, as F3 shows them.</summary>
+    public bool DebugText { get; private set; }
 
     /// <summary>--show-about: the about screen is open from the start (testing, screenshots).</summary>
     public bool ShowAbout { get; private set; }
@@ -389,7 +392,7 @@ public sealed class Options
     /// --bad-save-new-game) or --hello-version, all of which start the game
     /// at once as before. The run's own options (--content, --name, --id,
     /// --port, --saves, --settings, --no-upnp, --skip-intro, --seconds-per-day, --script,
-    /// --save-screen-keys, --report, --quit-after, --screenshot, --show-about,
+    /// --save-screen-keys, --report, --quit-after, --screenshot, --debug-text, --show-about,
     /// --first-run-tick, --first-run-use, --credits-speed, --menu-script,
     /// --melee-setup, --melee-script, --melee-script2)
     /// leave it.
@@ -446,6 +449,7 @@ public sealed class Options
                 case "--first-run-tick": o.FirstRunTick = Next().Split(','); break;
                 case "--quit-after-join": o.QuitAfterJoinFrames = long.Parse(Next()); break;
                 case "--no-upnp": o.UseUpnp = false; break;
+                case "--debug-text": o.DebugText = true; break;
                 case "--skip-intro": o.SkipIntro = true; break;
                 case "--positional-sound": o.PositionalSound = true; break;
                 case "--hello-version": o.HelloVersion = int.Parse(Next()); break;

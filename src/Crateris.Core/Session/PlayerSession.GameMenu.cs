@@ -261,7 +261,7 @@ public sealed partial class PlayerSession
     private IEnumerable<string> GameMenuLines()
     {
         if (WorldHeldForMenu)
-            yield return "The game waits while you have the game menu or \"Really Quit?\" up.";
+            yield return WorldHeldLine;
         if (QuitBox is { } box)
         {
             yield return box.Yes ? "Really Quit?   > Yes <   No" : "Really Quit?   Yes   > No <";
@@ -284,6 +284,8 @@ public sealed partial class PlayerSession
         if (GameMenuMessage != "")
             yield return GameMenuMessage;
     }
+
+    private const string WorldHeldLine = "The game waits while you have the game menu or \"Really Quit?\" up.";
 
     /// <summary>The engine's own label for a game menu entry, in messages.</summary>
     public static string GameMenuLabel(GameMenuItem item) => item switch

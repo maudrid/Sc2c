@@ -52,11 +52,11 @@ public sealed class FlightKeys : IEquatable<FlightKeys>
 
     /// <summary>
     /// The keys the port keeps for itself, which no control may have: F1 (the
-    /// about screen), F10 ("Really Quit?"), F11 (fullscreen), P and Pause
+    /// about screen), F3 (the debug text), F10 ("Really Quit?"), F11 (fullscreen), P and Pause
     /// (the host's pause), T (the giving screen). (F2 and F3 renamed at the
     /// starbase until the in-game Settings took renaming over, stage 6a item 8.)
     /// </summary>
-    public static readonly IReadOnlyList<string> Reserved = new[] { "F1", "F10", "F11", "P", "Pause", "T" };
+    public static readonly IReadOnlyList<string> Reserved = new[] { "F1", "F3", "F10", "F11", "P", "Pause", "T" };
 
     /// <summary>
     /// The port's keys as they were before Setup (stage 6a item 7): the

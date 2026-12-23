@@ -22,15 +22,14 @@ namespace Crateris.Game;
 /// Manifest, Game menu, Navigate, or the Manifest's Cargo, Devices,
 /// Roster, Exit), drawn as the orbit menu's is (<see cref="OrbitView"/>),
 /// with the Manifest's cargo display and the host's Roster in the status
-/// area above it; the Devices list is <see cref="DevicesView"/>'s. Entries
-/// that come later say so beside the box, and the menu's message and keys
-/// are written below it.
+/// area above it; the Devices list is <see cref="DevicesView"/>'s. The
+/// menu's message is in the message strip (<see cref="MessageStrip"/>).
 /// </summary>
 public partial class FlightMenuView : Control
 {
     private FlightMenu? _menu;
     private WorldSnapshot? _snapshot;
-    private string _me = "", _message = "";
+    private string _me = "";
     private (System.Collections.Generic.IReadOnlyList<OrbitMenuItem> Items, OrbitMenuItem Selected, DrawnMenu Menu)? _layout;
     private readonly StampTextures _stamps = new();
 
@@ -63,7 +62,6 @@ public partial class FlightMenuView : Control
         _menu = player.FlightMenu;
         _snapshot = player.Snapshot;
         _me = player.PlayerId;
-        _message = player.FlightMessage;
         if (Roster is not null && rules is not null)
             Roster.Update(_menu?.Roster, _menu?.Fleet, player.Me, rules.RaceIndex, (long)(Time.GetTicksMsec() * 840 / 1000));
         QueueRedraw();
@@ -74,17 +72,15 @@ public partial class FlightMenuView : Control
     {
         if (_menu is not { } menu || Text is null || MenuCovered)
             return;
-        var font = ThemeDB.FallbackFont;
         var items = menu.Items;
         if (!ReferenceEquals(_layout?.Items, items) || _layout.Value.Selected != menu.Selected)
             _layout = (items, menu.Selected, Text.Menu(items, items.ToList().IndexOf(menu.Selected)));
         var drawn = _layout.Value.Menu;
         var origin = SisScreen.StatusOrigin(this);
-        var areaAt = origin + new Vector2(OrbitScreenText.MenuAreaX - 1, OrbitScreenText.MenuAreaY) * SisScreen.Scale;
         if (Roster?.Texture is { } texture)
         {
             // The roster's status area, above the menu box, its highlight flashing (as orbit's).
-            int height = OrbitScreenText.MenuAreaY - 1;
+            int height = StarbaseScreens.StatusMessageRect.Y + StarbaseScreens.StatusMessageRect.H;
             var region = new Rect2(UqmCanvas.SpaceWidth, 0, UqmCanvas.StatusWidth, height);
             DrawTextureRectRegion(texture, new Rect2(origin, region.Size * SisScreen.Scale), region);
             if (Roster.Flash is { } f && (long)(Time.GetTicksMsec() * 16 / 1000) % 2 == 0)
@@ -97,30 +93,13 @@ public partial class FlightMenuView : Control
         var hold = _snapshot?.Ships.FirstOrDefault(s => s.Id == _me)?.Hold;
         if (menu.CargoOpen && Sprites is not null && hold is { } cargo && CategoryWorth is not null)
         {
-            // The Manifest's cargo display (DrawCargoStrings), the category's description below the menu.
+            // The Manifest's cargo display (DrawCargoStrings), the category's description in the status message box.
             var icon = Sprites.Image(PlanetsideSheet.MiscData, Crateris.Core.Content.ContactShapes.FirstMineralFrame + 3);
             foreach (var d in CargoDisplay.Draw(cargo, menu.CargoSelected, CategoryWorth, (icon.Width, icon.Height),
                          Text.Cargo(0), Text.Cargo(1)))
                 _stamps.Draw(this, origin, d, Sprites, Text);
-            DrawString(font, new Vector2(areaAt.X, areaAt.Y + OrbitScreenText.MenuAreaHeight * SisScreen.Scale + 66),
-                Text.Cargo(2 + menu.CargoSelected), HorizontalAlignment.Left, Position.X - 24, 13, Colors.Khaki);
+            UqmText.Draw(this, Text.StatusMessage(Text.Cargo(2 + menu.CargoSelected)), origin, SisScreen.Scale);
         }
         UqmText.Draw(this, drawn, origin, SisScreen.Scale);
-        float right = areaAt.X + (OrbitScreenText.MenuAreaWidth + 1) * SisScreen.Scale + 6;
-        for (int i = 0; i < items.Count; ++i)
-        {
-            if (!menu.Offers(items[i]) && drawn.Texts[i].Layout.Glyphs.Count > 0)
-                DrawString(font, new Vector2(right, origin.Y + drawn.Texts[i].Layout.Glyphs[0].Y * SisScreen.Scale),
-                    "(later)", HorizontalAlignment.Left, -1, 13, Colors.Gray);
-        }
-        float below = areaAt.Y + OrbitScreenText.MenuAreaHeight * SisScreen.Scale;
-        float width = Position.X - 24;
-        DrawString(font, new Vector2(areaAt.X, below + 22), _message, HorizontalAlignment.Left, width, 14, Colors.Khaki);
-        DrawString(font, new Vector2(areaAt.X, below + 44), menu.DeviceList is not null
-                ? "Arrows, PgUp, PgDn: choose. Enter: use. Esc: back"
-                : menu.Page == ShipMenu.MenuPage.Orbit
-                    ? "Arrows: choose. Enter: select. Navigate: back to flight"   // Esc does nothing on the first page
-                    : "Arrows: choose. Enter: select. Esc: back",
-            HorizontalAlignment.Left, width, 13, Colors.Gray);
     }
 }

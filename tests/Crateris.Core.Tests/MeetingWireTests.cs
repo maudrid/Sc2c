@@ -762,7 +762,7 @@ public class MeetingWireTests
         // elements' numbers and its last frames' sounds, the lander's, a talk's song and clips (stage 6c item 4), 56 how a talk's
         // lines were put together, each part with its clips (stage 6c item 8), 57 guests in Super Melee: the welcome's
         // mode and a melee's own messages (stage 6d item 8), 58 two players at a guest's keyboard there (item 9).
-        Assert.Equal(59, Protocol.Version);
+        Assert.Equal(60, Protocol.Version);
         var game = NewGame(guests: 0);
         var refused = game.Host.Hello(9, "old", "Old", 45);
         Assert.False(Protocol.Accepted(refused.Result));
@@ -788,6 +788,10 @@ public class MeetingWireTests
         Assert.Equal(new[] { ("spathi", (int?)30), ("spathi", (int?)30) }, shown.Ships.Select(s => (s.Ship, s.Crew)));
         // A spin first (sent as it began), then the screen.
         Assert.Equal(new[] { MeetingStep.Spin, MeetingStep.Encounter }, g1.Meetings.Select(v => v!.Step));
+        // Its menu, a guest's without the game menu.
+        Assert.Equal(new[] { EncounterEntry.Hail, EncounterEntry.Attack }, g1.Session.EncounterMenu!.Value.Entries);
+        Assert.Equal(0, g1.Session.EncounterMenu.Value.Selected);
+        Assert.Null(g2.Session.EncounterMenu);
         Assert.Equal(PlayerScreen.Encounter, g1.Session.Screen);
         var lines = g1.Session.StatusLines();
         Assert.Contains("Encounter: 2 Spathi ships in deep space", lines);

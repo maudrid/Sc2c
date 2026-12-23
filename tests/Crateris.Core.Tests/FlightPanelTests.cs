@@ -1,0 +1,159 @@
+// Attack on Crateris
+// Copyright (C) 2026 Attack on Crateris contributors.
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+
+using System;
+using System.IO;
+using System.Linq;
+using Crateris.Core.Content;
+using Crateris.Core.Data;
+using Crateris.Core.Net;
+using Crateris.Core.Planetside;
+using Crateris.Core.Session;
+using Crateris.Core.Systems;
+using Crateris.Core.World;
+using Crateris.Presentation;
+using Xunit;
+
+namespace Crateris.Core.Tests;
+
+/// <summary>
+/// UQM's screen round the space window: the status area with the player's
+/// own ship (<see cref="FlightPanel"/>), the planet coming in
+/// (<see cref="PlanetZoom"/>), the lander's gauges as it warms up, the
+/// encounter's menu, and the port's own messages below the screen
+/// (<see cref="PlayerSession.MessageLines"/>).
+/// </summary>
+[Trait("Topic", "drawing")]
+public class FlightPanelTests
+{
+    private static readonly string DataDir = Path.Combine(AppContext.BaseDirectory, "data");
+    private static readonly SystemCatalog Systems = SystemCatalog.Load(DataDir);
+
+    private static HostSession Host() =>
+        HostSession.New(new GameSettings(), NewGameData.Load(DataDir, Systems.Map), "host", "Host", Systems, TestContent.Shapes);
+
+    private static PlayerSession Player(string id) => new(Systems, null, id, TestContent.Shapes.HyperFlagship.Count, null);
+
+    [ContentFact]
+    public void ThePanelShowsThePlayersOwnShipAndIsDrawnAgainOnlyWhenThatChanges()
+    {
+        var host = Host();
+        host.Hello(2, "guest", "Guest", Protocol.Version);
+        var snapshot = host.Step(Hyperspace.ShipInput.None);
+        var strings = TestContent.With(GameStrings.Load);
+        var canvas = StarbaseScreensTests.Canvas();
+        var panel = new FlightPanel(canvas, new StarbaseScreens(canvas, StarbaseScreensTests.Placeholder, StarbaseScreensTests.TestRace),
+            strings, ShipyardTests.RaceOf);
+        string[] Texts() => canvas.Drawn.Where(d => d.Kind == UqmDrawKind.Text).Select(d => d.Text).ToArray();
+        var mine = snapshot.Ships.Single(s => s.IsHost);
+        Assert.True(panel.Frame(mine, 2, 17, 2155));
+        Assert.Contains("Vindicator", Texts());
+        Assert.Contains("Zelnick", Texts());
+        Assert.Contains(mine.Hold!.Crew.ToString(), Texts());
+        Assert.Contains((mine.Fuel / 100).ToString(), Texts());
+        Assert.Equal(SisBoxes.Date(2, 17, 2155, i => strings[i]), Texts().Last());
+        // The frame, over the whole screen, comes first, and once.
+        Assert.Contains(canvas.Drawn, d => d.Kind == UqmDrawKind.Rect && d.X == 0 && d.Y == 0);
+        int first = canvas.Drawn.Count;
+        canvas.Drawn.Clear();
+        // The same ship and day: nothing; less than a unit of fuel burnt: nothing.
+        Assert.False(panel.Frame(mine, 2, 17, 2155));
+        Assert.False(panel.Frame(mine with { Fuel = mine.Fuel - mine.Fuel % 100 }, 2, 17, 2155));
+        Assert.Empty(canvas.Drawn);
+        // A crew member lost, a unit burnt, the next day.
+        Assert.True(panel.Frame(mine with { Hold = mine.Hold with { Crew = 7 } }, 2, 17, 2155));
+        Assert.Contains("7", Texts());
+        Assert.InRange(canvas.Drawn.Count, 1, first - 1);
+        Assert.True(panel.Frame(mine, 2, 18, 2155));
+        // The fleet's ships round the flagship are the host's, on their own panel alone.
+        Assert.Contains(canvas.Drawn, d => d.Sheet == StarbaseScreensTests.TestRace(ShipyardTests.RaceOf(mine.Fleet!.Ships[0].Race))!.Icons);
+        canvas.Drawn.Clear();
+        var guests = snapshot.Ships.Single(s => !s.IsHost);
+        Assert.True(panel.Frame(guests, 2, 18, 2155));
+        Assert.Contains("Guest", Texts());
+        Assert.Contains("10", Texts());
+        // Without its modules or hold (another player's ship): nothing.
+        Assert.False(panel.Frame(guests with { Hold = null }, 2, 19, 2155));
+        Assert.False(panel.Frame(guests with { Modules = null }, 2, 19, 2155));
+    }
+
+    [Fact]
+    public void ThePlanetComesInFromACornerSlowingAndEndsInItsPlace()
+    {
+        // ZoomInPlanetSphere: 28 pictures at 24 a second, 1.134 - e^(-2i/28), and the 29th in place.
+        var (scale, x, y) = PlanetZoom.At(0, 1, 1)!.Value;
+        Assert.Equal(0.134, scale, 6);
+        Assert.Equal((121 + (int)(0.866 * 145 + 0.5), PlanetSphere.CenterY + (int)(0.866 * (PlanetZoom.ScreenHeight * 6 / 10) + 0.5)), (x, y));
+        var other = PlanetZoom.At(0, -1, -1)!.Value;
+        Assert.True(other.X < 0 && other.Y < 0);
+        double last = 0, step = 1;
+        for (int i = 0; i < PlanetZoom.Frames; ++i)
+        {
+            double at = PlanetZoom.At((i + 0.5) / PlanetZoom.Rate, 1, -1)!.Value.Scale;
+            Assert.True(at > last && (i == 0 || at - last < step));
+            (step, last) = (i == 0 ? 1 : at - last, at);
+        }
+        Assert.InRange(last, 0.95, 1);
+        Assert.Null(PlanetZoom.At((double)PlanetZoom.Frames / PlanetZoom.Rate + 0.001, 1, 1));
+    }
+
+    [Fact]
+    public void TheGaugesFillAsTheLanderWarmsUpAndEndAsTheSurfaceHasThem()
+    {
+        var hold = new HoldSnapshot(20, 1, 500, new int[8], 0);
+        var lander = new LanderSnapshot("", 0, 0, 0, 0, LanderPhase.Launching, 12, LanderFlash.None, false, 0, 0, 0, 0, null, 12);
+        int T = LanderFlight.WarmUpTick;
+        System.Collections.Generic.List<SurfaceDraw> At(int step, LanderUpgrades up) =>
+            LanderGauges.WarmingUp(hold with { Upgrades = up }, LanderFlight.WarmUpAt(step * T, 12, up));
+        // The power first, then a crew member a step.
+        Assert.Equal(LanderGauges.Idle(hold).Count + 1, At(0, LanderUpgrades.None).Count);
+        Assert.Equal(5, At(7, LanderUpgrades.None).Count(d => d.Frame == 55));
+        Assert.DoesNotContain(At(21, LanderUpgrades.None), d => d.Frame == 56);
+        foreach (var up in new[] { LanderUpgrades.None, LanderUpgrades.Speed, LanderUpgrades.All })
+            Assert.Equal(LanderGauges.Draw(lander, hold with { Upgrades = up }), At(LanderFlight.WarmUpTicks(12, up) / T, up));
+    }
+
+    [ContentFact]
+    public void TheEncountersMenuAndTheStatusMessageAreInUqmsWordsAndPlaces()
+    {
+        var text = TestContent.With(OrbitScreenText.Load);
+        var strings = TestContent.With(GameStrings.Load);
+        string Word(int pm) => strings[GameStrings.MainMenuBase + pm];
+        Assert.Equal(new[] { "converse", "attack!", "game" }, new[] { 18, 19, 20 }.Select(i => Word(i).ToLowerInvariant()));
+        var all = text.EncounterMenu(new[] { EncounterEntry.Hail, EncounterEntry.Attack, EncounterEntry.GameMenu }, 1);
+        Assert.Equal(3, all.Texts.Count);
+        Assert.Equal(2, text.EncounterMenu(new[] { EncounterEntry.Hail, EncounterEntry.Attack }, 0).Texts.Count);   // a guest's
+        var said = text.StatusMessage("Sound ON");
+        Assert.Equal((2, 130, 60, 7), (said.Rects[0].X, said.Rects[0].Y, said.Rects[0].Width, said.Rects[0].Height));
+    }
+
+    [ContentFact]
+    public void TheMessagesSayOnlyWhatUqmsScreenHasNoPlaceForAndForAWhile()
+    {
+        var host = Host();
+        host.Hello(2, "guest", "Guest", Protocol.Version);
+        var me = Player("guest");
+        me.Status = "Playing.";
+        me.Observe(host.Step(Hyperspace.ShipInput.None));
+        Assert.Equal(new[] { "Playing.", "F1: the keys" }, me.MessageLines());
+        me.Notify("Hello", seconds: 2);
+        Assert.Equal(new[] { "Playing.", "F1: the keys", "Hello" }, me.MessageLines());
+        me.Advance(PlayerSession.MessageSeconds + 0.1);
+        me.Status = "Playing.";   // set each frame, unchanged: not shown again
+        Assert.Equal(new[] { "F1: the keys" }, me.MessageLines());
+        me.Advance(PlayerSession.KeyHelpSeconds);
+        Assert.Empty(me.MessageLines());
+        Assert.Equal(new[] { "Playing." }, me.MessageLines(holdStatus: true));
+        me.Status = "The connection was lost.";
+        Assert.Equal(new[] { "The connection was lost." }, me.MessageLines());
+        // The game menu held the world: said with another player here.
+        me.Advance(PlayerSession.MessageSeconds + 0.1);
+        me.WorldHeldForMenu = true;
+        Assert.Contains(me.MessageLines(), l => l.StartsWith("The game waits"));
+    }
+}

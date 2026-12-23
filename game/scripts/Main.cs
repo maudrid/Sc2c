@@ -87,7 +87,6 @@ public partial class Main : Node2D
     private GameMenuView _gameMenuView = null!;   // the game menu and "Really Quit?" (stage 6a item 3)
     private OrbitScreenText? _nameText;   // UQM's menus' words and fonts, the Settings' names measured in them (stage 6a item 8)
     private readonly SaveScreenKeys _nameKeys = new();   // the Settings' name's keyboard (stage 6a item 8)
-    private Vector2 _systemScreenAt, _statusOrigin;   // where the system screen and UQM's status area are on the window
     private ColorRect _flashRect = null!;   // the Sun Device's white flash (stage 3c item 8)
     private StarbaseScreenView _starbaseView = null!;
     private BattleScreenView _battleView = null!;
@@ -104,7 +103,8 @@ public partial class Main : Node2D
     private ColorRect _fadeRect = null!;
     private HypnosisLogView _logView = null!;
     private ScreenFade _fade = new();
-    private BoxNoticeView _boxNotice = null!;   // the notice, below the cargo display or the Devices list (the panel hidden)
+    private FlightPanelView _panelView = null!;   // UQM's frame and status area, beneath the space window's views
+    private MessageStrip _strip = null!;   // the port's own messages, at the window's foot
     private SystemCatalog _systems = null!;
 
     // What the game reads from the UQM content package (checked as the
@@ -156,11 +156,18 @@ public partial class Main : Node2D
         // its empty rect, so it sits on a layer of its own, below everything, laid out on the viewport.
         var backdropLayer = new CanvasLayer { Layer = -1 };
         AddChild(backdropLayer);
-        var backdrop = new ColorRect { Color = new Color(0.03f, 0.03f, 0.05f), MouseFilter = Control.MouseFilterEnum.Ignore };
+        var backdrop = new ColorRect { Color = Colors.Black, MouseFilter = Control.MouseFilterEnum.Ignore };
         backdrop.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         backdropLayer.AddChild(backdrop);
-        // The system screen sits on the right; the status and menus on the left.
-        var systemScreenAt = new Vector2(1024 - SisScreen.Size.X - 12, (768 - SisScreen.Size.Y) / 2);
+        // UQM's screen in the window's middle: its frame and status area, and over it the space window's views.
+        SisScreen.DebugText = _options.DebugText;
+        var systemScreenAt = SisScreen.SpaceAt;
+        var statusOrigin = SisScreen.StatusAt;
+        _panelView = new FlightPanelView(() => _starbaseView.NewStatusArea(YardRace), race => _systems.StoryRules?.RaceIndex(race) ?? -1)
+        {
+            Visible = false,
+        };
+        AddChild(_panelView);
         _view = new HyperspaceView(_systems.Map) { Position = systemScreenAt };
         AddChild(_view);
         _systemView = new SystemView(_systems) { Position = systemScreenAt, Visible = false };
@@ -197,13 +204,8 @@ public partial class Main : Node2D
         // The encounter screen and the battle-won screen, in the same place (stage 3b-1 item 11).
         _encounterView = new EncounterView { Position = systemScreenAt, Visible = false };
         AddChild(_encounterView);
-        // The minerals' count-down, in the status area left of the communication screen,
-        // where the orbit screen's cargo display goes (SisScreen.StatusOrigin).
-        var statusOrigin = new Vector2(12, systemScreenAt.Y + SisScreen.MenuTop)
-            - new Vector2(OrbitScreenText.MenuAreaX - 1, OrbitScreenText.MenuAreaY) * SisScreen.Scale;
-        (_systemScreenAt, _statusOrigin) = (systemScreenAt, statusOrigin);
         // The SIS boxes above the system screen and in the status area, in hyperspace, systems and orbit (stage 6b item 6).
-        _sisBoxesView = new SisBoxesView(_systems.Map, systemScreenAt, statusOrigin)
+        _sisBoxesView = new SisBoxesView(_systems.Map)
         {
             Visible = false,
             // The star map's readout while the player's map is open (stage 6b item 7).
@@ -224,16 +226,17 @@ public partial class Main : Node2D
             Visible = false,
         };
         AddChild(_scopeView);
+        // The minerals' count-down, in the status area where the orbit screen's cargo display goes.
         _sellingView = new SellingView
         {
             Position = statusOrigin + new Vector2(MineralSelling.Area.X - UqmCanvas.SpaceWidth, MineralSelling.Area.Y) * SisScreen.Scale,
             Visible = false,
         };
         AddChild(_sellingView);
-        // UQM's whole screen, at the right as the system screen is.
+        // UQM's whole screen.
         _starbaseView = new StarbaseScreenView
         {
-            Position = new Vector2(1024 - StarbaseScreenView.Size.X - 12, (768 - StarbaseScreenView.Size.Y) / 2),
+            Position = SisScreen.ScreenAt,
             Visible = false,
         };
         _starbaseView.Lost += () =>
@@ -251,7 +254,6 @@ public partial class Main : Node2D
         _givingView = new GivingView
         {
             Position = statusOrigin + new Vector2(GivingScreen.Area.X - UqmCanvas.SpaceWidth, GivingScreen.Area.Y) * SisScreen.Scale,
-            Width = systemScreenAt.X - 24,
             Visible = false,
         };
         AddChild(_givingView);
@@ -259,7 +261,6 @@ public partial class Main : Node2D
         _rescueView = new RescueView
         {
             Position = statusOrigin + new Vector2(RescueDrawing.Area.X - UqmCanvas.SpaceWidth, RescueDrawing.Area.Y) * SisScreen.Scale,
-            Width = systemScreenAt.X - 24,
             Visible = false,
         };
         AddChild(_rescueView);
@@ -273,13 +274,21 @@ public partial class Main : Node2D
         MakeSaveView(systemScreenAt);   // over the other views
         var layer = new CanvasLayer();
         AddChild(layer);
-        // Left of the system screen; long lines wrap.
+        _strip = new MessageStrip { Visible = false };
+        layer.AddChild(_strip);
+        // The debug text (F3, --debug-text), over the space window; long lines wrap.
         _hud = new Label
         {
-            Position = new Vector2(12, 8),
-            Size = new Vector2(1024 - SisScreen.Size.X - 36, 300),
+            Position = systemScreenAt + new Vector2(8, 80),
+            Size = new Vector2(330, 0),
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            Visible = false,
         };
+        _hud.AddThemeFontSizeOverride("font_size", 13);
+        _hud.AddThemeStyleboxOverride("normal", new StyleBoxFlat
+        {
+            BgColor = new Color(0, 0, 0, 0.7f), ContentMarginLeft = 6, ContentMarginRight = 6, ContentMarginTop = 4, ContentMarginBottom = 4,
+        });
         _hud.AddThemeColorOverride("font_color", Colors.White);
         layer.AddChild(_hud);
         // The host's pause (stage 4a item 10), shown to every player over every screen.
@@ -337,17 +346,6 @@ public partial class Main : Node2D
         AddChild(menuLayer);
         _gameMenuView = new GameMenuView { Visible = false };
         menuLayer.AddChild(_gameMenuView);
-        // While the Manifest's cargo display or Devices list covers the status area (its panel hidden), the
-        // notice (a gift, another player's report) is shown below the box, as the giving screen shows it: eight
-        // lines fit above the orbit menu, which hold every page of the content's lander reports.
-        _boxNotice = new BoxNoticeView
-        {
-            Position = _devicesView.Position + new Vector2(0, DevicesDisplay.Area.H * SisScreen.Scale),
-            Width = systemScreenAt.X - 24,
-            Visible = false,
-        };
-        layer.AddChild(_boxNotice);
-
         // The title and the main menu (stage 6a item 5): over the game's views and status lines, under the content
         // screens and the about screen (F1 opens it at the menu too), the credits (its idle credits) and the game's end.
         var mainMenuLayer = new CanvasLayer { Layer = 5 };
@@ -513,6 +511,7 @@ public partial class Main : Node2D
                 _systemView.GroupLook = race => _systems.StoryRules is { } r && race >= 0 && race < r.RaceShips.Count
                     ? _battleView.GroupIcon(r.RaceShips[race].Ship) : null;
                 _starbaseView.Races = YardRace;
+                _panelView.Reset();
                 _orbitView.Roster = new RosterPanel(() => _starbaseView.NewStatusArea(YardRace), YardRace,
                     race => _systems.StoryRules?.RaceIndex(race) ?? -1);
                 _flightMenuView.Roster = new RosterPanel(() => _starbaseView.NewStatusArea(YardRace), YardRace,
@@ -1795,7 +1794,7 @@ public partial class Main : Node2D
         _player?.Advance(delta, _player.Scripted || _about.Visible || ReportHasKeys || SellingHasKeys ? HeldKeys.None : HeldArrows());
         _orbitView.Advance(delta);
         if (_player != null)
-            _orbitView.Show(_player.OrbitMenu, _player.Taken, _player.Snapshot, _player.PlayerId, _player.OrbitMessage);
+            _orbitView.Show(_player.OrbitMenu, _player.Taken, _player.Snapshot, _player.PlayerId);
         _systemView.Advance(delta);
         FollowFps();
         if (_host == null)
@@ -1859,6 +1858,14 @@ public partial class Main : Node2D
                 _reportView.KeyUp(up.PhysicalKeycode);   // the key itself, whatever the layout
             if (_sellingView.Active)
                 _sellingView.KeyUp(up.PhysicalKeycode);
+        }
+        // F3: the debug text on or off, anywhere.
+        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F3 } dk)
+        {
+            SisScreen.DebugText = !SisScreen.DebugText;
+            _taken.Take((long)dk.Keycode);
+            GetViewport().SetInputAsHandled();
+            return;
         }
         // F11 (UQM's fullscreen key, stage 6a item 7): fullscreen toggled for the run, anywhere.
         if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F11 } fk)
@@ -2156,8 +2163,12 @@ public partial class Main : Node2D
         _view.Show(player.Snapshot, player.PlayerId, player.Entries);
         _view.Visible = shown == PlayerScreen.Hyperspace;
         _systemView.Visible = shown == PlayerScreen.System;
-        _orbitView.Visible = screen == PlayerScreen.Orbit;
-        _planetsideView.Visible = screen == PlayerScreen.Planetside;
+        // A lander on its way to the planet or back is seen from orbit.
+        bool flies = screen == PlayerScreen.Planetside && OrbitView.Flies(player.MyLander?.Phase);
+        _orbitView.Lander = flies ? player.MyLander : null;
+        _orbitView.Visible = screen == PlayerScreen.Orbit || flies;
+        _planetsideView.Visible = screen == PlayerScreen.Planetside && !flies;
+        _panelView.Visible = !Headless && _panelView.Show(player);
         // The player's own lander report, over the scan map's area of the planet-side and orbit views (and of the
         // system view while Procyon's starbase's, shown there, is up).
         if (Headless)
@@ -2327,11 +2338,8 @@ public partial class Main : Node2D
             _planetsideView.Show(player);
         if (player.Snapshot != null && _systemView.Visible)
             _systemView.Show(player.Snapshot, player.PlayerId);
-        // The giving screen, while it's open, over whichever screen it was opened on: below it three lines fit
-        // above the lander's gauges (seven before its credits and fuel rows, stage 3b-2 item 3), more elsewhere (the orbit menu, which hasn't the keys meanwhile, isn't
-        // drawn). One that can't be drawn is closed.
-        bool gauges = screen == PlayerScreen.Planetside || (screen == PlayerScreen.Orbit && player.OrbitMenu is { Picking: true });
-        _givingView.MostLines = gauges ? 3 : 12;
+        // The giving screen, while it's open, over whichever screen it was opened on (its words in the message strip).
+        // One that can't be drawn is closed.
         _givingView.Visible = !Headless && _givingView.Show(player);
         // The rescue screen, over the menus as the giving screen is: they aren't drawn under it, nor the Devices list,
         // which would be drawn above it.
@@ -2371,17 +2379,8 @@ public partial class Main : Node2D
             player.ToggleTrade();
             player.Notify("The giving screen couldn't be drawn.");
         }
-        // The game menu where the menu it's opened from is drawn (the starbase's in its own status area), and
-        // "Really Quit?" in the middle of UQM's screen (the starbase's and the battle's whole screens, else the
-        // space window's).
-        bool whole = screen is PlayerScreen.Starbase or PlayerScreen.Battle;
-        var statusAt = screen == PlayerScreen.Starbase
-            ? (_starbaseView.Position + new Vector2(UqmCanvas.SpaceWidth + UqmCanvas.SafeX, UqmCanvas.SafeY) * StarbaseScreenView.Px,
-                StarbaseScreenView.Px)
-            : (_statusOrigin, SisScreen.Scale);
-        var screenAt = whole ? (_starbaseView.Position, StarbaseScreenView.Px)
-            : (_systemScreenAt - new Vector2(UqmCanvas.SisOrgX, UqmCanvas.SisOrgY) * SisScreen.Scale, SisScreen.Scale);
-        _gameMenuView.Visible = !Headless && _gameMenuView.Show(player, statusAt, screenAt);
+        // The game menu (and the encounter's) in the status area, and "Really Quit?" in the middle of UQM's screen.
+        _gameMenuView.Visible = !Headless && _gameMenuView.Show(player);
     }
 
     // The keys held as the giving screen closes (the Esc that closed it, an arrow as a talk closed it) are taken
@@ -2405,23 +2404,22 @@ public partial class Main : Node2D
         AboutOnTop();
         if (_player != null)
             _player.Status = _status;
-        _hud.Text = _menu is not null ? MenuStatus() : _player == null ? _status : string.Join("\n", _player.StatusLines());
         _paused.Visible = _player?.HostPaused == true && _host?.MenuHeld != true && _menu is null && _firstRun == null && _contentError == null && _saveError == null && _player.Screen != PlayerScreen.Intro;
         _paused.Text = _player?.HostPaused == true && _host == null ? "PAUSED by the host" : "PAUSED";
-        // Those screens stand alone; the cargo display covers the status area, as UQM's does (the
-        // Manifest's, and the minerals' count-down's), and the giving screen, laid out after it, and the
-        // Manifest's Devices list.
-        // (the cargo display only on the orbit screen: a story talk leaves it open, under the communication screen)
-        // The roster's status area too (stage 4b item 10), over the orbit screen's status area.
-        bool box = (_player?.Screen == PlayerScreen.Orbit && (_player.OrbitMenu?.CargoOpen == true || _player.OrbitMenu?.Roster is not null))
-            || (_flightMenuView.Visible && (_player?.FlightMenu?.CargoOpen == true || _player?.FlightMenu?.Roster is not null))
-            || _devicesView.Visible;
-        _hud.Visible = _firstRun == null && _contentError == null && _saveError == null && !box && !_sellingView.Visible && !_givingView.Visible
-            && !_rescueView.Visible && _melee is null && (_menu is null || _menu.Phase == MainMenuPhase.Load);   // the menu's picture covers it, Super Melee's too
-        _hud.Position = new Vector2(12, _sisBoxesView.TextTop ?? 8);   // below the date's box while it's drawn
-        _boxNotice.Text = _player?.Notice ?? "";
-        _boxNotice.Visible = _firstRun == null && _contentError == null && _saveError == null && box && !_sellingView.Visible && !_givingView.Visible
-            && !_rescueView.Visible && _boxNotice.Text != "";
+        // Those screens stand alone, and the menu's picture and Super Melee's cover the game's.
+        bool alone = _firstRun != null || _contentError != null || _saveError != null || _melee is not null;
+        _hud.Visible = SisScreen.DebugText && !alone && _menu is null;
+        if (_hud.Visible)
+        {
+            _hud.Text = _player == null ? _status : string.Join("\n", _player.StatusLines());
+            _hud.Size = new Vector2(_hud.Size.X, 0);   // as tall as its text
+        }
+        // The port's messages: the main menu's Load's own; before the game's there, the connection's.
+        _strip.Show(alone || (_menu is not null && _menu.Phase != MainMenuPhase.Load) ? Array.Empty<string>()
+            : _menu is not null ? new[] { MenuStatus() }
+            : _player is null ? new[] { _status }
+            : (_rescueView.Visible ? RescueView.Words : _givingView.Visible ? _givingView.Words : Array.Empty<string>())
+                .Concat(_player.MessageLines(holdStatus: _host is null && !_connected)).ToList());
     }
 
     // ---------------------------------------------------- quit / report

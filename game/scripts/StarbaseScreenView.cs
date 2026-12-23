@@ -34,8 +34,8 @@ namespace Crateris.Game;
 /// </summary>
 public partial class StarbaseScreenView : Node2D
 {
-    /// <summary>The screen's scale: UQM's whole screen at twice its size, beside the status text.</summary>
-    public const float Px = 2f;
+    /// <summary>The screen's scale: UQM's whole screen in the middle of the window, as the space window's is.</summary>
+    public const float Px = SisScreen.Scale;
 
     /// <summary>The screen's size on the window.</summary>
     public static readonly Vector2 Size = new Vector2(ScreenRaster.Width, ScreenRaster.Height) * Px;

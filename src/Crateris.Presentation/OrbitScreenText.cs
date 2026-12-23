@@ -100,6 +100,22 @@ public sealed class OrbitScreenText
     /// <summary>A game menu entry's words: GAME_STRING (MAINMENU_STRING_BASE + PM_SAVE_GAME + ...).</summary>
     public string GameMenuEntry(GameMenuItem item) => _strings[GameStrings.MainMenuBase + PmSaveGame + (int)item];
 
+    /// <summary>The encounter menu's first entry (PM_CONVERSE in menustat.h); PM_ATTACK and PM_ENCOUNTER_GAME_MENU follow it.</summary>
+    public const int PmConverse = 18;
+
+    /// <summary>The encounter screen's menu (DoSelectAction's DrawMenuStateStrings (PM_CONVERSE, ...)), its entries as the player has them.</summary>
+    public DrawnMenu EncounterMenu(IReadOnlyList<Core.World.EncounterEntry> entries, int selected) =>
+        Menu(entries.Select(e => _strings[GameStrings.MainMenuBase + PmConverse + (int)e]).ToList(), selected);
+
+    /// <summary>DrawStatusMessage with a text, in the status area's coordinates: its message box filled and the text centred in it.</summary>
+    public DrawnMenu StatusMessage(string text)
+    {
+        var r = StarbaseScreens.StatusMessageRect;
+        var layout = Tiny.Layout(text, r.X + (r.W >> 1), r.Y + r.H - 1, TextAlign.Center);
+        return new DrawnMenu(new[] { new DrawnRect(r.X, r.Y, r.W, r.H, StarbaseScreens.StatusMessageBack) },
+            new[] { new DrawnText(Tiny, layout, StarbaseScreens.StatusMessageText) });
+    }
+
     /// <summary>The in-game Settings' first entry (PM_SOUND_ON in menustat.h).</summary>
     public const int PmSoundOn = 28;
 

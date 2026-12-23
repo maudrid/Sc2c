@@ -208,7 +208,7 @@ public sealed partial class PlayerSession
             string Part(int from, int to) => string.Concat(runes.Skip(from).Take(to - from).Select(r => r.ToString()));
             yield return $"Settings: the {(NamingCaptain ? "captain's" : "flagship's")} name: "
                 + Part(0, entry.Cursor) + "|" + Part(entry.Cursor, runes.Count);
-            yield return "Type the name; Enter: keep it; Esc: leave it as it was";
+            yield return NameEntryKeys;
         }
         else if (Settings is { } menu)
         {
@@ -221,6 +221,8 @@ public sealed partial class PlayerSession
         if (SettingsMessage != "")
             yield return SettingsMessage;
     }
+
+    private const string NameEntryKeys = "Type the name; Enter: keep it; Esc: leave it as it was";
 
     /// <summary>A Settings entry's label, in messages.</summary>
     public static string SettingsLabel(SettingsItem item) => item switch

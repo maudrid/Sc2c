@@ -379,17 +379,20 @@ public sealed class RosterFollower
     /// the flagship's and each fleet ship's.
     /// </summary>
     public static SisState Sis(Crateris.Core.World.ShipSnapshot host, IRosterFleet fleet, Crateris.Core.Content.GameStrings strings,
-        Func<string, int> raceIndex)
+        Func<string, int> raceIndex) => Sis(host, fleet.FlagshipCrew, Live(fleet, raceIndex), strings);
+
+    /// <summary>A ship as the status area draws it, from its snapshot (its modules and hold known), with this crew and these fleet ships round it.</summary>
+    public static SisState Sis(Crateris.Core.World.ShipSnapshot host, int crew, HangarShip[] ships, Crateris.Core.Content.GameStrings strings)
     {
         var modules = Crateris.Core.World.ShipModules.Restore(host.Modules!);
         var hold = host.Hold!;
         const Crateris.Core.World.LanderUpgrades shields = Crateris.Core.World.LanderUpgrades.BioShield
             | Crateris.Core.World.LanderUpgrades.QuakeShield | Crateris.Core.World.LanderUpgrades.LightningShield
             | Crateris.Core.World.LanderUpgrades.LavaShield;
-        return new SisState(modules.ModuleSlots.ToArray(), modules.DriveSlots.ToArray(), modules.JetSlots.ToArray(), fleet.FlagshipCrew,
+        return new SisState(modules.ModuleSlots.ToArray(), modules.DriveSlots.ToArray(), modules.JetSlots.ToArray(), crew,
             host.Fuel, hold.Landers, hold.ResourceUnits, hold.MineralMass, Crateris.Core.World.ShipNames.Ship(host, strings),
             Crateris.Core.World.ShipNames.Captain(host, strings), 0, (int)(hold.Upgrades & shields), 0, 0, _ => 0, 50,
-            Live(fleet, raceIndex));
+            ships);
     }
 
     /// <summary>The fleet's ships with their crews as they are, as the status area draws them.</summary>

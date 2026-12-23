@@ -25,11 +25,12 @@ namespace Crateris.Game;
 /// The SIS boxes in flight (stage 6b item 6): UQM's title box (the
 /// coordinates, a planet's name) and message box (the place's name, the
 /// AUTO-PILOT or OUT OF FUEL blink) above the system screen, and the status
-/// area's message box (the date) at the top of the left panel, drawn by
+/// area's message box (the date), drawn by
 /// <see cref="FlightBoxes"/> from this player's ship in the snapshot onto
 /// UQM's screen (<see cref="ScreenRaster"/>, kept between frames) and shown
 /// at the system screen's scale. In hyperspace, QuasiSpace, a system and
-/// orbit; hidden on the other screens, where the boxes aren't drawn. The
+/// orbit; on the space window's other screens (a landing, a talk, an
+/// encounter) the title and message boxes stand as they were. The
 /// star map's readout goes in the same boxes (<see cref="MapReadout"/>,
 /// 6b item 7's view sets it while the map is open).
 /// </summary>
@@ -38,7 +39,6 @@ public partial class SisBoxesView : Node2D
     private const long FlashTicks = 840 / 16;   // ONE_SECOND / 16: on, then off
 
     private readonly StarMap _map;
-    private readonly Vector2 _screenAt, _statusAt;
     private UqmCanvas? _canvas;
     private ScreenRaster? _raster;
     private FlightBoxes? _boxes;
@@ -47,36 +47,19 @@ public partial class SisBoxesView : Node2D
     private bool _changed;
 
     /// <param name="map">The stars (a system's place and name).</param>
-    /// <param name="systemScreenAt">Where the system screen's corner (UQM's SIS_ORG) is on the window.</param>
-    /// <param name="statusAt">Where the status area's corner is on the window.</param>
-    public SisBoxesView(StarMap map, Vector2 systemScreenAt, Vector2 statusAt)
+    public SisBoxesView(StarMap map)
     {
         _map = map;
-        _screenAt = systemScreenAt;
-        _statusAt = statusAt;
+        Position = SisScreen.ScreenAt;
         TextureFilter = TextureFilterEnum.Nearest;
     }
 
-    public SisBoxesView() : this(null!, default, default)
+    public SisBoxesView() : this(null!)
     {
     }
 
     /// <summary>Whether something covers the status area (the cargo display, the roster...): its message box isn't drawn.</summary>
     public bool StatusCovered { get; set; }
-
-    /// <summary>
-    /// Where the status area's message box (the date) is drawn: at the top
-    /// of the left panel, level with the title and message boxes, the
-    /// status text starting below it (<see cref="TextTop"/>), as long as
-    /// that may be. UQM's is under the flagship's picture, which the port's
-    /// text is in place of.
-    /// </summary>
-    private Rect2 StatusBox => new(_statusAt.X + (SisBoxes.StatusRect.X - UqmCanvas.SpaceWidth - UqmCanvas.SafeX) * SisScreen.Scale,
-        _screenAt.Y + (SisBoxes.TitleRect.Y - UqmCanvas.SisOrgY) * SisScreen.Scale,
-        SisBoxes.StatusRect.W * SisScreen.Scale, SisBoxes.StatusRect.H * SisScreen.Scale);
-
-    /// <summary>Where the status text starts below the message box, or null with none shown.</summary>
-    public float? TextTop => Visible && !StatusCovered ? StatusBox.End.Y + 4 : null;
 
     /// <summary>The star map's readout while this player's map is open (6b item 7), else null.</summary>
     public Func<StarMapReadout?>? MapReadout { get; set; }
@@ -104,6 +87,9 @@ public partial class SisBoxesView : Node2D
         if (_boxes is null || _canvas is null || _raster is null || _names is null)
             return false;
         var state = State(player);
+        _flying = state.View != FlightView.None;
+        if (!_flying)
+            return FlightPanelView.On(player.Screen) && _texture is not null;   // as they were
         _boxes.Frame(_canvas, state, Now);
         if (_canvas.Drawn.Count > 0)
         {
@@ -112,8 +98,10 @@ public partial class SisBoxesView : Node2D
             _changed = true;
         }
         QueueRedraw();
-        return state.View != FlightView.None;
+        return true;
     }
+
+    private bool _flying;   // whether the boxes are drawn as the ship goes, not left as they were
 
     // The ship's state as the boxes show it.
     private FlightBoxState State(PlayerSession player)
@@ -163,26 +151,23 @@ public partial class SisBoxesView : Node2D
     {
         if (_texture is null)
             return;
-        // Above the system screen: the title and message boxes, where UQM's are about its SIS window.
-        var sisOrigin = new Vector2(UqmCanvas.SisOrgX, UqmCanvas.SisOrgY);
-        Box(SisBoxes.TitleRect, _screenAt, sisOrigin);
-        Box(SisBoxes.MessageRect, _screenAt, sisOrigin);
-        // The status area's message box, above the status text.
-        if (!StatusCovered)
-            Box(SisBoxes.StatusRect, StatusBox.Position, new Vector2(SisBoxes.StatusRect.X, SisBoxes.StatusRect.Y));
+        Box(SisBoxes.TitleRect);
+        Box(SisBoxes.MessageRect);
+        // The status area's message box: the flight panel's own shows the date elsewhere.
+        if (_flying && !StatusCovered)
+            Box(SisBoxes.StatusRect);
         // The message box's flash (the star map's search): half again as bright every other sixteenth of a second.
-        if (_boxes?.Flash is { } f && Now / FlashTicks % 2 == 0)
+        if (_flying && _boxes?.Flash is { } f && Now / FlashTicks % 2 == 0)
         {
             var r = new Rect2(f.X, f.Y, f.W, f.H);
-            DrawTextureRectRegion(_texture, new Rect2(_screenAt + (r.Position - sisOrigin) * SisScreen.Scale,
-                r.Size * SisScreen.Scale), r, new Color(1.5f, 1.5f, 1.5f));
+            DrawTextureRectRegion(_texture, new Rect2(r.Position * SisScreen.Scale, r.Size * SisScreen.Scale), r, new Color(1.5f, 1.5f, 1.5f));
         }
     }
 
-    // A box of UQM's screen drawn at the system screen's scale, its place from an origin of UQM's put at `at`.
-    private void Box(URect box, Vector2 at, Vector2 origin)
+    // A box of UQM's screen, in its place.
+    private void Box(URect box)
     {
         var r = new Rect2(box.X, box.Y, box.W, box.H);
-        DrawTextureRectRegion(_texture!, new Rect2(at + (r.Position - origin) * SisScreen.Scale, r.Size * SisScreen.Scale), r);
+        DrawTextureRectRegion(_texture!, new Rect2(r.Position * SisScreen.Scale, r.Size * SisScreen.Scale), r);
     }
 }

@@ -149,7 +149,7 @@ public sealed class StarbaseScreens
 
     private static readonly Rgb Black = C(0, 0, 0), MenuArea = C(0x0A, 0x0A, 0x0A);
     private static readonly Rgb SisMessageText = C(0x1B, 0x00, 0x1B), SisMessageBack = C(0x00, 0x00, 0x14);
-    private static readonly Rgb StatusMessageText = C(0x00, 0x10, 0x00), StatusMessageBack = C(0x00, 0x08, 0x00);
+    internal static readonly Rgb StatusMessageText = C(0x00, 0x10, 0x00), StatusMessageBack = C(0x00, 0x08, 0x00);
     private static readonly Rgb CaptainNameText = C(0x16, 0x0B, 0x1F), CaptainNameBack = C(0x00, 0x00, 0x14);
     private static readonly Rgb PcCaptainText = C(0x02, 0x04, 0x1E), PcCaptainBack = C(0x00, 0x00, 0x14);
     private static readonly Rgb StorageFull = C(0x0A, 0x0A, 0x0A), StorageEmpty = C(0x06, 0x06, 0x06);
@@ -940,6 +940,9 @@ public sealed class StarbaseScreens
     }
 
     // ------------------------------------------------------------ the SIS frame and status area
+
+    /// <summary>border.c's DrawSISFrame with InitSISContexts' status area: the whole screen's frame round the space window and the radar.</summary>
+    public void Frame() => SisFrame();
 
     // border.c's DrawSISFrame.
     private void SisFrame()

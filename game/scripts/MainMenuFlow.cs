@@ -438,7 +438,7 @@ public partial class Main
             PressMainMenu(menu, key);
     }
 
-    /// <summary>The status lines between games: shown only under the main menu's Load screen.</summary>
+    /// <summary>The message strip between games: shown only under the main menu's Load screen.</summary>
     private string MenuStatus() =>
         "Load Game: Enter loads the game picked; Esc goes back to the main menu."
         + (_menuLoadProblem is { } why ? $"\n{why}" : "");
@@ -575,7 +575,7 @@ public partial class Main
                  {
                      _view, _systemView, _orbitView, _planetsideView, _reportView, _commView, _encounterView, _sellingView,
                      _givingView, _rescueView, _devicesView, _flightMenuView, _starbaseView, _battleView, _logView,
-                     _gameMenuView, _gameOverView, _introView, _boxNotice, _scopeView,
+                     _gameMenuView, _gameOverView, _introView, _scopeView, _panelView, _strip, _hud,
                      _sisBoxesView, _radarView, _starMapView,
                  })
             v.Visible = false;

@@ -544,6 +544,16 @@ public partial class AddonRow : VBoxContainer
 /// </summary>
 public partial class AboutScreen : PanelContainer
 {
+    /// <summary>The keys, by where they work (Setup's Keys page can change the flight and battle ones).</summary>
+    public const string KeysHelp =
+        "Flight: left and right turn, up thrusts, Esc opens the menu.\n" +
+        "Menus: arrows choose, Enter selects, Esc goes back (from the flight menu, choose Navigate).\n" +
+        "Lander: left and right turn, up drives, Space fires, Esc takes off.\n" +
+        "Battle: left and right turn, up thrusts, Space fires, Shift is the special weapon, Esc retreats where that's allowed.\n" +
+        "Talks: up and down choose a reply, Enter says it, left and right page back and on, Esc skips the lines, then shows the summary.\n" +
+        "T: give another player something. P or Pause: pause the game (the host).\n" +
+        "F1: this screen. F3: debug text. F10: quit. F11: fullscreen.";
+
     public AboutScreen() : this("")
     {
     }
@@ -568,6 +578,10 @@ public partial class AboutScreen : PanelContainer
             "Free software under the GNU General Public License, version 2 or (at your option) any later version; " +
             "parts are ported from The Ur-Quan Masters source code. The code is written by an AI coding assistant " +
             "(Claude); the project owner designs, reviews and playtests."));
+        var keys = NoticeLabels.Heading("Keys");
+        keys.AddThemeFontSizeOverride("font_size", 20);
+        box.AddChild(keys);
+        box.AddChild(NoticeLabels.Paragraph(KeysHelp));
         var content = NoticeLabels.Heading(ContentNotice.Title);
         content.AddThemeFontSizeOverride("font_size", 20);
         box.AddChild(content);

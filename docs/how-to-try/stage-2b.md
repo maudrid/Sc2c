@@ -4,7 +4,7 @@ Stage 2b lands you on worlds. From orbit you pick a landing site, the lander dro
 
 **The clock's rate in these runs:** the runs below were tried at 5 s a game day, the default until 2026-11-29 (now 45 s), unless the command names another rate. To repeat one as it was tried, give the host's new game `--seconds-per-day 5` where its command names no rate; a run that loads a save keeps the rate the save was made with.
 
-![The lander on Luna, with the scan map below and its gauges at the left](../screenshots/stage-2b-landed.png)
+![The lander on Luna, with the scan map below and its gauges beside it (at the left until 2026-12-23, at the right since)](../screenshots/stage-2b-landed.png)
 
 ## Set up
 
@@ -107,7 +107,7 @@ Measured on a 4-core machine: every topic together 37 s (it was 56 s before the 
 - **Nothing to spend it on:** minerals and bio data can't be sold, and lander upgrades and shields can't be had, until the starbase and the Melnorme (stage 3). The rules for upgrades and shields are in and tested.
 - **No boarding or launch animations:** UQM shows the crew boarding and the lander launching before the landing, and the lander coming back after it. They take no time here, so the gauges show the crew aboard at once (`docs/differences.md` row 35).
 - **No sound,** as in every stage so far. *[since stage 6c the game has its sound: `docs/how-to-try/audio.md`]*
-- **The scan map's dots at its very edges** can spill a few pixels past it; with many players the status lines can reach the gauges.
+- **The scan map's dots at its very edges** can spill a few pixels past it.
 
 ## Bugs
 

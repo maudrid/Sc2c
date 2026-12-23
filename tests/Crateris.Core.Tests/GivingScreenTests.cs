@@ -163,15 +163,7 @@ public class GivingScreenTests
     [Fact]
     public void WhileTheFuelRowIsLitTheFreeRowHasTheReceiversTankRoom()
     {
-        // Review round 1 (item 3): over the lander's gauges three lines fit
-        // below the box, the keys taking two, so who it gives to has one and
-        // their tanks' room is cut from it; the box shows it instead, on the
-        // Free row while the fuel row is lit.
-        bool Fits(string s) => s.Length <= 40;
-        var below = GivingScreen.Below("To Guest, in this system. Their tanks have room for 18 units of fuel.", "",
-            "Up, down: the row. Left, right: who, how much (PgUp, PgDn: more). Enter: give.", 3, Fits);
-        Assert.Equal(3, below.Count);
-        Assert.DoesNotContain(below, l => l.Line.Contains("18"));
+        // On the Free row while the fuel row is lit.
         UqmDraw Free(TradeShown s) => Texts(Draw(s)).Single(t => t.Y == GivingScreen.FreeY + 6 && t.X == S + 59);
         UqmDraw Label(TradeShown s) => Texts(Draw(s)).Single(t => t.Y == GivingScreen.FreeY + 6 && t.X == S + 5);
         var fuel = Shown(TradeScreen.FuelRow);
@@ -212,7 +204,7 @@ public class GivingScreenTests
     }
 
     [Fact]
-    public void TheTextBelowTheBoxWrapsAtWordsAndEndsInAnEllipsisWhenCut()
+    public void ATextWrapsAtWordsAndEndsInAnEllipsisWhenCut()
     {
         bool Fits(string s) => s.Length <= 12;
         Assert.Equal(new[] { "one two", "three four" }, GivingScreen.Wrap("one two\nthree four", 3, Fits));
@@ -240,35 +232,6 @@ public class GivingScreenTests
         Assert.Equal(new[] { "To", "abcdefghijkl", "mnopqrstuvwx", "yz, here." },
             GivingScreen.Wrap("To abcdefghijklmnopqrstuvwxyz, here.", 5, Fits));
         Assert.Equal(new[] { "😀😀😀😀😀😀", "😀😀 x" }, GivingScreen.Wrap(string.Concat(Enumerable.Repeat("😀", 8)) + " x", 5, Fits));
-    }
-
-    [Fact]
-    public void BelowTheBoxANoticeTooLongToLeaveTheKeysRoomHasEveryLine()
-    {
-        bool Fits(string s) => s.Length <= 12;
-        const string keys = "keys one two three";   // two lines
-        // Who it gives to, then the keys.
-        Assert.Equal(new[] { ("To someone,", false), ("here.", false), ("keys one two", true), ("three", true) },
-            GivingScreen.Below("To someone, here.", "", keys, 5, Fits));
-        // A notice takes its place; one too long for the room the keys leave has it all, the keys left out.
-        Assert.Equal(new[] { ("Gave ten.", false), ("keys one two", true), ("three", true) },
-            GivingScreen.Below("To someone, here.", "Gave ten.", keys, 5, Fits));
-        var report = string.Join(" ", Enumerable.Repeat("word", 8));   // four lines
-        Assert.Equal(Enumerable.Repeat(("word word", false), 4), GivingScreen.Below("To someone.", report, keys, 5, Fits));
-        Assert.Equal(new[] { ("word word", false), ("word word", false), ("word word…", false) },
-            GivingScreen.Below("To someone.", report, keys, 3, Fits));
-        // Who it gives to keeps the keys, cut to the lines they leave.
-        Assert.Equal(new[] { ("word word…", false), ("keys one two", true), ("three", true) },
-            GivingScreen.Below(report, "", keys, 3, Fits));
-        // A paged notice keeps its number however it's cut, and counts it where it ends its last line.
-        Assert.Equal(new[] { ("word word", false), ("word (1/2)", false), ("keys one two", true), ("three", true) },
-            GivingScreen.Below("To someone.", "word word\nword\n(1/2)", keys, 4, Fits));
-        Assert.Equal(new[] { ("word word", false), ("word word…", false), ("(1/2)", false) },
-            GivingScreen.Below("To someone.", report + "\n(1/2)", keys, 3, Fits));
-        // However few the lines, the top has one, and no more are given than there are.
-        Assert.Equal(new[] { ("word word…", false), ("keys one…", true) }, GivingScreen.Below(report, "", keys, 2, Fits));
-        Assert.Equal(new[] { ("word word…", false) }, GivingScreen.Below(report, "", keys, 1, Fits));
-        Assert.Equal(new[] { ("word word…", false) }, GivingScreen.Below(report, "", keys, 0, Fits));
     }
 
     [Fact]

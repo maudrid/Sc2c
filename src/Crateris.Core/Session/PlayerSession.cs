@@ -49,7 +49,7 @@ public enum PlayerScreen
     /// <summary>
     /// A meeting's encounter screen (stage 3b-1 item 10, <see cref="PlayerSession.Meeting"/>):
     /// the group's ships, Hail or Attack; also a meeting's talk whose view
-    /// hasn't come yet. Drawn as UQM's since item 11 (the choices in the status lines).
+    /// hasn't come yet. Drawn as UQM's since item 11 (its menu: <see cref="EncounterMenu"/>).
     /// </summary>
     Encounter,
 
@@ -229,7 +229,17 @@ public sealed partial class PlayerSession
     public OrbitMenu? OrbitMenu { get; private set; }
 
     /// <summary>What the orbit screen last said (an item that comes later, a refusal, leaving).</summary>
-    public string OrbitMessage { get; private set; } = "";
+    public string OrbitMessage
+    {
+        get => _orbitMessage;
+        private set => (_orbitMessage, _orbitMessageUntil) = (value, _time + MessageSeconds);
+    }
+
+    private string _orbitMessage = "", _flightMessage = "", _status = "";
+    private double _orbitMessageUntil, _flightMessageUntil, _statusUntil;
+
+    /// <summary>How long the message lines show a menu's message and a changed <see cref="Status"/>.</summary>
+    public const double MessageSeconds = 8;
 
     /// <summary>
     /// The hyperspace or system menu while it's open (stage 3c item 8; the
@@ -241,7 +251,11 @@ public sealed partial class PlayerSession
     public FlightMenu? FlightMenu { get; private set; }
 
     /// <summary>What the hyperspace or system menu last said.</summary>
-    public string FlightMessage { get; private set; } = "";
+    public string FlightMessage
+    {
+        get => _flightMessage;
+        private set => (_flightMessage, _flightMessageUntil) = (value, _time + MessageSeconds);
+    }
 
     /// <summary>
     /// Whether this player's radar is drawn (stage 6b item 8, co-op rule
@@ -358,7 +372,15 @@ public sealed partial class PlayerSession
     public bool Scripted => _script != null;
 
     /// <summary>The lasting status line (hosting, connected, an error), set by the Godot layer.</summary>
-    public string Status { get; set; } = "";
+    public string Status
+    {
+        get => _status;
+        set
+        {
+            if (value != _status)
+                (_status, _statusUntil) = (value, _time + MessageSeconds);
+        }
+    }
 
     /// <summary>The notice being shown (a long one's page), or "" once it has run out.</summary>
     public string Notice => _notice.FirstOrDefault(p => _time < p.Until).Text ?? "";
@@ -1086,7 +1108,7 @@ public sealed partial class PlayerSession
     /// menu keys choose Hail or Attack (<see cref="EncounterCursor"/>), sent
     /// once (<see cref="TakeEncounterChoice"/>), or for the host the game
     /// menu (since stage 6a item 3); the screen is drawn since item 11,
-    /// its choices said in the status lines.
+    /// its menu <see cref="EncounterMenu"/>.
     /// </summary>
     public MeetingView? Meeting { get; private set; }
 
@@ -1284,6 +1306,14 @@ public sealed partial class PlayerSession
     }
 
     // The encounter screen's choices in words (the screen itself drawn since item 11, its menu not).
+    /// <summary>
+    /// The encounter screen's menu (UQM's PM_CONVERSE box) as it stands:
+    /// its entries and the cursor's place, or null when it isn't offered.
+    /// </summary>
+    public (IReadOnlyList<EncounterEntry> Entries, int Selected)? EncounterMenu =>
+        Screen == PlayerScreen.Encounter && !EncounterHeld && Meeting is { OffersChoice: true }
+            ? (EncounterEntries, Math.Max(0, Array.IndexOf(EncounterEntries, EncounterCursor))) : null;
+
     private IEnumerable<string> EncounterLines(MeetingView m)
     {
         yield return $"Encounter: {EncounterWith(m)}";
@@ -2262,7 +2292,63 @@ public sealed partial class PlayerSession
         return new Hyperspace.SphereWalk(known, actual);
     }
 
-    /// <summary>The status panel's lines.</summary>
+    /// <summary>
+    /// What the message strip at the window's foot says in normal play:
+    /// only what UQM's screens have no place for. The status for a while
+    /// after it changes (all the while with <paramref name="holdStatus"/>:
+    /// the connection lost), with the key for help as the game starts; the
+    /// notice; the menus' refusals; why the game waits. The rest is in <see cref="StatusLines"/>, the debug text.
+    /// </summary>
+    public IReadOnlyList<string> MessageLines(bool holdStatus = false)
+    {
+        var lines = new List<string>();
+        if (holdStatus || _time < _statusUntil)
+            lines.Add(Status);
+        if (_time < KeyHelpSeconds)
+            lines.Add("F1: the keys");
+        lines.Add(Notice);
+        if (WorldHeldForMenu && Snapshot?.Ships.Count > 1)   // alone, it's as UQM's menu holds its game
+            lines.Add(WorldHeldLine);
+        if (GameMenu is not null && !SaveScreenUp && QuitBox is null)
+        {
+            if (NameEntry is not null)
+                lines.Add(NameEntryKeys);
+            lines.Add(Settings is null ? GameMenuMessage : SettingsMessage);
+        }
+        bool roster = OpenMenu?.Roster is not null;   // drawn whole, its message only says it in words
+        if (Screen == PlayerScreen.Orbit && !roster && _time < _orbitMessageUntil)
+            lines.Add(OrbitMessage);
+        if (Screen is PlayerScreen.Hyperspace or PlayerScreen.System && !roster && _time < _flightMessageUntil)
+            lines.Add(FlightMessage);
+        if (Me is not null && BombShipHeld)
+            lines.Add(BombShipHeldLine);
+        if (Undocking)
+            lines.Add(UndockingLine);
+        if (TalklessSkip && StoryPaused && JourneyShown is null)
+            lines.Add("Time passes...");
+        else if (WatchedReplier is { } replier)
+            lines.Add($"The story's talk: {replier} replies; the game waits.");
+        if (Chooser is { } chooser)
+            lines.Add($"{chooser} is choosing their next ship.");
+        return lines.Where(l => !string.IsNullOrEmpty(l)).ToList();
+    }
+
+    /// <summary>How long after the game starts the message lines name the key for help.</summary>
+    public const double KeyHelpSeconds = 15;
+
+    private string UndockingLine => Snapshot?.Ships.FirstOrDefault(s => s.IsHost) is { } host
+        ? $"Undocking from {host.Name}'s flagship..." : "Undocking from the flagship...";
+
+    // Who replies in the story's talk this player only watches; null when there's none, or it's theirs.
+    private string? WatchedReplier => Screen == PlayerScreen.Comm && Talk is { } talk && !Replying && talk.Script != ""
+        ? Snapshot?.Ships.FirstOrDefault(s => s.Id == talk.Replier)?.Name ?? talk.Replier : null;
+
+    // Another player of this player's battle choosing their next ship (the host's pick screen, stage 4b item 10): only
+    // they see it drawn; the battle runs on for the others.
+    private string? Chooser => Battle?.Fighters.FirstOrDefault(f => f.PlayerId != PlayerId && f.Armada?.Pick is not null) is { } f
+        ? Snapshot?.Ships.FirstOrDefault(s => s.Id == f.PlayerId)?.Name ?? f.PlayerId : null;
+
+    /// <summary>The status panel's lines: the debug text (F3, --debug-text).</summary>
     public IReadOnlyList<string> StatusLines()
     {
         var lines = new List<string> { "Attack on Crateris", Status, Notice };
@@ -2297,10 +2383,7 @@ public sealed partial class PlayerSession
             }
         }
         if (Undocking)
-        {
-            var host = Snapshot?.Ships.FirstOrDefault(s => s.IsHost);
-            lines.Add(host is null ? "Undocking from the flagship..." : $"Undocking from {host.Name}'s flagship...");
-        }
+            lines.Add(UndockingLine);
         if (JourneyShown is int entries && !TalkShown)
         {
             // The hypnosis's journey (stage 3c item 10): the log screen covers the panel; said here for the record.
@@ -2354,10 +2437,8 @@ public sealed partial class PlayerSession
             var mine = battle.FighterOf(PlayerId)!.Status;
             lines.Add($"In battle against the {Combat.ShipDescriptions.Named(battle.Enemy.Ship)}: crew {mine.Crew}/{mine.MaxCrew}, energy {mine.Energy}/{mine.MaxEnergy}; "
                 + $"the enemy's crew {battle.Enemy.Crew}/{battle.Enemy.MaxCrew}");
-            // Another player choosing their next ship (the host's pick screen, stage 4b item 10): only they see it drawn;
-            // the battle runs on for the others.
-            if (battle.Fighters.FirstOrDefault(f => f.PlayerId != PlayerId && f.Armada?.Pick is not null) is { } chooser)
-                lines.Add($"{Snapshot?.Ships.FirstOrDefault(s => s.Id == chooser.PlayerId)?.Name ?? chooser.PlayerId} is choosing their next ship.");
+            if (Chooser is { } chooser)
+                lines.Add($"{chooser} is choosing their next ship.");
             lines.Add("Arrows: turn and thrust; Space: fire; Shift: special; Esc: retreat, where allowed");
         }
         else if (FlightMenu is not null)

@@ -12,6 +12,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Crateris.Core.Content;
 using Crateris.Core.Data;
+using Crateris.Core.Planetside;
 using Crateris.Core.Systems;
 using Crateris.Core.World;
 using Crateris.Presentation;
@@ -29,6 +30,21 @@ public static class SisScreen
 {
     public const float Scale = 3f;
     public static readonly Vector2 Size = new(IpGeometry.ScreenWidth * Scale, IpGeometry.ScreenHeight * Scale);
+
+    /// <summary>The game's window, before it's stretched to the player's.</summary>
+    public static readonly Vector2 Window = new(1024, 768);
+
+    /// <summary>Where UQM's whole screen (320 by 240) is on the window: in its middle.</summary>
+    public static readonly Vector2 ScreenAt = (Window - new Vector2(UqmCanvas.ScreenWidth, UqmCanvas.ScreenHeight) * Scale) / 2;
+
+    /// <summary>Where the space window (SIS_ORG) is on the window.</summary>
+    public static readonly Vector2 SpaceAt = ScreenAt + new Vector2(UqmCanvas.SisOrgX, UqmCanvas.SisOrgY) * Scale;
+
+    /// <summary>Where the status area is on the window: UQM's place, the screen's right side.</summary>
+    public static readonly Vector2 StatusAt = ScreenAt + new Vector2(UqmCanvas.SafeX + UqmCanvas.SpaceWidth, UqmCanvas.SafeY) * Scale;
+
+    /// <summary>Whether the debug text is on (F3, --debug-text): the status lines, and the views' own notes.</summary>
+    public static bool DebugText { get; set; }
 
     public static Color ToColor(Rgb c) => Color.Color8(c.R, c.G, c.B);
 
@@ -75,15 +91,9 @@ public static class SisScreen
     }
 
     /// <summary>
-    /// Where UQM's status area (STATUS_WIDTH wide, at the left here) has its
-    /// origin, in a view on the system screen: put so its menu box sits at
-    /// the left, below the status lines.
+    /// Where UQM's status area (STATUS_WIDTH wide) has its origin, in a view's coordinates.
     /// </summary>
-    public static Vector2 StatusOrigin(Control view) =>
-        new Vector2(-view.Position.X + 12, MenuTop) - new Vector2(OrbitScreenText.MenuAreaX - 1, OrbitScreenText.MenuAreaY) * Scale;
-
-    /// <summary>The top of the menu box, in the system screen's coordinates.</summary>
-    public const float MenuTop = 424;
+    public static Vector2 StatusOrigin(Control view) => StatusAt - view.Position;
 
     /// <summary>The radar box in the status area (RADAR_X, RADAR_Y less the status area's place): the lander's gauges.</summary>
     public const int RadarX = 4, RadarY = 10 + IpGeometry.ScreenHeight - 53;
@@ -295,9 +305,10 @@ public partial class SystemView : Control
                 Markers(orbiting.Where(s => s.OrbitPlanet == planet && s.OrbitMoon == moon), stamp);
             }
             // UQM's title over the inner system is the planet's name, its message line the star's.
-            DrawString(font, new Vector2(8, 18), $"{Names.PlanetName(system.Star, planet)}, {Names.Cluster(system.Star)}"
-                + (moons.Length > 0 ? $" ({moons.Length} moons)" : ""),
-                HorizontalAlignment.Left, -1, 15, Colors.LightBlue);
+            if (SisScreen.DebugText)
+                DrawString(font, new Vector2(8, 18), $"{Names.PlanetName(system.Star, planet)}, {Names.Cluster(system.Star)}"
+                    + (moons.Length > 0 ? $" ({moons.Length} moons)" : ""),
+                    HorizontalAlignment.Left, -1, 15, Colors.LightBlue);
         }
         else if (me.ZoomRadius > 0)   // (none: a bad snapshot's, not drawn: audit finding F59)
         {
@@ -312,10 +323,13 @@ public partial class SystemView : Control
             foreach (var stamp in outer.Where(s => s.World >= 0))
                 Markers(orbiting.Where(s => s.OrbitPlanet == stamp.World), stamp);
             // UQM's message line is the star's name, its title the star's coordinates.
-            DrawString(font, new Vector2(8, 18), $"{Names.Cluster(system.Star)}   {system.Star.X / 10.0:0.0} : {system.Star.Y / 10.0:0.0}",
-                HorizontalAlignment.Left, -1, 15, Colors.LightBlue);
-            DrawString(font, new Vector2(8, 36), $"zoom {IpGeometry.MaxZoomRadius / zoom}x",
-                HorizontalAlignment.Left, -1, 13, Colors.Gray);
+            if (SisScreen.DebugText)
+            {
+                DrawString(font, new Vector2(8, 18), $"{Names.Cluster(system.Star)}   {system.Star.X / 10.0:0.0} : {system.Star.Y / 10.0:0.0}",
+                    HorizontalAlignment.Left, -1, 15, Colors.LightBlue);
+                DrawString(font, new Vector2(8, 36), $"zoom {IpGeometry.MaxZoomRadius / zoom}x",
+                    HorizontalAlignment.Left, -1, 13, Colors.Gray);
+            }
         }
 
         // The groups of alien ships in this view (stage 3b-1 item 11): each its race's ship's melee icon where
@@ -418,7 +432,6 @@ public partial class OrbitView : Control
     private Func<ScanType, uint> _taken = _ => 0;
     private WorldSnapshot? _snapshot;
     private string _me = "";
-    private string _message = "";
 
     // The layouts in UQM's fonts, made again only when what they show changes.
     private (string Words, DrawnText Text)? _title;
@@ -461,6 +474,14 @@ public partial class OrbitView : Control
     private readonly PlaybackClock _clock = new();   // the shared world time the planet turns by
     private long _lastFrame = -1;
 
+    // The planet coming in (PlanetZoom) as the ship enters orbit: the corner it comes from, and the seconds since it
+    // was ready to be drawn; null once it's in its place.
+    private (int Dx, int Dy, double Seconds)? _zoom;
+
+    // The lander on its way there or back (LanderFlight): its phase, and the seconds since this view first had it.
+    private (LanderPhase Phase, double Seconds)? _flight;
+    private LanderSnapshot? _lander;
+
     public OrbitView(SystemCatalog systems)
     {
         _systems = systems;
@@ -473,7 +494,29 @@ public partial class OrbitView : Control
     {
     }
 
-    public void Show(OrbitMenu? menu, Func<ScanType, uint> taken, WorldSnapshot? snapshot, string me, string message)
+    /// <summary>
+    /// The player's lander while it flies from its ship to the planet or
+    /// back (<see cref="LanderPhase.Launching"/>, <see cref="LanderPhase.Returning"/>):
+    /// drawn over the planet with its gauges in the menu's place, the scan
+    /// not shown, as UQM's PlanetSide draws them; null otherwise.
+    /// </summary>
+    public LanderSnapshot? Lander
+    {
+        get => _lander;
+        set
+        {
+            _lander = value;
+            if (value is null)
+                _flight = null;
+            else if (_flight?.Phase != value.Phase)
+                _flight = (value.Phase, 0);
+        }
+    }
+
+    /// <summary>Whether a lander flies in <paramref name="phase"/>, seen from orbit.</summary>
+    public static bool Flies(LanderPhase? phase) => phase is LanderPhase.Launching or LanderPhase.Returning;
+
+    public void Show(OrbitMenu? menu, Func<ScanType, uint> taken, WorldSnapshot? snapshot, string me)
     {
         // The systems as the host's story makes them (stage 3c item 11: Spathiwa's shield, Procyon's world).
         var systems = _systems.ForStory(SystemStoryState.Of(snapshot?.Story, _systems.StoryRules?.Table));
@@ -487,6 +530,8 @@ public partial class OrbitView : Control
             _surfaceMap = null;
             _tintedMaps.Clear();
             _building = null;
+            int corner = Random.Shared.Next();
+            _zoom = (1 - (corner & 1) * 2, 1 - (corner & 2), 0);   // from a corner chosen at random
             if (menu.Orbit.Report is { } report && Surfaces != null)
             {
                 // Made off the main thread (some milliseconds), so entering orbit
@@ -512,7 +557,6 @@ public partial class OrbitView : Control
         _taken = taken;
         _snapshot = snapshot;
         _me = me;
-        _message = message;
         if (Roster is not null && _systems.StoryRules is { } rules)
             Roster.Update(menu?.Roster, menu?.Fleet, snapshot?.Ships.FirstOrDefault(s => s.Id == me), rules.RaceIndex,
                 (long)(Time.GetTicksMsec() * 840 / 1000));
@@ -530,8 +574,7 @@ public partial class OrbitView : Control
     public override void _Draw()
     {
         var font = ThemeDB.FallbackFont;
-        DrawRect(new Rect2(Vector2.Zero, Size), new Color(0.02f, 0.02f, 0.05f));
-        DrawRect(new Rect2(Vector2.Zero, Size), new Color(0.3f, 0.3f, 0.4f), false, 1);
+        DrawRect(new Rect2(Vector2.Zero, Size), Colors.Black);
         if (_menu is null || Text is null)
             return;   // not in orbit, or nothing to draw with (a headless run)
         WorldId w = _menu.World;
@@ -545,22 +588,30 @@ public partial class OrbitView : Control
         float radius = PlanetSphere.Radius * SisScreen.Scale;
         if (_sphere != null)
             DrawSphere();
-        else
+        else if (_building is null)
             DrawCircle(centre, radius, SisScreen.World(system, desc));
-        // UQM's title over the scan screen (GetPlanetTitle, in MicroFont); above the
-        // screen, in the engine's font, which world and star it is.
+        // UQM's title over the scan screen (GetPlanetTitle, in MicroFont).
         string titleWords = Names.Title(system, w.Planet, w.Moon);
         if (_title?.Words != titleWords)
             _title = (titleWords, Text.Title(titleWords));
         UqmText.Draw(this, _title.Value.Text, Vector2.Zero, SisScreen.Scale);
-        DrawString(font, new Vector2(0, -6), $"{Names.PlanetOrMoon(system.Star, w.Planet, w.Moon)}, {Names.Cluster(system.Star)}",
-            HorizontalAlignment.Left, -1, 13, Colors.Gray);
+        if (SisScreen.DebugText)
+            DrawString(font, new Vector2(8, 60), $"{Names.PlanetOrMoon(system.Star, w.Planet, w.Moon)}, {Names.Cluster(system.Star)}",
+                HorizontalAlignment.Left, -1, 13, Colors.Gray);
 
         // Others orbiting the same world.
         int i = 0;
         foreach (var s in _snapshot?.Ships.Where(s => s.Id != _me && s.Activity is Activity.Orbit or Activity.Planetside && s.SystemStar == w.Star
                      && s.OrbitPlanet == w.Planet && s.OrbitMoon == w.Moon) ?? Enumerable.Empty<ShipSnapshot>())
             SisScreen.OrbitMarker(this, centre, radius, SisScreen.ShipColor(s, _me), s.Name, i++);
+
+        // The lander on its way: over the planet, the scan and the menu not shown.
+        if (_flight is { } flight && _lander is { } lander && Sprites is not null)
+        {
+            DrawMap(font, mapTop, false);
+            DrawFlight(flight.Phase, (int)(flight.Seconds * Core.Planetside.Lander.TicksPerSecond), lander);
+            return;
+        }
 
         if (_menu.Scan.Visible)
         {
@@ -575,7 +626,34 @@ public partial class OrbitView : Control
         // UQM shows the surface map below the planet throughout orbit; scans draw over it.
         DrawMap(font, mapTop, _menu.Scan.Visible);
         DrawRoster();
-        DrawMenu(font);
+        DrawMenu();
+    }
+
+    // AnimateLanderWarmup and AnimateLaunch, or the return's pictures: each over the planet from the space window's
+    // corner, and the lander's gauges, its crew boarding one by one before it leaves.
+    private void DrawFlight(LanderPhase phase, int ticks, LanderSnapshot lander)
+    {
+        if (_snapshot?.Ships.FirstOrDefault(s => s.Id == _me)?.Hold is not { } hold)
+            return;
+        bool out_ = phase == LanderPhase.Launching;
+        if ((out_ ? LanderFlight.LaunchPicture(ticks, lander.CrewTaken, hold.Upgrades) : LanderFlight.ReturnPicture(ticks)) is int picture)
+            _stamps.Draw(this, Sprites!.Image(out_ ? PlanetsideSheet.Launch : PlanetsideSheet.Return, picture), Vector2.Zero, 0, 0);
+        DrawGauges(out_ ? LanderGauges.WarmingUp(hold, LanderFlight.WarmUpAt(ticks, lander.CrewTaken, hold.Upgrades))
+            : LanderGauges.Draw(lander, hold));
+    }
+
+    // The lander's gauges, in the radar's place.
+    private void DrawGauges(IEnumerable<SurfaceDraw> gauges)
+    {
+        var radar = SisScreen.StatusOrigin(this) + new Vector2(SisScreen.RadarX, SisScreen.RadarY) * SisScreen.Scale;
+        foreach (var d in gauges)
+        {
+            if (d.Kind == SurfaceDrawKind.Rectangle)
+                DrawRect(new Rect2(radar + new Vector2(d.X, d.Y) * SisScreen.Scale, new Vector2(d.Width, d.Height) * SisScreen.Scale),
+                    UqmText.ToColor(d.Color));
+            else
+                _stamps.Draw(this, Sprites!.Image(d.Sheet, d.Frame), radar, d.X, d.Y);
+        }
     }
 
     // The roster's status area (stage 4b item 10), above the menu box where the status area is, its highlight flashing.
@@ -584,7 +662,7 @@ public partial class OrbitView : Control
         if (Roster?.Texture is not { } texture)
             return;
         var origin = SisScreen.StatusOrigin(this);
-        int height = OrbitScreenText.MenuAreaY - 1;
+        int height = StarbaseScreens.StatusMessageRect.Y + StarbaseScreens.StatusMessageRect.H;
         var region = new Rect2(UqmCanvas.SpaceWidth, 0, UqmCanvas.StatusWidth, height);
         DrawTextureRectRegion(texture, new Rect2(origin, region.Size * SisScreen.Scale), region);
         if (Roster.Flash is { } f && (long)(Time.GetTicksMsec() * 16 / 1000) % 2 == 0)
@@ -603,7 +681,7 @@ public partial class OrbitView : Control
         if (_surfaceMap != null)
             DrawTextureRect(_surfaceMap, map, false);
         else
-            DrawRect(map, new Color(0.12f, 0.1f, 0.08f));
+            DrawRect(map, _building is null ? new Color(0.12f, 0.1f, 0.08f) : Colors.Black);
         DrawRect(map, new Color(0.4f, 0.4f, 0.5f), false, 1);
         if (!scanning)
             return;
@@ -662,10 +740,9 @@ public partial class OrbitView : Control
         }
     }
 
-    private void DrawMenu(Font font)
+    private void DrawMenu()
     {
-        // UQM's PC menu box (DrawPCMenu, in the status area's coordinates), to the
-        // left of the space screen below the status lines.
+        // UQM's PC menu box (DrawPCMenu, in the status area's coordinates).
         if (MenuCovered && !_menu!.Picking)
             return;
         var items = _menu!.Items;
@@ -673,57 +750,33 @@ public partial class OrbitView : Control
             _menuLayout = (items, _menu.Selected, Text!.Menu(items, items.ToList().IndexOf(_menu.Selected)));
         var menu = _menuLayout.Value.Menu;
         var origin = SisScreen.StatusOrigin(this);
-        var areaAt = origin + new Vector2(OrbitScreenText.MenuAreaX - 1, OrbitScreenText.MenuAreaY) * SisScreen.Scale;
         var myHold = _snapshot?.Ships.FirstOrDefault(s => s.Id == _me)?.Hold;
         if (_menu.CargoOpen && Sprites != null && myHold is { } cargo)
         {
             // The Manifest's cargo display, in the status area (DrawCargoStrings),
-            // the selected category's description below the menu (DrawStatusMessage).
+            // the selected category's description in the status message box (DrawStatusMessage).
             var icon = Sprites.Image(PlanetsideSheet.MiscData, Crateris.Core.Content.ContactShapes.FirstMineralFrame + 3);
             foreach (var d in CargoDisplay.Draw(cargo, _menu.CargoSelected, _systems.Generator.Types.CategoryWorth,
                          (icon.Width, icon.Height), Text!.Cargo(0), Text.Cargo(1)))
                 _stamps.Draw(this, origin, d, Sprites, Text);
             UqmText.Draw(this, menu, origin, SisScreen.Scale);
-            DrawString(font, new Vector2(areaAt.X, areaAt.Y + OrbitScreenText.MenuAreaHeight * SisScreen.Scale + 66),
-                Text.Cargo(2 + _menu.CargoSelected), HorizontalAlignment.Left, Position.X - 24, 13, Colors.Khaki);
+            UqmText.Draw(this, Text.StatusMessage(Text.Cargo(2 + _menu.CargoSelected)), origin, SisScreen.Scale);
         }
         else if (_menu.Picking && Sprites != null && myHold is { } hold)
-        {
-            // While the site is picked, the lander's gauges take the menu's place (InitLander).
-            var radar = origin + new Vector2(SisScreen.RadarX, SisScreen.RadarY) * SisScreen.Scale;
-            foreach (var d in LanderGauges.Idle(hold))
-            {
-                if (d.Kind == SurfaceDrawKind.Rectangle)
-                    DrawRect(new Rect2(radar + new Vector2(d.X, d.Y) * SisScreen.Scale, new Vector2(d.Width, d.Height) * SisScreen.Scale),
-                        UqmText.ToColor(d.Color));
-                else
-                    _stamps.Draw(this, Sprites.Image(d.Sheet, d.Frame), radar, d.X, d.Y);
-            }
-        }
+            DrawGauges(LanderGauges.Idle(hold));   // while the site is picked, in the menu's place (InitLander)
         else
             UqmText.Draw(this, menu, origin, SisScreen.Scale);
-
-        // Entries that come in a later stage say so, in the engine's font beside the box.
-        float right = areaAt.X + (OrbitScreenText.MenuAreaWidth + 1) * SisScreen.Scale + 6;
-        for (int i = 0; i < items.Count; ++i)
-        {
-            if (!_menu.Offers(items[i]) && menu.Texts[i].Layout.Glyphs.Count > 0)
-                DrawString(font, new Vector2(right, origin.Y + menu.Texts[i].Layout.Glyphs[0].Y * SisScreen.Scale),
-                    "(later)", HorizontalAlignment.Left, -1, 13, Colors.Gray);
-        }
-        if (MenuCovered)
-            return;   // the gauges only: the message and the keys come back with the menu
-        float below = areaAt.Y + OrbitScreenText.MenuAreaHeight * SisScreen.Scale;
-        float width = Position.X - 24;
-        DrawString(font, new Vector2(areaAt.X, below + 22), _message, HorizontalAlignment.Left, width, 14, Colors.Khaki);
-        DrawString(font, new Vector2(areaAt.X, below + 44), _menu.DeviceList is not null
-                ? "Arrows, PgUp, PgDn: choose. Enter: use. Esc: back"
-                : "Arrows: choose. Enter: select. Esc: back",
-            HorizontalAlignment.Left, width, 13, Colors.Gray);
     }
 
     /// <summary>Local time passes: the planet turns by the shared world time, smoothed as the ships are.</summary>
-    public void Advance(double seconds) => _clock.Advance(seconds);
+    public void Advance(double seconds)
+    {
+        _clock.Advance(seconds);
+        if (_zoom is { } z && _sphere is not null && Visible)
+            _zoom = PlanetZoom.At(z.Seconds + seconds, z.Dx, z.Dy) is null ? null : z with { Seconds = z.Seconds + seconds };
+        if (_flight is { } f)
+            _flight = f with { Seconds = f.Seconds + seconds };
+    }
 
     /// <summary>
     /// The old game's frames forgotten (the host's load in the session,
@@ -755,14 +808,27 @@ public partial class OrbitView : Control
                 _sphereTexture.Update(image);
             _sphereStep = steps;
         }
-        var at = new Vector2(PlanetSphere.CenterX - (PlanetSphere.Radius + 1), PlanetSphere.CenterY - (PlanetSphere.Radius + 1));
-        DrawTextureRect(_sphereTexture!, new Rect2(at * SisScreen.Scale, Vector2.One * PlanetSphere.Diameter * SisScreen.Scale), false);
+        // Coming in as the ship enters orbit (ZoomInPlanetSphere), scaled smoothly as UQM scales it.
+        var zoomed = _zoom is { } z ? PlanetZoom.At(z.Seconds, z.Dx, z.Dy) : null;
+        var (scale, x, y) = zoomed ?? (1.0, PlanetSphere.CenterX, PlanetSphere.CenterY);
+        TextureFilter = zoomed is null ? TextureFilterEnum.Nearest : TextureFilterEnum.Linear;
+        DrawBall(_sphereTexture!, PlanetSphere.Radius + 1, PlanetSphere.Diameter);
         if (_menu!.Shielded)
         {
             _shieldHalo ??= ImageTexture.CreateFromImage(Image.CreateFromData(PlanetSphere.ShieldDiameter, PlanetSphere.ShieldDiameter,
                 false, Image.Format.Rgba8, PlanetSphere.ShieldHalo()));
-            var h = new Vector2(PlanetSphere.CenterX - (PlanetSphere.ShieldRadius + 1), PlanetSphere.CenterY - (PlanetSphere.ShieldRadius + 1));
-            DrawTextureRect(_shieldHalo, new Rect2(h * SisScreen.Scale, Vector2.One * PlanetSphere.ShieldDiameter * SisScreen.Scale), false);
+            DrawBall(_shieldHalo, PlanetSphere.ShieldRadius + 1, PlanetSphere.ShieldDiameter);
+        }
+
+        // A square picture about the planet's middle at its scale, what's off the scan screen (PlanetContext) cut away.
+        void DrawBall(ImageTexture texture, int hotSpot, int size)
+        {
+            var whole = new Rect2((float)(x - hotSpot * scale), (float)(y - hotSpot * scale), (float)(size * scale), (float)(size * scale));
+            var seen = whole.Intersection(new Rect2(0, 0, IpGeometry.ScreenWidth, zoomed is null ? IpGeometry.ScreenHeight : PlanetZoom.ScreenHeight));
+            if (!seen.HasArea())
+                return;
+            DrawTextureRectRegion(texture, new Rect2(seen.Position * SisScreen.Scale, seen.Size * SisScreen.Scale),
+                new Rect2((seen.Position - whole.Position) / (float)scale, seen.Size / (float)scale));
         }
     }
 

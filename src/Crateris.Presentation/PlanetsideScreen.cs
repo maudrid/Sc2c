@@ -362,6 +362,35 @@ public static class LanderGauges
     /// <summary>The gauges' drawing, in UQM's order, for a lander and its ship's hold (as it was when the lander left).</summary>
     public static List<SurfaceDraw> Draw(LanderSnapshot lander, HoldSnapshot hold) => Draw(lander, hold, idle: false);
 
+    /// <summary>The gauges during the warm-up (AnimateLanderWarmup): the power on, and what has come aboard so far.</summary>
+    public static List<SurfaceDraw> WarmingUp(HoldSnapshot hold, LanderWarmUp done)
+    {
+        var d = Idle(hold);
+        WarmUp(d, hold.Upgrades, done, done.Crew);
+        return d;
+    }
+
+    private static void WarmUp(List<SurfaceDraw> d, LanderUpgrades up, LanderWarmUp done, int crewTaken)
+    {
+        void Stamp(int frame, int x = 0, int y = 0) => d.Add(new(SurfaceDrawKind.Stamp, PlanetsideSheet.Lander, frame, x, y));
+        // Power, crew coming aboard, the gun, the engine, the cargo pod.
+        Stamp((Facings << 1) + 1);
+        for (int i = 0; i < crewTaken; ++i)
+            Stamp(i < done.Crew ? 55 : 56, 11 + 6 * (i % CrewColumns), 35 - 6 * (i / CrewColumns));
+        if (done.Shot)
+            Stamp((up & LanderUpgrades.Shot) != 0 ? 58 : (Facings << 1) + 2);
+        if ((up & LanderUpgrades.Speed) != 0)
+        {
+            if (done.Engine > 0)
+                Stamp(57);
+        }
+        else
+            for (int e = 0; e < done.Engine; ++e)
+                Stamp((Facings << 1) + 3 + e);
+        if (done.Cargo)
+            Stamp(59);
+    }
+
     private static List<SurfaceDraw> Draw(LanderSnapshot lander, HoldSnapshot hold, bool idle)
     {
         var d = new List<SurfaceDraw>();
@@ -383,20 +412,7 @@ public static class LanderGauges
         }
         if (idle)
             return d;
-        // The warm-up: power, crew coming aboard, the gun, the engine, the cargo pod.
-        Stamp((Facings << 1) + 1);
-        for (int i = 0; i < lander.CrewTaken; ++i)
-            Stamp(i < lander.Crew ? 55 : 56, 11 + 6 * (i % CrewColumns), 35 - 6 * (i / CrewColumns));
-        Stamp((up & LanderUpgrades.Shot) != 0 ? 58 : (Facings << 1) + 2);
-        if ((up & LanderUpgrades.Speed) != 0)
-            Stamp(57);
-        else
-        {
-            Stamp((Facings << 1) + 3);
-            Stamp((Facings << 1) + 4);
-        }
-        if (cargo)
-            Stamp(59);
+        WarmUp(d, up, new LanderWarmUp(lander.Crew, true, 2, cargo), lander.CrewTaken);
         // The hold: a bar a unit (half a unit of minerals with the cargo pod).
         // No more bars than the gauge holds, whatever the counts (audit finding F59).
         for (int c = 0, n = Math.Min(cargo ? lander.MineralMass >> 1 : lander.MineralMass, ShipHold.MaxScrounged); c < n; ++c)

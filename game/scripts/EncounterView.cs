@@ -25,8 +25,7 @@ namespace Crateris.Game;
 /// (stage 3b-1 item 11): what <see cref="EncounterScreen"/> and
 /// <see cref="BattleWonScreen"/> draw, painted with
 /// <see cref="ScreenRaster"/> and shown in the system screen's place. The
-/// encounter screen is drawn once a meeting (the choices are the status
-/// lines'); the battle-won screen runs on the client's clock, a key held
+/// encounter screen is drawn once a meeting (its menu is <see cref="GameMenuView"/>'s); the battle-won screen runs on the client's clock, a key held
 /// hurrying it and Escape ending it, and closes the session's tally at its
 /// end. Anything that can't be drawn is left to the status lines.
 /// </summary>

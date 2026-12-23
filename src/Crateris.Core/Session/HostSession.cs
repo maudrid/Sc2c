@@ -778,7 +778,7 @@ public sealed class HostSession : IHosted
     /// opening as --start-battle leaves it (in flight in Earth's inner system,
     /// by Luna), in that system. Touching it, the host meets it: the
     /// encounter screen (chosen on it, or by <see cref="EncounterChoice"/>;
-    /// drawn since item 11, its choices in the status lines), the race's
+    /// drawn since item 11, its menu with it), the race's
     /// talk (every race's since stage 3b-2 item 11, logged, on the
     /// communication screen, its replies chosen there or by
     /// <see cref="MeetingReplies"/>), the battle (an attack, or a talk

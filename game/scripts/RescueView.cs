@@ -19,18 +19,16 @@ namespace Crateris.Game;
 /// <summary>
 /// The rescue screen (stage 4a item 12), while it's open: the box
 /// <see cref="RescueDrawing"/> lays out, painted by <see cref="ScreenRaster"/>
-/// into the status area's part for it, where the giving screen goes; below
-/// it, in the engine's font, the notice (a refusal) or what it does, and
-/// the keys.
+/// into the status area's part for it, where the giving screen goes. What
+/// it does and the keys (<see cref="Words"/>) are in the message strip.
 /// </summary>
 public partial class RescueView : Node2D
 {
     private readonly Dictionary<string, UqmFont> _fonts = new();
     private ImageTexture? _texture;
     private List<UqmDraw>? _drawn;
-    private string _notice = "";
 
-    /// <summary>The keys, below the box.</summary>
+    /// <summary>The keys, in the message strip.</summary>
     public const string Keys = "Up, down: the row. Left, right: which wreck, how much crew (PgUp, PgDn: more). Enter: give. Esc, Backspace: close";
 
     public RescueView() => TextureFilter = TextureFilterEnum.Nearest;
@@ -46,8 +44,9 @@ public partial class RescueView : Node2D
     /// <summary>Whether the screen couldn't be drawn: it's closed whenever it opens, with a notice.</summary>
     public bool Broken { get; private set; }
 
-    /// <summary>How wide the text below the box may be.</summary>
-    public float Width { get; set; } = 260;
+
+    /// <summary>What the message strip says while it's open: what it's for, and the keys.</summary>
+    public static readonly IReadOnlyList<string> Words = new[] { "Give the wreck crew of your own: it flies again.", Keys };
 
     /// <summary>Shows the player's rescue screen as it stands, or nothing if it's closed: whether it's shown.</summary>
     public bool Show(PlayerSession player)
@@ -60,11 +59,6 @@ public partial class RescueView : Node2D
                 QueueRedraw();
             }
             return false;
-        }
-        if (player.Notice != _notice)
-        {
-            _notice = player.Notice;
-            QueueRedraw();
         }
         try
         {
@@ -101,16 +95,6 @@ public partial class RescueView : Node2D
         var area = RescueDrawing.Area;
         var source = new Rect2(area.X, area.Y, area.W, area.H);
         DrawTextureRectRegion(_texture, new Rect2(Vector2.Zero, source.Size * SisScreen.Scale), source);
-        var font = ThemeDB.FallbackFont;
-        float y = area.H * SisScreen.Scale + 12;
-        foreach (var (line, keys) in GivingScreen.Below("Give the wreck crew of your own: it flies again.", _notice, Keys, 12,
-                     s => font.GetStringSize(s, HorizontalAlignment.Left, -1, FontSize).X <= Width))
-        {
-            DrawString(font, new Vector2(0, y), line, HorizontalAlignment.Left, Width, FontSize,
-                keys ? Colors.Gray : _notice != "" ? Colors.Khaki : Colors.White);
-            y += LineHeight;
-        }
     }
 
-    private const int FontSize = 13, LineHeight = 15;
 }
