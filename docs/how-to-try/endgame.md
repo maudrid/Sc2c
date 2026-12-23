@@ -488,7 +488,7 @@ The bomb ship through the Sa-Matra's gate, alive, is UQM's `WON_LAST_BATTLE`: th
 
 Tried headless, each run with `--host --no-upnp --port 24770 --id host --name Host --save FILE` (a scratch file):
 
-- With a guest, and a late one: the host `--start-bomb-ship --start-ending 120 --script "thrust:400" --quit-after 300`; a guest 1.5 s later, `--join 127.0.0.1 --port 24770 --id guest-v --name V --script "right:400" --quit-after 400`; another 8 s after that, `--join 127.0.0.1 --port 24770 --id guest-w --name W --quit-after 100` *[since item 9 V's first join plays the intro first (`V (guest-v): Intro`, no ship made), and the victory coming during it takes over V's screen (item 9's point 6), so V never undocks: add `--skip-intro` to V to run it as written (`tools/test_network.py` does). So run again in item 9's review round 2, with `--skip-intro` on V, the host's log was the one below (the frame in "Saw guest-v Hyperspace at frame 37" hangs on when V's join lands in real time, so it changes from run to run) but for the ending's lines after the victory's notice, item 7's ("Ending: base/cutscene/ending/ending.txt begins", "Ending: base/cutscene/ending/victory1.txt begins"); W's log ends "The host closed the game." after its refusal, logged only, the refusal staying on its screen]*. The host's log:
+- With a guest, and a late one: the host `--start-bomb-ship --start-ending 120 --script "thrust:400" --quit-after 300`; a guest 1.5 s later, `--join 127.0.0.1 --port 24770 --id guest-v --name V --script "right:400" --quit-after 400`; another 8 s after that, `--join 127.0.0.1 --port 24770 --id guest-w --name W --quit-after 100` *[since item 9 V's first join plays the intro first (`V (guest-v): Intro`, no ship made), and the victory coming during it takes over V's screen (item 9's point 6), so V never undocks: add `--skip-intro` to V to run it as written (`tools/test_network.py` does). So run again in item 9's review round 2, with `--skip-intro` on V, the host's log was the one below (the frame in "Saw guest-v Hyperspace at frame 37" hangs on when V's join lands in real time, so it changes from run to run) but for the ending's lines after the victory's notice, item 7's ("Ending: base/cutscene/ending/ending.txt begins", "Ending: base/cutscene/ending/victory1.txt begins"); W's log ends "The host closed the game." after its refusal, logged only, the refusal staying on its screen]*. The host's log (since 2026-12-23 a new game starts inside Sol: "OuterSystem" for "Hyperspace"):
 
   ```
   New game
@@ -622,7 +622,7 @@ A new game now starts as UQM's does (`restart.c`'s `StartGame`, `fmv.c`'s `Intro
 
 A headless client plays the intro too, drawing nothing: its log says when it begins and ends and the words it puts up ("Intro: ..."), and its report gains `intro` (as the ending's: over, given up, its clock, the show's start and end, the words).
 
-Tried headless (`--host --no-upnp --port 47611 --id host --name Host --save FILE`, a scratch file that doesn't exist yet, so a new game): `--script "none:72,cancel:1,thrust:100" --quit-after 240`. The log:
+Tried headless (`--host --no-upnp --port 47611 --id host --name Host --save FILE`, a scratch file that doesn't exist yet, so a new game): `--script "none:72,cancel:1,thrust:100" --quit-after 240`. The log (since 2026-12-23 a new game starts inside Sol: "OuterSystem" for "Hyperspace"):
 
 ```
 New game

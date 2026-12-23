@@ -63,6 +63,14 @@ public sealed partial class GameWorld
     /// </summary>
     internal Func<int, uint>? SystemSeeds { get; set; }
 
+    /// <summary>
+    /// What a new game adds to those seeds (<see cref="Session.HostSession.BeginInSystem"/>):
+    /// it starts in Sol on the same frame every time, where UQM's TFB_Random
+    /// is seeded from the clock (restart.c). 0 for a loaded game, whose
+    /// players come into systems on frames of their own.
+    /// </summary>
+    internal uint SystemSalt { get; set; }
+
     /// <summary>Whether each system's random numbers note where each is drawn (tests).</summary>
     internal bool TraceSystemRandom { get; set; }
 
@@ -78,7 +86,7 @@ public sealed partial class GameWorld
 
     private HyperspaceRandom NewSystemRandom(int star)
     {
-        uint seed = SystemSeeds?.Invoke(star) ?? unchecked((uint)Frame * 2246822519u + (uint)star * 3266489917u + 0x49504752u);
+        uint seed = SystemSeeds?.Invoke(star) ?? unchecked((uint)Frame * 2246822519u + (uint)star * 3266489917u + 0x49504752u + SystemSalt);
         var r = new HyperspaceRandom(seed);
         if (TraceSystemRandom)
             r.Places = new List<string>();

@@ -141,8 +141,10 @@ public sealed class HostSession : IHosted
     /// </summary>
     public void BeginInSystem()
     {
-        if (NewGame && World.Host.Ship is { Activity: Activity.Hyperspace, Flight.StarJustLeft: int star })
-            World.PutInSystem(HostId, star);
+        if (!NewGame || World.Host.Ship is not { Activity: Activity.Hyperspace, Flight.StarJustLeft: int star })
+            return;
+        World.SystemSalt = World.GameId.Aggregate(2166136261u, (h, c) => unchecked((h ^ c) * 16777619u));   // each game's own (FNV-1a)
+        World.PutInSystem(HostId, star);
     }
 
     /// <summary>Whether this is a new game (<see cref="New"/>), not a loaded one.</summary>

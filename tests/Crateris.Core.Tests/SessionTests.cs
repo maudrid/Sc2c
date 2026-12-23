@@ -967,6 +967,18 @@ public class SessionTests
         host.Hello(5, "guest", "Guest", Protocol.Version);
         Assert.Equal(sol, host.World.Find("guest")!.Ship.SystemStar);
 
+        // Sol's groups (the drone's orbit) aren't the same in every game, though each starts on the same frame.
+        var draws = Enumerable.Range(0, 8).Select(_ =>
+        {
+            var h = NewHost();
+            h.BeginInSystem();
+            h.Step(ShipInput.None);
+            var groups = h.World.Snapshot().Groups!;
+            Assert.NotEmpty(groups);
+            return string.Join(";", groups);
+        });
+        Assert.True(draws.Distinct().Count() > 1);
+
         // A loaded game stays where it was saved, and so does a host put elsewhere.
         var hyper = NewHost();
         var loaded = HostSession.Load(hyper.SaveJson()!, "Host", Systems, TestContent.Shapes);
