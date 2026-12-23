@@ -64,11 +64,13 @@ public sealed class ClientSettingsTests : IDisposable
             Upnp = false, JoinAddress = "[::1]:4000", JoinPort = 4000, Keys = keys,
             MusicVolume = 85, EffectsVolume = 0, SpeechVolume = 43, PositionalSound = true, Music3do = false, Speech = false,
             SoundOn = false, MusicOn = false,
+            SecondName = "Eve", SecondKeys = FlightKeys.SecondDefaults.With(FlightControl.Weapon, 1, "Up").Without(FlightControl.Down, 0),
         };
         var back = ClientSettings.Parse(s.ToJson(), KnownKey);
         Assert.Equal(s, back);
         Assert.Equal(new[] { "Enter", "Kp 0", "Ctrl" }, back.Keys[FlightControl.Weapon]);
         Assert.Empty(back.Keys[FlightControl.Escape]);
+        Assert.Equal(("Eve", "V/Up", 0), (back.SecondName, string.Join("/", back.SecondKeys[FlightControl.Weapon]), back.SecondKeys[FlightControl.Down].Count));
         // The defaults too, and a file written and read back.
         Assert.Equal(new ClientSettings(), ClientSettings.Parse(new ClientSettings().ToJson(), KnownKey));
         string path = Path.Combine(_dir, "settings.json");
@@ -178,10 +180,78 @@ public sealed class ClientSettingsTests : IDisposable
     [InlineData("{ \"keys\": { \"thrust\": \"Up\" } }", "keys.thrust is a list of up to 3 key names")]
     [InlineData("{ \"keys\": { \"thrust\": [\"Up\", \"W\", \"Kp 8\", \"S\"] } }", "keys.thrust is a list of up to 3 key names")]
     [InlineData("{ \"keys\": { \"thrust\": [7] } }", "keys.thrust is a list of key names")]
+    [InlineData("{ \"second_name\": 5 }", "second_name is a string or null")]
+    [InlineData("{ \"second_name\": \"a\\u0007b\" }", "second_name: A player id or name has a control character.")]
+    [InlineData("{ \"second_keys\": 5 }", "second_keys is an object of the controls' keys")]
+    [InlineData("{ \"second_keys\": { \"jump\": [\"Up\"] } }", "second_keys has no control \"jump\"")]
+    [InlineData("{ \"second_keys\": { \"thrust\": \"Up\" } }", "second_keys.thrust is a list of up to 3 key names")]
+    [InlineData("{ \"second_keys\": { \"thrust\": [7] } }", "second_keys.thrust is a list of key names")]
     public void AFileThatIsntSettingsSaysWhy(string text, string said)
     {
         var e = Assert.Throws<ArgumentException>(() => ClientSettings.Parse(text, KnownKey));
         Assert.Contains(said, e.Message);
+    }
+
+    // ------------------------------------------------------------ the second player's (stage 6d item 9)
+
+    /// <summary>
+    /// UQM's own second set of keys (uqm.key's "2.": WASD), by its names: the port's defaults for a second player,
+    /// all but one of which are none of the first's.
+    /// </summary>
+    [ContentFact]
+    public void TheSecondPlayersDefaultsAreUqmsSecondSet()
+    {
+        using var package = System.IO.Compression.ZipFile.OpenRead(TestContent.Package);
+        using var reader = new StreamReader(package.GetEntry("uqm.key")!.Open());
+        var uqm = reader.ReadToEnd().Split('\n').Select(l => l.Trim().Split(" = STRING:key ")).Where(l => l.Length == 2 && l[0].StartsWith("2.", StringComparison.Ordinal))
+            .ToDictionary(l => l[0], l => l[1]);
+        Assert.Equal(7, uqm.Count);
+        Assert.Equal(new[] { "up", "down", "left", "right", "weapon", "special", "escape" }.Select(k => uqm[$"2.{k}.1"]),
+            FlightKeys.Controls.Select(c => Assert.Single(new ClientSettings().SecondKeys[c])), StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void TheSecondPlayersKeysAreTheirOwnAndMayBeTheFirstsToo()
+    {
+        var d = new ClientSettings();
+        Assert.Null(d.SecondName);
+        Assert.Equal("thrust W, down S, left A, right D, weapon V, special B, escape Escape", d.SecondKeys.ToString());
+        // Read as the first's are, a control left out having its own default but for a key given away; the first's as they were.
+        var warnings = new List<string>();
+        var s = ClientSettings.Parse("{ \"second_name\": \" \", \"second_keys\": { \"thrust\": [\"Up\"], \"special\": [\"v\", \"T\", \"up\"], \"escape\": [\"Hyperdrive\", \"Escape\"] } }", KnownKey, warnings);
+        Assert.Equal("thrust Up, down S, left A, right D, weapon -, special v, escape Escape", s.SecondKeys.ToString());
+        Assert.Equal(new ClientSettings { SecondKeys = s.SecondKeys }, s);
+        Assert.Equal(new[]
+        {
+            "second_keys.special's \"T\" is the game's own key: left out", "second_keys.special's \"up\" is another control's: left out",
+            "second_keys.escape's \"Hyperdrive\" isn't a key: left out",
+        }, warnings);
+        Assert.NotEqual(s, d);
+        Assert.NotEqual(d with { SecondName = "Eve" }, d);
+        // And the first's alone change the first's.
+        Assert.Equal(d with { Keys = FlightKeys.Defaults.With(FlightControl.Thrust, 0, "W") }, ClientSettings.Parse("{ \"keys\": { \"thrust\": [\"W\"] } }", KnownKey, warnings));
+    }
+
+    [Fact]
+    public void AKeyIsTheBattleKeysOfEachPlayerWhoHasIt()
+    {
+        static BattleInput Of(FlightKeys keys, string pressed) => keys.BattleKeysOf(name => string.Equals(name, pressed, StringComparison.OrdinalIgnoreCase));
+        foreach (var (key, first, second) in new[]
+                 {
+                     ("Up", BattleInput.Thrust, BattleInput.None), ("Down", BattleInput.Down, BattleInput.None),
+                     ("Left", BattleInput.Left, BattleInput.None), ("Right", BattleInput.Right, BattleInput.None),
+                     ("Enter", BattleInput.Weapon, BattleInput.None), ("Space", BattleInput.Weapon, BattleInput.None),
+                     ("Ctrl", BattleInput.Weapon, BattleInput.None), ("Shift", BattleInput.Special, BattleInput.None),
+                     ("W", BattleInput.None, BattleInput.Thrust), ("S", BattleInput.None, BattleInput.Down),
+                     ("A", BattleInput.None, BattleInput.Left), ("D", BattleInput.None, BattleInput.Right),
+                     ("V", BattleInput.None, BattleInput.Weapon), ("B", BattleInput.None, BattleInput.Special),
+                     ("Escape", BattleInput.Escape, BattleInput.Escape), ("Q", BattleInput.None, BattleInput.None),
+                 })
+            Assert.Equal((first, second), (Of(FlightKeys.Defaults, key), Of(FlightKeys.SecondDefaults, key)));
+        // The name another way (a key can be found by more than one), and a key bound to both.
+        Assert.Equal(BattleInput.Weapon, FlightKeys.Defaults.BattleKeysOf(name => name is "Enter" or "Ctrl"));
+        var shared = FlightKeys.SecondDefaults.With(FlightControl.Left, 1, "Up");
+        Assert.Equal((BattleInput.Thrust, BattleInput.Left), (Of(FlightKeys.Defaults, "Up"), Of(shared, "Up")));
     }
 
     [Fact]

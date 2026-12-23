@@ -59,7 +59,7 @@ public sealed class MeleeGuestTests
 
         public Table(MeleeSetup? setup = null, uint seed = 77)
         {
-            Host = new MeleeHost(Screen(setup ?? Opened), WorldBattleTests.Kit(), () => seed) { HostId = "the-host", HostName = "Hal" };
+            Host = new MeleeHost(Screen(setup ?? Opened), WorldBattleTests.Kit(), () => seed) { HostId = "the-host", HostName = "Hal", SecondName = "Hera" };
             Host.Clock = () => Clock;
             Host.Logged += Log.Add;
             Host.Advance(0);
@@ -71,7 +71,7 @@ public sealed class MeleeGuestTests
         public Protocol.Welcome Hello(long peer, string id, string name) =>
             Host.Hello(peer, Protocol.EncodeHandshake(new Protocol.Hello(id, name, false)))!;
 
-        public Friend Join(string name, MeleeSetup? own = null)
+        public Friend Join(string name, MeleeSetup? own = null, string? second = null)
         {
             long peer = 100 + Guests.Count;
             var welcome = Hello(peer, name.ToLowerInvariant(), name);
@@ -79,7 +79,7 @@ public sealed class MeleeGuestTests
             var friend = new Friend
             {
                 Peer = peer, Log = new(),
-                Melee = new MeleeGuest(Screen(own ?? MeleeSetup.FromJson(Opened.ToJson())), WorldBattleTests.Kit().Ships, own is not null),
+                Melee = new MeleeGuest(Screen(own ?? MeleeSetup.FromJson(Opened.ToJson())), WorldBattleTests.Kit().Ships, own is not null) { SecondName = second },
             };
             friend.Melee.Logged += friend.Log.Add;
             Guests.Add(friend);
@@ -1401,6 +1401,183 @@ public sealed class MeleeGuestTests
         Assert.Equal($"Top: the computer (Standard)    Bottom: Hal    Watching: {new string('W', 17)}...", t.Host.Line);
     }
 
+    // ------------------------------------------------------------ two players at one keyboard (stage 6d item 9)
+
+    private static readonly MeleeSetup BothHosts = new(Opened.Top with { Control = MeleeControl.Human }, Opened.Bottom);
+
+    /// <summary>Two at a guest's keyboard: both sides taken by her one cursor and confirmed once, each picked for and flown by its own keys, both at once.</summary>
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(4, 5)]
+    public void TwoPlayersAtAGuestsKeyboardHaveASideEach(int delay, int lost)
+    {
+        var t = new Table(new MeleeSetup(Opened.Top, Opened.Bottom with { Control = MeleeControl.Good })) { Delay = delay };
+        var mine = new MeleeSetup(new MeleeSide(MeleeControl.Good, Team("MyTops", MeleeShip.Vux, MeleeShip.Spathi)),
+            new MeleeSide(MeleeControl.Human, Team("MyBottoms", MeleeShip.Orz, MeleeShip.Syreen)));
+        var ann = t.Join("Ann", own: mine, second: "Eve");
+        if (lost > 0)
+            ann.Lost = now => now % lost == 0;
+        t.Play(null, TakeTop + ",until:playing");
+        t.Settle();
+        t.Run(24 * 7);
+        // One side hers, she's its player, with the first keys; with both, the bottom is hers and the top the second player's.
+        Assert.Equal("Top: Ann    Bottom: the computer (Good)    Watching: Hal", t.Host.Line);
+        Assert.Equal(0, ann.Melee.KeySetOf(Top));
+        t.Play(null, TakeBottom);
+        t.Settle();
+        Assert.Equal((0, 1), (ann.Melee.KeySetOf(Bottom), ann.Melee.KeySetOf(Top)));
+        foreach (var melee in new MeleeSession[] { t.Host, ann.Melee })
+            Assert.Equal("Top: Eve    Bottom: Ann    Watching: Hal", melee.Line);
+        Assert.Equal((mine.Top.Team, mine.Bottom.Team), (t.Host.Setup.Setup.Top.Team, t.Host.Setup.Setup.Bottom.Team));
+        // The one cursor changes both teams.
+        t.Play(null, "menuleft,select,menuright,select,down,down,down,select,menuright,select,cancel,none:2");
+        t.Settle();
+        Assert.Equal((3, 3), (t.Host.Setup.Setup.Top.Team.Ships.Count(s => s != MeleeShip.None), t.Host.Setup.Setup.Bottom.Team.Ships.Count(s => s != MeleeShip.None)));
+        t.Play(null, "select,until:pick");   // one confirmation, and the host only watches
+        t.Settle();
+        void Hold(BattleInput first, BattleInput second, int frames)
+        {
+            ann.Melee.Input.BattleKeyDown(0, first);
+            ann.Melee.Input.BattleKeyDown(1, second);
+            t.Run(frames);
+            ann.Melee.Input.BattleKeyUp(0, first);
+            ann.Melee.Input.BattleKeyUp(1, second);
+        }
+        Hold(BattleInput.Left, BattleInput.Down, 1);
+        t.Run(2 * delay + lost);
+        Assert.Equal(((0, 6, false), (1, 7, false)), (t.Host.Pick!.CursorOf(Bottom)!.Value, t.Host.Pick.CursorOf(Top)!.Value));
+        Hold(BattleInput.Right, BattleInput.Thrust, 1);
+        t.Run(1);
+        Hold(BattleInput.Weapon, BattleInput.Weapon, 1);   // both in one frame
+        t.Until(() => t.Host.Fighting && ann.Melee.Fighting, 60);
+        Assert.Contains("Top: Eve    Bottom: Ann", t.Host.Line);
+        var ships = t.Host.Battle!.Sides.Select(s => s.Flying!.Ship).ToArray();
+        StatusFlags Held(int side) => ships[side].ShipInputState & (StatusFlags.Left | StatusFlags.Right | StatusFlags.Thrust);
+        ann.Melee.Input.BattleKeyDown(0, BattleInput.Left);
+        ann.Melee.Input.BattleKeyDown(1, BattleInput.Thrust);
+        t.Until(() => (Held(Bottom), Held(Top)) == (StatusFlags.Left, StatusFlags.Thrust), 40);
+        ann.Melee.Input.BattleKeyUp(0, BattleInput.Left);
+        ann.Melee.Input.BattleKeyUp(1, BattleInput.Thrust);
+        ann.Melee.Input.BattleKeyDown(1, BattleInput.Right);
+        t.Until(() => (Held(Bottom), Held(Top)) == (default, StatusFlags.Right), 40);
+        ann.Melee.Input.BattleKeyUp(1, BattleInput.Right);
+        // The top's ships lost one by one, the next is the second player's to pick, by their keys alone.
+        for (int left = 2; left > 0; --left)
+        {
+            t.Kill(Top);
+            t.Until(() => ann.Melee.Pick!.State == MeleePickState.Pick);
+            Hold(BattleInput.Weapon, BattleInput.None, 3);
+            t.Run(2 * delay + 3);
+            Assert.Equal(new[] { Top }, t.Host.Battle.Picking);
+            Hold(BattleInput.None, BattleInput.Weapon, 3);
+            t.Until(() => t.Host.Fighting && ann.Melee.Fighting, 60);
+        }
+        // The game over, which one key ends for them both.
+        t.Kill(Top);
+        t.Until(() => ann.Melee.Pick!.State == MeleePickState.Over);
+        t.Play(null, "none:12,select,until:setup");
+        Assert.Equal((MeleePickOutcome.Finished, Bottom), (t.Host.Results[^1].Outcome, t.Host.Results[^1].Winner));
+        Assert.Equal(new[] { MeleeControl.Human, MeleeControl.Human }, ann.Melee.Results[^1].Sides.Select(s => s.Control));
+        // The top left, she's the bottom's alone, as before.
+        t.Play(null, TakeTop);
+        t.Settle();
+        t.Run(24 * 7);
+        Assert.Equal("Top: the computer (Standard)    Bottom: Ann    Watching: Hal", t.Host.Line);
+        Assert.Equal(new[] { 1 }, t.Host.Table.Bottom.Players);
+    }
+
+    /// <summary>Two at the host's keyboard with a guest on the second one's side: turns ship by ship, everyone's name where they play, nobody's keys another's.</summary>
+    [Fact]
+    public void AGuestSharesASideWithTheHostsSecondPlayer()
+    {
+        var t = new Table(BothHosts);
+        var ann = t.Join("Ann");
+        t.Settle();
+        t.Run(24 * 7);
+        Assert.Equal("Top: Hera    Bottom: Hal    Watching: Ann", ann.Melee.Line);
+        t.Play(null, TakeTop + ",until:playing");
+        t.Settle();
+        Assert.Equal(new[] { 0, 1 }, t.Host.Table.Top.Players);
+        t.Run(24 * 7);
+        foreach (var melee in new MeleeSession[] { t.Host, ann.Melee })
+            Assert.Equal("Top: Hera and Ann    Bottom: Hal", melee.Line);
+        t.Play("select");
+        t.Settle();
+        Assert.Equal("Waiting for Ann to confirm.", t.Host.Setup.Status);
+        Assert.Equal("Hal is ready for the battle.", ann.Melee.Setup.Status);
+        t.Play("until:pick", "select,until:pick");
+        // The host's two pick; the guest's keys do nothing in the second player's turn.
+        t.Run(24 * 7);
+        Assert.Equal("Top: Hera picks    Bottom: Hal picks", ann.Melee.Line);
+        t.Play(null, "fire,none:5");
+        Assert.Equal(new[] { Bottom, Top }, t.Host.Battle!.Picking.Order());
+        t.Host.Input.BattleKeyDown(1, BattleInput.Weapon);
+        t.Step();
+        t.Host.Input.BattleKeyUp(1, BattleInput.Weapon);
+        Assert.Equal(new[] { Bottom }, t.Host.Battle.Picking);
+        t.Play("fire,until:battle");
+        t.Host.Input.BattleKeyDown(1, BattleInput.Left);
+        t.Run(5);
+        StatusFlags Turning(int side) => t.Host.Battle.Sides[side].Flying!.Ship.ShipInputState & (StatusFlags.Left | StatusFlags.Right);
+        Assert.Equal((StatusFlags.Left, default), (Turning(Top), Turning(Bottom)));
+        // The next of the top's ships is the guest's to pick and fly, the second player's keys nobody's; the one after is theirs again.
+        t.Kill(Top);
+        t.Until(() => ann.Melee.Pick?.State == MeleePickState.Pick);
+        t.Host.Input.BattleKeyUp(1, BattleInput.Left);
+        t.Host.Input.BattleKeyDown(1, BattleInput.Weapon);
+        t.Run(4);
+        t.Host.Input.BattleKeyUp(1, BattleInput.Weapon);
+        Assert.Equal(new[] { Top }, t.Host.Battle.Picking);
+        Assert.Contains("Top: Ann picks    Bottom: Hal", t.Host.Line);
+        t.Play(null, "fire,until:battle");
+        t.Host.Input.BattleKeyDown(1, BattleInput.Left);
+        ann.Melee.Input.BattleKeyDown(0, BattleInput.Right);
+        t.Run(12);
+        Assert.Equal((StatusFlags.Right, default), (Turning(Top), Turning(Bottom)));
+        ann.Melee.Input.BattleKeyUp(0, BattleInput.Right);
+        t.Host.Input.BattleKeyUp(1, BattleInput.Left);
+        t.Kill(Top);
+        t.Until(() => t.Host.Pick!.State == MeleePickState.Pick);
+        Assert.Contains("Top: Hera picks", t.Host.Line);
+        // The guest gone, the sides are the host's two's as before.
+        t.Leave(ann);
+        t.Settle();
+        Assert.Equal((0, 1), (t.Host.KeySetOf(Bottom), t.Host.KeySetOf(Top)));
+        Assert.DoesNotContain("plays the", t.Host.Line);
+    }
+
+    /// <summary>A guest with both sides gone in a battle: the computer has them both; one with a teammate leaves that side to them.</summary>
+    [Fact]
+    public void AGuestsTwoPlayersGoneLeaveBothTheirSides()
+    {
+        var t = new Table();
+        var (ann, bob) = (t.Join("Ann"), t.Join("Bob", second: new string('Q', 30)));
+        t.Play(null, null, TakeTop + "," + TakeBottom);
+        t.Settle();
+        t.Play(null, TakeTop);
+        t.Settle();
+        Assert.Equal(new[] { 2, 1 }, t.Host.Table.Top.Players);
+        t.Run(24 * 7);
+        Assert.Equal($"Top: {new string('Q', 17)}... and Ann    Bottom: Hal and Bob", ann.Melee.Line);
+        t.Play("until:ready,select,until:pick", "select,until:pick", "select,until:pick");
+        t.Leave(bob);
+        Assert.Contains("Bob has left. Ann plays the top side now.", t.Host.Line);
+        t.Settle();
+        Assert.Equal((0, 0), (ann.Melee.KeySetOf(Top), t.Host.KeySetOf(Bottom)));
+        t.Play("fire,until:battle", "fire,until:battle");
+        Assert.Equal((MeleeControl.Human, MeleeControl.Guest), (t.Host.Battle!.Sides[Bottom].Control, t.Host.Battle.Sides[Top].Control));
+
+        t = new Table(new MeleeSetup(Opened.Top, Opened.Bottom with { Control = MeleeControl.Awesome }));
+        ann = t.Join("Ann");
+        t.Play(null, TakeTop + "," + TakeBottom + ",none:3,select,until:pick,none:5");
+        t.Run(24 * 7);
+        Assert.Equal("Top: Player 2 picks    Bottom: Ann picks", t.Host.Line);   // no name given
+        t.Leave(ann);
+        Assert.Contains("Ann has left. The computer plays the top side now. The computer plays the bottom side now.", t.Host.Line);
+        t.Until(() => t.Host.Fighting);
+        Assert.All(t.Host.Battle!.Sides, s => Assert.Equal(MeleeControl.Good, s.Control));
+    }
+
     // ------------------------------------------------------------ what doesn't play fair
 
     [Fact]
@@ -1423,6 +1600,9 @@ public sealed class MeleeGuestTests
         Ask(ann, new MeleeRequest.Confirm(100));   // of a setup that isn't yet
         Ask(bob, new MeleeRequest.Sit(MeleePlace.Bottom));
         Ask(bob, new MeleeRequest.Stand(MeleePlace.Bottom));
+        Ask(bob, new MeleeRequest.Stand(MeleePlace.Bottom));   // on it no more
+        Ask(ann, new MeleeRequest.Stand(MeleePlace.Bottom));   // on the other
+        Assert.Equal("1", string.Join(",", t.Host.Table.Playing.Where(p => p != 0)));
         Ask(ann, new MeleeRequest.Confirm(2));     // nor any more, Bob having changed it
         Assert.Empty(t.Host.Table.Confirmed);
         // Nothing of a battle that isn't on.

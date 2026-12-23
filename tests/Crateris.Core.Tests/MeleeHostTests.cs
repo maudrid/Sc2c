@@ -72,9 +72,11 @@ public sealed class MeleeHostTests
     }
 
     // The side's ship dies in the next frame, as damage leaves one: without crew, its life over.
-    private static void Kill(MeleeHost m, int side)
+    private static void Kill(MeleeHost m, int side) => Kill(m.Battle!, side);
+
+    private static void Kill(MeleeBattle battle, int side)
     {
-        var ship = m.Battle!.Sides[side].Flying!.Ship;
+        var ship = battle.Sides[side].Flying!.Ship;
         ship.RaceDesc!.CrewLevel = 0;
         ship.Ship!.LifeSpan = 0;
         ship.Ship.StateFlags |= ElementFlags.NonSolid;
@@ -372,6 +374,159 @@ public sealed class MeleeHostTests
             m.Input.BattleKeyUp(m.KeySetOf(side), BattleInput.Thrust);
             Run(m, 2);
         }
+    }
+
+    // ------------------------------------------------------------ two players at one keyboard (stage 6d item 9)
+
+    // Both players' keys as they're to stand: those that change go down or come up.
+    private static void Hold(MeleeHost m, BattleInput[] held, BattleInput first, BattleInput second)
+    {
+        for (int set = 0; set < 2; ++set)
+        {
+            var now = set == 0 ? first : second;
+            m.Input.BattleKeyUp(set, held[set] & ~now);
+            m.Input.BattleKeyDown(set, now & ~held[set]);
+            held[set] = now;
+        }
+    }
+
+    /// <summary>Two players pick in the same frame, each with their own keys, and fly the battle to its end, both sets down at once: frame for frame the battle stepped by hand with those keys.</summary>
+    [Fact]
+    public void TwoPlayersAtOneKeyboardPickAndFlyInTheSameFrames()
+    {
+        var setup = Sides(MeleeControl.Human, MeleeControl.Human, Team("Tops", MeleeShip.Spathi, MeleeShip.Vux, MeleeShip.Orz), Team("Bottoms", MeleeShip.Syreen, MeleeShip.Orz));
+        var alone = MeleeBattle.Start(setup, WorldBattleTests.Kit(), Seed);
+        var m = Host(setup);
+        Play(m, "select,until:pick");
+        // The top's cursor right to its first ship, the bottom's left to its "?"'s other side and back, at once.
+        var held = new BattleInput[2];
+        void Tap(BattleInput first, BattleInput second)
+        {
+            Hold(m, held, first, second);
+            Run(m, 1);
+            Hold(m, held, 0, 0);
+            Run(m, 1);
+        }
+        Tap(BattleInput.Left, BattleInput.Right);
+        Assert.Equal(((0, 6, false), (0, 0, false)), (m.Pick!.CursorOf(Bottom)!.Value, m.Pick.CursorOf(Top)!.Value));
+        Tap(BattleInput.Down, BattleInput.Down);
+        Assert.Equal(((1, 6, false), (1, 0, false)), (m.Pick.CursorOf(Bottom)!.Value, m.Pick.CursorOf(Top)!.Value));
+        Tap(BattleInput.Thrust, BattleInput.Thrust);
+        Tap(BattleInput.Right, BattleInput.None);
+        Assert.Equal(((0, 7, false), (0, 0, false)), (m.Pick.CursorOf(Bottom)!.Value, m.Pick.CursorOf(Top)!.Value));
+        int frames = 0, both = 0;
+        // Keys that differ between the two and change in the same frames.
+        BattleInput Keys(int side, int frame) => (frame + 20 * side) % 60 < 12 ? BattleInput.Left | BattleInput.Weapon
+            : (frame * (side + 2)) % 24 < 9 ? BattleInput.Thrust | BattleInput.Weapon : (frame + side) % 90 < 5 ? BattleInput.Special : BattleInput.Thrust;
+        m.Turned += () =>
+        {
+            if (m.Phase != MeleePhase.Battle || m.BattleSoFar.Frames == frames)
+                return;
+            Assert.Equal(frames + 1, m.BattleSoFar.Frames);
+            foreach (int side in alone.Picking.ToArray())
+                Assert.True(frames == 0 && side == Top ? alone.Pick(side, 0) : alone.PickRandom(side));
+            alone.Step(side => held[side]);
+            ++frames;
+            Assert.Equal(alone.Battle.Random.Seed, m.Battle!.Battle.Random.Seed);
+            for (int side = 0; side < 2; ++side)
+            {
+                Assert.Equal(alone.Sides[side].Value, m.Battle.Sides[side].Value);
+                Assert.Equal(alone.Sides[side].Flying?.Ship.ShipInputState, m.Battle.Sides[side].Flying?.Ship.ShipInputState);
+            }
+            if (m.Battle.Sides.All(s => s.Flying?.Ship is { } ship && (ship.ShipInputState & StatusFlags.Thrust) != 0))
+                ++both;
+        };
+        Hold(m, held, BattleInput.Weapon, BattleInput.Weapon);
+        Run(m, 1);
+        Assert.Empty(m.Battle!.Picking);
+        for (int turns = 0; m.Pick.State != MeleePickState.Over; ++turns)
+        {
+            Assert.True(turns < 60000, "no end");
+            if (m.Pick.State == MeleePickState.Pick)
+            {   // whoever lost a ship picks "?" with their own keys: the other's do nothing for them
+                var asked = m.Battle!.Picking.ToArray();
+                foreach (int side in asked)
+                    Hold(m, held, side == Top ? BattleInput.Weapon : 0, side == Bottom ? BattleInput.Weapon : 0);
+                if (asked.Length == 1)
+                {
+                    Run(m, 3);
+                    Assert.Equal(asked, m.Battle.Picking);
+                }
+                Hold(m, held, 0, 0);
+                Run(m, 1);
+                Hold(m, held, asked.Contains(Bottom) ? BattleInput.Weapon : 0, asked.Contains(Top) ? BattleInput.Weapon : 0);
+                Run(m, 1);
+                Assert.Empty(m.Battle.Picking);
+            }
+            if (m.Pick.State == MeleePickState.Battle && frames % 300 == 299 && m.Battle!.Sides.All(s => s.Flying is not null))
+            {   // (they'd fly round each other for ever)
+                Kill(m, frames / 300 % 2);
+                Kill(alone, frames / 300 % 2);
+            }
+            Hold(m, held, Keys(Bottom, frames), Keys(Top, frames));
+            m.Advance(Frame);
+        }
+        Assert.True(alone.Over);
+        Assert.True(both > 50, $"{both} frames of both");
+        Assert.InRange(m.Battle!.Sides[Bottom].Fleet.Concat(m.Battle.Sides[Top].Fleet).Count(f => f.CrossedOut), 2, 5);
+        // One Enter for them both leaves the game over.
+        Hold(m, held, 0, 0);
+        Run(m, 5);
+        Play(m, "select,until:setup");
+    }
+
+    /// <summary>The same by two scripts side by side, --melee-script and --melee-script2, to a battle's end: the second player's scouts blow themselves up (which the test's own graphics don't count to).</summary>
+    [ContentFact]
+    public void TwoScriptsFlyAMeleeToItsEnd()
+    {
+        var setup = Sides(MeleeControl.Human, MeleeControl.Human, Team("Scouts", MeleeShip.Shofixti, MeleeShip.Shofixti), Team("Dread", MeleeShip.UrQuan));
+        var m = new MeleeHost(new MeleeSetupScreen(setup, MeleeSetupScreenTests.Prebuilt, null, null, null, 0), BattleReplay.Kit.Value, () => Seed);
+        m.Advance(0);
+        const string glory = "until:pick,fire,until:battle,none:30,special:12,none:12,special:12,none:12,special:12";
+        var first = MeleeScript.Parse("select,until:pick,fire,until:over,none:20,select,until:setup");
+        var second = MeleeScript.Parse($"{glory},{glory}", keySet: 1).Afresh();
+        for (int frames = 0; !(first.Done && second.Done); ++frames)
+        {
+            Assert.True(frames < 4000, $"no end: {m.Phase}, {m.Pick?.State}, {first.Done}, {second.Done}, {m.Results.Count}");
+            first.Next(m);
+            second.Next(m);
+            m.Advance(Frame);
+        }
+        var result = Assert.Single(m.Results);
+        Assert.Equal((MeleePickOutcome.Finished, Bottom), (result.Outcome, result.Winner));
+        Assert.Equal((2, 0, MeleeControl.Human, MeleeControl.Human),
+            (result.Sides[Top].Lost.Count, result.Sides[Bottom].Lost.Count, result.Sides[Top].Control, result.Sides[Bottom].Control));
+    }
+
+    /// <summary>In a pick the second player's keys are their side's alone, Exit theirs to choose too; a key both sets have is both players'.</summary>
+    [Fact]
+    public void EachPlayerPicksForTheirOwnSideAlone()
+    {
+        var m = InPick(Sides(MeleeControl.Human, MeleeControl.Human));
+        m.Input.BattleKeyDown(1, BattleInput.Weapon);
+        Run(m, 1);
+        m.Input.BattleKeyUp(1, BattleInput.Weapon);
+        Assert.Equal(new[] { Bottom }, m.Battle!.Picking);
+        // Done, the top's keys move nothing.
+        m.Input.BattleKeyDown(1, BattleInput.Left);
+        Run(m, 1);
+        m.Input.BattleKeyUp(1, BattleInput.Left);
+        Assert.Equal((0, MeleePickScreen.Columns, false), m.Pick!.CursorOf(Bottom));
+        Play(m, "fire,until:battle,none:10");
+        // The top's ship lost, the second player gives the battle up by their Exit.
+        Kill(m, Top);
+        Until(m, () => m.Pick.State == MeleePickState.Pick);
+        Assert.Equal(new[] { Top }, m.Battle.Picking);
+        Play(m, "back,fire");
+        Assert.Equal((0, MeleePickScreen.Columns, false), m.Pick.CursorOf(Top));
+        Assert.Null(m.Quit);
+        var second = MeleeScript.Parse("back,fire", keySet: 1);
+        Until(m, () => second.Done, 20, second);
+        second.Next(m);
+        Assert.NotNull(m.Quit);
+        Play(m, "menuleft,select,until:setup");
+        Assert.Equal(MeleePickOutcome.GivenUp, m.Results.Single().Outcome);
+        Assert.Null(m.Line);   // with nobody elsewhere nothing is said of players, as UQM's
     }
 
     // ------------------------------------------------------------ F10 and Exit

@@ -344,7 +344,7 @@ public class SetupScreenTests
         Assert.Equal(new[]
         {
             SetupLine.Thrust, SetupLine.Down, SetupLine.Left, SetupLine.Right, SetupLine.Weapon, SetupLine.Special, SetupLine.Escape,
-            SetupLine.DefaultKeys, SetupLine.Done,
+            SetupLine.DefaultKeys, SetupLine.SecondPlayer, SetupLine.Done,
         }, SetupScreen.Lines(SetupPage.Controls));
         Assert.Equal(0, s.Slot);
         s.Press(TextKey.Left);
@@ -439,6 +439,119 @@ public class SetupScreenTests
         Assert.True(s.Changed);
         Assert.Equal(SetupPress.Changed, s.Press(TextKey.Select));
         Assert.Equal(FlightKeys.Defaults, s.Settings.Keys);
+        Assert.False(s.Changed);
+    }
+
+    // ------------------------------------------------------------ the second player's page (stage 6d item 9)
+
+    private static SetupScreen OnSecondPage(ClientSettings? settings = null)
+    {
+        var s = OnPage(SetupLine.Controls, settings);
+        To(s, SetupLine.SecondPlayer);
+        Assert.Equal(SetupPress.Changed, s.Press(TextKey.Select));
+        Assert.Equal((SetupPage.SecondPlayer, SetupLine.SecondName), (s.Page, s.Focus));
+        return s;
+    }
+
+    [Fact]
+    public void TheSecondPlayersPageIsOpenedFromTheControlsAndGoesBackThere()
+    {
+        var s = OnSecondPage();
+        Assert.Equal(new[]
+        {
+            SetupLine.SecondName, SetupLine.Thrust, SetupLine.Down, SetupLine.Left, SetupLine.Right, SetupLine.Weapon, SetupLine.Special,
+            SetupLine.Escape, SetupLine.DefaultKeys, SetupLine.Done,
+        }, SetupScreen.Lines(s.Page));
+        Assert.Equal("Setup: Player 2", SetupDrawing.Heading(s));
+        s.Press(TextKey.Cancel);
+        Assert.Equal((SetupPage.Controls, SetupLine.SecondPlayer), (s.Page, s.Focus));
+        s.Press(TextKey.Select);
+        To(s, SetupLine.Done);
+        s.Press(TextKey.Select);
+        Assert.Equal((SetupPage.Controls, SetupLine.SecondPlayer), (s.Page, s.Focus));
+        // And from there to the first page, on its Controls.
+        s.Press(TextKey.Cancel);
+        Assert.Equal((SetupPage.Main, SetupLine.Controls), (s.Page, s.Focus));
+        Assert.False(s.Changed);
+    }
+
+    [Fact]
+    public void TheSecondPlayersKeysAreBoundClearedAndPutBackByThemselves()
+    {
+        var s = OnSecondPage();
+        To(s, SetupLine.Thrust);
+        s.Press(TextKey.Select);
+        Assert.Equal($"{SetupScreen.BindPrompt} Thrust (now W).", s.Message);
+        s.Bind("Kp 8");
+        To(s, SetupLine.Weapon);
+        s.Press(TextKey.Right);
+        s.Press(TextKey.Select);
+        s.Bind("B");   // from their special
+        Assert.Equal("thrust Kp 8, down S, left A, right D, weapon V/B, special -, escape Escape", s.Settings.SecondKeys.ToString());
+        Assert.Equal(1, s.Slot);
+        s.Press(TextKey.Left);
+        Assert.Equal(SetupPress.Changed, s.Press(TextKey.Delete));
+        Assert.Equal(SetupPress.Changed, s.Press(TextKey.Delete));   // B, moved up
+        Assert.Equal(SetupPress.None, s.Press(TextKey.Delete));
+        Assert.Empty(s.Settings.SecondKeys[FlightControl.Weapon]);
+        s.Press(TextKey.Select);
+        s.Bind("t");
+        Assert.Equal((SetupState.Message, "t is the game's own key: Weapon keeps its keys."), (s.State, s.Message));
+        s.Press(TextKey.Select);
+        Assert.Equal(FlightKeys.Defaults, s.Settings.Keys);   // none of it the first player's
+        Assert.True(s.Changed);
+        To(s, SetupLine.DefaultKeys);
+        s.Press(TextKey.Select);
+        Assert.Equal(new ClientSettings(), s.Settings);
+        // The first player's Default keys leave the second's.
+        s = OnSecondPage(new ClientSettings { Keys = FlightKeys.Defaults.With(FlightControl.Thrust, 0, "Kp 8") });
+        To(s, SetupLine.Special);
+        s.Press(TextKey.Delete);
+        s.Press(TextKey.Cancel);
+        To(s, SetupLine.DefaultKeys);
+        s.Press(TextKey.Select);
+        Assert.Equal((FlightKeys.Defaults, 0), (s.Settings.Keys, s.Settings.SecondKeys[FlightControl.Special].Count));
+    }
+
+    /// <summary>A key may be both players', as UQM's sets have it: each one's page says so, but of Escape, which does nothing in a melee.</summary>
+    [Fact]
+    public void AKeyBothPlayersHaveIsSaidOnBothPages()
+    {
+        var s = OnSecondPage();
+        Assert.All(SetupDrawing.Rows(s), r => Assert.DoesNotContain(r.Pieces, p => p.Ink == SetupInk.Note));
+        To(s, SetupLine.Left);
+        s.Press(TextKey.Right);
+        s.Press(TextKey.Select);
+        s.Bind("Up");
+        s.Press(TextKey.Right);
+        s.Press(TextKey.Select);
+        s.Bind("space");
+        Assert.Equal("Turn left: A  Up  [space]   (Up, space: player 1's too)", SetupDrawing.Rows(s)[3].Text);
+        s.Press(TextKey.Cancel);
+        var rows = SetupDrawing.Rows(s).Select(r => r.Text).ToArray();
+        Assert.Equal(("Thrust: Up  -  -   (Up: player 2's too)", "Turn left: Left  -  -", "Weapon: Enter  Space  Ctrl   (Space: player 2's too)", "Escape: Escape  -  -"),
+            (rows[0], rows[2], rows[4], rows[6]));
+        Assert.Equal(new[] { "Up" }, s.Settings.Keys[FlightControl.Thrust]);   // and it's still the first player's
+    }
+
+    [Fact]
+    public void TheSecondPlayersNameIsTypedInAndIsPlayer2WithoutOne()
+    {
+        var s = OnSecondPage(new ClientSettings { Name = "Ann" });
+        Assert.Equal("Name: (Player 2)", SetupDrawing.Rows(s)[0].Text);
+        Assert.NotNull(SetupDrawing.About(s.Focus));
+        Assert.Contains("Super Melee", SetupDrawing.About(SetupLine.SecondPlayer));
+        Assert.Equal(SetupDrawing.TextHelp, SetupDrawing.Help(s));
+        s.Press(TextKey.Select);
+        Assert.Equal("Name: _", SetupDrawing.Rows(s)[0].Text);
+        Type(s, " Eve ");
+        s.Press(TextKey.Select);
+        Assert.Equal(("Ann", "Eve", "Eve"), (s.Settings.Name, s.Settings.SecondName, s.ValueText(SetupLine.SecondName)));
+        s.Press(TextKey.Select);
+        for (int i = 0; i < 3; ++i)
+            s.Press(TextKey.Backspace);
+        s.Press(TextKey.Select);
+        Assert.Null(s.Settings.SecondName);
         Assert.False(s.Changed);
     }
 
@@ -561,12 +674,12 @@ public class SetupScreenTests
         Assert.Equal("Thrust: Up  [Kp 8]  -", SetupDrawing.Rows(s)[0].Text);
         s.Press(TextKey.Right);
         s.Press(TextKey.Select);
-        s.Bind("W");
-        Assert.Equal("Thrust: Up  Kp 8  [W]", SetupDrawing.Rows(s)[0].Text);
+        s.Bind("Q");
+        Assert.Equal("Thrust: Up  Kp 8  [Q]", SetupDrawing.Rows(s)[0].Text);
         Assert.Equal(SetupDrawing.LinesHelp, SetupDrawing.Help(Screen()));
     }
 
-    private static readonly string[] SetupDefaultKeysAndDone = { SetupScreen.DefaultKeysLabel, SetupScreen.DoneLabel };
+    private static readonly string[] SetupDefaultKeysAndDone = { SetupScreen.DefaultKeysLabel, "Player 2", SetupScreen.DoneLabel };
 
     [Fact]
     public void ATextShowsItsCursorWhileTypedInAndACommandLineOptionHoldingIsNoted()

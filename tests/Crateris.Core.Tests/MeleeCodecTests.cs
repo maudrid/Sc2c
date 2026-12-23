@@ -102,6 +102,10 @@ public sealed class MeleeCodecTests
         string name = new('m', MeleeTeam.MaxNameBytes);
         var longest = new MeleeRequest.Edit(new MeleeEdit.Team(MeleePlace.Top, MeleeTeam.Of(name, Enumerable.Repeat(MeleeShip.Orz, MeleeTeam.Slots).ToArray())));
         Assert.All(Requests.Append(longest), r => Assert.InRange(MeleeCodec.Encode(r).Length, 1, 60));
+        // A side taken with the longest second player's name there can be; one longer is refused.
+        var named = new MeleeRequest.Sit(MeleePlace.Top, new string('\u20ac', Protocol.MostNameChars));
+        Assert.Equal(named, MeleeCodec.DecodeRequest(MeleeCodec.Encode(named)));
+        Assert.Throws<InvalidDataException>(() => MeleeCodec.DecodeRequest(MeleeCodec.Encode(new MeleeRequest.Sit(MeleePlace.Top, new string('a', Protocol.MostNameChars + 1)))));
         Assert.InRange(MeleeCodec.Encode(Held with { Number = int.MaxValue, Has = int.MaxValue, Battle = int.MaxValue }).Length, 1, 24);
         Assert.InRange(MeleeCodec.Encode(Frame(false)).Length, 1, 40);
         Assert.InRange(MeleeCodec.Encode(Frame(true)).Length, 40, 1200);
@@ -109,7 +113,7 @@ public sealed class MeleeCodecTests
         Assert.Throws<InvalidDataException>(() => MeleeCodec.DecodeKeys(new byte[MeleeCodec.MostKeysBytes + 1]));
         Assert.Throws<InvalidDataException>(() => MeleeCodec.DecodeState(new byte[MeleeCodec.MostStateBytes + 1]));
         // A full melee of the longest names is well within a state's length.
-        var players = Enumerable.Range(0, 32).Select(i => new MeleePlayer(i, new string('Ø', Protocol.MostNameChars))).ToArray();
+        var players = Enumerable.Range(0, 32).Select(i => new MeleePlayer(i, new string('\u20ac', Protocol.MostNameChars), new string('\u20ac', Protocol.MostNameChars))).ToArray();
         var full = State() with { Table = new MeleeTable(players, new MeleeSeats(MeleeControl.Good, players.Select(p => p.Number).ToArray()), new MeleeSeats(MeleeControl.Good, Array.Empty<int>()), Array.Empty<int>()) };
         Assert.Equal(32, MeleeCodec.DecodeState(MeleeCodec.Encode(full)).Table.Players.Count);
     }
@@ -153,7 +157,9 @@ public sealed class MeleeCodecTests
     [InlineData("010200" + "01")]              // a third side
     [InlineData("01000E" + "01")]              // slot 15
     [InlineData("010000" + "FE")]              // no such ship
-    [InlineData("0400" + "00")]                // more after its end
+    [InlineData("0400" + "00" + "00")]         // more after its end
+    [InlineData("0400" + "0207")]              // a second player's name with a control character
+    [InlineData("0502")]                       // a third side left
     [InlineData("06FFFFFFFFFFFFFFFFFF01")]     // a revision past an int
     [InlineData("0801020100")]                 // a pick for a third side
     [InlineData("080101010F")]                 // of slot 15
@@ -171,6 +177,7 @@ public sealed class MeleeCodecTests
         Bad(state with { Table = state.Table with { Confirmed = new[] { 1, 1 } } });        // twice
         Bad(state with { Table = state.Table with { Top = new MeleeSeats(MeleeControl.Human, Array.Empty<int>()) } });   // no rating
         Bad(state with { Table = state.Table with { Players = state.Table.Players.Append(new MeleePlayer(0, "Hal")).ToArray() } });
+        Bad(state with { Table = state.Table with { Players = state.Table.Players.Append(new MeleePlayer(9, "Bo", new string('a', Protocol.MostNameChars + 1))).ToArray() } });
         Bad(state with { Notices = new[] { new MeleeNotice(5, "a"), new MeleeNotice(5, "b") } });
         Bad(state with { Notices = new[] { new MeleeNotice(5, new string('a', MeleeCodec.MostNoticeChars + 1)) } });
         // A frame's battle is this one, with a melee's ships.
