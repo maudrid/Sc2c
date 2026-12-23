@@ -4,7 +4,7 @@ Stage 6a brings UQM's menus: the save slots, the save/load screen, the game menu
 
 It's built: the save slots and their summaries (item 1), the save/load screen (item 2), the game menu that opens it (item 3), loading into a running game (item 4), the main menu with the program's flow (item 5), its join and host screens (item 6), Setup with the settings file (item 7), the game menu's Settings, renaming the captain and the flagship (item 8), and the docs (item 9). What it leaves for later stages is at the end of this page.
 
-**The keys at a glance:** at the main menu Up, Down, Enter and Esc; in a game Esc opens the flight or orbit menu, whose Game menu (third in hyperspace and a system, fourth in orbit) opens the game menu, as do the host's encounter screen's third choice and the starbase's Save/Load; **F10** asks "Really Quit?" anywhere in a game; **F11** toggles fullscreen; **F1** is the about screen; **P** (or Pause) is the host's pause; **T** the giving screen. The flight and battle keys are Setup's to change.
+**The keys at a glance:** at the main menu Up, Down, Enter and Esc; in a game Esc opens the flight or orbit menu, whose Game menu (third in hyperspace and a system, fourth in orbit) opens the game menu, as do the host's encounter screen's third choice and the starbase's Save/Load; **F10** asks "Really Quit?" anywhere in a game; **F11** toggles fullscreen; **F1** is the about screen; **P** (or Pause) is the host's pause; **T** the giving screen. The flight and battle keys are Setup's to change, a second player's for Super Melee (**W S A D**, **V** the weapon, **B** the special) too.
 
 ## Set up
 
@@ -188,8 +188,11 @@ At the main menu choose **Setup**: it opens at once over the menu, with six line
 - **Display**: windowed or fullscreen, the window's scale (100% to 200% of 1024 by 768: the window's size, the game laying itself out in it as in a maximised window), show FPS (the frame rate in the top right corner). Left and Right move the highlight, Enter chooses it, as UQM's. **F11** toggles fullscreen anywhere for the run, as UQM's, without saving it; Setup shows the window as it is, and leaving Setup with a change keeps that too (F11 alone isn't a change; a Display choice made in Setup stays one while it differs from what Setup opened with, F11 after it or not). Leaving Setup sets the window to what its Display line shows, changed or not.
 - **Sound** (stage 6c item 9): the music's, effects' and speech's volumes (Left and Right, 5 at a time), positional sound, the 3DO music and speech; a line under them says what the lit one does and when it's heard. `docs/how-to-try/audio.md` has it.
 - **Controls**: thrust, down, turn left, turn right, weapon, special and escape, three keys each (`-` an empty one). Left and Right choose a key, Enter waits for the new key (the next you press: it leaves any control that had it), Delete clears it. F1, F10, F11, P, Pause and T are the game's own and are refused, and so is a key Godot can't name back (some layouts' letters, Ö or ß). **Default keys** puts back Up, Down, Left, Right, Enter Space Ctrl, Shift and Escape. The keys apply in flight, on a planet and in battle; the menus keep theirs. Down is for picking ships in Super Melee, where thrust moves up (`--melee` so far: below); a settings file from before it gets the Down arrow for it, unless another control has that key there: then down has none until you give it one.
+- **Player 2** (on the Controls page, stage 6d item 9): the name and keys of a second player at the same keyboard, for Super Melee alone. The keys are changed as your own; they start as UQM's second set: W thrust, S down, A and D turn, V weapon, B special, Escape. **Default keys** there puts back these alone. A key can be in both players' sets, and then works for both; the line says so ("(Up: player 1's too)"). An empty name is "Player 2". Done or Esc goes back to Controls.
 - **Player**: the name (empty: your system's user name) and the player id; Enter types in them as on the join screen.
 - **Network**: the port you host on (and the join screen's Port) and UPnP.
+
+![Setup's Player 2 page: Down has the first player's Up as a second key](../screenshots/stage6d-setup-player2.png)
 
 Leaving Setup applies what changed and writes it to the settings file, `settings.json` in Godot's user folder (on Linux `~/.local/share/godot/app_userdata/Attack on Crateris/settings.json`; `--settings FILE` uses another, for testing). The file also keeps the player id (made at the first start: it used to be `player-id.txt`) and the join screen's last address and port, and Super Melee's last setup. `--name`, `--id`, `--port`, `--no-upnp` and `--positional-sound` hold for their run over the settings and are never written into them; Setup says so beside the line ("--port 24714 holds for this run").
 
@@ -240,7 +243,7 @@ logs `Naming the captain` and `The captain renamed "Gee"`, and the host `guest-g
 - **Starmap** in the flight and orbit menus still says it comes later: stage 6b. *[since stage 6b item 7 it opens the star map: `docs/how-to-try/star-map.md`; the map takes UQM's `menu.key` keys, where these menus take Space as Select, a difference waiting on the owner (`docs/handoff.md`)]*
 - **Waiting on the owner:** an empty name kept in the Settings stays empty, as UQM's text entry keeps it (the stage 6 plan's item 8, reading (fb)); whether to ignore empty names instead is the owner's to say. *[the owner kept it as UQM's, 2026-12-19: the plan's item 8 row]*
 
-## Super Melee, so far (stage 6d items 6 to 8)
+## Super Melee, so far (stage 6d items 6 to 9)
 
 Choose **Super Melee** in the main menu: the screen goes black, and the host screen says how friends join it, as for a game; Enter closes it. (`--melee` goes there at once, with no menu and no host screen.) UQM's setup screen fades in, drawn as UQM draws it, with its menu sounds: each side's fleet and team name, the ship picker over them, Load's list, Save. **Battle!** fades to the picks, both sides' boxes over black, then the battle: one picture for everyone, the camera keeping both ships in view, the top side's ship in the upper status slot and the bottom's in the lower, no minimap. A ship destroyed, its side picks the next in a box over the battle, the lost ones crossed out. At the end both boxes show what's left; a key, or four seconds between two computers, fades back to the setup screen. The battle's music plays from its first frame, and the winner's ditty plays on over the game over. UQM's content has no music for the setup screen (`music.meleemenu`: a package that has one is heard).
 
@@ -252,11 +255,19 @@ Choose **Super Melee** in the main menu: the screen goes black, and the host scr
 
 The keys are UQM's: on the setup screen the arrows, Enter and Escape (Escape goes from the menu to the fleets), Delete to empty a slot; in a pick and the battle your flight keys. P or Pause pauses a pick, the battle and the game over, not the setup screen, as in UQM (UQM's "Game paused" box in the middle); F10 asks "Really Quit?", whose Yes gives up a battle, and on the setup screen or at the game over leaves for the main menu. The last setup is kept in the settings file as you leave (the menu says so if it couldn't be written). Two computers left alone start their battle after ten seconds.
 
+### Two at one keyboard (item 9)
+
+Set both sides to **Human Control** (Enter on a side's control goes round them) and choose Battle!. The **bottom** side is the first player's, with their own flight keys: the arrows, Enter, Space or Ctrl for the weapon, Shift for the special. The **top** side is the second player's: **W** thrust, **A** and **D** turn, **V** weapon, **B** special, and in the picks W A S D to move and V to choose. Both can pick and fly at the same moment. Setup's Controls page, under **Player 2**, changes the second player's keys and name.
+
+The setup screen has one cursor, for both teams, moved by the arrows as in UQM; Battle! starts it for both. One player alone, on either side, has the first player's keys. F10, the pause and the key that ends the game over are anybody's. How many keys at once a keyboard can report is its own affair: if one is lost with several held, give a player others.
+
+With friends in the melee too, two at one computer count as one of its four players, with a side each: the line under the picture says "Player 2", or their name, for the top side. A guest's computer can have two as well: Enter on both sides' controls takes both.
+
 ### With friends (item 8)
 
 One player opens Super Melee and gives the others the address and port on the host screen (the port forwarded, as for a game, if the router doesn't do it: UPnP). The others choose **New Game**, then **Join**, type them and connect: they find out it's a melee, and see its setup screen (`--join ADDRESS` does the same). Up to four play, the host with them; one who joins in the middle of a battle watches it.
 
-- **Taking a side:** everyone comes in watching. Go to a side's control (the top right or bottom right button) and press Enter: the side is yours, "Human Control" to you and "Network Control" to the others; Enter again leaves it. A side the computer had gets your own last team. The host's Enter goes round Human, the three computers and a friend who's watching. Two or more on a side take turns, ship by ship.
+- **Taking a side:** everyone comes in watching. Go to a side's control (the top right or bottom right button) and press Enter: the side is yours, "Human Control" to you and "Network Control" to the others; Enter again leaves it. Each side is taken and left by itself, so to change sides take the one and leave the other. A side the computer had gets your own last team. The host's Enter goes round Human, the three computers and a friend who's watching. Two or more on a side take turns, ship by ship.
 - **The teams:** change, load (from your own team files) or save your own side's; the other side's is its players'. The computer's are the host's. Each player's settings keep only their own teams, never one a friend brought or changed.
 - **Battle!:** it starts once everyone on the sides has chosen it. The green line under the fleets says who's still waited for; any change takes the confirmations back, and each battle is confirmed anew.
 - **The battle:** you see the others' cursors in the picks, and everyone sees the same battle. The line under the picture (over its top, in a window without room below) says who has each side and whose turn it is. At the end each player on a side presses a key.
@@ -266,7 +277,7 @@ One player opens Super Melee and gives the others the address and port on the ho
 
 To try it on one computer, two windows: `godot --path game -- --melee --name Hal`, then `godot --path game -- --join 127.0.0.1 --name Ann --id ann --settings /tmp/ann.json` (its own settings file, so the two don't share one).
 
-Headless, `--melee-script` gives the keys, `--melee-setup FILE` the setup (never kept), and the report's `melee` each battle's result. Both also go with `--join`, for a guest's keys and own setup, and with a start at the main menu (`--menu-script "key,down,down,select,select"` goes to Super Melee and past its host screen), the script afresh each time Super Melee is opened. `--fixed-fps 24` (Godot's own option) runs it as fast as it goes:
+Headless, `--melee-script` gives the keys, `--melee-script2` the second player's ship's beside it (its steps wait for the same things), `--melee-setup FILE` the setup (never kept), and the report's `melee` each battle's result. All go with `--join` too, for a guest's keys and own setup, and with a start at the main menu (`--menu-script "key,down,down,select,select"` goes to Super Melee and past its host screen), the script afresh each time Super Melee is opened. `--fixed-fps 24` (Godot's own option) runs it as fast as it goes:
 
 ```
 cat > /tmp/melee.json <<'END'
