@@ -227,7 +227,7 @@ public partial class Main
     }
 
     // Whether the talk's lines play on the player's screen (MusicScene.Speaking): the communication screen's lines
-    // talking, or waiting for the minerals' count-down (SelectResponse lowers the song first), or at the closing lines the summary open (the last replay's); headless (no screen plays them) on the
+    // talking, or waiting for the minerals' count-down (SelectResponse lowers the song first), or at the closing lines (a story talk's for those watching too) the summary open (the last replay's); headless (no screen plays them) on the
     // frame its lines are first shown, as though said at once.
     private bool Speaking(PlayerSession player)
     {
@@ -246,7 +246,7 @@ public partial class Main
             return true;
         }
         return _commView.Visible && (_commView.Talking || _commView.CountingDown
-                                     || (_commView.SummaryOpen && (player.AtClosingLines || player.AtStoryClosingLines)));
+                                     || (_commView.SummaryOpen && (player.AtClosingLines || talk.Step == Crateris.Core.World.VisitStep.StoryClosing)));
     }
 
     /// <summary>What the sound played, for the report (the logging backend's account).</summary>

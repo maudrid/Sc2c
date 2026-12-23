@@ -1838,6 +1838,32 @@ public class MeetingWireTests
     }
 
     [ContentFact]
+    public void AStoryPausesHeldLastWordsArentToldAgainOverAMeetingsTalk()
+    {
+        // The finale's talks (the cavalry's, the pep talk's), which are no visit's: g1, in its own meeting's talk, sees
+        // them held, then its talk, with no talk over between.
+        var game = NewGame(guests: 1);
+        var host = game.Host;
+        var world = game.World;
+        world.TalkLibrary = UrquanMeetingTests.Library.Value;
+        var g1 = NewClient(1);
+        game.Init = Segue.Peace;
+        GroupBy(world, "g1", "SPATHI_SHIP");
+        FramesUntil(host, () => g1.Session.Talk is { Replies.Count: > 0 }, 300, g1);
+        var pause = world.StartStoryPause(world.Host, "a test's talk", 0, "rebel", race: "YEHAT_REBEL_SHIP",
+            activity: TalkActivity.InLastBattle, holdsClosing: true)!;
+        for (int i = 0; i < 20 && pause.Step != VisitStep.StoryClosing; ++i)
+            Assert.True(world.ChooseReply("h", 0));
+        Frame(host, g1);
+        Assert.Equal((VisitStep.StoryClosing, "rebel"), (g1.Session.Talk!.Step, g1.Session.Talk.Script));
+        Assert.True(world.StoryClosingDone("h", pause.Round));
+        Frame(host, g1);
+        Frame(host, g1);
+        Assert.Equal((VisitStep.Meeting, VisitStep.StoryClosing), (g1.Talks[^1]!.Step, g1.Talks[^2]!.Step));
+        Assert.DoesNotContain(g1.Talks, t => t is { Step: VisitStep.Done });
+    }
+
+    [ContentFact]
     public void ATalkStraightAfterABattleWaitsForItsTally()
     {
         // The Zoq-Fot-Pik's rescue: the Kohr-Ah's ship beaten (UninitEncounter's tally), then their talk (genzoq.c).
@@ -1882,6 +1908,13 @@ public class MeetingWireTests
         Say(host, "comandr", "base_was_abandoned");
         Say(host, "ilwrath", "surrender");
         FramesUntil(host, () => !me.StoryPaused, 5, g1);
+        Assert.Equal(PlayerScreen.BattleWon, me.Screen);
+        // A skip with no talk fades over the tally, the talk behind it still unseen.
+        Assert.NotNull(world.StartStoryPause(world.Host, "a test's skip", 1));
+        FramesUntil(host, () => me.TalklessSkip, 5, g1);
+        Assert.Equal(PlayerScreen.BattleWon, me.Screen);
+        Assert.Contains("Time passes...", me.StatusLines());
+        FramesUntil(host, () => !me.StoryPaused, 1000, g1);
         Assert.Equal(PlayerScreen.BattleWon, me.Screen);
         me.CloseTally();
         Assert.Equal(next.Id, me.Meeting!.Id);

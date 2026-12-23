@@ -135,7 +135,8 @@ public enum MusicPlace : byte
 /// the top when the place or its key changes, and carries on while they
 /// stay); orbit's <see cref="PlanetType"/> (its world's data_index); a
 /// talk's <see cref="Song"/>, whether its lines are playing
-/// (<see cref="Speaking"/>: the lines played or played again, or in the
+/// (<see cref="Speaking"/>: the lines played or played again, or waiting
+/// for the minerals' count-down, or in the
 /// closing lines' last replay the summary open, PlayerSession.FollowClosing's
 /// busy; the song starts as they first play, AlienTalkSegue's first
 /// pass), whether its lines are over or it has none (<see cref="LinesOver"/>:

@@ -2219,6 +2219,9 @@ public partial class Main : Node2D
             ? !alertHeld && _encounterView.ShowEncounter(met)
             : screen == PlayerScreen.BattleWon && _encounterView.ShowTally(player,
                 !player.Scripted && !_about.Visible && _down.Count > 0, !player.Scripted && Held(Key.Escape)));
+        // A key held as the tally closes into the talk waiting behind it: its repeats mustn't skip that talk's lines.
+        if (screen == PlayerScreen.BattleWon && player.Tally is null && player.Me?.Activity == Activity.Talk)
+            TradeClosed();
         _starbaseView.Visible = screen == PlayerScreen.Starbase;
         _starbaseView.Show(player.Starbase);
         // The battle, drawn as the host sends each frame (said in the status lines if it can't be).

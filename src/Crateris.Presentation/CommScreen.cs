@@ -79,7 +79,7 @@ public enum CommKeyResult
 /// </summary>
 public sealed class CommScreen
 {
-    /// <summary>The slider's button (ActivityFrame 2) and bar (5); the replies' arrows are 6 and 7.</summary>
+    /// <summary>The slider's button (ActivityFrame 2), its stop icon (8) and its bar (5); the replies' arrows are 6 and 7.</summary>
     public const int SliderButtonFrame = 2, SliderFrame = 5, SliderStopFrame = 8;
 
     private readonly CommDescription _race;
@@ -203,6 +203,7 @@ public sealed class CommScreen
         _changes = changes ?? Array.Empty<ScreenChange>();
         _changesMade = 0;
         _key = key;
+        (_heldStopped, _heldOffset) = (Stopped, SliderOffset);
         _lines = lines.Select(l => Encoding.UTF8.GetBytes(l)).ToList();
         _said = Encoding.UTF8.GetBytes(said);
         var track = SpeechTrack.Of(_lines, parts, _voices);
@@ -633,7 +634,11 @@ public sealed class CommScreen
     }
 
     /// <summary>Whether the lines have played to their end (or been skipped): the slider's button shows the stop icon (TalkSegue).</summary>
-    public bool Stopped => !_talking && TotalTicks > 0;
+    public bool Stopped => TotalTicks == 0 ? _heldStopped : !_talking;
+
+    // The slider as the lines before left it, shown while there are none (the minerals' count-down): only TalkSegue draws it.
+    private bool _heldStopped;
+    private int _heldOffset;
 
     /// <summary>GetTrackPosition (sliderSpace): how far the button is along the slider; at its end once the lines are over, until the next ones.</summary>
     public int SliderOffset
@@ -642,7 +647,7 @@ public sealed class CommScreen
         {
             int total = TotalTicks;
             if (total == 0)
-                return 0;
+                return _heldOffset;
             if (!_talking)
                 return _sliderSpace;
             return (int)(_sliderSpace * Math.Clamp(_now - _start, 0, total) / total);

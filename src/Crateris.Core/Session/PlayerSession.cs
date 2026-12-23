@@ -1132,8 +1132,8 @@ public sealed partial class PlayerSession
     /// Time passes on the communication screen at a meeting's closing lines
     /// (<see cref="AtClosingLines"/>), or the story's held ones
     /// (<see cref="AtStoryClosingLines"/>; call it every frame):
-    /// <paramref name="busy"/> while the lines play (or play again) or the
-    /// summary is open. Once they've played and the last replay's time has
+    /// <paramref name="busy"/> while the lines play (or play again, or
+    /// wait for the minerals' count-down) or the summary is open. Once they've played and the last replay's time has
     /// run out (<see cref="LastReplaySeconds"/>, <see cref="AfterReplaySeconds"/>
     /// after a replay or the summary), they're gone through: said to the host
     /// once a meeting (<see cref="TakeClosingDone"/>), or once a story's set
@@ -1618,9 +1618,10 @@ public sealed partial class PlayerSession
     /// Whether a meeting's talk that came straight after this player's
     /// battle waits behind the battle's tally, as InitCommunication follows
     /// UninitEncounter (the Zoq-Fot-Pik rescued, the zombies beaten). A
-    /// story talk goes before the tally, everyone waiting for it.
+    /// story talk goes before the tally, everyone waiting for it; a skip with
+    /// no talk only fades over it.
     /// </summary>
-    private bool TallyFirst => Tally is { Battle: not 0 } && !_tallyOut && Me?.Activity == Activity.Talk && !StoryPaused;
+    private bool TallyFirst => Tally is { Battle: not 0 } && !_tallyOut && Me?.Activity == Activity.Talk && (!StoryPaused || TalklessSkip);
 
     private bool _tallyOut;
 
@@ -2279,10 +2280,10 @@ public sealed partial class PlayerSession
             foreach (var entry in Story.CaptainsLog.Entries.Take(entries))
                 lines.Add("  " + entry.Text);
         }
-        else if (Screen == PlayerScreen.BattleWon && Tally is { } tally)
-            lines.Add($"Battle won: {tally.Destroyed} ship{(tally.Destroyed == 1 ? "" : "s")} destroyed, {tally.Salvage} RU scavenged; a key hurries it, Esc ends it");
         else if (TalklessSkip && StoryPaused)
             lines.Add("Time passes...");   // no talk: nothing to answer or page
+        else if (Screen == PlayerScreen.BattleWon && Tally is { } tally)
+            lines.Add($"Battle won: {tally.Destroyed} ship{(tally.Destroyed == 1 ? "" : "s")} destroyed, {tally.Salvage} RU scavenged; a key hurries it, Esc ends it");
         else if (Talk is { } talk && (Me?.Activity == Activity.Talk || StoryPaused || TalkShown))
         {
             if (!Replying && talk.Script != "")

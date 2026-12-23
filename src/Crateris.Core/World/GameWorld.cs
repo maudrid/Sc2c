@@ -1603,7 +1603,7 @@ public sealed partial class GameWorld
             foreach (var player in _players.Where(q => q.Present))
             {
                 _ended[player.Id] = (p, closing with { Step = VisitStep.Done });
-                if (p.ClosingRound is null)   // (else they've just been shown, held)
+                if (!p.HoldsClosing)   // (else they've just been shown, held)
                     _storyClosingUntil[player.Id] = Frame + 1;
             }
         p.Then?.Invoke(p);

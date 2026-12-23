@@ -61,6 +61,25 @@ public class CommScreenTests
         });
     }
 
+    [ContentFact]
+    public void TheSliderStaysAtItsEndThroughTheCountDownAndStartsAgainWithTheNextLines()
+    {
+        // SellMinerals draws no slider: it stands as TalkSegue left it, at its end with the stop icon, till the next.
+        var screen = Starbase(out _);
+        screen.Show(new[] { "Hello there, Captain." }, "", new[] { "I have minerals." }, 1, 0);
+        screen.Update(0);
+        Assert.Equal((false, 0), (screen.Stopped, screen.SliderOffset));
+        long over = 840 * 60;
+        screen.Update(over);
+        int end = screen.SliderOffset;
+        Assert.True(screen.Stopped && end > 0);
+        screen.Show(Array.Empty<string>(), "I have minerals.", Array.Empty<string>(), 2, over);
+        screen.Update(over + 400);
+        Assert.Equal((true, end), (screen.Stopped, screen.SliderOffset));
+        screen.Show(new[] { "Good work, Captain." }, "I have minerals.", new[] { "Goodbye." }, 2, over + 840);
+        Assert.Equal((false, 0), (screen.Stopped, screen.SliderOffset));
+    }
+
     [ContentTheory]
     [InlineData(14)]    // 60 frames a second
     [InlineData(28)]    // 30

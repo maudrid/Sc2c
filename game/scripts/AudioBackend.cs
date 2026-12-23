@@ -23,7 +23,7 @@ namespace Crateris.Game;
 /// by default scales every source by it). Two music voices (UQM's music
 /// stream and the ditty's), each a player on the Music bus: a module
 /// decoded by <see cref="ModDecoder"/> and pushed through an
-/// <see cref="AudioStreamGenerator"/> (about three quarters of a second
+/// <see cref="AudioStreamGenerator"/> (about three seconds
 /// buffered, topped up every frame: a module decodes at about 700 times
 /// real time), an Ogg
 /// track (the 3DO music's) by Godot's own decoder. Five effect channels,
@@ -54,7 +54,9 @@ public partial class AudioBackend : Node, IAudioOutput
     /// <summary>
     /// The most frames decoded in one filling (<see cref="FillBudget"/>)
     /// besides what's been heard since the last: about 0.74 s, so a track's
-    /// start doesn't decode its whole buffer in one frame.
+    /// start doesn't decode its whole buffer in one frame. A track is filled
+    /// twice in its first frame (as it's played, then by the backend's own
+    /// _Process), about 1.5 s, which covers a first frame a second long.
     /// </summary>
     private const int FillFrames = 32_768;
 
