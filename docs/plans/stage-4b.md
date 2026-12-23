@@ -45,7 +45,7 @@ Before stage 3b nothing in space starts these battles (only the Ilwrath at Earth
 | The races' alliances, and the ships they give or take in talks (the Spathi, Zoq-Fot-Pik, Shofixti, Druuge, Pkunk, Utwig, Supox, Umgah, Orz and others) | Talks are 3b; 4b gives them the fleet functions to call | 3b |
 | The Sa-Matra and the final battle | Needs the bomb and the endgame | The endgame, after 3c |
 | Battle sounds and music, the Pkunk's insults (a sound) | Nothing plays sound yet | A later stage with audio |
-| The computer flying a player's ship (UQM's Cyborg option) and Super Melee | Not part of the co-op game (stage 4) | Not planned |
+| The computer flying a player's ship (UQM's Cyborg option) and Super Melee | Not part of the co-op game (stage 4) | Not planned *[Super Melee was built since, in stage 6d: `docs/how-to-try/super-melee.md`; the Cyborg option in the story still isn't planned]* |
 | The trilinear scaler and the minimap's place | Left for the visual-fidelity pass (the owner, 2026-11-13) | Later |
 
 ## How UQM does it

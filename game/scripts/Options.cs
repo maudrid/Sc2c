@@ -384,7 +384,7 @@ public sealed class Options
     /// --port, --saves, --settings, --no-upnp, --skip-intro, --seconds-per-day, --script,
     /// --save-screen-keys, --report, --quit-after, --screenshot, --show-about,
     /// --first-run-tick, --first-run-use, --credits-speed, --menu-script,
-    /// --melee-setup, --melee-script)
+    /// --melee-setup, --melee-script, --melee-script2)
     /// leave it.
     /// </summary>
     public bool ShowsMenu => !Melee && !NamesStory && HelloVersion == null;

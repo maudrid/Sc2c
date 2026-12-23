@@ -64,7 +64,7 @@ The group fights together:
 | Alien ships flying at players in systems and hyperspace (`encount.c`, `ipdisp.c`, `hyper.c`), the choice to talk or fight | Ships in space are 3b | 3b |
 | The Sa-Matra and the final battle (`lastbat.c`) | Needs the bomb and the endgame | The endgame, after 3c |
 | Battle sounds and music (`sounds.battle`, `music.battle`, each ship's `ditty`) | Nothing plays sound yet (stage 3's left-out table) | A later stage with audio |
-| The Cyborg option (the computer flying the player's ship) and Super Melee | Not part of the co-op game | Not planned |
+| The Cyborg option (the computer flying the player's ship) and Super Melee | Not part of the co-op game | Not planned *[Super Melee was built since, in stage 6d, the computer flying a side there: `docs/how-to-try/super-melee.md`; the Cyborg option in the story still isn't planned]* |
 
 ## How UQM does it
 
