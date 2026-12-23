@@ -1490,7 +1490,7 @@ public sealed class MeleeGuestTests
     [Fact]
     public void AGuestSharesASideWithTheHostsSecondPlayer()
     {
-        var t = new Table(BothHosts);
+        var t = new Table(BothHosts with { Top = new(MeleeControl.Human, Team("Four", MeleeShip.Shofixti, MeleeShip.Vux, MeleeShip.Shofixti, MeleeShip.Spathi)) });
         var ann = t.Join("Ann");
         t.Settle();
         t.Run(24 * 7);
@@ -1539,11 +1539,17 @@ public sealed class MeleeGuestTests
         t.Kill(Top);
         t.Until(() => t.Host.Pick!.State == MeleePickState.Pick);
         Assert.Contains("Top: Hera picks", t.Host.Line);
-        // The guest gone, the sides are the host's two's as before.
+        // The guest gone in a turn of hers, the sides are the host's two's as before.
+        t.Host.Input.BattleKeyDown(1, BattleInput.Weapon);
+        t.Until(() => t.Host.Fighting);
+        t.Host.Input.BattleKeyUp(1, BattleInput.Weapon);
+        t.Kill(Top);
+        t.Until(() => t.Host.Pick!.State == MeleePickState.Pick);
+        Assert.Contains("Top: Ann picks", t.Host.Line);
         t.Leave(ann);
         t.Settle();
+        Assert.Contains("Ann has left. Hera plays the top side now.", t.Host.Line);
         Assert.Equal((0, 1), (t.Host.KeySetOf(Bottom), t.Host.KeySetOf(Top)));
-        Assert.DoesNotContain("plays the", t.Host.Line);
     }
 
     /// <summary>A guest with both sides gone in a battle: the computer has them both; one with a teammate leaves that side to them.</summary>
@@ -1620,7 +1626,12 @@ public sealed class MeleeGuestTests
         Assert.Empty(t.Host.Table.Confirmed);
         Ask(ann, new MeleeRequest.Edit(new MeleeEdit.Team(MeleePlace.Top, Opened.Top.Team)));
         t.Settle();
-        t.Play("until:ready,select,until:pick", "select,until:pick");
+        // Leaving a side that isn't theirs changes nothing, so it takes no confirmation back.
+        t.Play("until:ready", "select");
+        Ask(bob, new MeleeRequest.Stand(MeleePlace.Top));
+        Ask(ann, new MeleeRequest.Stand(MeleePlace.Bottom));
+        Assert.Equal(new[] { 1 }, t.Host.Table.Confirmed);
+        t.Play("select,until:pick", "until:pick");
         // In the battle: the setup stands, and a pick is for whoever's turn it is, for a ship that's there, once.
         Ask(ann, new MeleeRequest.Edit(new MeleeEdit.Ship(MeleePlace.Top, 0, MeleeShip.Chmmr)));
         Ask(ann, new MeleeRequest.Stand(MeleePlace.Top));

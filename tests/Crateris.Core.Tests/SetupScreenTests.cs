@@ -532,6 +532,14 @@ public class SetupScreenTests
         Assert.Equal(("Thrust: Up  -  -   (Up: player 2's too)", "Turn left: Left  -  -", "Weapon: Enter  Space  Ctrl   (Space: player 2's too)", "Escape: Escape  -  -"),
             (rows[0], rows[2], rows[4], rows[6]));
         Assert.Equal(new[] { "Up" }, s.Settings.Keys[FlightControl.Thrust]);   // and it's still the first player's
+        // Escape does nothing in Super Melee: a key of the one's that's the other's Escape is said on neither page.
+        s.Press(TextKey.Select);
+        To(s, SetupLine.Escape);
+        s.Press(TextKey.Select);
+        s.Bind("Down");
+        Assert.Equal("Escape: Escape  [Down]  -", SetupDrawing.Rows(s)[7].Text);
+        s.Press(TextKey.Cancel);
+        Assert.Equal("Down: Down  -  -", SetupDrawing.Rows(s)[1].Text);
     }
 
     [Fact]
