@@ -187,7 +187,6 @@ public sealed class MeleeSetupDrawing
     private void InitMelee()
     {
         _saving = _problem = null;
-        _message = "";
         _shown = Screen.Setup;
         _c.SetClipRect(null);
         _c.SetBackground(Black);

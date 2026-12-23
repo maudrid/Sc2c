@@ -1020,6 +1020,12 @@ public sealed class MeleeGuestTests
         t.Run(24 * 8);   // longer than a silent guest is kept
         Assert.Empty(t.Host.TakePeersToDrop());
         Assert.Equal(frames, t.Host.BattleSoFar.Frames);
+        // Her keys fly nothing in it.
+        var held = MeleeScript.Parse("thrust:3");
+        held.Next(ann.Melee);
+        ann.Melee.Advance(MeleeSession.FrameTicks);
+        Assert.Equal(BattleInput.None, MeleeCodec.DecodeKeys(ann.Melee.Keys())[Top].Keys);
+        t.Run(2);
         // She can leave all the same; No, and it's paused still.
         t.Play(null, "f10,none:3");
         Assert.NotNull(ann.Melee.Quit);
@@ -1106,6 +1112,7 @@ public sealed class MeleeGuestTests
         Assert.Equal(setup, t.Host.Setup.Setup);
         for (int revision = 0; revision < 10; ++revision)
             Ask(bob, new MeleeRequest.Confirm(revision));   // on no side
+        Assert.Empty(t.Host.Table.Confirmed);
         Ask(ann, new MeleeRequest.Confirm(100));   // of a setup that isn't yet
         Ask(bob, new MeleeRequest.Sit(MeleePlace.Bottom));
         Ask(bob, new MeleeRequest.Stand());
@@ -1224,8 +1231,7 @@ public sealed class MeleeGuestTests
             g.Lost = _ => true;
         void Move(Friend who, int number, int column) => t.Host.GuestKeys(who.Peer, MeleeCodec.Encode(
             new MeleeKeys(number, 1, 0, new MeleeSideKeys(BattleInput.None, (0, column)), new MeleeSideKeys(BattleInput.None, (0, column)))));
-        Move(bob, 100000, 3);
-        t.Run(2);
+        Move(bob, 100000, 3);   // (looked at before Ann's own keys say where hers is)
         Assert.Equal(((0, 7, false), (0, 7, false)), (t.Host.Pick!.CursorOf(Bottom)!.Value, t.Host.Pick.CursorOf(Top)!.Value));
         Move(ann, 100000, 4);
         t.Run(2);
