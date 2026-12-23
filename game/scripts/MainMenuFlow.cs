@@ -107,7 +107,7 @@ public partial class Main
         var menu = _menu!;
         NoteMenuPhase(menu);
         // The join screen's game welcomed by the host (stage 6a item 6): the menu done at once, the game showing.
-        if (_connected && _player is not null && menu.JoinAccepted())
+        if (_connected && GuestGame && menu.JoinAccepted())
             Log($"The join screen: welcomed: {_welcome?.Message}");
         if (menu.Phase != MainMenuPhase.Done)
         {
@@ -175,7 +175,7 @@ public partial class Main
                     return;
                 case MainMenuOutcome.Melee when _melee is not null:
                     return;   // its setup screen fades in
-                case MainMenuOutcome.Join when _player is not null:
+                case MainMenuOutcome.Join when GuestGame:
                     return;   // the join screen's game, welcomed, shows
                 case MainMenuOutcome.HostNewGame or MainMenuOutcome.Load when _host is not null:
                     // The host screen closed: the game hosted under it shows, its intro playing if it has one.
@@ -199,7 +199,7 @@ public partial class Main
         // A testing run with no key left to press would stay at the menu, or its Load screen, for ever: it ends there
         // (code 1 if the game before it ended in a failure), its report written. Not while a game runs under the join
         // screen: its end (the refusal said) ends the run, as a game's end at the menu does.
-        if (EndsWithNoKey && menu.Phase == MainMenuPhase.Menu && !MenuScripted && _host is null && _player is null)
+        if (EndsWithNoKey && menu.Phase == MainMenuPhase.Menu && !MenuScripted && Hosting is null && !GuestGame)
         {
             Log("The main menu, with no key to press (a testing run): the program ends");
             Finish(_menuExitCode);
@@ -275,7 +275,7 @@ public partial class Main
                 break;
             case JoinPress.Leave:
                 Log("The join screen closed: back to the main menu");
-                if (_host is not null || _player is not null)
+                if (Hosting is not null || GuestGame)
                     EndGame(null, _failure is null ? 0 : 1);
                 break;
             case JoinPress.Changed when join.State != JoinState.Editing || before != JoinState.Editing:
@@ -497,7 +497,7 @@ public partial class Main
     /// </summary>
     private void EndGame(string? why, int code)
     {
-        if (Hosting is null && _player is null)
+        if (Hosting is null && !GuestGame)
             return;
         // A game ending under the main menu (stage 6a item 6: the join screen's, refused, failed or given up) leaves the
         // menu as it is, the join screen saying why.

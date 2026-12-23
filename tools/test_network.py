@@ -1962,21 +1962,17 @@ def scenario_spheres(t):
           f"(K {spheres_of('guest-k')}, host {spheres_of('host')})")
 
 
-@scenario("melee", procs=3, seconds=13)
+@scenario("melee", procs=3, seconds=9)
 def scenario_melee(t):
     # Super Melee's session on the host (stage 6d item 6): melee, with a
     # settings file of its own, changes the top side's control on the setup
-    # screen, fights a little and gives the battle up, and leaves; a guest who
-    # joins meanwhile is told it can't yet. Then the same settings again:
+    # screen, fights a little and gives the battle up, and leaves. Then the same settings again:
     # opened as it was left, and left unchanged, not written. Then a file that
     # isn't settings, and one that can't be written.
     out, PORT, check = t.out, t.port, t.check
     leave = "f10,none:3,menuleft,select"
     change = "up,up,up,select,none:2,"
     settings = os.path.join(out, "melee-settings.json")
-
-    def lines(r):
-        return [line.split("] ", 1)[1] for line in r["log"]]
 
     def read(path):
         with open(path, "rb") as f:
@@ -1986,14 +1982,10 @@ def scenario_melee(t):
         return start(out, name, "--melee", "--melee-script", script, "--settings", path, "--no-upnp", "--port", port,
                      "--quit-after", "2400")
 
-    first = melee("melee", change + "none:192,down,down,down,select,until:pick,fire,until:battle,thrust:12," + leave
+    first = melee("melee", change + "down,down,down,select,until:pick,fire,until:battle,thrust:12," + leave
                   + ",until:setup,none:3," + leave, settings, PORT)
-    wait_for_log(out, "melee", "Super Melee: ")
-    guest = start(out, "melee-guest", "--join", f"127.0.0.1:{PORT}", "--name", "Guest", "--id", "guest-m", "--quit-after", "240")
-    for proc in (guest, first):
-        proc.wait(timeout=60)
-    r, rg = report(out, "melee"), report(out, "melee-guest")
-    m = r["melee"]
+    first.wait(timeout=60)
+    m = report(out, "melee")["melee"]
     with open(settings) as f:
         saved = json.load(f)
     check(first.returncode == 0 and m["phase"] == "Closed" and m["script_done"] and m["battles"] == 1
@@ -2001,10 +1993,6 @@ def scenario_melee(t):
           f"melee: a battle begun, given up and Super Melee left ({m['phase']}, {[x['outcome'] for x in m['results']]})")
     check(m["setup"]["top"]["control"] == "good" and saved["melee"] == m["setup"] and m["setup_kept"] is True
           and len(m["setup"]["top"]["ships"]) == 14, "melee: the setup it was left with is in the settings file, the top side's control changed")
-    said = "The host is playing Super Melee, which can't be joined yet."
-    check(guest.returncode == 1 and rg["status"] == said and rg["menu"]["popup"] == said
-          and "Guest (guest-m): refused, a melee can't be joined yet" in lines(r),
-          f"melee: a guest was told it can't be joined yet, back at their menu ({rg['status']})")
 
     before = read(settings)
     bad = os.path.join(out, "melee-bad.json")
@@ -2065,9 +2053,10 @@ def scenario_melee_menu(t):
             seen.append(line)
     check(run.returncode == 0 and len(seen) == len(want),
           f"melee-menu: from the main menu to a battle's end and back, twice, then Quit ({len(seen)} of {len(want)} steps)")
-    check(all(l == f"The host screen: Hosting on port {PORT}. / Super Melee can't be joined yet. / Press Enter to play."
-              for l in log if l.startswith("The host screen: ")) and r["menu"]["host_screens"] == 2,
-          "melee-menu: the host screen says a melee can't be joined yet")
+    screens = [l for l in log if l.startswith("The host screen: ")]
+    check(all(l.startswith(f"The host screen: Hosting on port {PORT}. / ") and l.endswith(" / Press Enter to play.") and "UPnP is off" in l
+              for l in screens) and r["menu"]["host_screens"] == 2,
+          f"melee-menu: the host screen says how friends join, as a game's ({screens[:1]})")
     back = [log[i + 1] for i, l in enumerate(log[:-1]) if l == "Super Melee is over: the main menu"]
     check(back == ["The main menu: New Game  Load Game  > Super Melee <  Setup  Quit"] * 2 and r["menu"]["popup"] is None,
           "melee-menu: back at the main menu on Super Melee, nothing to tell")
@@ -2087,6 +2076,117 @@ def scenario_melee_menu(t):
           and (audio.get("effects") or 0) > 28 and (audio.get("stops") or 0) >= 2,
           f"melee-menu: each battle's music, its winner's ditty and the effects ({audio.get('music')}, {audio.get('ditties')}, "
           f"{audio.get('effects')} effects)")
+
+
+# A Shofixti's Glory Device, its keys held long enough that a lost message or two change nothing: it kills itself alone
+# (an Ur-Quan outlives the blast), so a battle of these can't be a draw, whatever its seed.
+GLORY = "none:30,special:12,none:12,special:12,none:12,special:12"
+MELEE_HOST_SETUP = {"melee": {"top": {"control": "standard", "name": "Tops", "ships": ["vux"] + [None] * 13},
+                              "bottom": {"control": "human", "name": "Dreads", "ships": ["urquan"] + [None] * 13}}}
+MELEE_GUEST_SETUP = {"melee": {"top": {"control": "good", "name": "Scouts", "ships": ["shofixti"] * 2 + [None] * 12},
+                               "bottom": {"control": "human", "name": "Unused", "ships": ["orz"] + [None] * 13}}}
+MELEE_TAKE_TOP = "up,up,up,select,down,down,down,until:playing,none:12,select"
+MELEE_LEAVE = "f10,none:3,menuleft,select"
+
+
+def melee_settings(out, name, settings):
+    path = os.path.join(out, name + "-settings.json")
+    with open(path, "w") as f:
+        json.dump(settings, f)
+    return path
+
+
+def lines_of(r):
+    return [line.split("] ", 1)[1] for line in r.get("log") or []]
+
+
+@scenario("melee-guests", procs=3, seconds=45)
+def scenario_melee_guests(t):
+    # Guests in Super Melee (stage 6d item 8): Bob joins the host's melee and
+    # watches; Ann takes the top side, which has her own last team then, and
+    # confirms; the host's Battle!. Each picks, Ann's two scouts blow themselves
+    # up one after the other, and all three see the host win and press on. In the
+    # second battle Ann's program is killed: the host lets her go, the computer takes
+    # her side, and the host, a while on, gives the battle up and leaves.
+    out, PORT, check = t.out, t.port, t.check
+    host = start(out, "melee-host", "--melee", "--no-upnp", "--port", PORT, "--name", "Hal", "--id", "host",
+                 "--settings", melee_settings(out, "melee-host", MELEE_HOST_SETUP), "--quit-after", "4800",
+                 "--melee-script", "until:ready,select,until:pick,fire,until:over,none:24,select,until:setup,"
+                                   "until:ready,select,until:pick,fire,until:battle,until:alone,none:72," + MELEE_LEAVE
+                                   + ",until:setup,none:48," + MELEE_LEAVE)
+    wait_for_log(out, "melee-host", "Super Melee: ")
+    bob = start(out, "melee-bob", "--join", f"127.0.0.1:{PORT}", "--name", "Bob", "--id", "bob", "--quit-after", "4800",
+                "--melee-script", "none:1")
+    wait_for_log(out, "melee-host", "Bob (bob): in the melee as player 1")
+    ann = start(out, "melee-ann", "--join", f"127.0.0.1:{PORT}", "--name", "Ann", "--id", "ann", "--quit-after", "4800",
+                "--settings", melee_settings(out, "melee-ann", MELEE_GUEST_SETUP),
+                "--melee-script", f"{MELEE_TAKE_TOP},until:pick,fire,until:battle,{GLORY},until:pick,fire,until:battle,{GLORY},"
+                                  "until:over,none:12,select,until:setup,none:24,select,until:pick,fire,until:battle,none:2400")
+    fought = wait_for_log(out, "melee-ann", "Melee: battle 2: ", timeout=120)
+    time.sleep(1.5)
+    kill_session(ann)
+    ann.wait()
+    for proc in (host, bob):
+        proc.wait(timeout=120)
+    rh, rb = report(out, "melee-host"), report(out, "melee-bob")
+    hl, bl = lines_of(rh), lines_of(rb)
+    mh, mb = rh["melee"], rb["melee"]
+    with open(os.path.join(out, "melee-ann.log"), errors="replace") as f:
+        al = f.read()
+    check(fought and host.returncode == 0 and mh["battles"] == 2 and mh["script_done"],
+          f"melee-guests: the host's script played, two battles over ({mh['battles']})")
+    first = [m["results"][0] if m["results"] else {} for m in (mh, mb)]
+    check(all(r.get("outcome") == "Finished" and r.get("winner") == "bottom" and r["top"]["lost"] == ["shofixti"] * 2
+              and r["top"]["team"] == "Scouts" and r["bottom"]["left"] == ["urquan"] and r["frames"] == first[0]["frames"] for r in first)
+          and '"Dreads" (bottom) wins' in al,
+          f"melee-guests: the first battle fought to its end on every screen, Ann with her own team ({first[0]})")
+    check((first[0]["top"]["control"], first[0]["bottom"]["control"], first[1]["bottom"]["control"]) == ("Guest", "Human", "Guest"),
+          "melee-guests: Ann's side a guest's to the host, the host's the network's to Bob")
+    check(all("Ann has left. The computer plays the top side now." in l for l in (hl, bl)),
+          "melee-guests: Ann's program killed in the second battle, the host and Bob told the computer has her side")
+    second = [m["results"][-1] if m["results"] else {} for m in (mh, mb)]
+    check(all(r.get("outcome") == "GivenUp" for r in second) and second[0]["top"]["control"] == "Good" and second[0]["frames"] > 72
+          and "Hal gave up the battle." in bl,
+          f"melee-guests: the computer flew it on at Good till the host gave the battle up ({second[0].get('frames')} frames)")
+    check(rb["welcome"] == "Joined" and rb["snapshots"]["bad"] == 0 and mb["you"] == 1 and rb["status"] == "The host closed the game."
+          and bob.returncode == 1 and rb["menu"]["popup"] == "The host closed the game.",
+          f"melee-guests: Bob, who watched, was told the host closed the game ({rb['status']})")
+    audio = {name: r.get("audio") or {} for name, r in (("host", rh), ("Bob", rb))}
+    # (A ditty for each scout lost; in the second battle the computer may lose one too.)
+    check(all(a.get("music") == ["music.battle"] * 2 and (a.get("ditties") or [])[:2] == ["ship.urquan.ditty"] * 2 and (a.get("effects") or 0) > 5
+              for a in audio.values()),
+          "melee-guests: the host and Bob heard both battles' music, the winner's ditties and the effects "
+          f"({[(a.get('music'), a.get('ditties'), a.get('effects')) for a in audio.values()]})")
+
+
+@scenario("melee-lossy", procs=2, seconds=30)
+def scenario_melee_lossy(t):
+    # The same battle with a fifth of the packets lost each way, the guest from
+    # the main menu's join screen; then the guest leaves by F10 on the setup screen.
+    out, PORT, RELAY_PORT, check, say = t.out, t.port, t.relay_port, t.check, t.say
+    relay = LossyRelay(RELAY_PORT, PORT, 0.2)
+    host = start(out, "melee-lossy-host", "--melee", "--no-upnp", "--port", PORT, "--name", "Hal", "--id", "host",
+                 "--settings", melee_settings(out, "melee-lossy-host", MELEE_HOST_SETUP), "--quit-after", "4800",
+                 "--melee-script", "until:ready,select,until:pick,fire,until:over,none:24,select,until:setup,until:alone,none:24," + MELEE_LEAVE)
+    wait_for_log(out, "melee-lossy-host", "Super Melee: ")
+    settings = dict(MELEE_GUEST_SETUP, join_address="127.0.0.1", join_port=int(RELAY_PORT), name="Ann")
+    ann = start(out, "melee-lossy-ann", "--settings", melee_settings(out, "melee-lossy-ann", settings), "--quit-after", "4800",
+                "--menu-script", "key,select,right,select,up,up,select",
+                "--melee-script", f"{MELEE_TAKE_TOP},until:pick,fire,until:battle,{GLORY},until:pick,fire,until:battle,{GLORY},"
+                                  "until:over,none:12,select,until:setup,none:24," + MELEE_LEAVE)
+    for proc in (ann, host):
+        proc.wait(timeout=150)
+    relay.close()
+    rh, ra = report(out, "melee-lossy-host"), report(out, "melee-lossy-ann")
+    mh, ma = rh["melee"], ra["melee"]
+    say(f"     relay: {relay.dropped} of {relay.dropped + relay.passed} datagrams lost")
+    results = [m["results"] if m else [] for m in (mh, ma)]
+    check(relay.dropped > 100 and all(len(r) == 1 and r[0]["outcome"] == "Finished" and r[0]["winner"] == "bottom"
+                                      and r[0]["top"]["lost"] == ["shofixti"] * 2 for r in results) and results[0][0]["frames"] == results[1][0]["frames"],
+          f"melee-lossy: a battle fought to its end through a relay losing packets ({[len(r) for r in results]})")
+    check(ann.returncode == 0 and host.returncode == 0 and ma["phase"] == "Closed" and ra["snapshots"]["bad"] == 0
+          and "Super Melee is over: the main menu" in lines_of(ra) and "Ann has left." in lines_of(rh),
+          "melee-lossy: Ann, who joined from the join screen, left by F10, back at her main menu, the host told")
 
 
 def memory_available():

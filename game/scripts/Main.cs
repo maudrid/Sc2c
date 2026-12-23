@@ -1007,7 +1007,7 @@ public partial class Main : Node2D
     {
         if (Hosting is { } hosted)
             HostHello(hosted, from, packet);
-        else if (from == 1 && _player != null)
+        else if (from == 1 && GuestGame)
             Welcomed(packet);
     }
 
@@ -1058,9 +1058,9 @@ public partial class Main : Node2D
 
     private void OnServerDisconnected()
     {
-        if (_host != null || _player is null)
+        if (!GuestGame)
             return;
-        if (_player.GameOver)
+        if (_player?.GameOver == true)
         {
             // Let go after the game over (its screen stays till a key leaves) or the victory (its credits play on), each
             // client at its own end, then the main menu (stage 6a item 5).
@@ -1444,6 +1444,12 @@ public partial class Main : Node2D
                 Fail(welcome.Message, refused: true);
                 return;
         }
+        if (welcome.Mode == GameMode.Melee)
+        {   // Super Melee (stage 6d item 8), not a story
+            (_welcome, _inputDelay, _connected, _status) = (welcome, welcome.InputDelayFrames, true, $"Playing in the game at {_joinTarget}.");
+            JoinMelee(welcome);
+            return;
+        }
         // The host's game, as its loads in the session number it (stage 6a item 4): a client joining after a load
         // takes it up; one that has shown another game (none should) is reset for it as for a load.
         if (_player is not null && !_player.TakeUpGame(welcome.Game))
@@ -1513,6 +1519,7 @@ public partial class Main : Node2D
         }
         _failure = message;
         SetStatus(message);
+        _melee?.Notify(message, 60);   // (a melee's own line: the status lines are under it)
         // A join from the main menu's join screen (stage 6a item 6) says it there; the game ends under it as below,
         // the screen staying until its Select or Cancel goes back to the main menu.
         if (_menu?.JoinFailed(message) == true)
@@ -1705,7 +1712,7 @@ public partial class Main : Node2D
         bool quitAfterJoin = _firstJoinFrame >= 0 && _frames >= _firstJoinFrame + _options.QuitAfterJoinFrames;
         // At the frame limit between games, the exit code is the last game's (1 if it ended in a failure: item 5).
         if (!_failing && ((_options.QuitAfterFrames > 0 && _frames >= _options.QuitAfterFrames) || quitAfterJoin))
-            Finish(Hosting is null && _player is null ? _menuExitCode : 0);
+            Finish(Hosting is null && !GuestGame ? _menuExitCode : 0);
     }
 
     /// <summary>
@@ -2521,7 +2528,7 @@ public partial class Main : Node2D
         if (_options.ReportPath != null)
         {
             // The game played (or, at the main menu, the last one as it ended: stage 6a item 5), with the run's own.
-            var report = Hosting != null || _player != null ? GameReport() : _lastGameReport ?? GameReport();
+            var report = Hosting != null || GuestGame ? GameReport() : _lastGameReport ?? GameReport();
             report["frames"] = _frames;
             report["status"] = _status;
             report["log"] = _log;

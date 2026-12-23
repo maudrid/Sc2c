@@ -60,7 +60,7 @@ public sealed class MeleeSetupDrawing
     private static readonly Rgb Black = C(0, 0, 0), White = C(0x1F, 0x1F, 0x1F),
         NameText = C(0x0F, 0x10, 0x1B), NameTextLit = C(0x17, 0x18, 0x1D), NameTyped = C(0x14, 0x00, 0x14),
         BoxTopLeft = C(0x00, 0x00, 0x09), BoxBottomRight = C(0x00, 0x00, 0x0E), BoxInside = C(0x00, 0x00, 0x0C),
-        LitTopLeft = C(0x07, 0x00, 0x0C), LitBottomRight = C(0x0C, 0x00, 0x14), LitInside = C(0x0A, 0x00, 0x11);
+        StatusText = C(0x00, 0x14, 0x00), LitTopLeft = C(0x07, 0x00, 0x0C), LitBottomRight = C(0x0C, 0x00, 0x14), LitInside = C(0x0A, 0x00, 0x11);
 
     private readonly UqmCanvas _c;
     private readonly BattleStatus _status;
@@ -72,6 +72,7 @@ public sealed class MeleeSetupDrawing
     private long _flashAt, _teamFlashAt;
     private bool _lit, _teamLit;
     private URect? _saving, _problem;   // what's kept under each box
+    private string _message = "";      // the status message drawn
 
     /// <summary>
     /// A drawing for a screen just made, before its first
@@ -114,6 +115,7 @@ public sealed class MeleeSetupDrawing
             case MeleeDraw.Turn:
                 PutBack(ref _saving);
                 DrawChanges(here: false);
+                DrawStatus();
                 break;
             case MeleeDraw.Screen:
                 InitMelee();
@@ -185,6 +187,7 @@ public sealed class MeleeSetupDrawing
     private void InitMelee()
     {
         _saving = _problem = null;
+        _message = "";
         _shown = Screen.Setup;
         _c.SetClipRect(null);
         _c.SetBackground(Black);
@@ -216,6 +219,31 @@ public sealed class MeleeSetupDrawing
         if (Screen.State == MeleeSetupState.Pick)
             DrawPick();
         _c.Space.Within = null;
+        if (r.X < StatusRect.X + StatusRect.W && r.X + r.W > StatusRect.X && r.Y < StatusRect.Y + StatusRect.H && r.Y + r.H > StatusRect.Y)
+            _message = "";   // painted over: drawn again at the next turn
+    }
+
+    // MELEE_STATUS_*'s place for the status message, under the bottom fleet's name.
+    private static readonly URect StatusRect = new(1, 201, Columns * (BoxSize + BoxSpace), 38);
+
+    // DrawMeleeStatusMessage, when the message is another: UQM's netmelee's, the port's words (stage 6d item 8).
+    private void DrawStatus()
+    {
+        if (Screen.Status == _message)
+            return;
+        Repair(StatusRect);
+        _message = Screen.Status;
+        _c.SetFont("micro");
+        _c.SetForeground(StatusText);
+        var font = _font("micro");
+        int y = StatusRect.Y + font.Leading;
+        foreach (string line in CaptainsLogScreen.Wrap(font, _message, StatusRect.W - 1))
+        {
+            if (y > StatusRect.Y + StatusRect.H)
+                break;
+            _c.Text(StatusRect.X + 1, y, TextAlign.Left, line);
+            y += font.Leading;
+        }
     }
 
     // DrawMeleeIcon: a frame of the menu's sheet, its place its hot spot's.

@@ -25,14 +25,14 @@ namespace Crateris.Presentation;
 /// top side's ship in the upper slot), painted turn by turn on one screen, as
 /// UQM draws all of them, each over what the last left. "Really Quit?" over
 /// the setup screen and the pause's picture (PauseGame) are its own.
-/// How black it is over that is the melee's (<see cref="MeleeHost.Black"/>).
+/// How black it is over that is the melee's (<see cref="MeleeSession.Black"/>).
 /// </summary>
 public sealed class MeleeScreen
 {
     /// <summary>ActivityFrame, whose first frame says the game is paused.</summary>
     public const string PauseSheet = "graphics.activity";
 
-    private readonly MeleeHost _melee;
+    private readonly MeleeSession _melee;
     private readonly Func<UqmCanvas> _canvas;
     private readonly ShipDescriptions _ships;
     private readonly GameStrings _strings;
@@ -52,7 +52,7 @@ public sealed class MeleeScreen
     /// <param name="strings">The game's strings.</param>
     /// <param name="font">A font by its name.</param>
     /// <param name="raceString">A ship's race's string by its index.</param>
-    public MeleeScreen(MeleeHost melee, Func<UqmCanvas> canvas, ScreenRaster raster, ShipDescriptions ships, GameStrings strings,
+    public MeleeScreen(MeleeSession melee, Func<UqmCanvas> canvas, ScreenRaster raster, ShipDescriptions ships, GameStrings strings,
         Func<string, UqmFont> font, Func<ShipDescription, int, string> raceString)
     {
         (_melee, _canvas, _ships, _strings) = (melee, canvas, ships, strings);

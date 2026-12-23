@@ -13,6 +13,15 @@ using Crateris.Core.World;
 
 namespace Crateris.Core.Net;
 
+/// <summary>What a host plays with its guests (a welcome says which).</summary>
+public enum GameMode
+{
+    /// <summary>The story.</summary>
+    Story,
+    /// <summary>Super Melee (stage 6d item 8).</summary>
+    Melee,
+}
+
 /// <summary>
 /// Messages between host and clients. They travel as Godot RPCs, but for
 /// the handshake (<see cref="EncodeHandshake{T}"/>); the payloads that
@@ -299,7 +308,13 @@ public static class Protocol
     /// 56: how a talk's lines were put together (stage 6c item 8): each
     /// line's parts, their lengths in its text with their voice clips
     /// (TalkView.Parts), where its clips' names alone were.
-    public const int Version = 56;
+    /// 57: guests in Super Melee (stage 6d item 8): the welcome says what
+    /// the host plays (<see cref="Welcome.Mode"/>), and a melee's guests are
+    /// sent it as it stands (MeleeState, reliable) and its battle's frames
+    /// (MeleeFrame, unreliable), and send what they ask for (MeleeRequest,
+    /// reliable) and their keys (MeleeKeys, unreliable), all in
+    /// <see cref="MeleeCodec"/>'s bytes. A story game's messages are as they were.
+    public const int Version = 57;
     public const int DefaultPort = 24642;
 
     /// <summary>
@@ -373,8 +388,11 @@ public static class Protocol
     /// (HostSession.Game, stage 6a item 4), which the client's snapshots and
     /// input are then of: a client joining after a load (a new connection,
     /// a reconnect, one whose hello was on its way at the load) takes it up.
+    /// <paramref name="Mode"/>: what's played there, which the client's
+    /// game is then too (stage 6d item 8).
     /// </summary>
-    public sealed record Welcome(JoinResult Result, string PlayerId, int InputDelayFrames, string Message, int Game = 0);
+    public sealed record Welcome(JoinResult Result, string PlayerId, int InputDelayFrames, string Message, int Game = 0,
+        GameMode Mode = GameMode.Story);
 
     /// <summary>
     /// A client's hello: its stable player id, its name, and whether it plays
@@ -462,7 +480,7 @@ public static class Protocol
             throw new InvalidDataException($"A bad welcome: {e.Message}", e);
         }
         // What the client acts on (audit finding F59): a known result, its id and message there, a delay not negative.
-        if (!Enum.IsDefined(welcome.Result) || welcome.PlayerId is null || welcome.Message is null || welcome.InputDelayFrames < 0)
+        if (!Enum.IsDefined(welcome.Result) || !Enum.IsDefined(welcome.Mode) || welcome.PlayerId is null || welcome.Message is null || welcome.InputDelayFrames < 0)
             throw new InvalidDataException("A bad welcome.");
         return welcome;
     }
@@ -509,6 +527,9 @@ public static class Protocol
 
     /// <summary>A full game's words, with the players it seats (stage 6a item 6: the host's MaxPlayers).</summary>
     public static string Full(int maxPlayers) => $"The game is full ({maxPlayers} player{(maxPlayers == 1 ? "" : "s")}).";
+
+    /// <summary>A join's welcome to Super Melee (stage 6d item 8).</summary>
+    public const string MeleeWelcome = "You're in the host's Super Melee, watching. Choose a side's control to play it.";
 
     /// <summary>A first join's welcome while its player watches the intro (the endgame plan's item 9).</summary>
     public const string IntroWelcome = "Joined. The intro plays first; your escort joins when it ends.";

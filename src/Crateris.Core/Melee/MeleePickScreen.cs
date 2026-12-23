@@ -203,6 +203,16 @@ public sealed class MeleePickScreen
     /// </summary>
     public Func<int, int>? KeySet { get; init; }
 
+    /// <summary>
+    /// Whether the game over is over, asked each of its turns with whether a
+    /// key has been pressed on it here (stage 6d item 8: UQM's netmelee waits
+    /// for the other side too); none: once one has.
+    /// </summary>
+    public Func<bool, bool>? OverDone { get; init; }
+
+    /// <summary>It follows a pick screen elsewhere (a guest's copy of the host's): its game over doesn't end by the time, but with that one.</summary>
+    public bool Follows { get; init; }
+
     public MeleePickState State => Quit is not null ? MeleePickState.Confirm : _state;
 
     /// <summary>Set once <see cref="State"/> is <see cref="MeleePickState.Ended"/>.</summary>
@@ -586,15 +596,16 @@ public sealed class MeleePickScreen
         DrawBoxes(all: true);
         long until = Now + OverTime;
         // A key that ended the battle's last turn doesn't end this: it must stop pulsing first.
-        bool pressed = (Input.Pulsed & (MenuKeys.Select | MenuKeys.Cancel)) != 0, ended = false;
+        bool pressed = (Input.Pulsed & (MenuKeys.Select | MenuKeys.Cancel)) != 0, seen = false, ended = false;
         while (!_abort && !ended)
         {
             foreach (var _ in UpdateInput())
                 yield return true;
             bool key = (Input.Pulsed & (MenuKeys.Select | MenuKeys.Cancel)) != 0;
-            ended = key && !pressed;
+            seen |= key && !pressed;
             pressed &= key;
-            ended |= Now >= until && Enumerable.Range(0, _sides.Length).All(side => _melee.Picker(side) is MeleePicker.Computer or MeleePicker.ComputerElsewhere);
+            ended = OverDone?.Invoke(seen) ?? seen;
+            ended |= !Follows && Now >= until && Enumerable.Range(0, _sides.Length).All(side => _melee.Picker(side) is MeleePicker.Computer or MeleePicker.ComputerElsewhere);
         }
     }
 }

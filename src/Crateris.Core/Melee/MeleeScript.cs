@@ -14,7 +14,7 @@ namespace Crateris.Core.Melee;
 
 /// <summary>
 /// The testing option --melee-script: the keys of a melee, played a frame at
-/// a time (<see cref="Next"/>, before each <see cref="MeleeHost.Advance"/>).
+/// a time (<see cref="Next"/>, before each <see cref="MeleeSession.Advance"/>).
 /// Steps by commas:
 /// <list type="bullet">
 /// <item>keys, joined by +: a tap (down for a frame, up for one), or with :N
@@ -24,7 +24,9 @@ namespace Crateris.Core.Melee;
 /// thrust, back, fire, special, escape.</item>
 /// <item>none:N: nothing for N frames.</item>
 /// <item>until:STATE: nothing until the melee is there: setup, pick, battle
-/// or over.</item>
+/// or over; or, with guests, joined (there's someone else in it), playing
+/// (this player is on a side), alone (nobody else is) or ready (every other
+/// player on the sides has confirmed the battle).</item>
 /// <item>f10, pause: the key, once.</item>
 /// <item>type:TEXT: a text typed.</item>
 /// </list>
@@ -47,12 +49,16 @@ public sealed class MeleeScript
         ["fire"] = BattleInput.Weapon, ["special"] = BattleInput.Special, ["escape"] = BattleInput.Escape,
     };
 
-    private static readonly Dictionary<string, Func<MeleeHost, bool>> States = new()
+    private static readonly Dictionary<string, Func<MeleeSession, bool>> States = new()
     {
         ["setup"] = m => m.Phase == MeleePhase.Setup,
         ["pick"] = m => m.Pick?.State == MeleePickState.Pick,
         ["battle"] = m => m.Fighting,
         ["over"] = m => m.Pick?.State == MeleePickState.Over,
+        ["joined"] = m => m.Hosted,
+        ["playing"] = m => m.Table.Plays(m.You),
+        ["alone"] = m => m.Table.Playing.All(p => p == m.You),
+        ["ready"] = m => m.Table.Playing.Any(p => p != m.You) && m.Table.WaitedFor(m.You).Count == 0,
     };
 
     private readonly IReadOnlyList<Step> _steps;
@@ -125,8 +131,10 @@ public sealed class MeleeScript
     }
 
     /// <summary>The frame's keys, given to the melee as a keyboard's would be: before the frame.</summary>
-    public void Next(MeleeHost melee)
+    public void Next(MeleeSession melee)
     {
+        if (!melee.Open)
+            return;
         while (!Done && _steps[_at].Until is { } state && States[state](melee))
             ++_at;
         if (Done || _steps[_at].Until is not null)
@@ -150,7 +158,7 @@ public sealed class MeleeScript
         }
     }
 
-    private void Hold(MeleeHost melee, MenuKeys menu, BattleInput ship)
+    private void Hold(MeleeSession melee, MenuKeys menu, BattleInput ship)
     {
         melee.Input.KeyUp(_menu & ~menu);
         melee.Input.KeyDown(menu & ~_menu);

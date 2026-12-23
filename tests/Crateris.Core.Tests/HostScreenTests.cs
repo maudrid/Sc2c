@@ -84,15 +84,4 @@ public class HostScreenTests
         Assert.Equal(new[] { "Could not open port 24642 (CantCreate).", "Playing solo: friends can't join.", "", HostScreen.PlayLine },
             s.Lines());
     }
-
-    /// <summary>A melee's, until it can be joined (stage 6d item 8): its port, and that; one whose port wouldn't open says so as a game's.</summary>
-    [Fact]
-    public void AMeleesSaysItCantBeJoinedYet()
-    {
-        var s = new HostScreen(24642, null, new[] { "192.168.1.5" }, upnp: true, melee: true);
-        Assert.True(s.Melee);
-        Assert.Equal(new[] { "Hosting on port 24642.", HostScreen.MeleeLine, "", HostScreen.PlayLine }, s.Lines());
-        s = new HostScreen(24642, "CantCreate", new[] { "192.168.1.5" }, upnp: true, melee: true);
-        Assert.Equal(new[] { "Could not open port 24642 (CantCreate).", "Playing solo: friends can't join.", "", HostScreen.PlayLine }, s.Lines());
-    }
 }

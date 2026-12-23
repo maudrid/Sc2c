@@ -165,8 +165,8 @@ namespace Crateris.Game;
 /// ended in a failure (the host gone, a refused join), else 0: stage 6a item 5), --credits-speed N (the credits' and the
 /// out-takes' clock N times as fast, 1 to 100).
 /// --melee starts Super Melee at once instead of a story game (stage 6d item 6): its setup screen, the
-/// battle, and back, until it's quit to the main menu. It hosts on the port as a game does, a guest who joins refused
-/// with why (until item 8). It comes to the same as the main menu's Super Melee, without the host screen. It opens with the
+/// battle, and back, until it's quit to the main menu. It hosts on the port as a game does, and a friend joins it as a game (--join or the join
+/// screen, which find out it's a melee: stage 6d item 8), watching until they take a side. It comes to the same as the main menu's Super Melee, without the host screen. It opens with the
 /// last setup, kept in the settings as it's left; the player's teams are in user://teams (beside --settings' FILE with
 /// that). --melee-setup FILE (testing) opens with FILE's setup instead, never kept: JSON as the settings' "melee",
 /// {"top": SIDE, "bottom": SIDE}, a SIDE {"control": human, standard, good or awesome (the computer's), "name": the team's,
@@ -176,7 +176,8 @@ namespace Crateris.Game;
 /// menuright, select, cancel, delete, pageup, pagedown, home, end, backspace, and the ship's, which the picks go by too, left, right,
 /// thrust, back, fire, special, escape; none:N, nothing for N frames; until:STATE, nothing until the melee is at its setup, a pick,
 /// the battle or its game over; f10; pause; type:TEXT (a team's name). A headless run, or one with --report, ends as the melee is
-/// quit, or at --quit-after's frame. Both go with a start at the main menu too, for its Super Melee (the script afresh each time it's opened); the report's "melee" has each battle's result (seed, frames, outcome, winner, each side's ships left and lost).
+/// quit, or at --quit-after's frame. With guests its states are also joined (someone else is in the melee), playing (this player has a side),
+/// alone (nobody else has) and ready (another player has one, and all but this one have confirmed the battle). Both go with --join (a guest's own setup, and keys, if the game there is a melee) and a start at the main menu too, for its Super Melee (the script afresh each time it's opened); the report's "melee" has each battle's result (seed, frames, outcome, winner, each side's ships left and lost).
 /// With no options naming a game (Options.ShowsMenu: not --host, --join, --melee, --load, --save nor an option of the host's
 /// game) the program starts at the title and the main menu (stage 6a item 5): New Game hosts a new game with the intro
 /// or opens the join screen (the host's address and port, the player's name; stage 6a item 6), Load Game opens the
@@ -548,8 +549,8 @@ public sealed class Options
         }
         if (o.Melee && (o.NamesStory || o.Script != null || o.SaveScreen != null))
             throw new ArgumentException("--melee is a game of its own: not with --host, --join, --load, --save, --script or the host's game's options");
-        if (!o.Melee && !o.ShowsMenu && (o.MeleeSetupPath != null || o.MeleeScript != null))
-            throw new ArgumentException("--melee-setup and --melee-script go with --melee, or a start at the main menu");
+        if (!o.Melee && !o.Join && !o.ShowsMenu && (o.MeleeSetupPath != null || o.MeleeScript != null))
+            throw new ArgumentException("--melee-setup and --melee-script go with --melee, --join, or a start at the main menu");
         if (o.MenuScript != null && !o.ShowsMenu)
             throw new ArgumentException("--menu-script is for a start at the main menu, which --host, --join, --melee, --load, --save and the host's game's options skip");
         if (o.StartAt != null && o.StartOrbit != null)

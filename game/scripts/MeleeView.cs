@@ -21,9 +21,12 @@ namespace Crateris.Game;
 /// screen, as large as the window lets it be in whole pixels, black round
 /// it, as the main menu's (<see cref="MainMenuView"/>), whichever of its
 /// screens is up (<see cref="MeleeScreen"/>), under its fades
-/// (<see cref="MeleeHost.Black"/>). Its last picture stays once Super Melee
+/// (<see cref="MeleeSession.Black"/>). Its last picture stays once Super Melee
 /// is left, for the main menu to fade out (<see cref="Close"/> takes it
-/// away). A headless run draws nothing.
+/// away). With guests, what's said of the players and who has each side is
+/// a line over the window's bottom (<see cref="MeleeSession.Line"/>: stage
+/// 6d item 8), the port's own words outside UQM's picture where the window
+/// has room. A headless run draws nothing.
 /// </summary>
 public partial class MeleeView : Node2D
 {
@@ -37,7 +40,8 @@ public partial class MeleeView : Node2D
     private readonly Dictionary<string, SpriteSheet> _loaded = new();
     private readonly Dictionary<(string, int), SpriteImage> _frames = new();
     private readonly Dictionary<string, StringTable?> _raceStrings = new();
-    private MeleeHost? _melee;
+    private MeleeSession? _melee;
+    private Label? _line;
     private ImageTexture? _texture;
     private int _painted;
     private float _black;
@@ -85,7 +89,7 @@ public partial class MeleeView : Node2D
     }, _fonts.ToDictionary(f => f.Key, f => f.Value.Leading));
 
     /// <summary>A melee, before its first turn: its screen from now on (nothing without the content's pictures: headless).</summary>
-    public void Open(MeleeHost melee)
+    public void Open(MeleeSession melee)
     {
         Close();
         if (_sheets is null)
@@ -111,6 +115,7 @@ public partial class MeleeView : Node2D
                 _texture.Update(image);
         }
         _black = (float)_melee.Black;
+        ShowLine(_melee.Line);
         Visible = true;
         QueueRedraw();
     }
@@ -119,7 +124,25 @@ public partial class MeleeView : Node2D
     public void Close()
     {
         (Screen, _melee, _texture) = (null, null, null);
+        ShowLine(null);
         Visible = false;
+    }
+
+    private void ShowLine(string? text)
+    {
+        if (_line is null)
+        {
+            if (text is null)
+                return;
+            _line = new Label { HorizontalAlignment = HorizontalAlignment.Center, AutowrapMode = TextServer.AutowrapMode.WordSmart };
+            _line.AddThemeStyleboxOverride("normal", new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0.7f), ContentMarginLeft = 8, ContentMarginRight = 8 });
+            AddChild(_line);
+        }
+        _line.Visible = text is not null;
+        _line.Text = text ?? "";
+        var size = GetViewportRect().Size;
+        _line.Size = new Vector2(size.X, 0);   // (as high as its lines)
+        _line.Position = new Vector2(0, size.Y - _line.GetCombinedMinimumSize().Y);
     }
 
     public override void _Draw()

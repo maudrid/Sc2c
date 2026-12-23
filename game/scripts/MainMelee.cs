@@ -15,6 +15,7 @@ using System.Text.Json.Nodes;
 using Crateris.Core.Combat;
 using Crateris.Core.Content;
 using Crateris.Core.Melee;
+using Crateris.Core.Net;
 using Crateris.Core.Session;
 using Crateris.Core.World;
 using Crateris.Presentation;
@@ -25,15 +26,16 @@ namespace Crateris.Game;
 /// <summary>
 /// Super Melee in the program (stage 6d items 6 and 7): --melee's, or the
 /// main menu's, hosted by a <see cref="MeleeHost"/> where a story game has a <see cref="HostSession"/>
-/// (its port open as a game's is, a guest who joins told that they can't
-/// yet), run a battle frame each physics frame, the player's keys or a
-/// --melee-script's given to it, drawn by <see cref="MeleeView"/> and heard
-/// by <see cref="MeleeAudio"/>. It ends as a game does, back at the main
-/// menu, the cursor on Super Melee, the last setup kept in the settings.
+/// (its port open as a game's is), or a guest's, joined as a game is
+/// (stage 6d item 8: <see cref="MeleeGuest"/>), run a battle frame each
+/// physics frame, the player's keys or a --melee-script's given to it, drawn
+/// by <see cref="MeleeView"/> and heard by <see cref="MeleeAudio"/>. It ends
+/// as a game does, back at the main menu, the cursor on Super Melee, the
+/// last setup kept in the settings.
 /// </summary>
 public partial class Main
 {
-    private MeleeHost? _melee;
+    private MeleeSession? _melee;
     private MeleeView _meleeView = null!;
     private MeleeAudio? _meleeAudio;
     private MeleeScript? _meleeScript;
@@ -43,7 +45,10 @@ public partial class Main
     private readonly Dictionary<Key, (MenuKeys Menu, BattleInput Ship)> _meleeKeys = new();
 
     /// <summary>Whatever this program hosts, for the connections that come to it: a story game or a melee; null for neither.</summary>
-    private IHosted? Hosting => (IHosted?)_host ?? _melee;
+    private IHosted? Hosting => (IHosted?)_host ?? _melee as MeleeHost;
+
+    /// <summary>Whether this program is a guest in a game elsewhere, a story's or a melee, or joining one.</summary>
+    private bool GuestGame => Hosting is null && (_player is not null || _melee is not null);
 
     /// <summary>
     /// --melee, or the main menu's Super Melee, whose host screen is then up
@@ -54,6 +59,32 @@ public partial class Main
     {
         _menuGame = fromMenu;
         _playerId = _ownPlayerId;
+        if (NewMeleeScreen() is not { } screen)
+            return;
+        ++_gamesStarted;
+        var host = new MeleeHost(screen, _battleKit!) { Version = _handshakeVersion, HostId = _ownPlayerId, HostName = _name, MaxPlayers = GameSettings.DefaultMaxPlayers };
+        OpenMelee(host);
+        int port = HostPort;
+        var err = OpenServer(port, host.MaxPlayers);
+        if (_menu is { Phase: MainMenuPhase.Host } menu)
+        {
+            menu.Hosting = new HostScreen(port, err != Error.Ok ? err.ToString() : null, IP.GetLocalAddresses(),
+                err == Error.Ok && UseUpnp);
+            ++_hostScreens;
+            Log($"The host screen: {menu.Describe()}");
+        }
+        else if (err != Error.Ok)
+            host.Notify($"Could not open port {port} ({err}): friends can't join.", 20);   // no host screen says it
+        if (err == Error.Ok && UseUpnp)
+            OpenPortWithUpnp(port);
+        Log($"Super Melee: {MeleeSetupWords(screen.Setup)}");
+        host.Advance(0);   // the screen's first turn, which takes no key
+    }
+
+    // The player's setup screen: --melee-setup's setup, the last one kept, or UQM's own first one; null, the program
+    // ending, for a --melee-setup file that isn't one.
+    private MeleeSetupScreen? NewMeleeScreen()
+    {
         MeleeSetup setup;
         if (_options.MeleeSetupPath is { } path)
         {
@@ -62,21 +93,25 @@ public partial class Main
                 GD.PrintErr(problem);
                 _log.Add($"[{_frames}] {problem}");
                 Quit(5);
-                return;
+                return null;
             }
             setup = given;
             _meleeSetupGiven = true;
         }
         else
             setup = _settings.Melee ?? MeleeSetup.Default(_nameText!.Strings);
-        ++_gamesStarted;
-        HideGameViews();
         // The player's own teams: in the user folder, or beside a testing run's --settings file.
         string teams = Path.Combine(_options.SettingsPath is { } settings
             ? Path.GetDirectoryName(Path.GetFullPath(settings)) ?? "/" : ProjectSettings.GlobalizePath("user://"), TeamFiles.FolderName);
-        var screen = new MeleeSetupScreen(setup, PrebuiltTeams.All(_nameText!.Strings), new TeamFiles(teams), _saveView.Joystick,
+        return new MeleeSetupScreen(setup, PrebuiltTeams.All(_nameText!.Strings), new TeamFiles(teams), _saveView.Joystick,
             MeleeSetupDrawing.NameWidth(_nameText.Micro), 0);
-        _melee = new MeleeHost(screen, _battleKit!) { Version = _handshakeVersion };
+    }
+
+    // A melee on this screen, a host's or a guest's: its picture, its sound and its script.
+    private void OpenMelee(MeleeSession melee)
+    {
+        HideGameViews();
+        _melee = melee;
         _melee.Logged += Log;
         _meleeView.Open(_melee);   // before the sound, which asks it where a turn's sounds are
         _meleeAudio = new MeleeAudio(_melee, _audio, () => AudioNow, _soundTally)
@@ -85,19 +120,80 @@ public partial class Main
             ElementPlace = id => _meleeView.Screen?.ElementPlace(id),
         };
         _meleeScript = _options.MeleeScript?.Afresh();
-        int port = HostPort;
-        var err = OpenServer(port, GameSettings.DefaultMaxPlayers);
-        if (_menu is { Phase: MainMenuPhase.Host } menu)
+    }
+
+    /// <summary>
+    /// The host this client joined plays Super Melee (its welcome says so:
+    /// stage 6d item 8): the client's game is a guest's melee from here, black
+    /// until the host's messages say how it stands.
+    /// </summary>
+    private void JoinMelee(Protocol.Welcome welcome)
+    {
+        bool own = _options.MeleeSetupPath is not null || _settings.Melee is not null;
+        if (NewMeleeScreen() is not { } screen)
+            return;
+        TakeSoundCues();
+        ResetViews();
+        _player = null;   // the story's session, made to join with
+        _playerId = welcome.PlayerId;
+        OpenMelee(new MeleeGuest(screen, _ships!, own, welcome.InputDelayFrames));
+        _melee!.Notify(welcome.Message, 12);
+    }
+
+    // ------------------------------------------------------------ the messages (protocol 57)
+
+    /// <summary>What a melee's guest asks of the host (<see cref="MeleeRequest"/>).</summary>
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void AskMelee(byte[] request) => (_melee as MeleeHost)?.GuestRequest(Multiplayer.GetRemoteSenderId(), request);
+
+    /// <summary>A melee guest's keys, each frame (<see cref="MeleeKeys"/>).</summary>
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.UnreliableOrdered)]
+    private void SendMeleeKeys(byte[] keys) => (_melee as MeleeHost)?.GuestKeys(Multiplayer.GetRemoteSenderId(), keys);
+
+    /// <summary>The melee as it stands, for a guest (<see cref="MeleeState"/>).</summary>
+    [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void ReceiveMelee(byte[] state) => FromMeleeHost(g => g.ReceiveState(state));
+
+    /// <summary>A frame of the melee's battle, for a guest (<see cref="MeleeFrame"/>).</summary>
+    [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.UnreliableOrdered)]
+    private void ReceiveMeleeFrame(byte[] frame)
+    {
+        _snapshotBytes += frame.Length;
+        _mostBattleBytes = Math.Max(_mostBattleBytes, frame.Length);
+        FromMeleeHost(g => g.ReceiveFrame(frame));
+    }
+
+    private void FromMeleeHost(Action<MeleeGuest> take)
+    {
+        if (_melee is not MeleeGuest guest)
+            return;
+        try
         {
-            menu.Hosting = new HostScreen(port, err != Error.Ok ? err.ToString() : null, IP.GetLocalAddresses(),
-                err == Error.Ok && UseUpnp, melee: true);
-            ++_hostScreens;
-            Log($"The host screen: {menu.Describe()}");
+            take(guest);
         }
-        if (err == Error.Ok && UseUpnp)
-            OpenPortWithUpnp(port);
-        Log($"Super Melee: {MeleeSetupWords(setup)}");
-        _melee.Advance(0);   // the screen's first turn, which takes no key
+        catch (InvalidDataException e)
+        {
+            _badSnapshots++;
+            GD.PushWarning($"Dropped a bad message: {e.Message}");
+        }
+    }
+
+    // What the frame has for the other computers, under the host screen too: a host's to each guest, a guest's to the host.
+    private void SendMelee(MeleeSession melee)
+    {
+        if (melee is MeleeHost host)
+        {
+            foreach (var (peer, state) in host.StateUpdates())
+                RpcId(peer, MethodName.ReceiveMelee, state);
+            foreach (var (peer, frame) in host.FrameUpdates())
+                RpcId(peer, MethodName.ReceiveMeleeFrame, frame);
+        }
+        else if (melee is MeleeGuest guest && _connected)
+        {
+            foreach (byte[] request in guest.TakeRequests())
+                RpcId(1, MethodName.AskMelee, request);
+            RpcId(1, MethodName.SendMeleeKeys, guest.Keys());
+        }
     }
 
     // --melee-setup's file: the settings' "melee" alone (MeleeSetup.ToJson); null, with why, for anything not whole.
@@ -118,19 +214,24 @@ public partial class Main
     }
 
     /// <summary>
-    /// A physics frame of the melee: the connections to let go; then, the
-    /// host screen not up over it, the script's keys, a battle frame's time
-    /// and its screen; left, the main menu, once its last sound is over
-    /// (Melee's WaitForSoundEnd).
+    /// A physics frame of the melee: a host's connections to let go; then,
+    /// the host screen not up over it, the script's keys, a battle frame's
+    /// time and its screen; what there is to send; left, the main menu, once
+    /// its last sound is over (Melee's WaitForSoundEnd).
     /// </summary>
-    private void FollowMelee(MeleeHost melee)
+    private void FollowMelee(MeleeSession melee)
     {
-        DropConnections(melee);
+        if (melee is MeleeHost host)
+            DropConnections(host);
         if (_menu is not null)
+        {
+            SendMelee(melee);
             return;
+        }
         _meleeScript?.Next(melee);
-        melee.Advance(MeleeHost.FrameTicks);
+        melee.Advance(MeleeSession.FrameTicks);
         _meleeView.Follow();
+        SendMelee(melee);
         if (melee.Phase == MeleePhase.Closed && _meleeAudio?.Playing(all: true) != true)
             EndGame(null, 0);
     }
@@ -143,9 +244,9 @@ public partial class Main
     /// </summary>
     private string? KeepMeleeSetup()
     {
-        if (_melee is not { SetupChanged: true } melee || _meleeSetupGiven || _settings.Melee == melee.Setup.Setup)
+        if (_melee is not { SetupChanged: true } melee || _meleeSetupGiven || _settings.Melee == melee.Kept)
             return null;
-        _settings = _settings with { Melee = melee.Setup.Setup };
+        _settings = _settings with { Melee = melee.Kept };
         return KeepSettings("the melee's setup") ? null : $"The melee's setup couldn't be saved: {_settingsSaveError}";
     }
 
@@ -156,7 +257,7 @@ public partial class Main
     /// player's flight keys, F10 and the pause, and the text it types. A
     /// scripted melee has none.
     /// </summary>
-    private void MeleeKey(MeleeHost melee, InputEventKey k)
+    private void MeleeKey(MeleeSession melee, InputEventKey k)
     {
         if (_meleeScript is not null)
             return;
@@ -208,21 +309,27 @@ public partial class Main
     /// <summary>The report's account of the melee, as it stands.</summary>
     private object? MeleeReport() => _melee is not { } m ? null : new
     {
+        hosting = m is MeleeHost,
+        you = m.You,
+        players = m.Table.Players.Select(p => p.Name).ToList(),
+        sides = new { top = m.Table.Top.Players.Select(m.Table.NameOf).ToList(), bottom = m.Table.Bottom.Players.Select(m.Table.NameOf).ToList() },
+        line = m.Line,
+        setup_status = m.Setup.Status,
         phase = m.Phase.ToString(),
         paused = m.Paused,
         quit_asked = m.Quit is not null,
         setup = m.Setup.Setup.ToJson(),
         setup_state = m.Setup.State.ToString(),
-        setup_kept = _settingsFile.Settings.Melee == m.Setup.Setup,   // the file's, as last read or written
+        setup_kept = _settingsFile.Settings.Melee == m.Kept,   // the file's, as last read or written
         script_done = _meleeScript?.Played,
         battles = m.BattlesOver,
-        battle = m.Battle is { } b ? new
+        battle = m.Pick is { } pick ? new
         {
-            state = m.Pick!.State.ToString(),
+            state = pick.State.ToString(),
             seed = m.BattleSoFar.Seed,
             frames = m.BattleSoFar.Frames,
-            top = new { value = b.Sides[MeleeBattle.Top].Value, ship = b.Sides[MeleeBattle.Top].Flying?.Kind.Id() },
-            bottom = new { value = b.Sides[MeleeBattle.Bottom].Value, ship = b.Sides[MeleeBattle.Bottom].Flying?.Kind.Id() },
+            top = new { value = pick.Value(MeleeBattle.Top), ship = m.Shown?.Enemy.Ship },
+            bottom = new { value = pick.Value(MeleeBattle.Bottom), ship = m.Shown?.FighterOf(MeleeBattleView.Viewer)?.Status.Ship },
         } : null,
         results = m.Results.Select(r => new
         {

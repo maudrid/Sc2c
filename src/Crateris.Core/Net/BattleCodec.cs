@@ -260,7 +260,7 @@ public static partial class SnapshotCodec
     }
 
     // A battle, whole: 0 for none (the viewer has left it), else 1 and the battle.
-    private static void WriteBattle(WireWriter w, BattleSnapshot? b)
+    internal static void WriteBattle(WireWriter w, BattleSnapshot? b)
     {
         if (b is null)
         {
@@ -427,7 +427,7 @@ public static partial class SnapshotCodec
         return frames;
     }
 
-    private static IReadOnlyList<BattleSnapshot>? ReadBattle(ref WireReader r)
+    internal static IReadOnlyList<BattleSnapshot>? ReadBattle(ref WireReader r)
     {
         switch (r.Byte())
         {

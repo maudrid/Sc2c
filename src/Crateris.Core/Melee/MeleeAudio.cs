@@ -15,15 +15,15 @@ namespace Crateris.Core.Melee;
 
 /// <summary>
 /// A melee's sound on this computer (stage 6d item 7): what it hears of each
-/// turn (<see cref="MeleeHost.Heard"/>) played as the turn ends, so the waits
-/// for a sound's end (<see cref="MeleeHost.SoundPlaying"/>) find it playing,
-/// and its music (<see cref="MeleeHost.MusicScene"/>) followed each frame of
+/// turn (<see cref="MeleeSession.Heard"/>) played as the turn ends, so the waits
+/// for a sound's end (<see cref="MeleeSession.SoundPlaying"/>) find it playing,
+/// and its music (<see cref="MeleeSession.MusicScene"/>) followed each frame of
 /// the screen. A battle given up, or Super Melee left at a game over, is cut
 /// short, its ditty with it (Battle's StopDitty and StopSound).
 /// </summary>
 public sealed class MeleeAudio
 {
-    private readonly MeleeHost _melee;
+    private readonly MeleeSession _melee;
     private readonly ClientAudio? _audio;
     private readonly Func<long> _now;
     private readonly SoundCueTally _tally;
@@ -33,7 +33,7 @@ public sealed class MeleeAudio
     /// <param name="audio">The client's sound (none: only counted).</param>
     /// <param name="now">Its clock.</param>
     /// <param name="tally">What's heard is counted here.</param>
-    public MeleeAudio(MeleeHost melee, ClientAudio? audio, Func<long> now, SoundCueTally tally)
+    public MeleeAudio(MeleeSession melee, ClientAudio? audio, Func<long> now, SoundCueTally tally)
     {
         (_melee, _audio, _now, _tally) = (melee, audio, now, tally);
         melee.SoundPlaying = Playing;

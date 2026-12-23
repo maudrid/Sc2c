@@ -422,8 +422,8 @@ public class MainMenuTests
         menu.Advance(MainMenu.FadeTicks);
         Assert.Equal((MainMenuPhase.Host, 1.0), (menu.Phase, menu.Black));
         Assert.Equal(MainMenuPress.None, menu.Press(MenuKey.Select));   // no melee under it yet
-        menu.Hosting = new HostScreen(24642, null, new[] { "192.168.1.5" }, upnp: true, melee: true);
-        Assert.Equal("Hosting on port 24642. / Super Melee can't be joined yet. / Press Enter to play.", menu.Describe());
+        menu.Hosting = new HostScreen(24642, null, new[] { "192.168.1.5" }, upnp: false);
+        Assert.Equal("Hosting on port 24642. / Friends on your network join with / 192.168.1.5:24642 / UPnP is off: forward the port by hand if friends on the internet can't connect. / Press Enter to play.", menu.Describe());
         Assert.Equal(MainMenuPress.Closed, menu.Press(MenuKey.Select));
         Assert.Equal((MainMenuPhase.Done, MainMenuOutcome.Melee), (menu.Phase, menu.Outcome));
 

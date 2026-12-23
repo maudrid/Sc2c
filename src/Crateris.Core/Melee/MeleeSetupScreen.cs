@@ -250,6 +250,31 @@ public sealed class MeleeSetupScreen
     /// <summary>The last turn's menu sounds, in order (one channel: the last is heard).</summary>
     public IReadOnlyList<MenuSound> Sounds => _sounds;
 
+    /// <summary>
+    /// Whether a side's team may be changed here (stage 6d item 8: a player's
+    /// own sides', rule 23); none: both. One that may not fails with its
+    /// sound (<see cref="Refused"/>); saving it is no change.
+    /// </summary>
+    public Func<MeleePlace, bool>? MayEdit { get; set; }
+
+    /// <summary>Whether Battle! may be chosen here at all (a guest who only watches may not); none: it may.</summary>
+    public Func<bool>? MayConfirm { get; set; }
+
+    /// <summary>What a side's control chosen here becomes, where others are in the melee: its next control, or null, unchanged (a guest's, who asks the host); none: UQM's next one.</summary>
+    public Func<MeleePlace, MeleeControl?>? Controls { get; set; }
+
+    /// <summary>Whether a confirmed battle waits for others to confirm it (UQM's netmelee); none: it starts at the next turn.</summary>
+    public Func<bool>? Held { get; set; }
+
+    /// <summary>Whether two computers' battle starts by itself (<see cref="AttractDelay"/>); none: it does.</summary>
+    public Func<bool>? Attract { get; set; }
+
+    /// <summary>Whether the last turn's keys asked for something this player may not do (<see cref="MayEdit"/>, <see cref="MayConfirm"/>).</summary>
+    public bool Refused { get; private set; }
+
+    /// <summary>The line under the fleets (UQM's status message, MELEE_STATUS): drawn with the next turn's changes. Empty for none.</summary>
+    public string Status { get; set; } = "";
+
     /// <summary>The last turn's changes to the setup, made here.</summary>
     public IReadOnlyList<MeleeEdit> Edits => _edits;
 
@@ -258,7 +283,7 @@ public sealed class MeleeSetupScreen
     {
         _sounds.Clear();
         _edits.Clear();
-        SavingShown = false;
+        SavingShown = Refused = false;
         Now = now;
         if (State is MeleeSetupState.Battle or MeleeSetupState.Closed)
             return;
@@ -305,7 +330,25 @@ public sealed class MeleeSetupScreen
     }
 
     /// <summary>The screen closed from outside (CHECK_ABORT: F10), wherever it is: a name or a pick given up.</summary>
-    public void Close()
+    public void Close() => Leave(MeleeSetupState.Closed);
+
+    /// <summary>The battle begins from outside, wherever the screen is (those on the sides have confirmed it): a name or a pick given up, the screen waiting for <see cref="BattleOver"/>.</summary>
+    public void Begin()
+    {
+        if (State != MeleeSetupState.Battle)
+            Leave(MeleeSetupState.Battle);
+    }
+
+    /// <summary>A confirmation taken back from outside: false if there's none.</summary>
+    public bool TakeBack()
+    {
+        if (State != MeleeSetupState.Confirm)
+            return false;
+        State = MeleeSetupState.Menu;
+        return true;
+    }
+
+    private void Leave(MeleeSetupState to)
     {
         if (State == MeleeSetupState.Closed)
             return;
@@ -325,7 +368,7 @@ public sealed class MeleeSetupScreen
                 SaveOver();
                 break;
         }
-        State = MeleeSetupState.Closed;
+        State = to;
         _closing = false;
     }
 
@@ -335,24 +378,40 @@ public sealed class MeleeSetupScreen
     /// confirmed (confirmationCancelled; rule 23 of the stage 6 plan), so a
     /// fleet emptied then starts none. False if it changes nothing.
     /// </summary>
-    public bool Apply(MeleeEdit edit)
+    public bool Apply(MeleeEdit edit) => Apply(edit.Of(Setup));
+
+    /// <summary>The whole setup from elsewhere, as <see cref="Apply(MeleeEdit)"/>.</summary>
+    public bool Apply(MeleeSetup changed)
     {
-        var changed = edit.Of(Setup);
         if (changed == Setup)
             return false;
         var before = Setup;
         Setup = changed;
         if (State == MeleeSetupState.Grid && Slot is int slot && Setup[Side].Team[slot] != before[Side].Team[slot])
             ShowSlot();
-        if (State == MeleeSetupState.Confirm)
-            State = MeleeSetupState.Menu;
+        TakeBack();
         return true;
     }
 
-    // Melee_LocalChange_*: every change made on this screen.
+    // Whether a side's team may be changed: if not, with the failure's sound.
+    private bool Editable(MeleePlace side)
+    {
+        if (MayEdit?.Invoke(side) != false)
+            return true;
+        Refuse();
+        return false;
+    }
+
+    private void Refuse()
+    {
+        Refused = true;
+        _sounds.Add(MenuSound.Failure);
+    }
+
+    // Melee_LocalChange_*: every change made on this screen (none to a side lost meanwhile, a name or a pick half done).
     private void Change(MeleeEdit edit)
     {
-        if (!Apply(edit))
+        if (edit is not MeleeEdit.Control && !Editable(edit.Side) || !Apply(edit))
             return;
         _edits.Add(edit);
         Draw(MeleeDraw.Setup);
@@ -410,7 +469,7 @@ public sealed class MeleeSetupScreen
             if (option < MeleeOption.Quit)
                 ++option;
         }
-        bool attract = Setup.Top.IsComputer && Setup.Bottom.IsComputer && now - _lastInput > AttractDelay;
+        bool attract = Setup.Top.IsComputer && Setup.Bottom.IsComputer && now - _lastInput > AttractDelay && Attract?.Invoke() != false;
         if (attract)
             option = MeleeOption.Battle;
         if (option != Option)
@@ -433,13 +492,17 @@ public sealed class MeleeSetupScreen
         {
             case MeleeOption.Battle:
                 // StartMeleeButtonPressed: each fleet must have a ship.
-                if (Setup.Top.Team.IsEmpty || Setup.Bottom.Team.IsEmpty)
+                if (MayConfirm?.Invoke() == false)
+                    Refuse();
+                else if (Setup.Top.Team.IsEmpty || Setup.Bottom.Team.IsEmpty)
                     _sounds.Add(MenuSound.Failure);
                 else
                     State = MeleeSetupState.Confirm;
                 break;
             case MeleeOption.LoadTop or MeleeOption.LoadBottom:
                 Side = option == MeleeOption.LoadTop ? MeleePlace.Top : MeleePlace.Bottom;
+                if (!Editable(Side))
+                    break;
                 State = MeleeSetupState.Load;
                 Input.SetMenuSounds(MenuPair.MeleeLoad);
                 Draw(MeleeDraw.Teams);
@@ -454,7 +517,8 @@ public sealed class MeleeSetupScreen
                 break;
             case MeleeOption.ControlsTop or MeleeOption.ControlsBottom:
                 var side = option == MeleeOption.ControlsTop ? MeleePlace.Top : MeleePlace.Bottom;
-                Change(new MeleeEdit.Control(side, NextControl(Setup[side].Control)));
+                if ((Controls is null ? NextControl(Setup[side].Control) : Controls(side)) is MeleeControl next)
+                    Change(new MeleeEdit.Control(side, next));
                 break;
             case MeleeOption.Quit:
                 State = MeleeSetupState.Closed;
@@ -471,7 +535,7 @@ public sealed class MeleeSetupScreen
         _ => MeleeControl.Human,
     };
 
-    // DoConfirmSettings: UQM's netmelee waits here for the other side; here it's a turn to think better of it.
+    // DoConfirmSettings: UQM's netmelee waits here for the other side, as this does for the melee's other players (Held); alone it's a turn to think better of it.
     private void ConfirmTurn(long now)
     {
         if (Pulsed(MenuKeys.Cancel))
@@ -481,6 +545,8 @@ public sealed class MeleeSetupScreen
             State = MeleeSetupState.Menu;
             MenuTurn(now);
         }
+        else if (Held?.Invoke() == true)
+            Draw(MeleeDraw.Turn);   // netInput's: a change takes it back
         else
             State = MeleeSetupState.Battle;
     }
@@ -502,6 +568,8 @@ public sealed class MeleeSetupScreen
             Option = MeleeOption.Battle;
             _lastInput = now;
         }
+        else if (Pulsed(MenuKeys.Select) && !Editable(Side))
+            Draw(MeleeDraw.Unlit);
         else if (Slot is int slot && Pulsed(MenuKeys.Select))
         {   // BuildPickShip
             Draw(MeleeDraw.Unlit);
@@ -517,6 +585,8 @@ public sealed class MeleeSetupScreen
             // UQM's "Should we display a ship spin?": it does nothing, nor do the keys with it.
             Draw(MeleeDraw.Unlit);
         }
+        else if (Slot is not null && Pulsed(MenuKeys.Delete) && !Editable(Side))
+            Draw(MeleeDraw.Unlit);
         else if (Slot is int emptied && Pulsed(MenuKeys.Delete))
         {
             Draw(MeleeDraw.Unlit);

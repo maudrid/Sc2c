@@ -39,7 +39,7 @@ public sealed class MeleeHostTests
     private static MeleeHost Host(MeleeSetup setup)
     {
         var m = new MeleeHost(new MeleeSetupScreen(setup, MeleeSetupScreenTests.Prebuilt, null, MeleeSetupScreenTests.Joystick,
-            MeleeSetupScreenTests.Width, 0), WorldBattleTests.Kit(), () => Seed);
+            MeleeSetupScreenTests.Width, 0), WorldBattleTests.Kit(), () => Seed) { HostId = "the-host" };
         m.Advance(0);
         return m;
     }
@@ -770,7 +770,7 @@ public sealed class MeleeHostTests
     // ------------------------------------------------------------ guests
 
     [Fact]
-    public void AGuestIsRefusedWithWhyAndLetGo()
+    public void WhoeverMayntJoinIsToldWhyAndLetGo()
     {
         var m = Host(Sides(MeleeControl.Standard, MeleeControl.Human));
         var log = new List<string>();
@@ -778,11 +778,12 @@ public sealed class MeleeHostTests
         double now = 100;
         m.Clock = () => now;
         m.Connected(5);
-        var welcome = m.Hello(5, Protocol.EncodeHandshake(new Protocol.Hello("guest", "Guest", false)))!;
-        Assert.Equal((JoinResult.Full, MeleeHost.NoGuests), (welcome.Result, welcome.Message));
+        // The host's own id: they're there already.
+        var welcome = m.Hello(5, Protocol.EncodeHandshake(new Protocol.Hello("the-host", "Guest", false)))!;
+        Assert.Equal((JoinResult.AlreadyPresent, "That player is already connected.", GameMode.Melee), (welcome.Result, welcome.Message, welcome.Mode));
         Assert.Equal(Protocol.WelcomeAction.Leave, Protocol.OnWelcome(welcome, alreadyIn: false));
         Assert.False(m.InGame(5));
-        Assert.Contains("Guest (guest): refused, a melee can't be joined yet", log);
+        Assert.Contains("Guest (the-host): refused (AlreadyPresent)", log);
         // Another version's is told of that, as a story game's host tells it; whatever its words, the client leaves.
         var other = m.Hello(6, Protocol.EncodeHandshake(new Protocol.Hello("guest", "Guest", false), Protocol.Version + 1))!;
         Assert.Equal(Protocol.VersionMismatch(Protocol.Version, Protocol.Version + 1), other.Message);
