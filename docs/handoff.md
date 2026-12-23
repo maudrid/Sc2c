@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-12-23. 6d item 10 (docs, S), stage 6's last, is built and in review. With it all of stage 6 is built. No decision waits on the owner.
+**Last updated:** 2026-12-23. Stage 6 is finished: 6d item 10 (docs), its last, is done and reviewed. No decision waits on the owner.
 
 ## Where things are
 
@@ -42,7 +42,7 @@ Smaller items left for later stages are notes under the items that own them in t
 
 ## Next step
 
-**Next:** 6d item 10's review and report. Stage 6 ends with it, and so does the owner's go-ahead of 2026-12-21: start nothing after it unasked. What the plans leave is the visual-fidelity pass.
+**Next:** nothing is under way. The owner's go-ahead of 2026-12-21 ended with stage 6: start nothing after it unasked. What the plans leave is the visual-fidelity pass (no plan yet); the owner's playtesting comes with whatever it finds.
 
 ## Decisions waiting on the owner
 
