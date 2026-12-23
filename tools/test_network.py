@@ -1661,7 +1661,8 @@ def scenario_setup(t):
     # Setup (stage 6a item 7): menu-setup, a start at the menu with no --port,
     # --no-upnp, --name or --id, opens Setup from the main menu and changes the
     # sound (stage 6c item 9: the music at 90%, the effects at 95%, positional
-    # sound on, the 3DO music off), a control's key (Thrust to W), the name,
+    # sound on, the 3DO music off), a control's key (Thrust to W), the second
+    # player's name and thrust key (stage 6d item 9), the name,
     # the port and UPnP (off); leaving it writes its settings file (the player id made at the start kept in
     # it), and New Game's Host then listens on the port set, UPnP off, under
     # the name set; the game quit, then Quit. setup-cli hosts with that file
@@ -1670,7 +1671,7 @@ def scenario_setup(t):
     setup_settings = os.path.join(out, "menu-setup-settings.json")
     menu_setup = start(out, "menu-setup", "--saves", os.path.join(out, "menu-setup-saves"), "--menu-script",
                        "key,down,down,down,select,down,select,left,left,down,left,down,down,right,select,down,left,select,"
-                       "cancel,down,select,select,bind:W,cancel,down,select,select,type:Setter,select,"
+                       "cancel,down,select,select,bind:W,up,up,select,select,type:Second,select,down,select,bind:I,cancel,cancel,down,select,select,type:Setter,select,"
                        "cancel,down,select,select,backspace,backspace,backspace,backspace,backspace,type:" + SETUP_PORT
                        + ",select,down,left,select,cancel,cancel,up,up,up,select,select,select,up,select",
                        "--script", QUIT_GAME, "--quit-after", "2400",
@@ -1685,8 +1686,9 @@ def scenario_setup(t):
           and "Setup: Controls: Press the new key for Thrust (now Up)." in sl
           and saved["port"] == int(SETUP_PORT) and saved["name"] == "Setter" and saved["upnp"] is False
           and saved["keys"]["thrust"] == ["W"] and saved["keys"]["weapon"] == ["Enter", "Space", "Ctrl"]
+          and saved["second_name"] == "Second" and saved["second_keys"]["thrust"] == ["I"] and saved["second_keys"]["weapon"] == ["V"]
           and len(saved["id"] or "") == 32 and rs["settings"]["setup_visits"] == 1 and rs["settings"]["saves"] == 2,
-          "menu-setup: Setup from the main menu changed the thrust key, the name, the port and UPnP, written to its "
+          "menu-setup: Setup from the main menu changed both players' thrust keys and names, the port and UPnP, written to its "
           "settings file with the player id made")
     # Stage 6c item 9: Setup's Sound page, heard as Setup is left, and by setup-cli's from its start.
     volumes = {"music": 90, "effects": 95, "speech": 100}
@@ -1962,13 +1964,15 @@ def scenario_spheres(t):
           f"(K {spheres_of('guest-k')}, host {spheres_of('host')})")
 
 
-@scenario("melee", procs=3, seconds=9)
+@scenario("melee", procs=3, seconds=20)
 def scenario_melee(t):
     # Super Melee's session on the host (stage 6d item 6): melee, with a
     # settings file of its own, changes the top side's control on the setup
     # screen, fights a little and gives the battle up, and leaves. Then the same settings again:
     # opened as it was left, and left unchanged, not written. Then a file that
-    # isn't settings, and one that can't be written.
+    # isn't settings, and one that can't be written. Beside the first, two
+    # players at one keyboard (stage 6d item 9), a script each: the second's two
+    # scouts at the top blow themselves up, to the battle's end.
     out, PORT, check = t.out, t.port, t.check
     leave = "f10,none:3,menuleft,select"
     change = "up,up,up,select,none:2,"
@@ -1984,7 +1988,20 @@ def scenario_melee(t):
 
     first = melee("melee", change + "down,down,down,select,until:pick,fire,until:battle,thrust:12," + leave
                   + ",until:setup,none:3," + leave, settings, PORT)
+    both = {side: dict(MELEE_GUEST_SETUP["melee"]["top"] if side == "top" else MELEE_HOST_SETUP["melee"]["bottom"], control="human")
+            for side in ("top", "bottom")}
+    two = start(out, "melee-two", "--melee", "--melee-setup", melee_settings(out, "melee-two-setup", both),
+                "--settings", os.path.join(out, "melee-two-settings.json"), "--no-upnp", "--port", t.relay_port, "--quit-after", "2400",
+                "--melee-script", "select,until:pick,fire,until:over,none:20,select,until:setup,none:3," + leave,
+                "--melee-script2", f"until:pick,fire,until:battle,{GLORY},until:pick,fire,until:battle,{GLORY}")
     first.wait(timeout=60)
+    two.wait(timeout=120)
+    m2 = report(out, "melee-two")["melee"]
+    r2 = m2["results"][0] if m2["results"] else {}
+    check(two.returncode == 0 and m2["phase"] == "Closed" and m2["script_done"] and m2["script2_done"] and len(m2["results"]) == 1
+          and (r2["outcome"], r2["winner"]) == ("Finished", "bottom") and r2["top"]["lost"] == ["shofixti"] * 2
+          and (r2["top"]["control"], r2["bottom"]["control"]) == ("Human", "Human") and r2["bottom"]["left"] == ["urquan"],
+          f"melee: two players at one keyboard, each with a side and their own keys, to a battle's end ({r2.get('frames')} frames)")
     m = report(out, "melee")["melee"]
     with open(settings) as f:
         saved = json.load(f)
