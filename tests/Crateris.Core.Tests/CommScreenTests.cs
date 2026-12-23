@@ -61,6 +61,31 @@ public class CommScreenTests
         });
     }
 
+    [ContentTheory]
+    [InlineData(14)]    // 60 frames a second
+    [InlineData(28)]    // 30
+    [InlineData(5)]
+    public void TheMouthKeepsItsSpeedAtAnyFrameRate(int frame)
+    {
+        // ProcessCommAnimations steps by the time really passed: the client's frames don't fall on COMM_ANIM_RATE's.
+        // (Stepped by a frame's 21 ticks each, the mouth ran at three quarters of its speed at 60.)
+        var d = Scripts["comandr"].Description;
+        int Changes(int every) => TestContent.With(package =>
+        {
+            var window = new AlienWindow(new AnimationSheets(package), package, d, 7, 0);
+            for (int i = 0; i < d.Ambient.Count; ++i)
+                window.Animation.SetAmbientFlags(i, CommAnimationFlags.Disabled);
+            window.Update(0);
+            window.Animation.StartTalking();
+            int changes = 0;
+            for (long t = every; t < 840 * 300; t += every)
+                changes += window.Update(t) ? 1 : 0;
+            return changes;
+        });
+        double pace = Changes(frame) / (double)Changes(21);
+        Assert.InRange(pace, 0.85, 1.1);
+    }
+
     private static CommScreen Starbase(out CommDescription race)
     {
         var d = race = Scripts["starbas"].Description;
@@ -484,10 +509,12 @@ public class CommScreenTests
             Assert.Single(drawn.Below);
             t += millis * 840 / 1000;
         }
-        Assert.True(screen.SliderOffset > 0);
+        int along = screen.SliderOffset;
+        Assert.True(along > 0 && !screen.Stopped);
         screen.Update(t);
         Assert.False(screen.Talking);
-        Assert.Equal(0, screen.SliderOffset);
+        // The slider left at its end, its button the stop icon (TalkSegue's end, GetTrackPosition).
+        Assert.True(screen.Stopped && screen.SliderOffset > along);
         var replies = screen.Draw(1);
         Assert.Empty(replies.Over);
         var lit = replies.Below.Where(b => b.Kind == CommTextKind.Text && b.Source == 1).ToList();

@@ -42,13 +42,30 @@ public partial class AudioBackend : Node, IAudioOutput
     public const float MixGainAdj = 0.75f;
 
     /// <summary>
-    /// The generator's buffer asked for, in seconds: Godot rounds its ring
-    /// buffer up to a power of two frames (half a second at 44,100 Hz,
-    /// 22,050 frames, becomes 32,768, 32,767 of them usable: about 0.74 s),
-    /// and <c>Voice.Fill</c> keeps it within a 1,024-frame push of full, so
-    /// about 0.72 s of a module is decoded ahead of the player.
+    /// The generators' buffer asked for, in seconds: Godot rounds its ring
+    /// buffer up to a power of two frames (two seconds at 44,100 Hz, 88,200
+    /// frames, becomes 131,072: about 2.97 s). It's filled once a drawn
+    /// frame, where UQM's streams have a thread of their own, so it must
+    /// outlast the longest frame: a hidden window may be given only one a
+    /// second.
     /// </summary>
-    public const float BufferSeconds = 0.5f;
+    public const float BufferSeconds = 2f;
+
+    /// <summary>
+    /// The most frames decoded in one filling (<see cref="FillBudget"/>)
+    /// besides what's been heard since the last: about 0.74 s, so a track's
+    /// start doesn't decode its whole buffer in one frame.
+    /// </summary>
+    private const int FillFrames = 32_768;
+
+    /// <summary>The frames a generator may be filled with now, <paramref name="last"/> filled (a <see cref="System.Diagnostics.Stopwatch"/> timestamp, 0: just started): it catches up over a few frames, however long they are.</summary>
+    internal static long FillBudget(ref long last, int rate)
+    {
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        double seconds = last == 0 ? 0 : System.Diagnostics.Stopwatch.GetElapsedTime(last, now).TotalSeconds;
+        last = now;
+        return FillFrames + (long)(2 * seconds * rate);
+    }
 
     private readonly ContentPackage _content;
     private readonly SoundBanks _banks;
@@ -315,6 +332,7 @@ public partial class AudioBackend : Node, IAudioOutput
         // The frames pushed last, both channels added, for the oscilloscope, and this track's count and buffer.
         private readonly PushedFrames _pushed = new();
         private int _room;
+        private long _filled;   // when last (FillBudget)
         private readonly short[] _pcm = new short[ModDecoder.BufferFrames * 2];
         private readonly Vector2[] _frames = new Vector2[ModDecoder.BufferFrames];
 
@@ -324,6 +342,7 @@ public partial class AudioBackend : Node, IAudioOutput
         {
             _decoder = decoder;
             _ended = false;
+            _filled = 0;
             Player.Stream = new AudioStreamGenerator { MixRate = ModDecoder.Frequency, BufferLength = BufferSeconds };
             Player.StreamPaused = false;
             Player.Play();
@@ -362,7 +381,7 @@ public partial class AudioBackend : Node, IAudioOutput
         {
             if (_decoder is null || _playback is null || _ended)
                 return;
-            while (_playback.GetFramesAvailable() >= ModDecoder.BufferFrames)
+            for (long left = FillBudget(ref _filled, ModDecoder.Frequency); left > 0 && _playback.GetFramesAvailable() >= ModDecoder.BufferFrames;)
             {
                 int n = _decoder.Decode(_pcm);
                 if (n == 0)
@@ -378,6 +397,7 @@ public partial class AudioBackend : Node, IAudioOutput
                 }
                 _playback.PushBuffer(frames);
                 FramesPushed += n;
+                left -= n;
             }
         }
     }

@@ -227,7 +227,7 @@ public partial class Main
     }
 
     // Whether the talk's lines play on the player's screen (MusicScene.Speaking): the communication screen's lines
-    // talking, or at the closing lines the summary open (the last replay's); headless (no screen plays them) on the
+    // talking, or waiting for the minerals' count-down (SelectResponse lowers the song first), or at the closing lines the summary open (the last replay's); headless (no screen plays them) on the
     // frame its lines are first shown, as though said at once.
     private bool Speaking(PlayerSession player)
     {
@@ -245,7 +245,7 @@ public partial class Main
                 _audio?.SpeakAtOnce(AudioNow, said);
             return true;
         }
-        return _commView.Visible && (_commView.Talking
+        return _commView.Visible && (_commView.Talking || _commView.CountingDown
                                      || (_commView.SummaryOpen && (player.AtClosingLines || player.AtStoryClosingLines)));
     }
 

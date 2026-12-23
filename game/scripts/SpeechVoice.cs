@@ -18,7 +18,7 @@ namespace Crateris.Game;
 /// <summary>The last frames pushed to a generator, one number each, by their count from the start: what the oscilloscope reads.</summary>
 internal sealed class PushedFrames
 {
-    private const int Size = 1 << 16;   // more than a generator holds
+    private const int Size = 1 << 18;   // more than a generator holds (AudioBackend.BufferSeconds: 131,072)
     private readonly int[] _frames = new int[Size];
 
     public long Count { get; private set; }
@@ -44,7 +44,7 @@ internal sealed class PushedFrames
 /// them, through an <see cref="AudioStreamGenerator"/> at the audio
 /// server's own rate. Each clip is opened as the filling reaches it and
 /// decoded by Godot a push at a time (<see cref="AudioStreamPlayback.MixAudio"/>),
-/// about three quarters of a second ahead of what's heard, so no clip is
+/// up to about three seconds ahead of what's heard, so no clip is
 /// ever decoded whole on the game's thread. Where it is
 /// (<see cref="At"/>) is what the audio server has really taken, which the
 /// communication screen's pages keep to.
@@ -66,6 +66,7 @@ internal sealed class SpeechVoice
     private int _piece;       // the clip being decoded, or next
     private AudioStreamPlayback? _clip;
     private bool _opened;
+    private long _filled;     // when last (AudioBackend.FillBudget)
 
     // For the report: clips opened, the longest one took to open, the longest filling.
     private int _clipsOpened, _streams;
@@ -89,6 +90,7 @@ internal sealed class SpeechVoice
         _rate = (int)AudioServer.GetMixRate();
         _from = Frames(at);
         _piece = 0;
+        _filled = 0;
         while (_piece < speech.Pieces.Count && speech.Pieces[_piece].End <= at)
             ++_piece;
         _pushed.Clear();
@@ -146,7 +148,8 @@ internal sealed class SpeechVoice
         if (_from + _pushed.Count >= end || _playback.GetFramesAvailable() < Push)
             return;
         long began = Stopwatch.GetTimestamp();
-        while (_from + _pushed.Count < end && _playback.GetFramesAvailable() >= Push)
+        for (long left = AudioBackend.FillBudget(ref _filled, _rate);
+             left > 0 && _from + _pushed.Count < end && _playback.GetFramesAvailable() >= Push; left -= Push)
         {
             Array.Clear(_block);
             Mix(_from + _pushed.Count);

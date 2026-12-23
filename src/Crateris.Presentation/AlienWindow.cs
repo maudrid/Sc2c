@@ -38,6 +38,7 @@ public sealed class AlienWindow
     private readonly ColorFades _fades;
     private readonly Dictionary<int, SpriteImage> _rendered = new();
     private long _next;
+    private long? _last;   // LastTime: when the animations last stepped
     private bool _clear;
 
     /// <param name="seed">The client's own seed for the animations (decision 12).</param>
@@ -96,7 +97,9 @@ public sealed class AlienWindow
     /// <summary>
     /// UpdateAnimations at <paramref name="now"/>: each frame due steps
     /// (COMM_ANIM_RATE apart, as UQM's NextTime keeps them); whether the
-    /// picture changed. <paramref name="paused"/> (seeking through the
+    /// picture changed. A step is as long as it has been since the last
+    /// (ProcessCommAnimations' ElapsedTicks), so the animations keep their
+    /// speed whatever the client's frame rate. <paramref name="paused"/> (seeking through the
     /// lines) steps the colour fades and nothing else.
     /// </summary>
     public bool Update(long now, bool paused = false)
@@ -116,7 +119,9 @@ public sealed class AlienWindow
         bool full = colors || _clear;
         _clear = false;
         // The first frame draws the whole picture (AlienTalkSegue's DrawAlienFrame).
-        var (frames, fades) = Animation.Step(AlienAnimation.FrameTicks, full);
+        int elapsed = _last is { } last ? (int)Math.Clamp(now - last, 0, int.MaxValue) : AlienAnimation.FrameTicks;
+        _last = now;
+        var (frames, fades) = Animation.Step(elapsed, full);
         foreach (var fade in fades)
             _fades.Start(_colors[fade.Map].ToArray(), fade.Time, now);
         foreach (int frame in frames)

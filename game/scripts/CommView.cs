@@ -43,7 +43,7 @@ public partial class CommView : Node2D
     private AnimationSheets? _sheets;
     private ConversationScripts? _scripts;
     private UqmFont? _player, _tiny;
-    private SpriteImage? _bar, _button, _up, _down;
+    private SpriteImage? _bar, _button, _stop, _up, _down;
     private string _feedback = "", _more = "";
     private readonly Dictionary<string, UqmFont> _fonts = new();
     private readonly Dictionary<SpriteImage, ImageTexture> _textures = new(ReferenceEqualityComparer.Instance);
@@ -130,6 +130,7 @@ public partial class CommView : Node2D
         var activity = SpriteSheet.Load(sheets, "graphics.activity");
         _bar = activity.Render(CommScreen.SliderFrame, maps);
         _button = activity.Render(CommScreen.SliderButtonFrame, maps);
+        _stop = activity.Render(CommScreen.SliderStopFrame, maps);
         _up = activity.Render(6, maps);
         _down = activity.Render(7, maps);
         _feedback = names.GameString(GameStrings.FeedbackBase);
@@ -239,8 +240,11 @@ public partial class CommView : Node2D
     /// <summary>Whether the lines are still playing (the replies wait).</summary>
     public bool Talking => _screen?.Talking == true;
 
-    /// <summary>Whether the lines are playing or the summary is open (a meeting's closing lines wait for neither).</summary>
-    public bool Busy => _screen is { } s && (s.Talking || s.SummaryOpen);
+    /// <summary>Whether the lines wait for the minerals' count-down: the reply said, the song lowered for them already (SelectResponse).</summary>
+    public bool CountingDown => _screen is not null && _holding;
+
+    /// <summary>Whether the lines are playing (or about to, after the count-down) or the summary is open (a meeting's closing lines wait for none of them).</summary>
+    public bool Busy => _screen is { } s && (s.Talking || s.SummaryOpen || _holding);
 
     /// <summary>Whether the conversation summary is open (stage 6c item 6: at the closing lines, the alien speaking for the music).</summary>
     public bool SummaryOpen => _screen?.SummaryOpen == true;
@@ -331,7 +335,7 @@ public partial class CommView : Node2D
         DrawTexts(drawn.Over, drawn.OverTexts, drawn.OverFont);
         // The slider (InitSlider, DrawSlider): its bar, and its button as far along as the lines are.
         Stamp(_bar!, 0, CommText.SliderY);
-        Stamp(_button!, _screen.SliderOffset, CommText.SliderY - (_button!.Height - _bar!.Height) / 2);
+        Stamp(_screen.Stopped ? _stop! : _button!, _screen.SliderOffset, CommText.SliderY - (_button!.Height - _bar!.Height) / 2);
         DrawTexts(drawn.Below, drawn.BelowTexts, drawn.BelowFont);
         // A time skip's fade and a talk's fade-in are the whole screen's (Main's ScreenFade).
     }

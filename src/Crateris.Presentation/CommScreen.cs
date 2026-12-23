@@ -80,7 +80,7 @@ public enum CommKeyResult
 public sealed class CommScreen
 {
     /// <summary>The slider's button (ActivityFrame 2) and bar (5); the replies' arrows are 6 and 7.</summary>
-    public const int SliderButtonFrame = 2, SliderFrame = 5;
+    public const int SliderButtonFrame = 2, SliderFrame = 5, SliderStopFrame = 8;
 
     private readonly CommDescription _race;
     private readonly UqmFont _alienFont, _playerFont, _tiny;
@@ -632,14 +632,19 @@ public sealed class CommScreen
         }
     }
 
-    /// <summary>GetTrackPosition (sliderSpace): how far the button is along the slider.</summary>
+    /// <summary>Whether the lines have played to their end (or been skipped): the slider's button shows the stop icon (TalkSegue).</summary>
+    public bool Stopped => !_talking && TotalTicks > 0;
+
+    /// <summary>GetTrackPosition (sliderSpace): how far the button is along the slider; at its end once the lines are over, until the next ones.</summary>
     public int SliderOffset
     {
         get
         {
             int total = TotalTicks;
-            if (!_talking || total == 0)
+            if (total == 0)
                 return 0;
+            if (!_talking)
+                return _sliderSpace;
             return (int)(_sliderSpace * Math.Clamp(_now - _start, 0, total) / total);
         }
     }
