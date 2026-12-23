@@ -1603,7 +1603,8 @@ public sealed partial class GameWorld
             foreach (var player in _players.Where(q => q.Present))
             {
                 _ended[player.Id] = (p, closing with { Step = VisitStep.Done });
-                _storyClosingUntil[player.Id] = Frame + 1;
+                if (p.ClosingRound is null)   // (else they've just been shown, held)
+                    _storyClosingUntil[player.Id] = Frame + 1;
             }
         p.Then?.Invoke(p);
     }
@@ -1647,7 +1648,8 @@ public sealed partial class GameWorld
                 foreach (var p in _players.Where(p => p.Present && (p != v.Starter || !aboard)))
                 {
                     _ended[p.Id] = (v, closing with { Step = VisitStep.Done });
-                    _storyClosingUntil[p.Id] = Frame + 1;
+                    if (v.ClosingRound is null)   // (else they've just been shown, held)
+                        _storyClosingUntil[p.Id] = Frame + 1;
                 }
         }
         // An opening whose starter went away (the replies passed on), or
@@ -1739,7 +1741,8 @@ public sealed partial class GameWorld
     }
 
     // The world frame through which a story's closing lines kept for a
-    // player (_ended) are shown before their meeting's talk (TalkFor).
+    // player (_ended) are shown before their meeting's talk (TalkFor): those
+    // not held for their replier, which everyone has seen by then.
     private readonly Dictionary<string, long> _storyClosingUntil = new();
 
     private void EnterSystem(PlayerShip ship, Star star)

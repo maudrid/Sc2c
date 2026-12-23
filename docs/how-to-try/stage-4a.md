@@ -87,7 +87,7 @@ As in stage 3a (`docs/how-to-try/stage-3a.md`'s table), and new in 4a:
 
 What should happen with each (each was run this way, headless):
 
-- `--start-visit base-report --script "none:300,select:1,none:400,select:1,none:400"`: the first reply ("We found the base, but it was abandoned years ago."), the Ilwrath hails, its first reply ("Where the hell did you come from?"); the battle starts at about frame 700, the Ilwrath's last lines a notice. Left unflown, the flagship is destroyed: "Battle 1 against the ilwrath lost: ... destroyed", then "Game over: the flagship was lost."
+- `--start-visit base-report --script "none:300,select:1,none:400,select:1,none:400"`: the first reply ("We found the base, but it was abandoned years ago."), the Ilwrath hails, its first reply ("Where the hell did you come from?"); each talk's last lines are heard out on its own screen, the battle after the Ilwrath's. Left unflown, the flagship is destroyed: "Battle 1 against the ilwrath lost: ... destroyed", then "Game over: the flagship was lost."
 - `--start-battle ilwrath --script "none:40,takeoff:60,none:200" --seconds-per-day 5 --quit-after 300`: the flagship warps in, retreats, and is out of the battle by frame 190: "You got away."; its fuel is 5 units, from 10.
 - `--start-battle ilwrath --script "none:40,pause:1,none:100" --seconds-per-day 5 --quit-after 140`: "The host paused the game"; the report's `host_paused` is true.
 - `tools/test_network.py`: a host with `--start-battle ilwrath --guests-in-battle` and a guest through the lossy relay: the guest is told it joined and is sent its battle every frame.

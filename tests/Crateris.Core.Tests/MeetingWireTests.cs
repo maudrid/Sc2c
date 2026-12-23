@@ -1715,7 +1715,7 @@ public class MeetingWireTests
 
         // The commander's talk, then the Ilwrath's, end in its fight (no story pause): both made then.
         Say(host, "comandr", "base_was_abandoned");
-        Say(host, "ilwrath", "surrender");
+        Say(host, "ilwrath", "surrender", all);
         Assert.False(world.StoryPaused);
         var wb = world.Visit!.Fight!;
         Frame(host, all);
@@ -1724,26 +1724,23 @@ public class MeetingWireTests
         Frame(host, all);
         Assert.Equal(VisitStep.Meeting, g1.Talks[^1]!.Step);
         Assert.Equal(new[] { "Bye" }, g1.Talks[^1]!.Lines);
-        // g1 was shown the Ilwrath's closing lines first, as everyone (its reply ended its talk as they came).
-        Assert.Contains(g1.Talks, t => t is { Step: VisitStep.Done, Script: "ilwrath" });
-        Assert.Equal((VisitStep.Done, "ilwrath"), (g1.Talks[^2]!.Step, g1.Talks[^2]!.Script));
-        // g2, still in its meeting's talk, is shown the Ilwrath's closing lines as everyone is, then its talk again.
-        var ilwrathLines = g2.Talks[^2]!;
-        Assert.Equal((VisitStep.Done, "ilwrath"), (ilwrathLines.Step, ilwrathLines.Script));
+        // Everyone was shown the Ilwrath's closing lines as they were held for the host; once it had heard them, g1 is
+        // shown its own meeting's and g2 its talk again at once, the Ilwrath's not told a second time between.
+        foreach (var g in new[] { g1, g2 })
+            Assert.Equal((VisitStep.StoryClosing, "ilwrath"), (g.Talks[^2]!.Step, g.Talks[^2]!.Script));
         Assert.Equal(VisitStep.Meeting, g2.Talks[^1]!.Step);
         Assert.Equal(VisitStep.Meeting, g2.Session.Talk!.Step);
-        // g1 goes through its own closing lines and its meeting is over: the Ilwrath's lines kept for it aren't
-        // sent again (item 11, review round 1: they were, as a second notice), nor said again.
-        int ilwrathShown = g1.Talks.Count(t => t is { Step: VisitStep.Done, Script: "ilwrath" });
+        // g1 goes through its own closing lines and its meeting is over: the Ilwrath's lines aren't sent again
+        // (item 11, review round 1: they were, as a second notice), nor said again.
+        string ilwrathLine = OneLine(g1.Talks[^2]!.Lines[0]);
         int said = g1.Said.Count;
         Assert.True(host.ClosingDone("g1", m1.Id));   // as its client says it (quicker than its wait: the fight goes on)
         Frame(host, all);
         Frame(host, all);
         Assert.Null(world.MeetingOf("g1"));
-        Assert.Equal(ilwrathShown, g1.Talks.Count(t => t is { Step: VisitStep.Done, Script: "ilwrath" }));
+        Assert.All(all, g => Assert.DoesNotContain(g.Talks, t => t is { Step: VisitStep.Done, Script: "ilwrath" }));
         Assert.Null(g1.Talks[^1]);
         Assert.Null(host.TalkFor("g1"));
-        string ilwrathLine = OneLine(g1.Talks.First(t => t is { Step: VisitStep.Done, Script: "ilwrath" })!.Lines[0]);
         Assert.DoesNotContain(g1.Said.Skip(said), l => l.Contains(ilwrathLine, StringComparison.Ordinal));
         // g2 answers set after set in its talk during the fight, while the story's waits.
         var m2 = world.MeetingOf("g2")!;
@@ -1762,7 +1759,7 @@ public class MeetingWireTests
         Say(host, "comandr", "name_2");
         for (int i = 0; i < StarbaseVisit.TimePassingFrames + 2; ++i)
             Frame(host, all);
-        Say(host, "starbas", "goodbye_commander");
+        Say(host, "starbas", "goodbye_commander", all);
         Assert.Null(world.Visit);
         // No set of the story's shares its number with one of g2's meeting's (each set numbered by the game's one counter).
         var storySets = visit.Rounds().ToList();
@@ -1773,19 +1770,17 @@ public class MeetingWireTests
         Assert.Equal((VisitStep.Done, "starbas"), (storyEnd.Step, storyEnd.Script));
         Frame(host, all);
         Assert.Equal("starbas", g1.Talks[^1]!.Script);
-        // g2, in its meeting's talk all along, gets them too (a frame), then its talk.
-        Frame(host, all);
-        Assert.Equal((VisitStep.Done, "starbas"), (g2.Talks[^2]!.Step, g2.Talks[^2]!.Script));
+        // g2, in its meeting's talk all along, saw them held; its talk comes straight after.
+        Assert.Equal((VisitStep.StoryClosing, "starbas"), (g2.Talks[^2]!.Step, g2.Talks[^2]!.Script));
         Assert.Equal(VisitStep.Meeting, g2.Talks[^1]!.Step);
         Assert.Equal(VisitStep.Meeting, g2.Session.Talk!.Step);
     }
 
     [ContentFact]
-    public void AnAttackHeldThroughAStoryTalkAndMadeInItsClosingWindowLeavesTheStorysLinesShown()
+    public void AnAttackHeldThroughAStoryTalkIsMadeAfterItsLastWordsWhichArentToldAgain()
     {
-        // Item 11, review round 5: a meeting's talk over in the story's closing window (here an attack held
-        // through the story, made as it ends) keeps the story's closing lines for its player (AfterTalk drops
-        // them only once the window has passed).
+        // Item 11, review round 5, as since the last words are held on the talk's screen (2026-12-23): an attack held
+        // through the story is made once they've been heard, and they aren't sent again over the battle.
         var game = NewGame(guests: 1);
         var host = game.Host;
         var world = game.World;
@@ -1805,15 +1800,92 @@ public class MeetingWireTests
         Frame(host, g1);
         Assert.Contains("g1: attack (made as the pause lifts)", game.Log);
         Assert.Equal(MeetingStep.Encounter, m.Step);
-        // The commander's talk, then the Ilwrath's, end in its fight: the story's closing lines kept for g1, and its
-        // attack made in the next frame, inside their window.
         Say(host, "comandr", "base_was_abandoned");
-        Say(host, "ilwrath", "surrender");
+        Say(host, "ilwrath", "surrender", g1);
         Assert.False(world.StoryPaused);
-        int shown = g1.Talks.Count(t => t is { Step: VisitStep.Done, Script: "ilwrath" });
+        Assert.Equal((VisitStep.StoryClosing, "ilwrath"), (g1.Talks[^1]!.Step, g1.Talks[^1]!.Script));
+        Assert.Equal(MeetingStep.Encounter, m.Step);
         Frame(host, g1);
         Assert.Equal(MeetingStep.Battle, m.Step);
-        Assert.Equal(shown + 1, g1.Talks.Count(t => t is { Step: VisitStep.Done, Script: "ilwrath" }));
+        Frame(host, g1);
+        Assert.DoesNotContain(g1.Talks, t => t is { Step: VisitStep.Done, Script: "ilwrath" });
+        Assert.Null(g1.Session.Talk);
+    }
+
+    [ContentFact]
+    public void AWatchersSongFadesAtAStorysHeldLastWordsAsItsRepliersDoes()
+    {
+        // comm.c's end of a talk fades its music for everyone it's shown to, not only who answers.
+        var game = NewGame(guests: 2);
+        var host = game.Host;
+        var world = game.World;
+        world.TalkLibrary = UrquanMeetingTests.Library.Value;
+        var g1 = NewClient(1);
+        var g2 = NewClient(2);
+        foreach (var f in new[] { "RADIOACTIVES_PROVIDED", "MOONBASE_DESTROYED", "MOONBASE_ON_SHIP" })
+            world.Story!.Set(f, 1);
+        world.Story!.Set("STARBASE_AVAILABLE", 0);
+        world.CommanderMet = true;
+        world.VisitStarbase(world.Find("g1")!);
+        Frame(host, g1, g2);
+        var both = new[] { g1, g2 };
+        Assert.Equal(new[] { true, false }, both.Select(g => g.Session.Replying));
+        Assert.All(both, g => Assert.Equal((Audio.MusicPlace.Comm, false), (g.Session.MusicScene().Place, g.Session.MusicScene().Closing)));
+        Say(host, "comandr", "base_was_abandoned", g1, g2);
+        Assert.All(both, g => Assert.Equal((VisitStep.StoryClosing, true), (g.Session.Talk!.Step, g.Session.MusicScene().Closing)));
+        Frame(host, g1, g2);   // the Ilwrath's
+        Assert.All(both, g => Assert.False(g.Session.MusicScene().Closing));
+    }
+
+    [ContentFact]
+    public void ATalkStraightAfterABattleWaitsForItsTally()
+    {
+        // The Zoq-Fot-Pik's rescue: the Kohr-Ah's ship beaten (UninitEncounter's tally), then their talk (genzoq.c).
+        var game = NewGame(guests: 1, testTalks: false);
+        var host = game.Host;
+        var world = game.World;
+        world.EncounterRaces = new HashSet<string>();
+        world.TalkLibrary = UrquanMeetingTests.Library.Value;
+        world.Story!.Set("ZOQFOT_DISTRESS", 1);
+        var g1 = NewClient(1);
+        var me = g1.Session;
+        Frame(host, g1);
+        world.PutInOrbit("g1", world.Systems!.Map.Stars.Single(s => s.Special == "ZOQFOT_DEFINED").Number, 0);
+        var m = world.MeetingOf("g1")!;
+        FramesUntil(host, () => me.Meeting is { OffersChoice: true }, 60, g1);
+        Assert.True(world.EncounterChoice("g1", EncounterAction.Attack));
+        FramesUntil(host, () => me.Screen == PlayerScreen.Battle, 600, g1);
+        WorldTalkTests.WinTheBattle(world, m);
+        FramesUntil(host, () => me.Tally is not null, 60, g1);
+        for (int i = 0; i < 60; ++i)
+        {
+            Frame(host, g1);
+            Assert.NotNull(me.Tally);
+        }
+        Assert.Equal((Activity.Talk, PlayerScreen.BattleWon), (me.Me!.Activity, me.Screen));
+        var next = me.Meeting!;
+        Assert.NotEqual(m.Id, next.Id);
+        // The keys are the tally's, not the talk's behind it.
+        me.PressMenu(MenuKey.Down);
+        me.PressMenu(MenuKey.Select);
+        Assert.Null(me.TakeEncounterChoice());
+        Assert.Null(me.TakeReply());
+        // The host's story goes before it; the tally shows again after.
+        world.CommanderMet = true;
+        foreach (var f in new[] { "RADIOACTIVES_PROVIDED", "MOONBASE_DESTROYED", "MOONBASE_ON_SHIP" })
+            world.Story!.Set(f, 1);
+        world.Story!.Set("STARBASE_AVAILABLE", 0);
+        world.VisitStarbase(world.Host);
+        FramesUntil(host, () => me.StoryPaused, 5, g1);
+        Frame(host, g1);
+        Assert.Equal(PlayerScreen.Comm, me.Screen);
+        Say(host, "comandr", "base_was_abandoned");
+        Say(host, "ilwrath", "surrender");
+        FramesUntil(host, () => !me.StoryPaused, 5, g1);
+        Assert.Equal(PlayerScreen.BattleWon, me.Screen);
+        me.CloseTally();
+        Assert.Equal(next.Id, me.Meeting!.Id);
+        Assert.Contains(me.Screen, new[] { PlayerScreen.Encounter, PlayerScreen.Comm });
     }
 
     [ContentFact]
@@ -1923,13 +1995,15 @@ public class MeetingWireTests
     private static readonly ConversationScripts Scripts = ConversationScripts.Load(DataDir);
 
     // The story talk's replier (the host) says the reply with this phrase id.
-    private static void Say(HostSession host, string script, string phrase)
+    private static void Say(HostSession host, string script, string phrase, params Client[] shown)
     {
         var talk = host.World.Visit!.Talk!;
         int n = Scripts[script].PhraseNumber(phrase);
         int i = talk.Replies.Select(r => r.Phrase).ToList().IndexOf(n);
         Assert.True(i >= 0, $"{phrase} isn't offered");
         Assert.True(host.ChooseReply(host.World.Visit.Replier.Id, host.World.Visit.Round, i));
+        if (shown.Length > 0)
+            Frame(host, shown);   // the last words of a talk it ended, held for its replier, on their screens
         host.World.Hear();
     }
 

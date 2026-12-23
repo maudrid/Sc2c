@@ -601,7 +601,9 @@ public sealed partial class PlayerSession
             // snapshot of the talk sent before the notice and reordered past it isn't taken for a new one (audit
             // finding F51). So a talk-born tally whose player is shown in a new talk before any snapshot out of the
             // first (every one between lost) waits through that talk too; shown late, not lost.
-            if (Me?.Activity != (tally.Battle == 0 ? Activity.Talk : Activity.Battle))
+            // A talk straight after the battle (the Zoq-Fot-Pik rescued, the zombies beaten: InitCommunication once
+            // UninitEncounter is over) waits for its tally instead (TallyFirst).
+            if (Me?.Activity != (tally.Battle == 0 ? Activity.Talk : Activity.Battle) && !(tally.Battle != 0 && Me?.Activity == Activity.Talk))
                 _tallyOut = true;
             if (_tallyOut && Me?.Activity is Activity.Talk or Activity.Starbase or Activity.Battle)
                 Tally = null;
@@ -894,8 +896,9 @@ public sealed partial class PlayerSession
     {
         if (view is null ? _lastView is null : view.Same(_lastView))
             return;
-        // A talk with the commander from the starbase's menu over: its
-        // closing lines show as a notice over the menu.
+        // A talk with the commander from the starbase's menu over with its
+        // last lines never held on its own screen (it was cut short): they
+        // show as a notice over the menu.
         if (view is { Step: VisitStep.Menu, Lines.Count: > 0 } && _lastView is { Step: not (VisitStep.Menu or VisitStep.Done or VisitStep.StoryClosing) })
             Notify(string.Join("\n", view.Lines.Select(OneLine)));
         bool heard = _lastView is { Step: VisitStep.StoryClosing } held && view is not null && held.Lines.SequenceEqual(view.Lines);
@@ -1141,7 +1144,7 @@ public sealed partial class PlayerSession
     public void FollowClosing(bool busy, double seconds)
     {
         bool meeting = AtClosingLines;
-        if (!meeting && !AtStoryClosingLines)
+        if (!meeting && !AtStoryClosingLines || TallyFirst)
         {
             _closingKey = null;   // not shown now: from the start when they are again
             return;
@@ -1603,12 +1606,21 @@ public sealed partial class PlayerSession
     /// (<see cref="CloseTally"/>); a talk, starbase or battle coming first
     /// ends it, once the player has been seen out of what the tally came
     /// from (its battle, or a talk's instant victory's talk: audit finding
-    /// F51).
+    /// F51). A talk straight after the battle shows it first instead
+    /// (<see cref="TallyFirst"/>).
     /// </summary>
     public BattleNotice? Tally { get; private set; }
 
     /// <summary>The battle-won screen has run to its end (or can't be drawn): the ship flies again.</summary>
     public void CloseTally() => Tally = null;
+
+    /// <summary>
+    /// Whether a meeting's talk that came straight after this player's
+    /// battle waits behind the battle's tally, as InitCommunication follows
+    /// UninitEncounter (the Zoq-Fot-Pik rescued, the zombies beaten). A
+    /// story talk goes before the tally, everyone waiting for it.
+    /// </summary>
+    private bool TallyFirst => Tally is { Battle: not 0 } && !_tallyOut && Me?.Activity == Activity.Talk && !StoryPaused;
 
     private bool _tallyOut;
 
@@ -1790,6 +1802,8 @@ public sealed partial class PlayerSession
             _starbaseKeys.Enqueue(key);
             return;
         }
+        if (TallyFirst)
+            return;   // the battle-won screen reads its own keys, the talk behind it none
         if (Me?.Activity == Activity.Talk || StoryPaused || TalkShown)
         {
             if (!StoryPaused && Meeting is { OffersChoice: true })
@@ -2147,6 +2161,8 @@ public sealed partial class PlayerSession
                 return PlayerScreen.GameOver;
             if (IntroPlaying)
                 return PlayerScreen.Intro;
+            if (TallyFirst)
+                return PlayerScreen.BattleWon;
             if (TalkShown)
                 return PlayerScreen.Comm;
             // The captain's log once the fade is done (or the ship already gone from the snapshot), and after its
@@ -2263,6 +2279,8 @@ public sealed partial class PlayerSession
             foreach (var entry in Story.CaptainsLog.Entries.Take(entries))
                 lines.Add("  " + entry.Text);
         }
+        else if (Screen == PlayerScreen.BattleWon && Tally is { } tally)
+            lines.Add($"Battle won: {tally.Destroyed} ship{(tally.Destroyed == 1 ? "" : "s")} destroyed, {tally.Salvage} RU scavenged; a key hurries it, Esc ends it");
         else if (TalklessSkip && StoryPaused)
             lines.Add("Time passes...");   // no talk: nothing to answer or page
         else if (Talk is { } talk && (Me?.Activity == Activity.Talk || StoryPaused || TalkShown))
@@ -2301,8 +2319,6 @@ public sealed partial class PlayerSession
             lines.Add($"Choose a ship: {under}" + (pick.OnFlagship ? " (the last choice)" : ""));
             lines.Add("Arrows: another ship; Enter: send it in");
         }
-        else if (Screen == PlayerScreen.BattleWon && Tally is { } tally)
-            lines.Add($"Battle won: {tally.Destroyed} ship{(tally.Destroyed == 1 ? "" : "s")} destroyed, {tally.Salvage} RU scavenged; a key hurries it, Esc ends it");
         else if (Battle is { } battle)
         {
             // The status panel in words, in the status lines (the battle screen draws it).

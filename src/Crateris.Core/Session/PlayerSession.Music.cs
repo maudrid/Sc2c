@@ -60,7 +60,7 @@ public sealed partial class PlayerSession
                 return new MusicScene(MusicPlace.Slides);
             case PlayerScreen.Comm when ShownTalk is { } talk:
                 return new MusicScene(MusicPlace.Comm, $"{talk.Script}\u0001{Meeting?.Id}", Song: talk.Song,
-                    Speaking: speaking, Closing: AtClosingLines || AtStoryClosingLines, LinesOver: LinesOverIn(talk));
+                    Speaking: speaking, Closing: AtClosingLines || talk.Step == VisitStep.StoryClosing, LinesOver: LinesOverIn(talk));
             case PlayerScreen.Encounter when Meeting is { } meeting:
                 return new MusicScene(MusicPlace.Encounter, meeting.Id.ToString(CultureInfo.InvariantCulture),
                     Alert: meeting.Step == MeetingStep.Encounter);

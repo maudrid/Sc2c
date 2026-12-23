@@ -43,7 +43,8 @@ public sealed partial class GameWorld
             foreach (var p in _players.Where(p => p.Present))
             {
                 _ended[p.Id] = (v, closing with { Step = VisitStep.Done });
-                _storyClosingUntil[p.Id] = Frame + 1;
+                if (v.ClosingRound is null)   // (else they've just been shown, held)
+                    _storyClosingUntil[p.Id] = Frame + 1;
             }
         var starter = v.Starter;
         if (starter.Ship.Visit == v)

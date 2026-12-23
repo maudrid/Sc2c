@@ -1220,9 +1220,10 @@ public sealed class HostSession : IHosted
     /// </summary>
     public bool StoryClosingDone(string id, int round)
     {
+        bool story = World.StoryPaused;   // (else the replier's own talk, from the starbase's menu)
         bool done = World.StoryClosingDone(id, round);
         if (done)
-            Logged?.Invoke($"{id}: the story's closing lines heard" + (World.HostPaused ? " (it ends as the pause lifts)" : ""));
+            Logged?.Invoke($"{id}: the {(story ? "story" : "talk")}'s closing lines heard" + (World.HostPaused ? " (it ends as the pause lifts)" : ""));
         return done;
     }
 
