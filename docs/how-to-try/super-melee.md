@@ -97,7 +97,7 @@ Each battle is UQM's, frame for frame: the tests fight UQM's recorded battles ag
 - **The music doesn't stop for a death.** It's lowered under the winner's tune, and the next pick doesn't wait for the tune to end. The last one plays on over the game over and the setup screen.
 - **No joystick.** UQM's second player starts on one; here they have keys. Setup has two sets of keys instead of UQM's six.
 - **A player alone at the top** uses the same keys as at the bottom.
-- **No ship info.** The ship picker's "Ship Info" button does nothing: it shows the ship's spin, which isn't in UQM's official content either (UQM fades to black and back).
+- **No ship info.** The "Ship Info" on the ship picker's frame does nothing. In UQM its key shows a film of the ship turning, which the official content hasn't got: UQM fades to black and back.
 - **The ships' edges are sharper** as the picture zooms: UQM blends them (left for the visual-fidelity pass).
 - **UQM's rare crash** in a battle, as a dead ship's shot hits something, is gone.
 
