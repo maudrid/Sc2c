@@ -75,7 +75,9 @@ With friends in the melee too, two at one computer count as one of its four play
 
 ## With friends
 
-One player opens Super Melee and gives the others the address and port on the first screen (over the internet the port must be open: the game asks the router, and says if it has to be forwarded by hand). The others choose **New Game**, then **Join**, type them in and connect: they find out it's a melee and see its setup screen. (`godot --path game -- --join ADDRESS` does the same.) Up to four play, the host with them. A friend can come in at any time; in the middle of a battle they watch it.
+Each computer needs the program built from the same version of the code (another is refused: "Version mismatch"), and UQM's content, which the game downloads the first time it starts.
+
+One player opens Super Melee and gives the others the address and port on the first screen. Over the internet the port must be open: the game asks the router, and says if it has to be forwarded by hand. It's **UDP 24642**, unless Setup's Network page or `--port` changes it. If the router can't be opened, Tailscale or ZeroTier works too: join with the host's address there. The others choose **New Game**, then **Join**, type them in and connect: they find out it's a melee and see its setup screen. (`godot --path game -- --join ADDRESS` does the same.) Up to four play, the host with them. A friend can come in at any time; in the middle of a battle they watch it.
 
 ![The host at the left, a guest at the right: Battle! confirmed by one, the picks, the battle, the game over](../screenshots/stage6d-melee-guests.png)
 
@@ -84,7 +86,7 @@ One player opens Super Melee and gives the others the address and port on the fi
 - **Battle!** starts once everyone on the sides has chosen it. The green line under the teams says who's still waited for. Any change takes the confirmations back, and each battle is confirmed anew.
 - **The battle.** You see each other's cursors in the picks, and everyone sees the same battle. The line under the picture (over its top, in a window without room below) says who has each side and whose turn it is. At the end each player on a side presses a key; ten seconds after the first it goes on without the rest.
 - **The pause** is the host's alone.
-- **Leaving: F10.** If you're on a side in a battle, its Yes ends the battle for everyone, back to the setup screen. If you're watching, or at the game over or on the setup screen, it takes you alone to your main menu. If a friend drops out in a battle, the next player on their side flies on, or the computer (Good). The host leaving ends it for all.
+- **Leaving: F10.** In a battle, its Yes from the host or anyone on a side ends the battle for everyone, back to the setup screen. A friend who's watching, or anyone but the host at the game over or on the setup screen, goes alone to their main menu. If a friend drops out in a battle, the next player on their side flies on, or the computer (Good). The host leaving ends it for all.
 
 **On one computer, two windows:** start `godot --path game -- --melee --name Hal`, then `godot --path game -- --join 127.0.0.1 --name Ann --id ann --settings /tmp/ann.json` (a settings file of its own, so the two don't share one).
 
