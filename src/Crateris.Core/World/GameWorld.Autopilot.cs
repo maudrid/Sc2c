@@ -35,7 +35,8 @@ public sealed partial class GameWorld
     /// A player's star map message (stage 6b item 2, co-op rule 10), checked
     /// as the host takes it: the player in the world with their ship in
     /// flight (hyperspace, QuasiSpace or a system) or in orbit, nothing in the
-    /// way (<see cref="StarMapRefusalFor"/>). Set and Clear change the
+    /// way (<see cref="StarMapRefusalFor"/>; for a Set, nor a choice at a
+    /// wreck just offered). Set and Clear change the
     /// autopilot (<see cref="SetAutopilot"/>, the ship's own place a clear;
     /// <see cref="ClearAutopilot"/>); Closed, in orbit with an autopilot set,
     /// leaves orbit, as UQM's map falls through to Navigate then
@@ -73,8 +74,9 @@ public sealed partial class GameWorld
             return StarMapRefusal.None;   // closed in flight, or with none set: nothing more (the own place's clear was the set's)
         if (StarMapRefusalFor(player) is var refusal && refusal != StarMapRefusal.None)
             return refusal;
-        // On its way as the ship stopped at a wreck: it would fly the ship on from under the choice there.
-        if (message.Kind == StarMapMessageKind.Set && StopOf(player) is { FlyingOn: false })
+        // On its way as the ship stopped at a wreck: it would fly the ship on from under the choice there. Not once the
+        // choice is made (HeldUntil), though it was refused, or a battle joined has no room yet: the menu has closed.
+        if (message.Kind == StarMapMessageKind.Set && StopOf(player) is { FlyingOn: false } stop && Frame < stop.HeldUntil)
             return StarMapRefusal.InTheWay;
         var ship = player.Ship;
         switch (message.Kind)

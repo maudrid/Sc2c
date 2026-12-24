@@ -521,6 +521,47 @@ public class PlaceTests
         Assert.NotEqual(at, (host.Flight.LogX, host.Flight.LogY));
     }
 
+    /// <summary>A choice made, but refused, or a battle that can't be joined yet: the menu is closed, so a course set then is taken.</summary>
+    [ContentFact]
+    public void ACourseSetAfterAChoiceThatCameToNothingIsTaken()
+    {
+        foreach (bool refused in new[] { true, false })
+        {
+            var (world, star) = OnAStar();
+            var host = world.Host.Ship;
+            WorldBattle? battle = null;
+            if (!refused)
+            {
+                var g1 = world.Find("g1")!.Ship.Flight;
+                Assert.Equal(JoinResult.Joined, world.Join("g2", "Guest 2"));
+                world.UndockShown("g2");
+                world.PutInHyperspace("g2");
+                var g2 = world.Find("g2")!.Ship;
+                g2.AppearFrames = 0;
+                (g2.Flight.LogX, g2.Flight.LogY, g2.Flight.StarJustLeft) = (g1.LogX, g1.LogY, Sol);
+                battle = world.StartBattle("g2", Ilwrath);
+            }
+            FlyOnto(world);
+            if (battle is null)
+            {
+                world.SetHostPause(true);
+                Assert.Equal(RescueRefusal.HostPaused, world.ChoosePlace("host", PlaceThing.OfStar(Sol)));
+                world.SetHostPause(false);
+            }
+            else
+            {
+                battle.Battle.BattleCounter[0] = byte.MaxValue;   // no room for another ship
+                Assert.Equal(RescueRefusal.None, world.ChoosePlace("host", PlaceThing.OfBattle(battle.Id)));
+            }
+            var at = (host.Flight.LogX, host.Flight.LogY);
+            Run(world, 5);
+            Assert.Equal((at, null), ((host.Flight.LogX, host.Flight.LogY), battle?.FighterOf("host")));
+            Assert.Equal(StarMapRefusal.None, world.OnStarMap("host", StarMapMessage.Set(star.X - 500, star.Y)));
+            Run(world, 60);
+            Assert.NotEqual(at, (host.Flight.LogX, host.Flight.LogY));
+        }
+    }
+
     /// <summary>On the autopilot too: it's off, or it would fly the ship on from under the menu.</summary>
     [ContentFact]
     public void AShipOnItsAutopilotStopsThereAndItsPlayerChooses()
