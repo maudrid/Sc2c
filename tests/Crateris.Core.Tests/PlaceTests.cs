@@ -480,6 +480,47 @@ public class PlaceTests
         }
     }
 
+    /// <summary>A choice refused, its menu closed: the ship's keys are its player's again, not held till the time to answer is past.</summary>
+    [ContentFact]
+    public void ARefusedChoiceGivesTheKeysBackAtOnce()
+    {
+        var world = WreckedOn(Starbase);
+        var host = world.Host.Ship;
+        PutOff(world, host.Ip!.MoonScreen[Starbase], 0);
+        FlyInto(world, host.Ip!.MoonScreen[Starbase]);
+        var at = host.Ip!.Location;
+        Run(world, 3);
+        world.SetHostPause(true);
+        Assert.Equal(RescueRefusal.HostPaused, world.ChoosePlace("host", World(Earth, Starbase)));
+        world.SetHostPause(false);
+        Run(world, 3);
+        Run(world, 6, id => OnlyHost(id, ShipInput.Thrust));
+        Assert.NotEqual(at, host.Ip.Location);
+        Assert.Equal(Activity.InnerSystem, host.Activity);
+    }
+
+    /// <summary>A guest's star map message on its way as their ship stopped: a course set then doesn't fly it on from under the menu, nor one held through a pause.</summary>
+    [ContentFact]
+    public void ACourseSetAsTheShipStopsIsRefusedUntilItFliesOn()
+    {
+        var (world, star) = OnAStar();
+        var host = world.Host.Ship;
+        FlyOnto(world);
+        var at = (host.Flight.LogX, host.Flight.LogY);
+        var course = StarMapMessage.Set((short)(star.X - 500), star.Y);
+        Assert.Equal(StarMapRefusal.InTheWay, world.OnStarMap("host", course));
+        world.SetHostPause(true);
+        Assert.Equal(StarMapRefusal.Held, world.OnStarMap("host", course));
+        world.SetHostPause(false);
+        Run(world, 60);
+        Assert.Equal((at, null), ((host.Flight.LogX, host.Flight.LogY), host.Flight.Autopilot));
+        Assert.Equal(StarMapRefusal.None, world.OnStarMap("host", StarMapMessage.Opened));   // the rest are taken
+        Assert.Equal(RescueRefusal.None, world.ChoosePlace("host", null));
+        Assert.Equal(StarMapRefusal.None, world.OnStarMap("host", course));
+        Run(world, 60);
+        Assert.NotEqual(at, (host.Flight.LogX, host.Flight.LogY));
+    }
+
     /// <summary>On the autopilot too: it's off, or it would fly the ship on from under the menu.</summary>
     [ContentFact]
     public void AShipOnItsAutopilotStopsThereAndItsPlayerChooses()
@@ -571,6 +612,17 @@ public class PlaceTests
         // Refused after all: it's there again.
         me.RescueRefused(RescueRefusal.NoRoom);
         Assert.Equal("Rescue w2", me.PlaceWords(menu.Rows(me.Snapshot)[1]));
+        // Of two given crew one refused, not said which: both back, till a snapshot shows the one revived.
+        var both = Session("w1", "w2");
+        both.ShowBattleNotice(Offer(Wreck("w1"), Wreck("w2"), World(Earth, Starbase)));
+        for (int i = 0; i < 2; ++i)
+        {
+            both.PressMenu(MenuKey.Select);
+            both.PressMenu(MenuKey.Select);
+        }
+        both.RescueRefused(RescueRefusal.NoRoom);
+        both.Observe(Snapshot(2, Ship("me"), Ship("w1", wreck: true), Ship("w2")));
+        Assert.Equal(new[] { "Rescue w1", "Go to the starbase", "Fly on" }, both.Place!.Rows(both.Snapshot).Select(both.PlaceWords));
         // The other revived by a friend: gone, the row lit kept on what it was on.
         var lit = menu.Rows(me.Snapshot)[menu.Selected];
         me.Observe(Snapshot(2, Ship("me"), Ship("w1"), Ship("w2", wreck: true)));

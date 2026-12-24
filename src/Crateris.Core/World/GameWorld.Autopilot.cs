@@ -73,6 +73,9 @@ public sealed partial class GameWorld
             return StarMapRefusal.None;   // closed in flight, or with none set: nothing more (the own place's clear was the set's)
         if (StarMapRefusalFor(player) is var refusal && refusal != StarMapRefusal.None)
             return refusal;
+        // On its way as the ship stopped at a wreck: it would fly the ship on from under the choice there.
+        if (message.Kind == StarMapMessageKind.Set && StopOf(player) is { FlyingOn: false })
+            return StarMapRefusal.InTheWay;
         var ship = player.Ship;
         switch (message.Kind)
         {
@@ -223,6 +226,6 @@ public enum StarMapRefusal
     NotInFlight,
     /// <summary>The ship's lander is down (or on its way): planets.c's map is in the orbit menu, which a landing leaves.</summary>
     LanderDown,
-    /// <summary>Something else in the way: a meeting, a star entry or crossing, the spin back into hyperspace, the bomb ship held.</summary>
+    /// <summary>Something else in the way: a meeting, a star entry or crossing, the spin back into hyperspace, the bomb ship held; for a point set, the choice at a wreck.</summary>
     InTheWay,
 }

@@ -22,7 +22,7 @@ namespace Crateris.Core.Session;
 public sealed class PlaceMenu
 {
     // The wrecks this player has just given crew to: gone from the menu before a snapshot shows them flying.
-    private readonly List<string> _given = new();
+    private readonly HashSet<string> _given = new();
 
     private readonly long? _offeredAt;
 
@@ -69,12 +69,8 @@ public sealed class PlaceMenu
     /// <summary>A wreck was given crew.</summary>
     public void Gave(string wreck) => _given.Add(wreck);
 
-    /// <summary>The host refused the last given crew: it's a wreck still, unless a snapshot says otherwise.</summary>
-    public void Refused()
-    {
-        if (_given.Count > 0)
-            _given.RemoveAt(_given.Count - 1);
-    }
+    /// <summary>The host refused one of those given crew (it doesn't say which): they're all back, till the snapshots say which was revived.</summary>
+    public void Refused() => _given.Clear();
 
     /// <summary>A key: whether it chose, and what (null to fly on).</summary>
     public bool Press(MenuKey key, WorldSnapshot? snapshot, out PlaceThing? chosen)

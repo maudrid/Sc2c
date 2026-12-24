@@ -128,7 +128,10 @@ public sealed class HyperFlight
     /// <see cref="StarContact.Check"/> lets only its star be entered.
     /// Cleared by the keys, by arriving, by the point falling more than a
     /// quadrant off the heading once it's locked, and by the world where UQM
-    /// clears it (a fresh entry into a system, a QuasiSpace crossing).
+    /// clears it (a fresh entry into a system, a QuasiSpace crossing) and in
+    /// the port's own cases (<see cref="Crateris.Core.World.GameWorld"/>'s
+    /// Autopilot part: the ship destroyed, the bomb ship moved, a stop at a
+    /// wreck).
     /// </summary>
     public (short X, short Y)? Autopilot { get; set; }
 
