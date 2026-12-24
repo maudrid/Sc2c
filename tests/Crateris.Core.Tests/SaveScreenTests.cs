@@ -85,6 +85,8 @@ public class SaveScreenTests
         Assert.Equal(SavePick.AutosaveEntry(2), reread.Cursor);
         reread.Reload(Slots(), new[] { Of("d"), Of("c"), Of("a") });   // gone: where it was
         Assert.Equal(SavePick.AutosaveEntry(2), reread.Cursor);
+        reread.Reload(Slots(), new[] { Of("d"), Of("c") });   // the list shorter: on the last
+        Assert.Equal(SavePick.AutosaveEntry(1), reread.Cursor);
         // A slot has no game to find it by.
         first.Loaded(false);
         for (int i = 0; i < 5; ++i)
