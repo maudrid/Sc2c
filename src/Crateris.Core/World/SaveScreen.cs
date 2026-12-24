@@ -69,9 +69,9 @@ public enum SaveScreenResult
 /// <summary>
 /// The save/load screen (stage 6a item 2): UQM's PickGame (gameopt.c),
 /// what it does with each key, without its drawing. It opens on the last
-/// slot used; Up, Down, Left, Right, PageUp and PageDown move as DoPickGame
-/// moves (<see cref="SaveCursor"/>, the Load screen with the autosaves'
-/// page before slot 0); Select on a slot to save in, or on a save to load,
+/// slot used, or at the top of its list; Up, Down, Left, Right, PageUp and PageDown move as DoPickGame
+/// moves (<see cref="SaveCursor"/>, the Load screen's list with the autosaves
+/// above slot 0); Select on a slot to save in, or on a save to load,
 /// makes it the last slot used and goes on (loading an empty slot is
 /// refused, nothing drawn); Cancel and Escape leave. Saving, the slot's
 /// name is typed in place from its old one (<see cref="TextEntry"/>, at
@@ -90,19 +90,19 @@ public sealed class SaveScreen
     private IReadOnlyList<SaveSummary> _autosaves;
 
     /// <param name="saving">The Save screen; else the Load screen.</param>
-    /// <param name="lastUsed">The last slot used (lastUsedSlot): where the cursor starts (an autosave's entry past the page's end, or on the Save screen: slot 0).</param>
+    /// <param name="lastUsed">The last slot used (lastUsedSlot): where the cursor starts. None picked yet, or an autosave that isn't in the list (the Save screen's has none): the list's top, slot 0 or the newest autosave.</param>
     /// <param name="slots">The 50 slots' summaries (null an empty slot).</param>
-    /// <param name="autosaves">The autosaves, newest first: the Load screen's page of them (none on the Save screen).</param>
+    /// <param name="autosaves">The autosaves, newest first: the top of the Load screen's list (none on the Save screen).</param>
     /// <param name="joystick">The joystick alphabet for naming.</param>
-    public SaveScreen(bool saving, SavePick lastUsed, IReadOnlyList<SaveSummary?> slots, IReadOnlyList<SaveSummary>? autosaves,
+    public SaveScreen(bool saving, SavePick? lastUsed, IReadOnlyList<SaveSummary?> slots, IReadOnlyList<SaveSummary>? autosaves,
         JoystickAlphabet? joystick)
     {
         Saving = saving;
         _slots = Check(slots);
         _autosaves = saving ? Array.Empty<SaveSummary>() : autosaves ?? Array.Empty<SaveSummary>();
         Joystick = joystick;
-        LastUsed = Valid(lastUsed) ? lastUsed : SavePick.Slot(0);
-        Cursor = LastUsed;
+        LastUsed = lastUsed is { } last && Valid(last) ? last : null;
+        Cursor = LastUsed ?? SaveCursor.At(0, _autosaves.Count);
     }
 
     private static IReadOnlyList<SaveSummary?> Check(IReadOnlyList<SaveSummary?> slots) =>
@@ -121,13 +121,13 @@ public sealed class SaveScreen
     /// <summary>Where the cursor is (MenuState.CurState).</summary>
     public SavePick Cursor { get; private set; }
 
-    /// <summary>lastUsedSlot: the slot last picked (to save in or load), where the next screen opens.</summary>
-    public SavePick LastUsed { get; private set; }
+    /// <summary>lastUsedSlot: the slot last picked (to save in or load), where the next screen opens; null for none.</summary>
+    public SavePick? LastUsed { get; private set; }
 
     /// <summary>The slots' summaries as last read (null an empty slot).</summary>
     public IReadOnlyList<SaveSummary?> Slots => _slots;
 
-    /// <summary>The autosaves' page's entries as last read (none on the Save screen).</summary>
+    /// <summary>The autosaves as last read, newest first (none on the Save screen).</summary>
     public IReadOnlyList<SaveSummary> Autosaves => _autosaves;
 
     /// <summary>The summary at <paramref name="pick"/> (null an empty slot).</summary>
@@ -276,7 +276,7 @@ public sealed class SaveScreen
     };
 
     /// <summary>The slot being saved in or loaded, and the name typed for a save.</summary>
-    public (SavePick Pick, string Name) Pending => (LastUsed, Name?.Text ?? "");
+    public (SavePick Pick, string Name) Pending => (LastUsed ?? Cursor, Name?.Text ?? "");
 
     /// <summary>
     /// How the save went: written, the screen closes; failed, "Unable to save
@@ -313,15 +313,15 @@ public sealed class SaveScreen
     }
 
     /// <summary>
-    /// LoadGameDescriptions: the slots (and the autosaves' page) read
-    /// afresh. The cursor stays (on the page, on its last entry at most;
-    /// with the page gone, on slot 49).
+    /// LoadGameDescriptions: the slots (and the autosaves) read afresh. The
+    /// cursor stays (among the autosaves, on the last of them at most; with
+    /// none left, on slot 0).
     /// </summary>
     public void Reload(IReadOnlyList<SaveSummary?> slots, IReadOnlyList<SaveSummary>? autosaves)
     {
         _slots = Check(slots);
         _autosaves = Saving ? Array.Empty<SaveSummary>() : autosaves ?? Array.Empty<SaveSummary>();
         if (Cursor.Autosave && !Valid(Cursor))
-            Cursor = _autosaves.Count > 0 ? SavePick.AutosaveEntry(_autosaves.Count - 1) : SavePick.Slot(SaveSlots.SlotCount - 1);
+            Cursor = _autosaves.Count > 0 ? SavePick.AutosaveEntry(_autosaves.Count - 1) : SavePick.Slot(0);
     }
 }

@@ -63,8 +63,8 @@ public sealed record SaveScreenGame(int Year, int Month, int Day, StatusMessageM
 /// .", and "Unable to save game!" (SaveProblem). It drives
 /// <see cref="Screen"/> (what each key does) and draws what UQM draws for
 /// it, the rectangles UQM keeps and puts back included, onto a canvas.
-/// The Load screen's autosaves' page is the port's: drawn as a page of the
-/// list (its entries' numbers A1, A2, A3).
+/// The autosaves at the top of the Load screen's list are the port's:
+/// rows like the slots', numbered A1, A2, A3 and called "Autosave".
 /// </summary>
 public sealed class SaveScreenDrawing
 {
@@ -405,28 +405,31 @@ public sealed class SaveScreenDrawing
         _c.SetClipRect(null);
     }
 
+    /// <summary>What an autosave's row says after its date, where a slot saved without a name has UQM's "Saved Game".</summary>
+    public const string AutosaveName = "Autosave";
+
     private void DrawGameSelection()
     {
         _c.SetFont("tiny");
         _c.SetForeground(Black);
         _c.FillRect(new URect(1, 160, 240, 65));
-        int sel = Screen.Cursor.Index;
+        int autosaves = Screen.Autosaves.Count;
+        int sel = SaveCursor.Row(Screen.Cursor, autosaves);
         int first = sel - sel % SavesPerPage;
-        int count = Screen.Cursor.Autosave ? Screen.Autosaves.Count : SaveSlots.SlotCount;
-        for (int i = 0, slot = first; i < SavesPerPage && slot < count; ++i, ++slot)
+        for (int i = 0, row = first; i < SavesPerPage && row < autosaves + SaveSlots.SlotCount; ++i, ++row)
         {
-            var pick = new SavePick(Screen.Cursor.Autosave, slot);
+            var pick = SaveCursor.At(row, autosaves);
             var desc = Screen.At(pick);
-            _c.SetForeground(slot == sel ? Selected : Unselected);
+            _c.SetForeground(row == sel ? Selected : Unselected);
             var r = new URect(8, 160 + i * 13, 15, 11);
             _c.Outline(r);
             _c.Text(r.X + 3, r.Y + 8, TextAlign.Left,
-                pick.Autosave ? string.Create(CultureInfo.InvariantCulture, $"A{slot + 1}") : slot.ToString("00", CultureInfo.InvariantCulture));
+                pick.Autosave ? string.Create(CultureInfo.InvariantCulture, $"A{pick.Index + 1}") : pick.Index.ToString("00", CultureInfo.InvariantCulture));
             r = new URect(30 + UqmCanvas.SafeX, r.Y, 204 - UqmCanvas.SafeX, 11);
             _c.Outline(r);
             _c.Text(r.X + 3, r.Y + 8, TextAlign.Left, desc is null
                 ? _gs(GameStrings.SavegameBase + 3)   // Empty Slot
-                : $"{DateString(desc.Month, desc.Day, desc.Year)}: {(desc.Name.Length > 0 ? desc.Name : _gs(GameStrings.SavegameBase + 4))}");
+                : $"{DateString(desc.Month, desc.Day, desc.Year)}: {(desc.Name.Length > 0 ? desc.Name : pick.Autosave ? AutosaveName : _gs(GameStrings.SavegameBase + 4))}");
         }
     }
 

@@ -16,83 +16,63 @@ namespace Crateris.Core.World;
 
 /// <summary>
 /// Where the save/load screen's cursor is: a slot (0 to 49), or on the Load
-/// screen an entry of the autosaves' page (0 its first, the newest).
+/// screen one of the autosaves its list begins with (0 the first, the newest).
 /// </summary>
 public readonly record struct SavePick(bool Autosave, int Index)
 {
     /// <summary>A slot.</summary>
     public static SavePick Slot(int slot) => new(false, slot);
 
-    /// <summary>An entry of the autosaves' page.</summary>
+    /// <summary>One of the autosaves, the newest 0.</summary>
     public static SavePick AutosaveEntry(int entry) => new(true, entry);
 }
 
 /// <summary>
 /// The save/load screen's cursor (stage 6a item 1, for item 2's screen):
-/// DoPickGame's moves among UQM's 50 slots (gameopt.c:1063-1095), and the
-/// port's autosaves' page before slot 0 on the Load screen (the stage 6
-/// plan's 6a item 1; differences.md). Pure: the screen keeps the cursor.
+/// DoPickGame's moves among UQM's 50 slots (gameopt.c:1063-1095), with the
+/// port's autosaves above slot 0 in the Load screen's list, so its first
+/// page shows them (differences.md). Pure: the screen keeps the cursor.
 /// </summary>
 public static class SaveCursor
 {
     /// <summary>MAX_SAVED_GAMES.</summary>
     public const int Slots = SaveSlots.SlotCount;
 
-    /// <summary>SAVES_PER_PAGE (gameopt.c): the slots a page shows.</summary>
+    /// <summary>SAVES_PER_PAGE (gameopt.c): the rows a page shows.</summary>
     public const int PerPage = 5;
 
-    private const int Last = Slots - 1;
+    /// <summary>The row <paramref name="pick"/> is in the list, from 0: the autosaves' first, then the slots'.</summary>
+    public static int Row(SavePick pick, int autosaves) => pick.Autosave ? pick.Index : autosaves + pick.Index;
+
+    /// <summary>What's in the list's row <paramref name="row"/>.</summary>
+    public static SavePick At(int row, int autosaves) =>
+        row < autosaves ? SavePick.AutosaveEntry(row) : SavePick.Slot(row - autosaves);
 
     /// <summary>
     /// Where <paramref name="key"/> takes the cursor from <paramref name="at"/>.
-    /// <paramref name="autosaves"/> is the autosaves' page's entries: 0 for
-    /// none, and always 0 on the Save screen, which has no page.
+    /// <paramref name="autosaves"/> is how many autosaves the list begins
+    /// with: always 0 on the Save screen, which has none.
     ///
-    /// Among the slots, UQM's moves: Up and Down a slot, wrapping between 0
-    /// and 49; Left and PageUp five back (49 from slot 0, slot 0 from 1 to
-    /// 5), Right and PageDown five on (slot 0 from 49, slot 49 from 44 to
-    /// 48). With autosaves, Up, Left and PageUp at slot 0 go to the page's
-    /// last entry instead of slot 49. On the page, Up and Down move between
-    /// its entries; Up at its first entry, and Left or PageUp anywhere on
-    /// it, go to slot 49; Down at its last entry, and Right or PageDown
-    /// anywhere on it, go to slot 0. Other keys leave it where it is.
+    /// UQM's moves, over the whole list: Up and Down a row, wrapping between
+    /// its first and its last (slot 49); Left and PageUp five back (the last
+    /// from the first, the first from the five after it), Right and PageDown
+    /// five on (the first from the last, the last from the five before it).
+    /// Other keys leave it where it is.
     /// </summary>
     public static SavePick Move(SavePick at, MenuKey key, int autosaves)
     {
         if (autosaves < 0)
             throw new ArgumentOutOfRangeException(nameof(autosaves), $"{autosaves} autosaves");
-        if (at.Autosave ? at.Index < 0 || at.Index >= autosaves : at.Index is < 0 or > Last)
+        if (at.Index < 0 || at.Index >= (at.Autosave ? autosaves : Slots))
             throw new ArgumentOutOfRangeException(nameof(at), $"{at} isn't on the screen ({autosaves} autosaves)");
-        if (at.Autosave)
+        int row = Row(at, autosaves), last = autosaves + Slots - 1;
+        return At(key switch
         {
-            return key switch
-            {
-                MenuKey.Up => at.Index == 0 ? SavePick.Slot(Last) : SavePick.AutosaveEntry(at.Index - 1),
-                MenuKey.Down => at.Index == autosaves - 1 ? SavePick.Slot(0) : SavePick.AutosaveEntry(at.Index + 1),
-                MenuKey.Left or MenuKey.PageUp => SavePick.Slot(Last),
-                MenuKey.Right or MenuKey.PageDown => SavePick.Slot(0),
-                _ => at,
-            };
-        }
-        int slot = at.Index;
-        switch (key)
-        {
-            case MenuKey.Left or MenuKey.PageUp:
-                if (slot == 0)
-                    return autosaves > 0 ? SavePick.AutosaveEntry(autosaves - 1) : SavePick.Slot(Last);
-                return SavePick.Slot(slot - PerPage > 0 ? slot - PerPage : 0);
-            case MenuKey.Right or MenuKey.PageDown:
-                if (slot == Last)
-                    return SavePick.Slot(0);
-                return SavePick.Slot(slot + PerPage < Last ? slot + PerPage : Last);
-            case MenuKey.Up:
-                if (slot == 0)
-                    return autosaves > 0 ? SavePick.AutosaveEntry(autosaves - 1) : SavePick.Slot(Last);
-                return SavePick.Slot(slot - 1);
-            case MenuKey.Down:
-                return SavePick.Slot(slot == Last ? 0 : slot + 1);
-            default:
-                return at;
-        }
+            MenuKey.Left or MenuKey.PageUp => row == 0 ? last : Math.Max(row - PerPage, 0),
+            MenuKey.Right or MenuKey.PageDown => row == last ? 0 : Math.Min(row + PerPage, last),
+            MenuKey.Up => row == 0 ? last : row - 1,
+            MenuKey.Down => row == last ? 0 : row + 1,
+            _ => row,
+        }, autosaves);
     }
 }

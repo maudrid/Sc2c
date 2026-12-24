@@ -38,7 +38,7 @@ godot --path game -- --host --skip-intro --start-docked --saves /tmp/crateris-sa
 - **Enter** (or **Space**) on a slot names it in place: the line shows the game's date and the slot's old name, the cursor after it. Type the name (up to 63 bytes, no wider than the line's box: a character that won't fit is refused); **Backspace**, **Delete**, **Home**, **End**, **Left** and **Right** edit it; **Up**, **Down**, **PageUp** and **PageDown** step a character through UQM's joystick alphabet. **Enter** saves: "Saving . . ." and the screen closes, the game written to `slot-NN.json` in the saves' folder. **Esc** gives the name up and goes back to the list.
 - **Esc** (or **Backspace**) on the list closes the screen.
 
-Open it with `--save-screen load` for the Load screen: an empty slot is refused (nothing happens), and with autosaves in the folder a page of them comes before slot 0 (Up from slot 0), numbered A1 to A3. A load picked shows "Loading . . ." and loads the save into the running game (item 4, below); one that won't load (damaged, or another version's since the list was read) goes back to the list, a notice saying why, the game as it was.
+Open it with `--save-screen load` for the Load screen: an empty slot is refused (nothing happens), and the autosaves in the folder are the list's first rows, right above slot 0: A1 to A3, the newest first, called "Autosave". It opens on the last slot used, or at the top of the list (A1, the newest autosave) when none has been since the program started. A load picked shows "Loading . . ." and loads the save into the running game (item 4, below); one that won't load (damaged, or another version's since the list was read) goes back to the list, a notice saying why, the game as it was.
 
 Without `--saves`, a testing start (`--start-docked` here) saves to no slot, even with a `--save` file (that takes only its autosave): a save shows "Unable to save game!" until a key, then the list again.
 
@@ -114,7 +114,7 @@ godot --path game
 
 - **Up and Down** move the cursor, wrapping round the five. Left and Right do nothing but count as a key; Esc does nothing.
 - **New Game** asks "Host or join?": Left, Right, Up or Down choose, Enter answers, Esc goes back. **Host** fades out and starts a new game, the host screen first (item 6, below), then the intro (Esc ends it). **Join** opens the join screen (item 6, below).
-- **Load Game** fades out to the Load screen (item 2) with its autosaves' page (Up from slot 0). A save picked is hosted (no intro), the host screen first; Esc goes back to the menu, the cursor on New Game.
+- **Load Game** fades out to the Load screen (item 2), its list beginning with the autosaves. A save picked is hosted (no intro), the host screen first; Esc goes back to the menu, the cursor on New Game.
 - **Super Melee** fades out to its host screen, whose Enter opens Super Melee's setup screen (`docs/how-to-try/super-melee.md`). **Setup** opens Setup (item 7, below).
 - **Quit** fades to black and ends the program, asking nothing. Closing the window ends it from anywhere.
 - Leave the menu alone for 20 seconds: after a second's wait it fades to black, shows the title and plays the credits (without the out-takes; Enter or Esc ends them at once), then the menu again on New Game.
@@ -135,7 +135,7 @@ The command-line options skip the menu and start as before: `--host` (alone it l
 
 ```
 XDG_DATA_HOME=/tmp/crateris-xdg godot --headless --path game -- --saves /tmp/crateris-saves --skip-intro \
-  --menu-script "key,select,select,select,down,select,select,up,select" --save-screen-keys "up,select" \
+  --menu-script "key,select,select,select,down,select,select,up,select" --save-screen-keys "select" \
   --script "none:48,f10:1,menuleft:1,select:1" --quit-after 2400
 ```
 

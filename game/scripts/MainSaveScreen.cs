@@ -42,7 +42,7 @@ public partial class Main
     private SaveScreenDrawing? _saveScreen;
 
     // lastUsedSlot: where the next screen opens, kept while the program runs (as UQM's static).
-    private SavePick _lastSaveSlot = SavePick.Slot(0);
+    private SavePick? _lastSaveSlot;
 
     // A load picked: "Loading . . ." is up, the load made the next frame (stage 6a item 4).
     private bool _loadPending;
@@ -70,8 +70,8 @@ public partial class Main
     }
 
     /// <summary>
-    /// Opens the host's Save or Load screen on the last slot used: the
-    /// slots and (loading) the autosaves read from the saves' folder. False
+    /// Opens the host's Save or Load screen on the last slot used (none yet:
+    /// the top of its list): the slots and (loading) the autosaves read from the saves' folder. False
     /// if it can't open: not the host, no content, or one already up.
     /// </summary>
     private bool OpenSaveScreen(bool saving, bool fromMenu = false, bool mainMenu = false)

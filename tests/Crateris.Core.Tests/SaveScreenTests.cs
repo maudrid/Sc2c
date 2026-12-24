@@ -41,9 +41,18 @@ public class SaveScreenTests
     public void ItOpensOnTheLastSlotUsed()
     {
         Assert.Equal(SavePick.Slot(17), new SaveScreen(false, SavePick.Slot(17), Slots(), null, Joy).Cursor);
-        // An autosave's entry the Save screen hasn't, or one past the page: slot 0.
+        // None picked yet: the top of the list, the newest autosave where there is one (an empty slot 0 isn't what's wanted).
+        Assert.Equal(SavePick.Slot(0), new SaveScreen(false, null, Slots(), null, Joy).Cursor);
+        Assert.Equal(SavePick.AutosaveEntry(0), new SaveScreen(false, null, Slots(), new[] { Save(), Save() }, Joy).Cursor);
+        Assert.Equal(SavePick.Slot(0), new SaveScreen(true, null, Slots(), new[] { Save() }, Joy).Cursor);
+        Assert.Equal(SavePick.Slot(0), new SaveScreen(false, SavePick.Slot(0), Slots(), new[] { Save() }, Joy).Cursor);   // picked before
+        // Given up, nothing was picked: the next opens at the top again.
+        var none = new SaveScreen(true, null, Slots(), null, Joy);
+        none.Press(SaveKey.Escape);
+        Assert.Null(none.LastUsed);
+        // An autosave the Save screen hasn't, or one past those there are: the top too.
         Assert.Equal(SavePick.Slot(0), new SaveScreen(true, SavePick.AutosaveEntry(0), Slots(), new[] { Save() }, Joy).Cursor);
-        Assert.Equal(SavePick.Slot(0), new SaveScreen(false, SavePick.AutosaveEntry(2), Slots(), new[] { Save() }, Joy).Cursor);
+        Assert.Equal(SavePick.AutosaveEntry(0), new SaveScreen(false, SavePick.AutosaveEntry(2), Slots(), new[] { Save() }, Joy).Cursor);
         Assert.Equal(SavePick.AutosaveEntry(0), new SaveScreen(false, SavePick.AutosaveEntry(0), Slots(), new[] { Save() }, Joy).Cursor);
         Assert.Throws<ArgumentException>(() => new SaveScreen(false, SavePick.Slot(0), new SaveSummary?[3], null, Joy));
     }
@@ -99,7 +108,7 @@ public class SaveScreenTests
     }
 
     [Fact]
-    public void TheAutosavesPageIsTheLoadScreensAlone()
+    public void TheAutosavesAreTheLoadScreensAlone()
     {
         var auto = new[] { Save("newest"), Save("older") };
         var load = new SaveScreen(false, SavePick.Slot(0), Slots(), auto, Joy);
@@ -112,12 +121,12 @@ public class SaveScreenTests
         Assert.Empty(save.Autosaves);
         save.Press(SaveKey.Up);
         Assert.Equal(SavePick.Slot(49), save.Cursor);
-        // Read afresh with fewer autosaves: the cursor kept on the page.
+        // Read afresh with fewer autosaves: the cursor kept among them, or on slot 0.
         load.Loaded(false);
         load.Reload(Slots(), new[] { Save("only") });
         Assert.Equal(SavePick.AutosaveEntry(0), load.Cursor);
         load.Reload(Slots(), null);
-        Assert.Equal(SavePick.Slot(49), load.Cursor);
+        Assert.Equal(SavePick.Slot(0), load.Cursor);
     }
 
     [Fact]

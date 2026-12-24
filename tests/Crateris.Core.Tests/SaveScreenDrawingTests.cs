@@ -154,41 +154,60 @@ public class SaveScreenDrawingTests
     }
 
     /// <summary>
-    /// The Load screen's autosaves' page (the port's: differences.md) is
-    /// drawn as a page of UQM's list: an entry a row, numbered A1, A2...,
-    /// the cursor's lit, no rows past the last entry, and the summary of
-    /// the entry the cursor is on.
+    /// The Load screen's autosaves (the port's: differences.md) are the
+    /// first rows of the list, slot 0 right under them, so the page it opens
+    /// on shows them: numbered A1, A2..., called "Autosave", the cursor's
+    /// lit, and the summary of the one the cursor is on.
     /// </summary>
     [Fact]
-    public void TheAutosavesPageIsDrawnAsAPageOfTheList()
+    public void TheAutosavesAreTheFirstRowsOfTheLoadScreensList()
     {
         var newest = Summary(Scenario("places").GetProperty("slots").GetProperty("1")).Summary with { Name = "" };
         var older = newest with { Year = 2150 };
-        var model = new SaveScreen(false, SavePick.Slot(0), new SaveSummary?[SaveSlots.SlotCount], new[] { newest, older }, null);
+        var slots = new SaveSummary?[SaveSlots.SlotCount];
+        slots[1] = newest with { Year = 2151 };
+        slots[2] = newest with { Name = "Mine" };
+        var model = new SaveScreen(false, null, slots, new[] { newest, older }, null);
         var canvas = new UqmCanvas(FrameCount, FrameRect, Leading);
         var screen = new SaveScreenDrawing(canvas, model, new SaveScreenGame(2155, 3, 4, StatusMessageMode.Date, 0, "", ""),
             StarbaseScreensTests.Placeholder, f => throw new InvalidOperationException("no text measured"),
             s => new SummaryPlace("", 0, 0, ""), _ => null, _ => -1, () => (model.Slots, model.Autosaves));
-        screen.Open();
-        int from = canvas.Drawn.Count;
-        Assert.Equal(SaveScreenResult.Moved, screen.Press(SaveKey.Up));
-        var page = canvas.Drawn.Skip(from).SkipWhile(d => !(d.Kind == UqmDrawKind.Rect && d.Y == UqmCanvas.SisOrgY + 160)).ToList();
-        var texts = page.Where(d => d.Kind == UqmDrawKind.Text).Select(d => (d.Text, d.Color)).ToList();
         var lit = Crateris.Core.Systems.Rgb.From15(0x1B, 0x00, 0x1B);
         var unlit = Crateris.Core.Systems.Rgb.From15(0x00, 0x00, 0x14);
-        Assert.Equal(new[]
+        List<UqmDraw> List(int from) => canvas.Drawn.Skip(from)
+            .SkipWhile(d => !(d.Kind == UqmDrawKind.Rect && d.Y == UqmCanvas.SisOrgY + 160)).ToList();
+        (string?, Crateris.Core.Systems.Rgb)[] Page(int cursor) => new[]
         {
-            ("A1", unlit), ("{gs:414} 09\u00b72156: {gs:458}", unlit),
-            ("A2", lit), ("{gs:414} 09\u00b72150: {gs:458}", lit),
-        }, texts);
-        Assert.Equal(4, page.Count(d => d.Kind == UqmDrawKind.Outline));
-        // The summary is the older entry's: its date in the status area.
+            ("A1", "{gs:414} 09\u00b72156: Autosave"), ("A2", "{gs:414} 09\u00b72150: Autosave"), ("00", "{gs:457}"),
+            ("01", "{gs:414} 09\u00b72151: {gs:458}"), ("02", "{gs:414} 09\u00b72156: Mine"),
+        }.SelectMany((r, i) => new (string?, Crateris.Core.Systems.Rgb)[] { (r.Item1, i == cursor ? lit : unlit), (r.Item2, i == cursor ? lit : unlit) }).ToArray();
+        (string?, Crateris.Core.Systems.Rgb)[] Texts(int from) =>
+            List(from).Where(d => d.Kind == UqmDrawKind.Text).Select(d => ((string?)d.Text, d.Color)).ToArray();
+        screen.Open();
+        Assert.Equal(Page(0), Texts(0));
+        Assert.Equal(10, List(0).Count(d => d.Kind == UqmDrawKind.Outline));
+        int from = canvas.Drawn.Count;
+        Assert.Equal(SaveScreenResult.Moved, screen.Press(SaveKey.Down));
+        Assert.Equal(Page(1), Texts(from));
+        // The summary is the older one's: its date in the status area.
         Assert.Contains(canvas.Drawn.Skip(from), d => d.Kind == UqmDrawKind.Text && d.Text == "{gs:414} 09\u00b72150");
-        // Past the page's last entry to slot 0, then back up onto it.
+        // On to slot 0 on the same page, and past slot 2 to the next.
+        from = canvas.Drawn.Count;
         screen.Press(SaveKey.Down);
         Assert.Equal(SavePick.Slot(0), model.Cursor);
+        Assert.Equal(Page(2), Texts(from));
+        from = canvas.Drawn.Count;
+        screen.Press(SaveKey.Right);
+        Assert.Equal(SavePick.Slot(5), model.Cursor);
+        Assert.Equal(new[] { "03", "04", "05", "06", "07" }, Texts(from).Where((_, i) => i % 2 == 0).Select(t => t.Item1));
+        // The last page has what's left: 52 rows, two on it.
+        from = canvas.Drawn.Count;
         screen.Press(SaveKey.Left);
-        Assert.Equal(SavePick.AutosaveEntry(1), model.Cursor);
+        screen.Press(SaveKey.Left);
+        from = canvas.Drawn.Count;
+        screen.Press(SaveKey.Up);
+        Assert.Equal(SavePick.Slot(49), model.Cursor);
+        Assert.Equal(new[] { "48", "49" }, Texts(from).Where((_, i) => i % 2 == 0).Select(t => t.Item1));
     }
 
     /// <summary>
@@ -322,8 +341,8 @@ public class SaveScreenDrawingTests
             }
             if (screen!.Screen.State == SaveScreenState.Closed)
             {
-                events.Add(new JsonArray("done", screen.Screen.Success ? 1 : 0, screen.Screen.LastUsed.Index).ToJsonString());
-                last = screen.Screen.LastUsed;
+                events.Add(new JsonArray("done", screen.Screen.Success ? 1 : 0, screen.Screen.LastUsed!.Value.Index).ToJsonString());
+                last = screen.Screen.LastUsed!.Value;
             }
             // UQM's calls, its saves, loads and end taken out to check apart.
             var want = drawn[k].EnumerateArray().Select(e => JsonNode.Parse(e.GetRawText())!.ToJsonString()).ToList();

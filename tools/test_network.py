@@ -1272,15 +1272,15 @@ def scenario_save_screen(t):
           "slot 2's summary reads back: its name, the starbase, the host")
     host17 = start(out, "host17", "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
                    "--start-docked", "--saves", saves, "--save-screen", "load:30",
-                   "--save-screen-keys", "select,down,down,select", "--quit-after", "120")
+                   "--save-screen-keys", "down,select,down,down,select", "--quit-after", "120")
     host17.wait(timeout=90)
     r17 = report(out, "host17")
     hl17 = [line.split("] ", 1)[1] for line in r17["log"]]
-    check(host17.returncode == 0 and "The Load screen opened on slot 0" in hl17
+    check(host17.returncode == 0 and "The Load screen opened on autosave 1" in hl17
           and "Loading slot 2" in hl17 and not any("Loading slot 0" in l for l in hl17)
           and any(l.startswith('Loaded slot 2 ("My first savE") into the running game: game ') for l in hl17)
           and "The Load screen closed, the game loaded" in hl17,
-          "the Load screen refused the empty slot 0 and loaded slot 2 into the running game")
+          "the Load screen opened on the autosave, refused the empty slot 0 under it and loaded slot 2 into the running game")
     # A slot that lists but won't load (its summary whole, the rest cut short) is UQM's failed load: back to the
     # list, the problem said, the game as it was.
     saves17b = os.path.join(out, "saves17b")
@@ -1505,10 +1505,13 @@ def scenario_load(t):
     os.makedirs(load_saves2, exist_ok=True)
     if saved_l is not None:
         shutil.copy(slot0, os.path.join(load_saves2, "slot-00.json"))
+    # To slot 0 from the list's end, whether or not the game has an autosave above it by then: slot 49, nine times five
+    # back (slot 4), four up.
+    to_slot0 = ",".join(["up"] + ["left"] * 9 + ["up"] * 4 + ["select"])
     hostl2 = start(out, "load-host2", "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
                    "--start-orbit", "82:3", "--saves", load_saves2,
                    "--script", "guests:2,none:24,down:2,down:2,down:2,select:2,down:2,select:2",
-                   "--save-screen-keys", "select", "--quit-after-join", "720",
+                   "--save-screen-keys", to_slot0, "--quit-after-join", "720",
                    env=dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-load-second")))
     time.sleep(1.5)
     guestl2 = start(out, "load-a2", "--join", "127.0.0.1", "--port", PORT, "--name", "A", "--id", "guest-a",
@@ -1624,7 +1627,7 @@ def scenario_main_menu(t):
     check(nl.count("A new game: Sound and Music on") == 1 and switches("menu-new") == (True, True) and audio.get("sound_on") is True,
           f"menu-new: the first new game set Sound and Music on again, kept in the settings {switches('menu-new')}")
     menu_load = start(out, "menu-load", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host", "--saves", menu_saves,
-                      "--menu-script", "key,down,select,down,select,select,up,select", "--save-screen-keys", "cancel,up,select",
+                      "--menu-script", "key,down,select,down,select,select,up,select", "--save-screen-keys", "cancel,select",
                       "--script", QUIT_GAME, "--quit-after", "2400", env=menu_env)
     menu_load.wait(timeout=180)
     rl = report(out, "menu-load")

@@ -13,8 +13,8 @@ namespace Crateris.Core.Tests;
 
 /// <summary>
 /// The save/load screen's cursor (stage 6a item 1): DoPickGame's moves
-/// among the 50 slots (gameopt.c:1063-1095), and the autosaves' page before
-/// slot 0 on the Load screen (the port's addition).
+/// among the 50 slots (gameopt.c:1063-1095), and the same with the
+/// autosaves above slot 0 on the Load screen (the port's addition).
 /// </summary>
 [Trait("Topic", "world")]
 public class SaveCursorTests
@@ -82,38 +82,32 @@ public class SaveCursorTests
     }
 
     [Fact]
-    public void WithAutosavesUpLeftAndPageUpAtSlotZeroEnterThePageOnItsLastEntry()
+    public void WithAutosavesTheListIsOneTheyAtItsTop()
     {
-        foreach (var key in new[] { MenuKey.Up, MenuKey.Left, MenuKey.PageUp })
+        Assert.Equal(new[] { Auto(0), Auto(1), Auto(2), Slot(0), Slot(1) }, Enumerable.Range(0, SaveCursor.PerPage).Select(r => SaveCursor.At(r, 3)));
+        for (int row = 0; row < 53; ++row)
+            Assert.Equal(row, SaveCursor.Row(SaveCursor.At(row, 3), 3));
+        // Up and Down go through it whole, wrapping at its ends.
+        Assert.Equal(Auto(2), SaveCursor.Move(Slot(0), MenuKey.Up, 3));
+        Assert.Equal(Slot(0), SaveCursor.Move(Auto(2), MenuKey.Down, 3));
+        Assert.Equal(Slot(49), SaveCursor.Move(Auto(0), MenuKey.Up, 3));
+        Assert.Equal(Auto(0), SaveCursor.Move(Slot(49), MenuKey.Down, 3));
+        foreach (var (back, on) in new[] { (MenuKey.Left, MenuKey.Right), (MenuKey.PageUp, MenuKey.PageDown) })
         {
-            Assert.Equal(Auto(2), SaveCursor.Move(Slot(0), key, 3));
-            Assert.Equal(Auto(0), SaveCursor.Move(Slot(0), key, 1));
+            // Five rows on and back, the autosaves among them; the ends as UQM's.
+            Assert.Equal(Slot(2), SaveCursor.Move(Auto(0), on, 3));
+            Assert.Equal(Slot(4), SaveCursor.Move(Auto(2), on, 3));
+            Assert.Equal(Auto(1), SaveCursor.Move(Slot(3), back, 3));
+            Assert.Equal(Auto(0), SaveCursor.Move(Slot(2), back, 3));
+            Assert.Equal(Auto(0), SaveCursor.Move(Slot(0), back, 3));
+            Assert.Equal(Slot(49), SaveCursor.Move(Auto(0), back, 3));
+            Assert.Equal(Slot(49), SaveCursor.Move(Slot(46), on, 3));
+            Assert.Equal(Auto(0), SaveCursor.Move(Slot(49), on, 3));
         }
-        // Every other move among the slots is UQM's, the page there or not.
-        for (int slot = 0; slot < 50; ++slot)
-            foreach (var key in Moves)
-                if (slot != 0 || key is MenuKey.Down or MenuKey.Right or MenuKey.PageDown)
-                    Assert.Equal(Slot(Uqm(slot, key)), SaveCursor.Move(Slot(slot), key, 3));
-    }
-
-    [Fact]
-    public void OnThePageUpAndDownMoveAndItsEndsAndSideKeysLeaveIt()
-    {
-        Assert.Equal(Auto(0), SaveCursor.Move(Auto(1), MenuKey.Up, 3));
-        Assert.Equal(Auto(2), SaveCursor.Move(Auto(1), MenuKey.Down, 3));
-        Assert.Equal(Slot(49), SaveCursor.Move(Auto(0), MenuKey.Up, 3));      // Up at its first entry
-        Assert.Equal(Slot(0), SaveCursor.Move(Auto(2), MenuKey.Down, 3));     // Down from its last
-        for (int entry = 0; entry < 3; ++entry)
-        {
-            Assert.Equal(Slot(49), SaveCursor.Move(Auto(entry), MenuKey.Left, 3));
-            Assert.Equal(Slot(49), SaveCursor.Move(Auto(entry), MenuKey.PageUp, 3));
-            Assert.Equal(Slot(0), SaveCursor.Move(Auto(entry), MenuKey.Right, 3));
-            Assert.Equal(Slot(0), SaveCursor.Move(Auto(entry), MenuKey.PageDown, 3));
-            Assert.Equal(Auto(entry), SaveCursor.Move(Auto(entry), MenuKey.Select, 3));
-        }
-        // A page of one: Up goes to slot 49, Down to slot 0.
-        Assert.Equal(Slot(49), SaveCursor.Move(Auto(0), MenuKey.Up, 1));
-        Assert.Equal(Slot(0), SaveCursor.Move(Auto(0), MenuKey.Down, 1));
+        Assert.Equal(Auto(1), SaveCursor.Move(Auto(1), MenuKey.Select, 3));
+        // A list of one more: every move is UQM's rule over its 51 rows.
+        Assert.Equal(Auto(0), SaveCursor.Move(Slot(0), MenuKey.Up, 1));
+        Assert.Equal(Slot(4), SaveCursor.Move(Auto(0), MenuKey.Right, 1));
     }
 
     [Fact]
@@ -121,7 +115,7 @@ public class SaveCursorTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => SaveCursor.Move(Slot(50), MenuKey.Up, 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => SaveCursor.Move(Slot(-1), MenuKey.Up, 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => SaveCursor.Move(Auto(0), MenuKey.Up, 0));   // no page
+        Assert.Throws<ArgumentOutOfRangeException>(() => SaveCursor.Move(Auto(0), MenuKey.Up, 0));   // none listed
         Assert.Throws<ArgumentOutOfRangeException>(() => SaveCursor.Move(Auto(3), MenuKey.Up, 3));
         Assert.Throws<ArgumentOutOfRangeException>(() => SaveCursor.Move(Slot(0), MenuKey.Up, -1));
     }
