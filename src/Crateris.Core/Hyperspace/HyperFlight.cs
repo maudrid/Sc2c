@@ -123,7 +123,7 @@ public sealed class HyperFlight
     /// universe units of the ship's space (hyperspace's or QuasiSpace's), or
     /// null for none (UQM's ~0). It's the ship's, kept while the ship is in a
     /// system, where it flies the ship straight ahead
-    /// (<see cref="Crateris.Core.Systems.IpFlight.Step(ShipInput, ref bool)"/>); in
+    /// (<see cref="Crateris.Core.Systems.IpFlight.Step(ShipInput, ref bool, System.Func{System.ValueTuple{int, int?}, bool}, System.ValueTuple{int, int?}?)"/>); in
     /// hyperspace <see cref="Step"/> steers by it (sis_hyper_preprocess) and
     /// <see cref="StarContact.Check"/> lets only its star be entered.
     /// Cleared by the keys, by arriving, by the point falling more than a

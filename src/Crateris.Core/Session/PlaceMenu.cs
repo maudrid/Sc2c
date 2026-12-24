@@ -22,9 +22,13 @@ namespace Crateris.Core.Session;
 public sealed class PlaceMenu
 {
     // The wrecks this player has just given crew to: gone from the menu before a snapshot shows them flying.
-    private readonly HashSet<string> _given = new();
+    private readonly List<string> _given = new();
 
-    public PlaceMenu(IReadOnlyList<PlaceThing> things) => Things = things;
+    private readonly long? _offeredAt;
+
+    /// <param name="things">What the host said is there.</param>
+    /// <param name="offeredAt">The frame of the last snapshot held as it came: only a newer one says what's gone since.</param>
+    public PlaceMenu(IReadOnlyList<PlaceThing> things, long? offeredAt = null) => (Things, _offeredAt) = (things, offeredAt);
 
     /// <summary>What the host said is there.</summary>
     public IReadOnlyList<PlaceThing> Things { get; }
@@ -35,13 +39,17 @@ public sealed class PlaceMenu
     /// <summary>The wrecks among them.</summary>
     public IReadOnlyList<string> Wrecks => Things.Where(t => t.Kind == PlaceKind.Wreck).Select(t => t.Wreck).ToList();
 
-    /// <summary>What's still there: not a wreck revived since (by anyone), nor a battle that's over.</summary>
-    public IReadOnlyList<PlaceThing> StillThere(WorldSnapshot? snapshot) => Things.Where(t => t.Kind switch
+    /// <summary>What's still there: not a wreck revived since (by anyone; an away player's leaves the snapshots then), nor a battle that's over.</summary>
+    public IReadOnlyList<PlaceThing> StillThere(WorldSnapshot? snapshot)
     {
-        PlaceKind.Wreck => !_given.Contains(t.Wreck) && snapshot?.Ships.FirstOrDefault(s => s.Id == t.Wreck) is not { Wrecked: false },
-        PlaceKind.Battle => snapshot?.Markers is null || snapshot.Markers.Any(m => m.Id == t.Number),
-        _ => true,
-    }).ToList();
+        var now = snapshot is not null && (_offeredAt is not long at || snapshot.Frame > at) ? snapshot : null;
+        return Things.Where(t => t.Kind switch
+        {
+            PlaceKind.Wreck => !_given.Contains(t.Wreck) && (now is null || now.Ships.Any(s => s.Id == t.Wreck && s.Wrecked)),
+            PlaceKind.Battle => now?.Markers is null || now.Markers.Any(m => m.Id == t.Number),
+            _ => true,
+        }).ToList();
+    }
 
     /// <summary>The menu's rows as they stand, null (the last) for flying on. The row lit stays on what it was on as others go.</summary>
     public IReadOnlyList<PlaceThing?> Rows(WorldSnapshot? snapshot)
@@ -61,8 +69,12 @@ public sealed class PlaceMenu
     /// <summary>A wreck was given crew.</summary>
     public void Gave(string wreck) => _given.Add(wreck);
 
-    /// <summary>The host refused it: it's a wreck still.</summary>
-    public void Refused() => _given.Clear();
+    /// <summary>The host refused the last given crew: it's a wreck still, unless a snapshot says otherwise.</summary>
+    public void Refused()
+    {
+        if (_given.Count > 0)
+            _given.RemoveAt(_given.Count - 1);
+    }
 
     /// <summary>A key: whether it chose, and what (null to fly on).</summary>
     public bool Press(MenuKey key, WorldSnapshot? snapshot, out PlaceThing? chosen)

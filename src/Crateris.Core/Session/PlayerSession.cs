@@ -1692,7 +1692,7 @@ public sealed partial class PlayerSession
                 if (Trade is not null)
                     CloseTrade();   // the rescue's keys now
                 // With something else there, a menu of it all first; alone, the rescue screen at once.
-                Place = notice.Things is { Count: > 1 } things ? new PlaceMenu(things) : null;
+                Place = notice.Things is { Count: > 1 } things ? new PlaceMenu(things, Snapshot?.Frame) : null;
                 Rescue = Place is null ? new RescueScreen(notice.Other, new[] { notice.Other }) : null;
                 UpdateGameMenu();   // the rescue's keys now, not the game menu's (stage 6a item 3)
                 _rescueOfferedAt = Snapshot?.Frame;
@@ -1929,7 +1929,8 @@ public sealed partial class PlayerSession
     /// for the starbase's screens; on the giving screen, for it). A
     /// <paramref name="repeat"/> is a held key's repeat: it doesn't open the
     /// hyperspace or system menu, so an Esc held on from the rescue screen,
-    /// a retreat, the communication screen or the battle-won screen doesn't.
+    /// a retreat, the communication screen or the battle-won screen doesn't,
+    /// and at a wreck an Enter or Esc held on does nothing more.
     /// </summary>
     public void PressMenu(MenuKey key, bool repeat = false)
     {
@@ -1966,6 +1967,8 @@ public sealed partial class PlayerSession
         }
         if (JourneyShown is not null && !AtWreck && Trade is null && !TalkShown)
             return;   // on the hypnosis's journey: the log takes no keys, nor does the ship (a story talk over it does)
+        if (AtWreck && repeat && key is MenuKey.Select or MenuKey.Cancel)
+            return;   // held on from the menu to the rescue screen or back, it would give crew, or fly on, unasked
         if (Rescue is { } rescue)
         {
             Sound(MenuPair.List.Of(key));   // the port's own screen: its page keys move, as the Devices list's

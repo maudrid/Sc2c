@@ -585,6 +585,7 @@ public sealed partial class GameWorld
         Withdraw(player);   // decision 5: its lander takes off at once, with its crew and cargo
         AbandonMeeting(player);   // a meeting before its battle is dropped; at its closing lines, the talk's end made but no battle (a hostile one dropped)
         DisconnectFromBattle(player);   // decision 10: a retreat at once
+        player.Ship.Place = null;   // the choice at a wreck, their screen gone with it
         DialogueLocks?.ReleaseAll(id);
         FwiffoPlayerLeft(id);   // Fwiffo's talk not coming to them: the next lander back aboard brings it (stage 3c item 7)
         // The replier of a story talk leaving hands the replies on to the

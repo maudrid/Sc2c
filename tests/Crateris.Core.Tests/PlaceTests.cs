@@ -238,7 +238,10 @@ public class PlaceTests
         Run(world, 3);
         Run(world, 5, id => OnlyHost(id, ShipInput.Thrust));   // come up, but too soon
         Assert.Equal(at, host.Ip.Location);
-        Run(world, 24);
+        Run(world, 55);
+        Run(world, 5, id => OnlyHost(id, ShipInput.Thrust));   // still, 68 frames after the stop
+        Assert.Equal(at, host.Ip.Location);
+        Run(world, 4);
         Run(world, 5, id => OnlyHost(id, ShipInput.Thrust));
         Assert.NotEqual(at, host.Ip.Location);
         Assert.True(host.Place is { FlyingOn: true });
@@ -458,11 +461,55 @@ public class PlaceTests
         Assert.Equal(RescueRefusal.Moved, world.ChoosePlace("host", Wreck("g1")));   // a wreck is given crew
         Assert.Equal(RescueRefusal.None, world.Revive("host", "g1", 3));
         Assert.True(world.Host.Ship.Place is { FlyingOn: true });   // nothing else there: its keys at once
-        // Disconnected there: forgotten.
-        world.Leave("g2");
-        FlyIn(world, "host");
-        Run(world, 1);
-        Assert.Null(world.Find("g2")!.Ship.Place);
+    }
+
+    [Fact]
+    public void AStopIsForgottenAsItsPlayerLeavesThoughTheHostHasPaused()
+    {
+        foreach (bool paused in new[] { false, true })
+        {
+            var world = NewWorld(3);
+            Lose(world, "g1");
+            FlyIn(world, "g2");
+            var g2 = world.Find("g2")!.Ship;
+            Assert.NotNull(g2.Place);
+            world.SetHostPause(paused);
+            world.Leave("g2");
+            Assert.Equal(JoinResult.Rejoined, world.Join("g2", "Guest 2"));
+            Assert.Null(g2.Place);
+        }
+    }
+
+    /// <summary>On the autopilot too: it's off, or it would fly the ship on from under the menu.</summary>
+    [ContentFact]
+    public void AShipOnItsAutopilotStopsThereAndItsPlayerChooses()
+    {
+        foreach (bool wreckAlone in new[] { false, true })
+        {
+            var (world, star) = OnAStar();
+            var host = world.Host.Ship;
+            if (wreckAlone)
+                foreach (var id in new[] { "g1", "host" })
+                    world.Find(id)!.Ship.Flight.LogY += 4000;   // clear of the star
+            host.Flight.Autopilot = wreckAlone ? ((short)(star.X - 400), host.Flight.UniverseY) : (star.X, star.Y);
+            PlaceOffer? offer = null;
+            for (int i = 0; i < 600 && offer is null; ++i)
+            {
+                Run(world, 1);
+                Assert.Null(host.Entry);
+                offer = world.TakePlaceOffers().SingleOrDefault();
+            }
+            Assert.Equal(wreckAlone ? new[] { Wreck("g1") } : new[] { Wreck("g1"), PlaceThing.OfStar(Sol) }, offer!.Things);
+            var at = (host.Flight.LogX, host.Flight.LogY);
+            Run(world, 100);
+            Assert.Equal((at, null), ((host.Flight.LogX, host.Flight.LogY), host.Flight.Autopilot));
+            Assert.Equal(RescueRefusal.None, world.Revive("host", "g1", 1));
+            if (wreckAlone)
+                continue;
+            Assert.Equal(RescueRefusal.None, world.ChoosePlace("host", PlaceThing.OfStar(Sol)));
+            Run(world, 1);
+            Assert.Equal((int?)Sol, host.Entry?.Star);
+        }
     }
 
     // ------------------------------------------------------------ the player's screen
@@ -540,6 +587,52 @@ public class PlaceTests
         Assert.Equal(ShipInput.None, me.NextInput(ShipInput.Thrust));
         me.NextInput(ShipInput.None);
         Assert.Equal(ShipInput.Thrust, me.NextInput(ShipInput.Thrust));
+    }
+
+    /// <summary>An Enter or Esc held a little long does one thing: it gives no crew, nor flies on, on the screen it brings up.</summary>
+    [ContentFact]
+    public void AKeyHeldOnFromTheMenuToTheRescueScreenOrBackDoesNothingMore()
+    {
+        var me = Session("w1", "w2");
+        me.ShowBattleNotice(Offer(Wreck("w1"), Wreck("w2"), World(Earth, Starbase)));
+        void Hold(MenuKey key)
+        {
+            me.PressMenu(key);
+            for (int i = 0; i < 10; ++i)
+                me.PressMenu(key, repeat: true);
+        }
+        Hold(MenuKey.Select);
+        Assert.Equal(("w1", (null, 0)), (me.Rescue!.Wreck, (me.TakeRevive()?.Wreck, me.TakePlaceChoices().Count)));
+        Hold(MenuKey.Cancel);
+        Assert.Equal((null, 0), (me.Rescue, me.TakePlaceChoices().Count));
+        Assert.NotNull(me.Place);
+        me.PressMenu(MenuKey.Select);
+        Hold(MenuKey.Select);
+        Assert.Equal(("w1", 1), me.TakeRevive());
+        Assert.Null(me.Rescue);
+        Assert.NotNull(me.Place);
+        // The arrows' repeats move still.
+        me.PressMenu(MenuKey.Down);
+        me.PressMenu(MenuKey.Down, repeat: true);
+        Assert.Equal(2, me.Place!.Selected);
+    }
+
+    /// <summary>An away player's ship, a wreck in the snapshots, leaves them as it's revived: so does its row.</summary>
+    [ContentFact]
+    public void AnAwayPlayersWreckRevivedByAnotherLeavesTheMenu()
+    {
+        var me = Session("w1", "w2");
+        me.ShowBattleNotice(Offer(Wreck("w1"), Wreck("w2")));
+        me.Observe(Snapshot(2, Ship("me"), Ship("w2", wreck: true)));
+        Assert.Equal(new[] { "Rescue w2", "Fly on" }, me.Place!.Rows(me.Snapshot).Select(me.PlaceWords));
+        me.Observe(Snapshot(3, Ship("me")));
+        Assert.Null(me.Place);
+        Assert.Equal(new PlaceThing?[] { null }, me.TakePlaceChoices());
+        // The offer ahead of its snapshots: the one held says nothing.
+        me.Observe(Snapshot(4, Ship("me")));
+        me.ShowBattleNotice(Offer(Wreck("w1"), Wreck("w2")));
+        me.Observe(Snapshot(4, Ship("me")));
+        Assert.Equal(3, me.Place!.Rows(me.Snapshot).Count);
     }
 
     [ContentFact]

@@ -181,7 +181,7 @@ public class WreckTests
         var world = NewWorld(4);
         Wrecked(world, "g2");
         Assert.Equal(new[] { "g1", "g2" }, world.Wrecks.Select(p => p.Id));
-        // Both at the battle's place: the rescuer is offered one at a time (the first), and may revive either.
+        // Both at the battle's place: the rescuer is offered them together, once (PlaceTests), and may revive either.
         FlyOutAndBack(world, "host");
         Assert.Equal(new[] { ("host", "g1") }, world.TakeRescueOffers());
         Run(world, 2);

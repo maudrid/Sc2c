@@ -69,8 +69,8 @@ internal sealed class PlaceStop
     /// <summary>How far from everything there its ship must be to have left the place, in pixels of its screen: further than it stopped from any of it.</summary>
     public required long Reach { get; init; }
 
-    /// <summary>The world frame until which the ship takes no keys: those held as it flew in go on coming until its player's screen shows the choice.</summary>
-    public required long HeldUntil { get; init; }
+    /// <summary>The world frame until which the ship takes no keys unless its player answers: those held as it flew in go on coming until their screen shows the choice.</summary>
+    public required long HeldUntil { get; set; }
 
     /// <summary>Whether the keys held as it flew in have come up.</summary>
     public bool KeysUp { get; set; }
@@ -85,8 +85,9 @@ internal sealed class PlaceStop
 // A wreck with something else in its place (the owner, 2026-12-24): its player chooses which.
 public sealed partial class GameWorld
 {
-    // How long a ship stopped at a wreck takes no keys at least (a second): the way there and back of a slow connection.
-    private const int PlaceHoldFrames = 24;
+    // How long a ship stopped at a wreck takes no keys, its player not answering: three seconds, more than the way there
+    // and back of a slow connection. (However their menu closes, it answers; this is for an answer that never comes.)
+    private const int PlaceHoldFrames = 72;
 
     private readonly List<PlaceOffer> _placeOffers = new();
 
@@ -141,6 +142,7 @@ public sealed partial class GameWorld
             place.FlyingOn = true;
             return RescueRefusal.None;
         }
+        place.HeldUntil = Frame;   // answered: refused, the ship's keys are its player's
         if (HostPaused)
             return RescueRefusal.HostPaused;
         if (StoryPaused)
@@ -189,7 +191,7 @@ public sealed partial class GameWorld
 
     /// <summary>
     /// The keys a ship takes: none as it stops at a wreck, until those held
-    /// then have come up and its player has had time to be shown the choice.
+    /// then have come up and its player has answered, or had time to.
     /// </summary>
     private ShipInput KeysAtPlace(PlayerShip ship, ShipInput input)
     {
@@ -263,6 +265,7 @@ public sealed partial class GameWorld
         var ship = player.Ship;
         ship.Flight.Stop();
         ship.Ip?.Stop();
+        ship.Flight.ClearAutopilot();   // or it would fly the ship on
         var wrecks = WrecksBy(player).Union(byWhatItTouched).ToList();
         var things = _players.Where(wrecks.Contains).Select(w => PlaceThing.OfWreck(w.Id)).ToList();
         things.AddRange(touched.Union(ThingsBy(player, wrecks)));
