@@ -17,7 +17,9 @@ namespace Crateris.Game;
 
 /// <summary>
 /// The hyperspace and system menus (stage 3c item 8; the plan's question
-/// 4), over the hyperspace and system views while they're open: UQM's PC
+/// 4), over the hyperspace and system views while they're open, and the
+/// system's with nothing lit while it isn't, as UQM keeps it there all
+/// through a system's flight (<see cref="PlayerSession.SystemMenuIdle"/>): UQM's PC
 /// menu box in the status area (DrawPCMenu, where the radar is: Starmap,
 /// Manifest, Game menu, Navigate, or the Manifest's Cargo, Devices,
 /// Roster, Exit), drawn as the orbit menu's is (<see cref="OrbitView"/>),
@@ -28,6 +30,8 @@ namespace Crateris.Game;
 public partial class FlightMenuView : Control
 {
     private FlightMenu? _menu;
+    private bool _idle;            // the system's menu shown with nothing lit
+    private DrawnMenu? _idleMenu;
     private WorldSnapshot? _snapshot;
     private string _me = "";
     private (System.Collections.Generic.IReadOnlyList<OrbitMenuItem> Items, OrbitMenuItem Selected, DrawnMenu Menu)? _layout;
@@ -60,18 +64,25 @@ public partial class FlightMenuView : Control
     public bool Show(PlayerSession player, Crateris.Core.Story.StoryRules? rules)
     {
         _menu = player.FlightMenu;
+        _idle = player.SystemMenuIdle;
         _snapshot = player.Snapshot;
         _me = player.PlayerId;
         if (Roster is not null && rules is not null)
             Roster.Update(_menu?.Roster, _menu?.Fleet, player.Me, rules.RaceIndex, (long)(Time.GetTicksMsec() * 840 / 1000));
         QueueRedraw();
-        return _menu is not null && Text is not null;
+        return (_menu is not null || _idle) && Text is not null;
     }
 
     public override void _Draw()
     {
-        if (_menu is not { } menu || Text is null || MenuCovered)
+        if (Text is null || MenuCovered)
             return;
+        if (_menu is not { } menu)
+        {
+            if (_idle)
+                UqmText.Draw(this, _idleMenu ??= Text.Menu(FlightMenu.FirstPage, 0, highlight: false), SisScreen.StatusOrigin(this), SisScreen.Scale);
+            return;
+        }
         var items = menu.Items;
         if (!ReferenceEquals(_layout?.Items, items) || _layout.Value.Selected != menu.Selected)
             _layout = (items, menu.Selected, Text.Menu(items, items.ToList().IndexOf(menu.Selected)));

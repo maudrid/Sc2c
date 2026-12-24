@@ -54,7 +54,7 @@ public partial class Main
     private const string SettingsNotTaken = "The settings couldn't be read: the defaults are used. Setup says why.";
 
     /// <summary>The window's size at 100% (the project's), which the window's scale multiplies; the views fit themselves to the window, as when it's maximised.</summary>
-    private static readonly Vector2I BaseWindow = new(1024, 768);
+    private static readonly Vector2I BaseWindow = new((int)SisScreen.Window.X, (int)SisScreen.Window.Y);
 
     /// <summary>The system's user name (the name an empty setting stands for), without control characters, cut to a player name's length.</summary>
     private static string SystemName() =>
@@ -163,7 +163,7 @@ public partial class Main
         }
     }
 
-    /// <summary>The window fullscreen, or windowed at the settings' scale of the game's 1024 by 768 (as the screen has room for), centred.</summary>
+    /// <summary>The window fullscreen, or windowed at the settings' scale of the game's 960 by 720 (as the screen has room for), centred; the game fills it (project.godot's stretch), black only beside it on a screen of another shape.</summary>
     private void ApplyWindow(bool fullscreen)
     {
         if (Headless)

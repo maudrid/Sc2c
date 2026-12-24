@@ -54,6 +54,17 @@ public sealed class ClientSettingsTests : IDisposable
     }
 
     [Fact]
+    public void ANewGameHasSoundAndMusicOnAndNothingElseChanged()
+    {
+        var left = new ClientSettings { SoundOn = false, MusicOn = false, EffectsVolume = 35, Port = 24700 };
+        Assert.Equal(left with { SoundOn = true, MusicOn = true }, left.ForNewGame());
+        Assert.True((left with { MusicOn = true }).ForNewGame().SoundOn);
+        Assert.True((left with { SoundOn = true }).ForNewGame().MusicOn);
+        var on = new ClientSettings { EffectsVolume = 35 };
+        Assert.Same(on, on.ForNewGame());
+    }
+
+    [Fact]
     public void EverySettingMakesTheRoundTripThroughTheFile()
     {
         var keys = FlightKeys.Defaults.With(FlightControl.Thrust, 0, "W").With(FlightControl.Weapon, 1, "Kp 0")

@@ -31,7 +31,7 @@ What should happen: `dotnet test` reports 191 passed and none skipped. Without t
 1. **First start.** Move the game's copy of the package away if you have one (`content/uqm-0.8.0-content.uqm` in `~/.local/share/godot/app_userdata/Attack on Crateris/` on Linux), and start the game (`godot --path game`). The content screen shows the notice. **Download** fetches 11.5 MB, checks it and starts the game; **Use a file I already have...** takes a copy you have. Start again: it goes straight in. *[since stage 6a item 5 "the game" is the title and the main menu, New Game then Host starting a new game; `godot --path game -- --host` starts one at once]*
 2. **Sol.** A new game starts inside the Sol system, as UQM's *[since 2026-12-23; before, in hyperspace at Sol]*, drawn from UQM's sprites *[since stage 6a item 5, from the main menu's New Game, Host, or with `--host`]*. *[since endgame item 9 a new game opens with the intro on your screen, the game waiting until it ends (Esc ends it); add `--skip-intro` to start as written (`godot --path game -- --skip-intro`; since stage 6a item 5 `godot --path game -- --host --skip-intro`)]* Fly down off the edge of the view into hyperspace, away a little, turn and fly back: as the ship's nose reaches the star's centre, it turns, shrinks into Sol, and the Sol system appears. The status says "entering Sol" while it plays.
 3. **The system.** Sol's outer view has its background stars, the sun and the planets in their colours, lit from the sun's side. Its title is "Sol". Fly into Earth, the third planet: the inner view shows "Earth, Sol (2 moons)", Earth under its red shield, Luna and the starbase.
-4. **Luna.** Fly into Luna. The orbit screen's title is "Luna", and Luna turns slowly above its grey cratered map, lit as in UQM. Choose Scan: the report reads "Orbit: 1.00 a.u.", "Atmo: Vacuum", "Temp: -18° c" and the rest in UQM's font. Choose Autoscan: each scan tints the map as it passes. Navigate leaves orbit.
+4. **Luna.** Fly into Luna. "Entering planetary orbit" shows while Luna comes in, then it turns slowly among the stars above its grey cratered map, lit as in UQM. Choose Scan: the title is "Luna" and the report reads "Orbit: 1.00 a.u.", "Atmo: Vacuum", "Temp: -18° c" and the rest in UQM's font. Choose Autoscan: each scan tints the map as it passes. Navigate leaves orbit.
 5. **Earth.** Orbit Earth: its own map, reddened, with the shield's halo round the turning planet.
 6. **The about screen.** Press **F1** for the content notice; F1 or Esc closes it.
 7. **With a friend.** `godot --path game -- --host --name Host` and `godot --path game -- --join 127.0.0.1 --name Guest --id guest-1`: each sees the other's flagship by its sprite, and each sees the other's entry into a star. A guest who joins while the host is entering a star rides in with the flagship and undocks once they've both arrived. Two players orbiting the same world see the same side of it. *[since endgame item 9 the intro plays first, on the host's screen at a new game (the game waiting) and on the guest's at its first join (its escort joining when it ends); Esc ends it, or add `--skip-intro` to each to follow the steps as written]*
@@ -103,7 +103,7 @@ Stars, planets and moons have their UQM names, made by the same code UQM uses:
 
 ### Try it in the game
 
-1. Start as a host in orbit around Luna: `godot --path game -- --host --start-orbit 82:2:1`. The orbit screen's title is "Luna", with "Luna, Sol" just above the screen, and the status on the left says "orbiting Luna, Sol".
+1. Start as a host in orbit around Luna: `godot --path game -- --host --start-orbit 82:2:1`. Choose Scan: the orbit screen's title is "Luna" (as UQM's, it shows while the scan menu is up). With the debug text on (F3) the status says "orbiting Luna, Sol".
 2. Choose Navigate to leave orbit: the inner system view's title is "Earth, Sol (2 moons)" and the status says "the Sol system, near Earth".
 3. Fly out of the inner system: the outer view's title is "Sol" with its coordinates.
 4. Try an ordinary star: `--start-orbit 0:2:1` is "Opalescent World", "Planet III-B, Zeta Serpentis"; leaving orbit shows "Planet III, Zeta Serpentis (4 moons)".
@@ -125,7 +125,7 @@ CRATERIS_CONTENT=~/Downloads/uqm-0.8.0-content.uqm dotnet test --filter NamesTes
 
 The orbit screen shows UQM's own words in UQM's own fonts, where UQM's PC version puts them:
 
-- the title ("Luna", "Opalescent World") centred at the top, in UQM's small title font;
+- the title ("Luna", "Opalescent World") centred at the top while the scan menu is up, in UQM's small title font;
 - the planet report in UQM's tiny font, labels in dark blue and values in purple, at UQM's positions: "Orbit: 1.00 a.u.", "Atmo: Vacuum", "Temp: -18° c", "Weather: None", "Tectonics: Class 1" on the left, "Mass:", "Radius:", "Gravity:", "Day:", "Tilt:" on the right;
 - the menus as UQM's PC menu box, in its font and colours: "scan, starmap, manifest, game, navigate" and "mineral, energy, biological, autoscan, dispatch, exit menu" (the font has only capitals, so they show in capitals, as in UQM). Entries that come later are marked "(later)" beside the box;
 - while a scan is drawn, its name above the scan map, in the menu's words (UQM shows only the colour).

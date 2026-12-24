@@ -15,12 +15,12 @@ using Godot;
 namespace Crateris.Game;
 
 /// <summary>
-/// The message strip at the window's foot, under UQM's screen: what the
+/// The message strip at the window's foot, over the space window: what the
 /// port has to say that UQM's screens have no place for
 /// (<see cref="Crateris.Core.Session.PlayerSession.MessageLines"/>: the
 /// connection, a gift, another player's report, a refusal, what the game
-/// waits for). Short texts share a line in the margin below the screen,
-/// longer ones grow up over it.
+/// waits for). Short texts share a line, longer ones grow up from it; the
+/// status area at the right is never covered.
 /// </summary>
 public partial class MessageStrip : Control
 {
@@ -47,9 +47,9 @@ public partial class MessageStrip : Control
     public override void _Draw()
     {
         var font = ThemeDB.FallbackFont;
-        float width = UqmCanvas.ScreenWidth * SisScreen.Scale - 2 * Margin;
+        float width = SisScreen.StatusAt.X - SisScreen.ScreenAt.X - 2 * Margin;
         float WidthOf(string s) => font.GetStringSize(s, HorizontalAlignment.Left, -1, FontSize).X;
-        // Short ones share the margin's one line.
+        // Short ones share one line.
         string together = string.Join(" \u2022 ", _lines);
         var texts = !together.Contains('\n') && WidthOf(together) <= width ? new[] { together } : _lines;
         var wrapped = texts.SelectMany(l => GivingScreen.Wrap(l, MostLines, s => WidthOf(s) <= width)).TakeLast(MostLines).ToList();

@@ -489,7 +489,7 @@ public partial class Main : Node2D
             }
             if (!Headless)
             {
-                _view.Sprites = _systemView.Sprites = new SpriteTextures(new SpaceSprites(content, sheets));
+                _view.Sprites = _systemView.Sprites = _orbitView.SystemSheets = new SpriteTextures(new SpaceSprites(content, sheets));
                 _orbitView.Text = _planetsideView.Text = _nameText;
                 _orbitView.Surfaces = _planetsideView.Surfaces = new PlanetSurfaces(content);
                 _orbitView.Sprites = _planetsideView.Sprites = new PlanetsideSprites(content, sheets);
@@ -588,7 +588,7 @@ public partial class Main : Node2D
             SiteStart = fromMenu ? null : _options.StartSite,   // a testing option: the command line's game's alone
             NameFits = _nameText is { } nameText ? nameText.NameFits : null,   // the Settings' names' boxes (stage 6a item 8)
             Joystick = _saveView.Joystick,
-            SoundOn = _settings.SoundOn,   // the Settings' Sound and Music (stage 6c item 9)
+            SoundOn = _settings.SoundOn,   // the Settings' Sound and Music (stage 6c item 9), a new game's both on: UseGameSounds
             MusicOn = _settings.MusicOn,
             StarMapMessageFits = _mapMessageFits,   // the star map's search (stage 6b item 7)
             BattleRaceName = ship => _battleView.RaceLook(ship)?.Name ?? ship,
@@ -776,6 +776,7 @@ public partial class Main : Node2D
             _host = HostSession.New(settings, newGame!, _playerId, _name, _systems, _shapes, (uint)System.Environment.TickCount);
             Log("New game");
         }
+        UseGameSounds(newGame: loaded is null);
         _host.Logged += Log;
         _host.World.TalkLibrary = _talks;
         _host.World.DeviceNames = d => _names?.Device(d);   // a container taken names its devices (stage 3c item 5)
@@ -1351,6 +1352,7 @@ public partial class Main : Node2D
 
     private void StartClient()
     {
+        UseGameSounds(newGame: false);
         var peer = new ENetMultiplayerPeer();
         var target = _joinTarget!;
         var err = peer.CreateClient(target.Address, target.Port);
@@ -1796,7 +1798,10 @@ public partial class Main : Node2D
         _player?.Advance(delta, _player.Scripted || _about.Visible || ReportHasKeys || SellingHasKeys ? HeldKeys.None : HeldArrows());
         _orbitView.Advance(delta);
         if (_player != null)
+        {
             _orbitView.Show(_player.OrbitMenu, _player.Taken, _player.Snapshot, _player.PlayerId);
+            _player.OrbitArriving = !Headless && _orbitView.Arriving;
+        }
         _systemView.Advance(delta);
         FollowFps();
         if (_host == null)
@@ -1823,6 +1828,8 @@ public partial class Main : Node2D
 
     public override void _Input(InputEvent e)
     {
+        if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right or MouseButton.Middle })
+            MainMenuClick();
         if (e is InputEventKey { Echo: false } k)
         {
             // Under the about screen, every key going down is taken, its buttons' keys too (the GUI has
@@ -2352,7 +2359,7 @@ public partial class Main : Node2D
         // The hyperspace and system menus, while one is open (stage 3c item 8).
         bool flight = screen is PlayerScreen.Hyperspace or PlayerScreen.System && player.FlightMenu is not null;
         _flightMenuView.MenuCovered = _givingView.Visible || _rescueView.Visible || player.GameMenu is not null;
-        _flightMenuView.Visible = !Headless && _flightMenuView.Show(player, _systems.StoryRules) && flight;
+        _flightMenuView.Visible = !Headless && _flightMenuView.Show(player, _systems.StoryRules) && (flight || player.SystemMenuIdle && shown == PlayerScreen.System);
         // The star map over the space window while it's open (stage 6b item 7), in flight and orbit.
         _starMapView.Visible = !Headless && player.StarMapOpen && screen is PlayerScreen.Hyperspace or PlayerScreen.System or PlayerScreen.Orbit;
         // The Manifest's Devices list, while it's open in orbit or from those menus. One that can't be drawn is closed.

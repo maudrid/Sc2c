@@ -121,6 +121,30 @@ public class MainMenuTests
         Assert.Equal(5, Crateris.Presentation.MainMenuDrawing.LitFrame(MainMenuItem.Quit));
     }
 
+    [Fact]
+    public void AMouseButtonOnTheMenuSaysTheMouseDoesNothingAndNowhereElse()
+    {
+        const string said = "Mouse input is not supported in UQM.";
+        var menu = MainMenu.AtStart();
+        Assert.False(menu.Click(said));   // the title: WaitForAnyButton takes keys alone
+        menu.Press(null);
+        Assert.False(menu.Click(said));   // fading
+        menu = AtMenu();
+        menu.Press(MenuKey.Down);
+        menu.TakeSounds();
+        menu.Advance(MainMenu.IdleTicks - 100);
+        Assert.True(menu.Click(said));
+        Assert.Equal((MainMenuBox.Popup, said, MainMenuItem.LoadGame), (menu.Box, menu.PopupText, menu.Selected));
+        Assert.False(menu.Click(said));   // a loop of its own, which reads no mouse
+        Assert.Equal(MainMenuPress.Closed, menu.Press(MenuKey.Select));
+        Assert.Equal((MainMenuBox.None, MainMenuItem.LoadGame, 0L), (menu.Box, menu.Selected, menu.IdleTicksCounted));
+        Assert.Empty(menu.TakeSounds());
+        menu.Press(MenuKey.Up);
+        menu.Press(MenuKey.Select);
+        Assert.False(menu.Click(said));   // over New Game's choice
+        Assert.Equal(MainMenuBox.NewGame, menu.Box);
+    }
+
     // ------------------------------------------------------------ the idle timeout
 
     [Fact]

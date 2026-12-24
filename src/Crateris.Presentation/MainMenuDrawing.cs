@@ -11,6 +11,7 @@
 // the Free Software Foundation; either version 2 of the License, or
 // (at your option) any later version.
 
+using Crateris.Core.Content;
 using Crateris.Core.Session;
 using Crateris.Core.Systems;
 
@@ -42,6 +43,9 @@ public sealed class MainMenuDrawing
 
     /// <summary>The longest line a popup takes before the port wraps it (DrawLabelAsWindow's box is 6 a character and 16 more: 48 fill the screen).</summary>
     public const int PopupLineChars = 48;
+
+    /// <summary>The popup's words when a mouse button is pressed on the menu (restart.c: MAINMENU_STRING_BASE + 54).</summary>
+    public static string MouseMessage(GameStrings strings) => strings[GameStrings.MainMenuBase + 54];
 
     /// <summary>WIDGET_DIALOG_TEXT_COLOR and WHITE_COLOR.</summary>
     public static readonly Rgb DialogText = Rgb.From15(0, 0, 0), White = Rgb.From15(0x1F, 0x1F, 0x1F);

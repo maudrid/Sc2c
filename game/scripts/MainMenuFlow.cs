@@ -400,6 +400,14 @@ public partial class Main
         NoteMenuPhase(menu);
     }
 
+    /// <summary>A mouse button pressed: on the main menu, UQM's popup saying the mouse does nothing (restart.c).</summary>
+    private void MainMenuClick()
+    {
+        if (_running && _menu is { } menu && _nameText is { } text && !_about.Visible && !SaveScreenUp && !MenuScripted
+                && menu.Click(MainMenuDrawing.MouseMessage(text.Strings)))
+            Log($"Main menu: a mouse button: {menu.PopupText}");
+    }
+
     /// <summary>A key going down between games (not over the about screen).</summary>
     private void MainMenuKey(InputEventKey k)
     {

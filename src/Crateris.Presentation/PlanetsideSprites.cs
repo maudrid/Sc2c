@@ -35,6 +35,7 @@ public sealed class PlanetsideSprites
             yield return (PlanetsideScreen.EnergySheet(sheet), resource);   // the Lunar base and stage 3c's (item 5)
         yield return (PlanetsideSheet.MiscData, "graphics.miscdata");
         yield return (PlanetsideSheet.Canister, "graphics.lifecan");
+        yield return (PlanetsideSheet.OrbitEnter, "graphics.orbitenter");
         for (int n = 0; n < ContactShapes.LifeSheets; ++n)
             yield return (PlanetsideSheet.Life + n, $"graphics.life.{n}");
     }

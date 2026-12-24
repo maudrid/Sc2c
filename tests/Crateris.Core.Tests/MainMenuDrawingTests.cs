@@ -73,6 +73,14 @@ public class MainMenuDrawingTests
     }
 
     [ContentFact]
+    public void TheMousesMessageIsUqms()
+    {
+        string message = MainMenuDrawing.MouseMessage(TestContent.With(GameStrings.Load));
+        Assert.StartsWith("Mouse input is not supported in UQM.\n", message);
+        Assert.Equal(message.Split('\n'), MainMenuDrawing.PopupLines(message));   // on UQM's own lines
+    }
+
+    [ContentFact]
     public void ALongPopupIsWrappedAtSpacesEachLineEightBelowTheLast()
     {
         string message = "The saved game couldn't be loaded: There's no such file, and nothing was started.";

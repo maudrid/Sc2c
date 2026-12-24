@@ -31,10 +31,10 @@ public static class SisScreen
     public const float Scale = 3f;
     public static readonly Vector2 Size = new(IpGeometry.ScreenWidth * Scale, IpGeometry.ScreenHeight * Scale);
 
-    /// <summary>The game's window, before it's stretched to the player's.</summary>
-    public static readonly Vector2 Window = new(1024, 768);
+    /// <summary>The game's window, before it's stretched to the player's (project.godot's viewport): UQM's screen, nothing round it.</summary>
+    public static readonly Vector2 Window = new(UqmCanvas.ScreenWidth * Scale, UqmCanvas.ScreenHeight * Scale);
 
-    /// <summary>Where UQM's whole screen (320 by 240) is on the window: in its middle.</summary>
+    /// <summary>Where UQM's whole screen (320 by 240) is on the window: all of it.</summary>
     public static readonly Vector2 ScreenAt = (Window - new Vector2(UqmCanvas.ScreenWidth, UqmCanvas.ScreenHeight) * Scale) / 2;
 
     /// <summary>Where the space window (SIS_ORG) is on the window.</summary>
@@ -42,6 +42,13 @@ public static class SisScreen
 
     /// <summary>Where the status area is on the window: UQM's place, the screen's right side.</summary>
     public static readonly Vector2 StatusAt = ScreenAt + new Vector2(UqmCanvas.SafeX + UqmCanvas.SpaceWidth, UqmCanvas.SafeY) * Scale;
+
+    /// <summary>The bar between the space above and the scan map (DrawPlanetSurfaceBorder), on a view in the space window's place.</summary>
+    public static void MapBorder(CanvasItem canvas)
+    {
+        foreach (var r in OrbitScreenText.MapBorder)
+            canvas.DrawRect(new Rect2(r.X * Scale, r.Y * Scale, r.Width * Scale, r.Height * Scale), UqmText.ToColor(r.Color));
+    }
 
     /// <summary>Whether the debug text is on (F3, --debug-text): the status lines, and the views' own notes.</summary>
     public static bool DebugText { get; set; }
@@ -450,6 +457,11 @@ public partial class OrbitView : Control
     /// <summary>The scan map's dots and cursor, and the lander's gauges (set with <see cref="Names"/>).</summary>
     public PlanetsideSprites? Sprites { get; set; }
 
+    /// <summary>The system's sheets, for the stars behind the world (set with <see cref="Names"/>).</summary>
+    public SpriteTextures? SystemSheets { get; set; }
+
+    private (int Star, List<SystemStamp> Stamps)? _background;
+
     /// <summary>
     /// Whether the giving screen is open over the status area: the menu, which
     /// hasn't the keys meanwhile, isn't drawn (nor its message and keys), so
@@ -462,6 +474,7 @@ public partial class OrbitView : Control
     public RosterPanel? Roster { get; set; }
 
     private readonly StampTextures _stamps = new();
+    private DrawnMenu? _systemMenu;   // the system's menu, nothing lit
 
     private PlanetSurface? _surface;     // the orbited world's surface, made once per visit
     private ImageTexture? _surfaceMap;
@@ -479,6 +492,14 @@ public partial class OrbitView : Control
     // The planet coming in (PlanetZoom) as the ship enters orbit: the corner it comes from, and the seconds since it
     // was ready to be drawn; null once it's in its place.
     private (int Dx, int Dy, double Seconds)? _zoom;
+
+    /// <summary>
+    /// Whether the ship is still coming into orbit: its world being made, or
+    /// flying in. UQM's LoadPlanet runs meanwhile: its orbit menu isn't up
+    /// yet (the system's menu stays, nothing lit), and "Entering planetary
+    /// orbit" stands where the world's map goes.
+    /// </summary>
+    public bool Arriving => _zoom is not null && (_building is not null || _sphere is not null);
 
     private bool _flew;   // whether the ship has been seen in flight since the game was started or loaded
     private ImageTexture? _zoomedSphere, _zoomedHalo;
@@ -592,6 +613,24 @@ public partial class OrbitView : Control
         WorldDesc desc = _world;
         OrbitData orbit = _menu.Orbit;
 
+        // The system's stars behind the world, the bar over the map (DrawOrbitalDisplay).
+        if (SystemSheets is { } sheets)
+        {
+            if (_background?.Star != w.Star)
+                _background = (w.Star, SystemSprites.StarBackground(system.Star));
+            foreach (var stamp in _background.Value.Stamps)
+            {
+                // Cut at the space's edges: this view isn't clipped, its menu standing beside it.
+                var image = sheets.Sprites.Image(stamp);
+                var whole = new Rect2(stamp.X - image.HotSpotX, stamp.Y - image.HotSpotY, image.Width, image.Height);
+                var seen = whole.Intersection(new Rect2(0, 0, IpGeometry.ScreenWidth, PlanetZoom.ScreenHeight));
+                if (seen.HasArea())
+                    DrawTextureRectRegion(sheets.Texture(image), new Rect2(seen.Position * SisScreen.Scale, seen.Size * SisScreen.Scale),
+                        new Rect2(seen.Position - whole.Position, seen.Size));
+            }
+        }
+        SisScreen.MapBorder(this);
+
         // The world, above the scan map.
         float mapTop = (IpGeometry.ScreenHeight - Surface.MapHeight) * SisScreen.Scale;
         var centre = new Vector2(PlanetSphere.CenterX, PlanetSphere.CenterY) * SisScreen.Scale;
@@ -600,11 +639,6 @@ public partial class OrbitView : Control
             DrawSphere();
         else if (_building is null)
             DrawCircle(centre, radius, SisScreen.World(system, desc));
-        // UQM's title over the scan screen (GetPlanetTitle, in MicroFont).
-        string titleWords = Names.Title(system, w.Planet, w.Moon);
-        if (_title?.Words != titleWords)
-            _title = (titleWords, Text.Title(titleWords));
-        UqmText.Draw(this, _title.Value.Text, Vector2.Zero, SisScreen.Scale);
         if (SisScreen.DebugText)
             DrawString(font, new Vector2(8, 60), $"{Names.PlanetOrMoon(system.Star, w.Planet, w.Moon)}, {Names.Cluster(system.Star)}",
                 HorizontalAlignment.Left, -1, 13, Colors.Gray);
@@ -625,6 +659,11 @@ public partial class OrbitView : Control
 
         if (_menu.Scan.Visible)
         {
+            // PrintCoarseScanPC: the world's title (GetPlanetTitle, in MicroFont) and its readings, while the scan menu's up.
+            string titleWords = Names.Title(system, w.Planet, w.Moon);
+            if (_title?.Words != titleWords)
+                _title = (titleWords, Text.Title(titleWords));
+            UqmText.Draw(this, _title.Value.Text, Vector2.Zero, SisScreen.Scale);
             if (orbit.Scan is { } report)
             {
                 if (!ReferenceEquals(_report?.Report, report))
@@ -634,6 +673,13 @@ public partial class OrbitView : Control
             }
         }
         // UQM shows the surface map below the planet throughout orbit; scans draw over it.
+        if (Arriving && Sprites is not null)
+        {
+            // DrawOrbitalDisplay (DRAW_ORBITAL_WAIT): the picture in the map's place till the world has come in.
+            _stamps.Draw(this, Sprites.Image(PlanetsideSheet.OrbitEnter, 0), new Vector2(0, mapTop), 0, 0);
+            UqmText.Draw(this, _systemMenu ??= Text.Menu(FlightMenu.FirstPage, 0, highlight: false), SisScreen.StatusOrigin(this), SisScreen.Scale);
+            return;
+        }
         DrawMap(font, mapTop, _menu.Scan.Visible);
         DrawRoster();
         DrawMenu();
@@ -692,7 +738,6 @@ public partial class OrbitView : Control
             DrawTextureRect(_surfaceMap, map, false);
         else
             DrawRect(map, _building is null ? new Color(0.12f, 0.1f, 0.08f) : Colors.Black);
-        DrawRect(map, new Color(0.4f, 0.4f, 0.5f), false, 1);
         if (!scanning)
             return;
         if (scan.Tint is ScanType tint)

@@ -95,17 +95,41 @@ public partial class Main
     /// <summary>
     /// The player's sound settings taken up (stage 6c item 9), as the
     /// program starts and as Setup is left: --positional-sound holding for
-    /// the run over theirs.
+    /// the run over theirs. The in-game Settings' Sound and Music are a
+    /// game's: till the program's first one starts, its menus are heard with
+    /// both on, as UQM's, whatever the last game was left with.
     /// </summary>
     private void ApplySound()
     {
-        _audio?.Use(AudioNow, _settings, _options.PositionalSound || _settings.PositionalSound);
+        _audio?.Use(AudioNow, _gameSounds ? _settings : _settings.ForNewGame(), _options.PositionalSound || _settings.PositionalSound);
+    }
+
+    private bool _gameSounds;   // whether a game has been started in this run: its Sound and Music hold
+
+    /// <summary>
+    /// A game starting on the player's settings: a new one with Sound and
+    /// Music on (<see cref="ClientSettings.ForNewGame"/>), a loaded or
+    /// joined one with them as they were left.
+    /// </summary>
+    private void UseGameSounds(bool newGame)
+    {
+        _gameSounds = true;
+        if (newGame && _settings.ForNewGame() is var fresh && fresh != _settings)
+        {
+            _settings = fresh;
+            Log("A new game: Sound and Music on");
+            KeepSettings("a new game");
+        }
+        if (_player is not null)
+            (_player.SoundOn, _player.MusicOn) = (_settings.SoundOn, _settings.MusicOn);
+        ApplySound();
     }
 
     /// <summary>
     /// The in-game Settings' Sound and Music (heard by their cues,
     /// <see cref="TakeSoundCues"/>) kept in the settings as they're
-    /// switched: UQM keeps them in its save; here each player's own (rule 19).
+    /// switched, for the games loaded and joined from then on: UQM keeps
+    /// them in its save; here each player's own (rule 19).
     /// </summary>
     private void KeepSoundSwitches(PlayerSession player)
     {

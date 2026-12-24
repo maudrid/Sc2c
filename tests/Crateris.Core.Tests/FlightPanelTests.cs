@@ -300,6 +300,69 @@ public class FlightPanelTests
     }
 
     [ContentFact]
+    public void TheSystemsMenuStandsUnlitThroughTheFlightAndHyperspaceHasTheRadarInstead()
+    {
+        var host = Host();
+        var me = Player("host");
+        void See() => me.Observe(host.Step(Hyperspace.ShipInput.None));
+        See();
+        Assert.Equal((PlayerScreen.Hyperspace, false, true), (me.Screen, me.SystemMenuIdle, me.RadarShown));
+        host.BeginInSystem();
+        See();
+        Assert.Equal((PlayerScreen.System, true, false), (me.Screen, me.SystemMenuIdle, me.RadarShown));
+        for (int i = 0; i < 200 && me.FlightMenu is null; ++i)   // (not while the ship is still coming in)
+        {
+            See();
+            me.PressMenu(MenuKey.Cancel);
+        }
+        Assert.NotNull(me.FlightMenu);
+        Assert.False(me.SystemMenuIdle);   // open: its entry lit
+        foreach (var key in new[] { MenuKey.Up, MenuKey.Select })   // Navigate
+            me.PressMenu(key);
+        Assert.Null(me.FlightMenu);
+        Assert.True(me.SystemMenuIdle);
+
+        // Drawn as the menu is, without the bar behind the entry lit.
+        var text = TestContent.With(OrbitScreenText.Load);
+        var (idle, lit) = (text.Menu(FlightMenu.FirstPage, 0, highlight: false), text.Menu(FlightMenu.FirstPage, 0));
+        Assert.Equal(new FlightMenu(inSystem: true).Items, FlightMenu.FirstPage);
+        Assert.Equal(lit.Texts.Count, idle.Texts.Count);
+        Assert.Contains(lit.Rects, r => r.Color.Equals(OrbitScreenText.MenuSelectedBackground));
+        Assert.DoesNotContain(idle.Rects, r => r.Color.Equals(OrbitScreenText.MenuSelectedBackground));
+        Assert.Single(idle.Texts.Select(t => t.Color).Distinct());
+    }
+
+    [ContentFact]
+    public void TheOrbitMenuTakesNoKeyTillTheShipHasComeIn()
+    {
+        var host = Host();
+        host.World.PutInOrbit("host", 82, 0);   // Mercury
+        var me = Player("host");
+        me.Observe(host.Step(Hyperspace.ShipInput.None));
+        Assert.Equal(PlayerScreen.Orbit, me.Screen);
+        var first = me.OrbitMenu!.Selected;
+        me.OrbitArriving = true;
+        me.Heard.Take();
+        foreach (var key in new[] { MenuKey.Down, MenuKey.Select, MenuKey.Cancel })
+            me.PressMenu(key);
+        Assert.Equal((first, false), (me.OrbitMenu.Selected, me.OrbitMenu.Scan.Visible));
+        Assert.Empty(me.Heard.Take());
+        me.OrbitArriving = false;
+        me.PressMenu(MenuKey.Down);
+        Assert.NotEqual(first, me.OrbitMenu.Selected);
+        Assert.NotEmpty(me.Heard.Take());
+
+        // The bar over the map: MAP_BORDER_HEIGHT, from the planet's space down to the map.
+        var bar = OrbitScreenText.MapBorder;
+        Assert.Equal(new[] { PlanetZoom.ScreenHeight, PlanetZoom.ScreenHeight + 1, PlanetZoom.ScreenHeight + 4 }, bar.Select(r => r.Y));
+        Assert.Equal(IpGeometry.ScreenHeight - SurfaceMap.Height, bar[^1].Y + bar[^1].Height);
+        Assert.Equal(PlanetsideScreen.Height, bar[0].Y);
+        // UQM's picture for the map's place, as large as the map.
+        var picture = TestContent.With(p => new PlanetsideSprites(p, new AnimationSheets(p))).Image(PlanetsideSheet.OrbitEnter, 0);
+        Assert.Equal((SurfaceMap.Width, SurfaceMap.Height, 0, 0), (picture.Width, picture.Height, picture.HotSpotX, picture.HotSpotY));
+    }
+
+    [ContentFact]
     public void TheCommandersTalkHasItsOwnTitles()
     {
         var strings = TestContent.With(GameStrings.Load);

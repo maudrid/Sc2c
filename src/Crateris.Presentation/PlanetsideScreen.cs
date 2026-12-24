@@ -50,6 +50,8 @@ public enum PlanetsideSheet
     EggCase = 45,
     SyreenVault = 46,
     UrquanWreck = 47,
+    /// <summary>graphics.orbitenter (ORBENTER_PMAP_ANIM): "Entering planetary orbit", in the map's place as a ship comes into orbit.</summary>
+    OrbitEnter = 48,
 }
 
 /// <summary>What one drawing call does.</summary>

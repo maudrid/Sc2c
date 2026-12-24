@@ -295,13 +295,21 @@ public sealed class FlightKeys : IEquatable<FlightKeys>
 /// </summary>
 public sealed record ClientSettings
 {
-    /// <summary>The window's scales offered, in percent of the game's 1024 by 768.</summary>
+    /// <summary>
+    /// These settings as a new game starts on them: the in-game Settings'
+    /// Sound and Music both on, as UQM's new game has them (globdata.c's
+    /// InitGameStructures clears glob_flags); a game loaded or joined keeps
+    /// them as they were left.
+    /// </summary>
+    public ClientSettings ForNewGame() => SoundOn && MusicOn ? this : this with { SoundOn = true, MusicOn = true };
+
+    /// <summary>The window's scales offered, in percent of the game's 960 by 720 (UQM's 320 by 240 three times over).</summary>
     public static readonly IReadOnlyList<int> Scales = new[] { 100, 125, 150, 175, 200 };
 
     /// <summary>Fullscreen (else windowed).</summary>
     public bool Fullscreen { get; init; }
 
-    /// <summary>The window's size when windowed, in percent of 1024 by 768 (one of <see cref="Scales"/>).</summary>
+    /// <summary>The window's size when windowed, in percent of 960 by 720 (one of <see cref="Scales"/>).</summary>
     public int WindowScale { get; init; } = 100;
 
     /// <summary>The frames a second shown in the window's corner.</summary>

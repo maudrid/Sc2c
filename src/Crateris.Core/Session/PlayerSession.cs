@@ -273,6 +273,22 @@ public sealed partial class PlayerSession
     public bool RadarShown => Me is not null && Screen == PlayerScreen.Hyperspace && FlightMenu is null && !StarMapOpen
         && GameMenu is null;
 
+    /// <summary>
+    /// Whether the system's menu stands in the status area with nothing lit
+    /// (DrawMenuStateStrings (PM_STARMAP, -NAVIGATION)): all through a
+    /// system's flight, till Esc opens it (<see cref="FlightMenu"/>). In
+    /// hyperspace the radar is there instead (<see cref="RadarShown"/>).
+    /// </summary>
+    public bool SystemMenuIdle => Me is { Wrecked: false } && Screen == PlayerScreen.System && FlightMenu is null && GameMenu is null;
+
+    /// <summary>
+    /// Whether the player's ship is still coming into orbit on their screen
+    /// (LoadPlanet: the world made, then zooming in): the orbit menu isn't
+    /// up yet and takes no key. The client sets it each frame; a headless
+    /// one, which shows nothing, never does.
+    /// </summary>
+    public bool OrbitArriving { get; set; }
+
     // Where the flight menu was opened: the system's star, or -1 in hyperspace, -2 in QuasiSpace (stage 3c item 9).
     private int _flightPlace;
 
@@ -1886,8 +1902,8 @@ public sealed partial class PlayerSession
         }
         if (OrbitMenu == null || Me?.Activity == Activity.Planetside || _landingAsked)
             return;   // the keys drive the lander then (or will soon); the menu waits for its return
-        if (HostPaused || _deviceAsked)
-            return;   // the menu waits for the host's pause to lift, as the world does, and for a device's answer
+        if (HostPaused || _deviceAsked || OrbitArriving)
+            return;   // the menu waits for the host's pause to lift, as the world does, for a device's answer, and to come up
         OrbitMenuItem item = OrbitMenu.Selected;
         bool roster = OrbitMenu.Roster is not null;
         Sound(OrbitMenu.SoundPair.Of(key));   // DoInput's, by the pair as it was before the key

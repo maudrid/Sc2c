@@ -210,8 +210,7 @@ public partial class PlanetsideView : Control
     {
         // The border between the surface and the scan map (DrawPlanetSurfaceBorder), then the map.
         float mapTop = (IpGeometry.ScreenHeight - SurfaceMap.Height) * SisScreen.Scale;
-        DrawRect(new Rect2(0, PlanetsideScreen.Height * SisScreen.Scale, Size.X, mapTop - PlanetsideScreen.Height * SisScreen.Scale),
-            UqmText.ToColor(Rgb.From15(0x0A, 0x0A, 0x0A)));
+        SisScreen.MapBorder(this);
         var map = new Rect2(0, mapTop, Size.X, SurfaceMap.Height * SisScreen.Scale);
         if (_mapTexture != null)
             DrawTextureRect(_mapTexture, map, false);

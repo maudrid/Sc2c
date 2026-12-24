@@ -289,7 +289,8 @@ public abstract class ShipMenu
 /// </summary>
 public sealed class FlightMenu : ShipMenu
 {
-    private static readonly OrbitMenuItem[] FirstPage =
+    /// <summary>The first page's entries.</summary>
+    public static readonly IReadOnlyList<OrbitMenuItem> FirstPage = new[]
         { OrbitMenuItem.Starmap, OrbitMenuItem.Manifest, OrbitMenuItem.GameMenu, OrbitMenuItem.Navigate };
 
     /// <param name="inSystem">The system menu (SolarSysMenu) rather than the hyperspace menu.</param>

@@ -38,7 +38,7 @@ Open the game menu (Esc, Down twice, Enter in hyperspace) and choose **Settings*
 - **Sound** off silences every effect, the menus' own too, but not the voices; a sound already playing plays out. The key that turns it off is still heard, the one that turns it on isn't (UQM plays the key's sound first).
 - **Music** off stops the music at once; on, the screen's music starts again from the top. While it's off no victory ditty plays, and an encounter screen comes up at once, with no red alert to wait for.
 
-UQM keeps these two in its save. Here they're each player's own, a guest's too, kept in the settings file as they're switched, so they hold from one game to the next.
+UQM keeps these two in its save. Here they're each player's own, a guest's too, kept in the settings file as they're switched, so they hold when you load or join a game. A new game always starts with both on, as UQM's, and so do the menus when the program starts.
 
 ## What to listen for
 

@@ -59,6 +59,21 @@ public sealed class OrbitScreenText
     public static readonly Rgb MenuSelectedText = Rgb.From15(0x0A, 0x1F, 0x1F);     // PCMENU_SELECTION_TEXT_COLOR
     public static readonly Rgb MenuSelectedBackground = Rgb.From15(0x0A, 0x0A, 0x1F); // PCMENU_SELECTION_BACKGROUND_COLOR
 
+    /// <summary>
+    /// The bar between the space above and the scan map, in the space
+    /// window's pixels (DrawPlanetSurfaceBorder): MAP_BORDER_HEIGHT high,
+    /// its top line SIS_BOTTOM_RIGHT_BORDER_COLOR, its bottom one
+    /// SIS_LEFT_BORDER_COLOR. (Its lines at the map's sides are the frame's own.)
+    /// </summary>
+    public static readonly IReadOnlyList<DrawnRect> MapBorder = new[]
+    {
+        new DrawnRect(0, MapTop - 5, IpGeometry.ScreenWidth, 1, Rgb.From15(0x08, 0x08, 0x08)),
+        new DrawnRect(0, MapTop - 4, IpGeometry.ScreenWidth, 3, Rgb.From15(0x0A, 0x0A, 0x0A)),
+        new DrawnRect(0, MapTop - 1, IpGeometry.ScreenWidth, 1, Rgb.From15(0x10, 0x10, 0x10)),
+    };
+
+    private const int MapTop = IpGeometry.ScreenHeight - SurfaceMap.Height;
+
     /// <summary>The menu box in the status area (DrawMenuStateStrings: RADAR_X, RADAR_Y and RADAR_WIDTH, relative to StatusContext).</summary>
     public const int MenuAreaX = 3, MenuAreaY = 173, MenuAreaWidth = 58, MenuAreaHeight = 64;
 

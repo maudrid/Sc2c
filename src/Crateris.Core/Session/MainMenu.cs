@@ -469,6 +469,19 @@ public sealed class MainMenu
         return MainMenuPress.None;   // Cancel and the page keys: DoRestart has none
     }
 
+    /// <summary>
+    /// A mouse button pressed (DoRestart's MouseButtonDown): on the menu,
+    /// no box over it, <paramref name="message"/> in a popup (UQM's "Mouse
+    /// input is not supported in UQM."); nothing elsewhere. Whether it was said.
+    /// </summary>
+    public bool Click(string message)
+    {
+        if (Phase != MainMenuPhase.Menu || Box != MainMenuBox.None)
+            return false;
+        Popup(message);
+        return true;
+    }
+
     private void Popup(string text) => (Box, PopupText) = (MainMenuBox.Popup, text);
 
     /// <summary>A message said in a popup over the menu (the settings not saved as Setup closed), if no box is over it.</summary>
