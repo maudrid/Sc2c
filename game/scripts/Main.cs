@@ -2164,11 +2164,11 @@ public partial class Main : Node2D
     {
         var screen = player.Screen;
         // The red alert holds the encounter screen (stage 6c item 6, rule 18): UQM's InitEncounter plays it before it
-        // draws the screen, the flight's screen still up meanwhile (here going on, as the world does). The music told
+        // draws the screen, the flight's screen still up meanwhile, as it last was (FlightSnapshot). The music told
         // of a meeting shown since the last frame's sound first, so its screen isn't drawn for a frame before the hold.
         HoldEncounter(player);
         var shown = player.ShownScreen;
-        _view.Show(player.Snapshot, player.PlayerId, player.Entries);
+        _view.Show(player.FlightSnapshot, player.PlayerId, player.Entries);
         _view.Visible = shown == PlayerScreen.Hyperspace;
         _systemView.Visible = shown == PlayerScreen.System;
         // A lander on its way to the planet or back is seen from orbit.
@@ -2346,8 +2346,8 @@ public partial class Main : Node2D
             _about.Visible = false;
         if (_planetsideView.Visible)
             _planetsideView.Show(player);
-        if (player.Snapshot != null && _systemView.Visible)
-            _systemView.Show(player.Snapshot, player.PlayerId);
+        if (player.FlightSnapshot is { } flown && _systemView.Visible)
+            _systemView.Show(flown, player.PlayerId);
         // The giving screen, while it's open, over whichever screen it was opened on (its words in the message strip).
         // One that can't be drawn is closed.
         _givingView.Visible = !Headless && _givingView.Show(player);

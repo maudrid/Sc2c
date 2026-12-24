@@ -322,12 +322,8 @@ public class FlightPanelTests
         Assert.Null(me.FlightMenu);
         Assert.True(me.SystemMenuIdle);
 
-        // A meeting: the flight's screen stays, its menu too, till the red alert is over.
-        var met = me.Snapshot!;
-        me.Observe(met with { Frame = met.Frame + 1, Ships = met.Ships.Select(s => s with { Activity = Activity.Talk }).ToArray() });
-        me.ShowMeeting(new MeetingView(3, MeetingStep.Encounter, "SPATHI_SHIP", new[] { new EnemyFleetShip("spathi", 30) }));
-        Assert.Equal(PlayerScreen.Encounter, me.Screen);
-        me.EncounterHeld = true;
+        // A meeting: the flight's screen stays as it was, its menu too, till the red alert is over.
+        Meet(me);
         Assert.Equal((PlayerScreen.System, true, false), (me.ShownScreen, me.SystemMenuIdle, me.RadarShown));
         me.EncounterHeld = false;
         Assert.Equal((PlayerScreen.Encounter, false, false), (me.ShownScreen, me.SystemMenuIdle, me.RadarShown));
@@ -340,6 +336,48 @@ public class FlightPanelTests
         Assert.Contains(lit.Rects, r => r.Color.Equals(OrbitScreenText.MenuSelectedBackground));
         Assert.DoesNotContain(idle.Rects, r => r.Color.Equals(OrbitScreenText.MenuSelectedBackground));
         Assert.Single(idle.Texts.Select(t => t.Color).Distinct());
+    }
+
+    // The player's ship met by a group where it flies, the red alert holding the encounter screen.
+    private static void Meet(PlayerSession me)
+    {
+        var flown = me.Snapshot!;
+        for (int i = 1; i <= 2; ++i)
+            me.Observe(flown with { Frame = flown.Frame + i, Ships = flown.Ships.Select(s => s with { Activity = Activity.Talk }).ToArray(), Groups = null });
+        me.ShowMeeting(new MeetingView(3, MeetingStep.Encounter, "SPATHI_SHIP", new[] { new EnemyFleetShip("spathi", 30) }));
+        Assert.Equal(PlayerScreen.Encounter, me.Screen);
+        me.EncounterHeld = true;
+        Assert.Same(flown, me.FlightSnapshot);
+    }
+
+    [ContentFact]
+    public void TheFlightsScreenStandsStillThroughAMeetingsRedAlert()
+    {
+        var host = Host();
+        var me = Player("host");
+        me.Observe(host.Step(Hyperspace.ShipInput.None));
+        Assert.Same(me.Snapshot, me.FlightSnapshot);
+        // In hyperspace: the last snapshot of the flight, the ship flying in it, its radar up.
+        Meet(me);
+        Assert.Equal((PlayerScreen.Hyperspace, true), (me.ShownScreen, me.RadarShown));
+        Assert.Equal(Activity.Hyperspace, me.FlightSnapshot!.Ships.Single(s => s.Id == "host").Activity);
+        me.EncounterHeld = false;
+        Assert.Equal((PlayerScreen.Encounter, false), (me.ShownScreen, me.RadarShown));
+
+        // Flying again, the newest; in orbit, no flight's to go back to.
+        void Now(Activity activity, int? star)
+        {
+            var last = me.Snapshot!;
+            me.Observe(last with { Frame = last.Frame + 1, Ships = last.Ships.Select(s => s with { Activity = activity, SystemStar = star }).ToArray() });
+        }
+        Now(Activity.Hyperspace, null);
+        Assert.Same(me.Snapshot, me.FlightSnapshot);
+        Now(Activity.Talk, 82);   // met elsewhere than it was last seen flying
+        Assert.Same(me.Snapshot, me.FlightSnapshot);
+        Now(Activity.OuterSystem, 82);
+        Now(Activity.Orbit, 82);
+        Now(Activity.Talk, 82);
+        Assert.Same(me.Snapshot, me.FlightSnapshot);
     }
 
     [ContentFact]

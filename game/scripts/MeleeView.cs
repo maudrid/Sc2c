@@ -24,9 +24,10 @@ namespace Crateris.Game;
 /// (<see cref="MeleeSession.Black"/>). Its last picture stays once Super Melee
 /// is left, for the main menu to fade out (<see cref="Close"/> takes it
 /// away). With guests, what's said of the players and who has each side is
-/// a line under UQM's picture (<see cref="MeleeSession.Line"/>: stage 6d
-/// item 8), the port's own words; or, in a window without the room, over the
-/// top of its space or title, clear of its status line, menu and panels. A headless run draws nothing.
+/// a line at the picture's foot (<see cref="MeleeSession.Line"/>: stage 6d
+/// item 8), the port's own words: as many rows as it takes, or one, cut if
+/// need be, under the setup screen's own message
+/// (<see cref="MeleeSession.OneRow"/>). A headless run draws nothing.
 /// </summary>
 public partial class MeleeView : Node2D
 {
@@ -115,7 +116,7 @@ public partial class MeleeView : Node2D
                 _texture.Update(image);
         }
         _black = (float)_melee.Black;
-        ShowLine(_melee.Line);
+        ShowLine(_melee.Line, _melee.OneRow);
         Visible = true;
         QueueRedraw();
     }
@@ -128,13 +129,13 @@ public partial class MeleeView : Node2D
         Visible = false;
     }
 
-    private void ShowLine(string? text)
+    private void ShowLine(string? text, bool oneRow = false)
     {
         if (_line is null)
         {
             if (text is null)
                 return;
-            _line = new Label { HorizontalAlignment = HorizontalAlignment.Center, AutowrapMode = TextServer.AutowrapMode.WordSmart };
+            _line = new Label { HorizontalAlignment = HorizontalAlignment.Center };
             // Outlined, on nothing: the battle is seen behind it.
             _line.AddThemeStyleboxOverride("normal", new StyleBoxEmpty { ContentMarginLeft = 8, ContentMarginRight = 8 });
             _line.AddThemeColorOverride("font_outline_color", Colors.Black);
@@ -143,9 +144,11 @@ public partial class MeleeView : Node2D
         }
         _line.Visible = text is not null;
         _line.Text = text ?? "";
+        _line.AutowrapMode = oneRow ? TextServer.AutowrapMode.Off : TextServer.AutowrapMode.WordSmart;
+        _line.TextOverrunBehavior = oneRow ? TextServer.OverrunBehavior.TrimEllipsis : TextServer.OverrunBehavior.NoTrimming;
         if (text is null)
             return;
-        // At the foot, beside the status area: the setup screen has nothing there, a battle only space.
+        // At the foot, beside the status area: the setup screen has only its message above it, a battle only space.
         var picture = Picture(GetViewportRect().Size, out float px);
         float height = LineHeight(_line, Core.Uqm.Units.SpaceWidth * px);
         _line.Position = new Vector2(picture.Position.X, picture.End.Y - height);

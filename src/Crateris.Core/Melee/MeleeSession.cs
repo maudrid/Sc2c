@@ -434,15 +434,19 @@ public abstract class MeleeSession
     /// <summary>
     /// The line beside the screen while the melee has guests: the last thing
     /// said to everyone, for a while, or else who has each side. Null for none.
+    /// Only the newest thing said while there's one row for it (<see cref="OneRow"/>).
     /// </summary>
     public string? Line
     {
         get
         {
             var said = _notices.Where(n => Now < n.Until).Select(n => n.Text).ToArray();
-            return said.Length > 0 ? string.Join("\n", said) : Hosted && Phase != MeleePhase.Closed ? SidesLine : null;
+            return said.Length > 0 ? OneRow ? said[^1] : string.Join("\n", said) : Hosted && Phase != MeleePhase.Closed ? SidesLine : null;
         }
     }
+
+    /// <summary>Whether the setup screen's own message is up (<see cref="MeleeSetupScreen.Status"/>), its two rows leaving the line one below them.</summary>
+    public bool OneRow => Phase is MeleePhase.Setup or MeleePhase.ToBattle && Setup.Status.Length > 0;
 
     // Who has the sides, and who watches; in a battle whose turn it is.
     private string SidesLine

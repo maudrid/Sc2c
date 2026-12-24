@@ -267,10 +267,23 @@ public sealed partial class PlayerSession
     /// The screen in view: <see cref="Screen"/>, but the flight's still
     /// while the red alert holds the encounter screen
     /// (<see cref="EncounterHeld"/>: InitEncounter draws nothing till the
-    /// sting is over, all of the flight's screen staying up).
+    /// sting is over, all of the flight's screen staying up as it was:
+    /// <see cref="FlightSnapshot"/>).
     /// </summary>
     public PlayerScreen ShownScreen => Screen != PlayerScreen.Encounter || !EncounterHeld ? Screen
         : Me?.SystemStar is not null ? PlayerScreen.System : PlayerScreen.Hyperspace;
+
+    /// <summary>
+    /// The snapshot the flight's screen is drawn from (its view and its
+    /// radar): the newest, or once a meeting has begun, the last of the
+    /// flight to it, so all that was on the screen stands still through the
+    /// red alert, as UQM's does.
+    /// </summary>
+    public WorldSnapshot? FlightSnapshot => Me is { Activity: Activity.Talk } me && _flight is { } last && last.Star == me.SystemStar
+        ? last.Snapshot : Snapshot;
+
+    // The last snapshot with the player's ship flying, and the system it flew in; null once it's anywhere but there or in a talk.
+    private (WorldSnapshot Snapshot, int? Star)? _flight;
 
     /// <summary>
     /// Whether this player's radar is drawn (stage 6b item 8, co-op rule
@@ -643,6 +656,10 @@ public sealed partial class PlayerSession
         // The battle's and the lander's sounds not yet heard (stage 6c item 4); none once the game is over.
         Heard.Observe(GameOver ? null : Battle, PlayerId);
         Heard.Observe(GameOver ? null : SnapshotCodec.SurfaceSeen(snapshot, PlayerId), PlayerId);
+        if (Me is { Activity: Activity.Hyperspace or Activity.OuterSystem or Activity.InnerSystem } flying)
+            _flight = (snapshot, flying.SystemStar);
+        else if (Me is not { Activity: Activity.Talk })
+            _flight = null;
         if (Me is not null && Journey is null)
             _lastJourney = null;   // the ship back in the world: the log is over (JourneyShown)
         // A tally waits for the player out of its battle (or, a talk's instant victory, out of its talk); a talk,

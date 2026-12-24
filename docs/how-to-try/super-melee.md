@@ -172,4 +172,4 @@ The network test plays whole melees headless: `melee` (a host alone, two at one 
 - **By ear:** nobody has listened to it (`docs/how-to-try/audio.md`).
 - **By two people** at one keyboard, or on a keyboard that loses keys when many are held.
 - **Over the internet:** friends were tried on one computer, and with packets lost and delayed by the tests.
-- With four computers, two people at each and very long names, the line of names can wrap to several lines at the picture's foot.
+- With four computers, two people at each and very long names, the line of names can wrap to several lines at the picture's foot. While the setup screen's own message is up there's room for one, cut short if it's too long, and only the newest of the things said shows.

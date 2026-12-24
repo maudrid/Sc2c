@@ -532,10 +532,14 @@ public sealed class MeleeGuestTests
         var (ann, bob, cid) = (t.Join("Ann"), t.Join("Bob"), t.Join("Cid"));
         t.Play(null, TakeTop + ",until:playing", TakeTop + ",until:playing");
         t.Settle();
+        Assert.Equal(("", false), (t.Host.Setup.Status, t.Host.OneRow));
+        Assert.Contains('\n', t.Host.Line!);   // several things said, a row each
+        string newest = t.Host.Line!.Split('\n')[^1];
         t.Play("select");
         t.Settle();
         Assert.Equal(MeleeSetupState.Confirm, t.Host.Setup.State);
         Assert.Equal("Waiting for Ann and Bob to confirm.", t.Host.Setup.Status);
+        Assert.Equal((true, newest), (t.Host.OneRow, t.Host.Line));   // the setup's own message up: one row under it
         Assert.Equal("Hal is ready for the battle.", ann.Melee.Setup.Status);
         t.Play(null, "select");
         t.Settle();

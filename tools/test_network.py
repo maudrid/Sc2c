@@ -1203,6 +1203,11 @@ def scenario_full_game(t):
     # A full game (audit finding F35): with the host and three guests in,
     # a fifth player connects (the host keeps a connection spare for it),
     # is told the game is full, and is let go; the four play on.
+    # The first guest and the fifth have Sound off in their settings: the guest's holds once it's in, the fifth,
+    # let into no game, hears its menus.
+    for name in ("seat1", "fifth"):
+        with open(os.path.join(out, name + "-settings.json"), "w") as f:
+            json.dump({"sound_on": False}, f)
     save15 = os.path.join(out, "save15.json")
     host15 = start(out, "host15", "--host", "--no-upnp", "--port", PORT,
                    "--name", "Host", "--id", "host", "--save", save15, "--quit-after", "360")
@@ -1234,6 +1239,10 @@ def scenario_full_game(t):
           and r5["menu"]["box"] == "None",
           "the fifth, joining from the join screen, was told there the game is full, and its Select went back to the main menu")
     check(any("Fifth (guest-fifth): Full" in l for l in hl15), "the host refused the fifth player as full")
+    sound = {name: (r.get("audio") or {}).get("sound_on") for name, r in
+             (("seat1", report(out, "seat1")), ("seat2", report(out, "seat2")), ("fifth", r5))}
+    check(sound == {"seat1": False, "seat2": True, "fifth": True} and not r5["settings"]["sound_on"],
+          f"Sound off in the settings held for the guest who joined, not for the refused one's menus ({sound})")
 
 
 @scenario("save-screen", procs=1, seconds=18)
