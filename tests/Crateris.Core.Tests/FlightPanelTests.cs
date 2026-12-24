@@ -348,6 +348,7 @@ public class FlightPanelTests
         Assert.Equal(PlayerScreen.Encounter, me.Screen);
         me.EncounterHeld = true;
         Assert.Same(flown, me.FlightSnapshot);
+        Assert.True(me.FlightStill);
     }
 
     [ContentFact]
@@ -361,6 +362,12 @@ public class FlightPanelTests
         Meet(me);
         Assert.Equal((PlayerScreen.Hyperspace, true), (me.ShownScreen, me.RadarShown));
         Assert.Equal(Activity.Hyperspace, me.FlightSnapshot!.Ships.Single(s => s.Id == "host").Activity);
+        // A friend who touches a star meanwhile isn't seen to: the picture's own entries.
+        var now = me.Snapshot!;
+        var entry = new StarEntryState(now.Frame + 1, now.Ships[0].LogX, now.Ships[0].LogY, 0, 0, Facing: 0, Star: 82, Steps: 20);
+        me.Observe(now with { Frame = now.Frame + 1, Ships = now.Ships.Append(now.Ships[0] with { Id = "ann", Activity = Activity.Hyperspace, Entry = entry }).ToArray() });
+        Assert.True(me.Entries.Playing("ann"));
+        Assert.False(me.FlightEntries.Playing("ann"));
         me.EncounterHeld = false;
         Assert.Equal((PlayerScreen.Encounter, false), (me.ShownScreen, me.RadarShown));
 
@@ -372,6 +379,7 @@ public class FlightPanelTests
         }
         Now(Activity.Hyperspace, null);
         Assert.Same(me.Snapshot, me.FlightSnapshot);
+        Assert.Same(me.Entries, me.FlightEntries);
         Now(Activity.Talk, 82);   // met elsewhere than it was last seen flying
         Assert.Same(me.Snapshot, me.FlightSnapshot);
         Now(Activity.OuterSystem, 82);

@@ -63,15 +63,18 @@ public partial class HyperspaceView : Control
     /// <summary>The sprites (set once the content is open, before the game starts).</summary>
     public SpriteTextures? Sprites { get; set; }
 
+    private bool _met;
+
     /// <summary>A race ship's icon and name for a battle's marker (<see cref="BattleScreenView.RaceLook"/>).</summary>
     public Func<string, (SpriteImage Icon, string Name)?>? RaceLook { get; set; }
 
     /// <summary>The story's ARILOU_SPACE_COUNTER in a snapshot (the Arilou's portal open while it's up), 0 without the story.</summary>
     public Func<WorldSnapshot?, int>? ArilouCounter { get; set; }
 
-    /// <summary>A snapshot to draw, and the entries into stars it shows.</summary>
-    public void Show(WorldSnapshot? snapshot, string me, StarEntryTracker entries)
+    /// <summary>A snapshot to draw, and the entries into stars it shows; <paramref name="met"/>: standing still at the player's meeting, their ship gone into the group.</summary>
+    public void Show(WorldSnapshot? snapshot, string me, StarEntryTracker entries, bool met = false)
     {
+        _met = met;
         _snapshot = snapshot;
         _me = me;
         _entries = entries;
@@ -144,7 +147,7 @@ public partial class HyperspaceView : Control
         // shows no thrust outside battle (ion trails are battle only).
         var font = ThemeDB.FallbackFont;
         foreach (var ship in _snapshot!.Ships.Where(s => InHyperspace(s) && s.InQuasiSpace == quasi
-                     && _entries.Of(s.Id) is null
+                     && _entries.Of(s.Id) is null && !(_met && s.Id == me.Id)
                      && StarContact.InReach(s.UniverseX, s.UniverseY, ux, uy)))
         {
             var (x, y) = HyperScreen.Ship(ship.LogX, ship.LogY, ship.ViewX, ship.ViewY, logX, logY);

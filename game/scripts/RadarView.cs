@@ -86,7 +86,7 @@ public partial class RadarView : Node2D
     public bool Show(PlayerSession player)
     {
         if (_radar is null || _canvas is null || _raster is null || !player.RadarShown || player.FlightSnapshot is not { } snapshot
-            || snapshot.Ships.FirstOrDefault(s => s.Id == player.PlayerId) is not { } me || HyperspaceView.ScreenPlace(me, player.Entries) is not { } place)
+            || snapshot.Ships.FirstOrDefault(s => s.Id == player.PlayerId) is not { } me || HyperspaceView.ScreenPlace(me, player.FlightEntries) is not { } place)
             return false;
         var (logX, logY, quasi) = place;
         var scene = Radar.SceneOf(snapshot, me.Id, logX, logY, quasi, _map, ArilouCounter?.Invoke(snapshot) ?? 0);

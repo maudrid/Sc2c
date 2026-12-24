@@ -276,11 +276,33 @@ public sealed partial class PlayerSession
     /// <summary>
     /// The snapshot the flight's screen is drawn from (its view and its
     /// radar): the newest, or once a meeting has begun, the last of the
-    /// flight to it, so all that was on the screen stands still through the
-    /// red alert, as UQM's does.
+    /// flight to it, so the picture stands still through the red alert, as
+    /// UQM's does (the status area's gauges and date go on, the world not
+    /// waiting).
     /// </summary>
-    public WorldSnapshot? FlightSnapshot => Me is { Activity: Activity.Talk } me && _flight is { } last && last.Star == me.SystemStar
-        ? last.Snapshot : Snapshot;
+    public WorldSnapshot? FlightSnapshot => FlightStill ? _flight!.Value.Snapshot : Snapshot;
+
+    /// <summary>
+    /// Whether <see cref="FlightSnapshot"/> stands still at a meeting. The
+    /// player's own ship isn't on a still hyperspace picture: it has spun
+    /// into the group it met (unhyper_transition's NO_PRIM on the spin's last frame).
+    /// </summary>
+    public bool FlightStill => Me is { Activity: Activity.Talk } me && _flight is { } last && last.Star == me.SystemStar;
+
+    /// <summary>The entries into stars on the flight's screen: <see cref="Entries"/>, or on a still picture those of its frame.</summary>
+    public StarEntryTracker FlightEntries
+    {
+        get
+        {
+            if (!FlightStill)
+                return Entries;
+            if (_stillEntries is null)
+                (_stillEntries = new StarEntryTracker(_systems.Map, _entryFrameCount)).Observe(_flight!.Value.Snapshot);
+            return _stillEntries;
+        }
+    }
+
+    private StarEntryTracker? _stillEntries;
 
     // The last snapshot with the player's ship flying, and the system it flew in; null once it's anywhere but there or in a talk.
     private (WorldSnapshot Snapshot, int? Star)? _flight;
@@ -657,7 +679,7 @@ public sealed partial class PlayerSession
         Heard.Observe(GameOver ? null : Battle, PlayerId);
         Heard.Observe(GameOver ? null : SnapshotCodec.SurfaceSeen(snapshot, PlayerId), PlayerId);
         if (Me is { Activity: Activity.Hyperspace or Activity.OuterSystem or Activity.InnerSystem } flying)
-            _flight = (snapshot, flying.SystemStar);
+            (_flight, _stillEntries) = ((snapshot, flying.SystemStar), null);
         else if (Me is not { Activity: Activity.Talk })
             _flight = null;
         if (Me is not null && Journey is null)

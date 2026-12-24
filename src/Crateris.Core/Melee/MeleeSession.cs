@@ -445,8 +445,11 @@ public abstract class MeleeSession
         }
     }
 
-    /// <summary>Whether the setup screen's own message is up (<see cref="MeleeSetupScreen.Status"/>), its two rows leaving the line one below them.</summary>
-    public bool OneRow => Phase is MeleePhase.Setup or MeleePhase.ToBattle && Setup.Status.Length > 0;
+    /// <summary>
+    /// Whether the setup screen's own message is up (<see cref="MeleeSetupScreen.Status"/>), its two rows leaving the
+    /// line one below them; all through the fade to the battle, the last message staying on the picture.
+    /// </summary>
+    public bool OneRow => Phase == MeleePhase.ToBattle || Phase == MeleePhase.Setup && Setup.Status.Length > 0;
 
     // Who has the sides, and who watches; in a battle whose turn it is.
     private string SidesLine

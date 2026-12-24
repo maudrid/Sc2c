@@ -2164,11 +2164,11 @@ public partial class Main : Node2D
     {
         var screen = player.Screen;
         // The red alert holds the encounter screen (stage 6c item 6, rule 18): UQM's InitEncounter plays it before it
-        // draws the screen, the flight's screen still up meanwhile, as it last was (FlightSnapshot). The music told
+        // draws the screen, the flight's screen still up meanwhile, standing still (FlightSnapshot). The music told
         // of a meeting shown since the last frame's sound first, so its screen isn't drawn for a frame before the hold.
         HoldEncounter(player);
         var shown = player.ShownScreen;
-        _view.Show(player.FlightSnapshot, player.PlayerId, player.Entries);
+        _view.Show(player.FlightSnapshot, player.PlayerId, player.FlightEntries, player.FlightStill);
         _view.Visible = shown == PlayerScreen.Hyperspace;
         _systemView.Visible = shown == PlayerScreen.System;
         // A lander on its way to the planet or back is seen from orbit.

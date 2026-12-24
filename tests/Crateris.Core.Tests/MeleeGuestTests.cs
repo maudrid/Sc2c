@@ -557,6 +557,7 @@ public sealed class MeleeGuestTests
         Assert.Equal(MeleePhase.Setup, t.Host.Phase);
         t.Play(null, null, "select");
         t.Until(() => t.Host.Phase == MeleePhase.ToBattle && cid.Melee.Phase == MeleePhase.ToBattle, 20);
+        Assert.True(t.Host.OneRow && ann.Melee.OneRow && cid.Melee.OneRow);   // the setup's last message fades with it
         t.Until(() => new MeleeSession[] { t.Host, ann.Melee, bob.Melee, cid.Melee }.All(m => m.Pick?.State == MeleePickState.Pick), 60);
     }
 
