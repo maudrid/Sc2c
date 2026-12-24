@@ -70,7 +70,10 @@ internal sealed class PlaceStop
     public required long Reach { get; init; }
 
     /// <summary>The world frame until which the ship takes no keys unless its player answers: those held as it flew in go on coming until their screen shows the choice.</summary>
-    public required long HeldUntil { get; set; }
+    public required long HeldUntil { get; init; }
+
+    /// <summary>Whether its player has chosen something to go to, and so has no menu up (it may have been refused, or a battle have no room yet).</summary>
+    public bool Answered { get; set; }
 
     /// <summary>Whether the keys held as it flew in have come up.</summary>
     public bool KeysUp { get; set; }
@@ -142,7 +145,7 @@ public sealed partial class GameWorld
             place.FlyingOn = true;
             return RescueRefusal.None;
         }
-        place.HeldUntil = Frame;   // answered: refused, the ship's keys are its player's
+        place.Answered = true;   // refused below, too: the ship's keys are its player's again
         if (HostPaused)
             return RescueRefusal.HostPaused;
         if (StoryPaused)
@@ -199,7 +202,7 @@ public sealed partial class GameWorld
             return input;
         if ((input & (ShipInput.Left | ShipInput.Right | ShipInput.Thrust)) == 0)
             place.KeysUp = true;
-        return place.KeysUp && Frame >= place.HeldUntil ? input : ShipInput.None;
+        return place.KeysUp && (place.Answered || Frame >= place.HeldUntil) ? input : ShipInput.None;
     }
 
     // What a ship's player chose to go to, if it's of this kind.

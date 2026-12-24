@@ -501,7 +501,7 @@ public class PlaceTests
 
     /// <summary>A guest's star map message on its way as their ship stopped: a course set then doesn't fly it on from under the menu, nor one held through a pause.</summary>
     [ContentFact]
-    public void ACourseSetAsTheShipStopsIsRefusedUntilItFliesOn()
+    public void ACourseSetAsTheShipStopsIsRefusedUntilItsPlayerAnswers()
     {
         var (world, star) = OnAStar();
         var host = world.Host.Ship;
@@ -511,6 +511,7 @@ public class PlaceTests
         Assert.Equal(StarMapRefusal.InTheWay, world.OnStarMap("host", course));
         world.SetHostPause(true);
         Assert.Equal(StarMapRefusal.Held, world.OnStarMap("host", course));
+        Run(world, 100);   // however long
         world.SetHostPause(false);
         Run(world, 60);
         Assert.Equal((at, null), ((host.Flight.LogX, host.Flight.LogY), host.Flight.Autopilot));
