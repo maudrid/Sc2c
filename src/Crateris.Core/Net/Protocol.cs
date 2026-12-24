@@ -324,8 +324,12 @@ public static class Protocol
     /// (<see cref="Planetside.LanderPhase"/>'s Launching and Returning), and
     /// a lander that takes off with a report waits for its player to have
     /// read it (ReportRead, reliable, empty).
+    /// 61: a wreck with something else in its place: a rescue's offer says
+    /// what there is to choose from (<see cref="Session.BattleNotice.Things"/>),
+    /// and the player's choice other than a wreck is sent (ChoosePlace,
+    /// reliable), refused as a revival is (RescueRefusal.Moved, new).
     /// </summary>
-    public const int Version = 60;
+    public const int Version = 61;
     public const int DefaultPort = 24642;
 
     /// <summary>

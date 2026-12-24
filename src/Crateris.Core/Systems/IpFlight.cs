@@ -342,6 +342,18 @@ public sealed class IpFlight
         return Step(input, ref autopilot);
     }
 
+    /// <summary>The worlds to touch in the view the ship is in: the planets in the outer view, a planet (no moon) and its moons in its inner system.</summary>
+    public IEnumerable<(int Planet, int? Moon)> Worlds => InnerPlanet is not int planet
+        ? Enumerable.Range(0, _planetImage.Length).Select(p => (p, (int?)null))
+        : Enumerable.Range(0, _moonImage.Length).Select(m => (planet, (int?)m)).Prepend((planet, null));
+
+    /// <summary>Where the middle of one of <see cref="Worlds"/> is on the ship's screen; null for a world not in its view.</summary>
+    public IpPoint? ScreenOf((int Planet, int? Moon) world) => InnerPlanet is not int planet
+        ? world.Moon is null && (uint)world.Planet < (uint)_planetImage.Length ? _planetImage[world.Planet] : null
+        : world.Planet != planet ? null
+        : world.Moon is not int m ? new IpPoint(CenterX, CenterY)
+        : (uint)m < (uint)_moonImage.Length ? _moonImage[m] : null;
+
     /// <summary>
     /// One frame with this frame's input and the ship's autopilot (stage 6b
     /// item 1: whether it has one, <see cref="HyperFlight.Autopilot"/>,
@@ -350,8 +362,14 @@ public sealed class IpFlight
     /// ship thrusts at its facing every frame and touches no world (no
     /// inner system nor orbit entered), its zoom changing and leaving the
     /// system as ever (ProcessShipControls, CheckShipLocation).
+    /// A world touched isn't entered if <paramref name="keptFrom"/> says so
+    /// (the port's: a wreck there, GameWorld.Places.cs), and is then, as one
+    /// left, not touched again until the ship is clear of it;
+    /// <paramref name="enter"/> is a world to enter as if touched now, of
+    /// <see cref="Worlds"/>.
     /// </summary>
-    public IpEvent Step(ShipInput input, ref bool autopilot)
+    public IpEvent Step(ShipInput input, ref bool autopilot, Func<(int Planet, int? Moon), bool>? keptFrom = null,
+        (int Planet, int? Moon)? enter = null)
     {
         if (Orbit is not null)
             throw new InvalidOperationException("in orbit: call ReturnFromOrbit first");
@@ -378,7 +396,7 @@ public sealed class IpFlight
             WaitIntersect = AllCollisionsOff;
         }
 
-        IpEvent ev = CheckShipLocation(autopilot, out bool locChange, out short newRadius);
+        IpEvent ev = CheckShipLocation(autopilot, keptFrom, enter, out bool locChange, out short newRadius);
         if (ev == IpEvent.LeftSystem)
         {
             // IP_frame's RedrawQueue still runs on the frame the ship leaves.
@@ -617,7 +635,8 @@ public sealed class IpFlight
 
     // ---- where the ship is ----
 
-    private IpEvent CheckShipLocation(bool autopilot, out bool locChange, out short newRadius)
+    private IpEvent CheckShipLocation(bool autopilot, Func<(int Planet, int? Moon), bool>? keptFrom, (int Planet, int? Moon)? enter,
+        out bool locChange, out short newRadius)
     {
         short radius = ZoomRadius;
         newRadius = radius;
@@ -645,17 +664,24 @@ public sealed class IpFlight
         }
 
         // On the autopilot no world is touched (CheckIntersect isn't run).
-        int? hit = autopilot ? null : CheckIntersect();
-        if (hit is int world)
+        (int Planet, int? Moon)? hit = enter;
+        if (hit is null && !autopilot && CheckIntersect() is int touched)
         {
-            if (InnerPlanet is int p)
+            // World -1 is the inner system's planet itself.
+            hit = InnerPlanet is int inner ? (inner, touched < 0 ? null : touched) : (touched, null);
+            if (keptFrom?.Invoke(hit.Value) == true)
+                hit = null;
+        }
+        if (hit is { } world)
+        {
+            if (InnerPlanet is not null)
             {
-                // enterOrbital: world -1 is the planet itself.
+                // enterOrbital
                 Velocity.Zero();
-                Orbit = (p, world < 0 ? null : world);
+                Orbit = world;
                 return IpEvent.EnteredOrbit;
             }
-            EnterInnerSystem(world);
+            EnterInnerSystem(world.Planet);
             locChange = true;
         }
         return IpEvent.None;

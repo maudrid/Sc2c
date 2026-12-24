@@ -55,6 +55,8 @@ godot --path game -- --join 127.0.0.1 --name Guest --id guest-1
 
 Any player flying free (not in a battle, a talk, orbit or docked) with more than 1 crew can revive a wreck: fly out of its reach and back into it. The ship stops and the rescue screen opens in the status area: the wreck's ship and captain names, how many wrecks are there (left and right choose among them), the rescuer's crew, the wreck's room for crew, and the crew to give, from 1 to the rescuer's less 1, up to the wreck's room. Enter gives it: the wreck flies on with that crew, and both players are told. A refusal says why (another rescuer got there first, too little crew). Esc closes it, and it opens again on flying in again. A wreck's player who is away when it's revived finds their ship back, revived, where it lay.
 
+**With something else there** (another wreck, the starbase, a world, a star, a portal, another battle), the ship stops too, whichever it touches first, and a box asks "What now?": a row to rescue each wreck, one for each other thing, and "Fly on". Up and Down choose, Enter does it, Esc flies on. After a rescue the box comes back with what's left. Flying on goes over all of it; fly away and back to be asked again. To see it: lose the Ilwrath fight with the guest (step 5 above): their wreck lies on the starbase.
+
 ## A battle after the opening: `--start-battle`
 
 ```
@@ -107,6 +109,7 @@ As in stage 3a, UQM's own code is recorded and the port must do the same: the ba
 | Several player ships: no friendly fire, the bigger arena, the seam, joining, the AI changing target | | `SeveralShipsTests` |
 | Battles in the world: markers, joining, retreat, disconnects, story pauses, the end and salvage, the escape counter | | `WorldBattleTests`, `BattleEndTests` |
 | Wrecks, revival, game over, wrecks saved | | `WreckTests` |
+| A wreck with something else in its place: the stop, the choice, flying on | | `PlaceTests` |
 | The escorts' combat modules, their guns saved | | `OutfittingTests` |
 | The Ilwrath fight in the opening | | `OpeningTests` |
 | The host's pause | | `HostPauseTests` |

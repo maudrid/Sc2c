@@ -50,8 +50,10 @@ public class RescueScreenTests
         Assert.Null(session.Rescue);
         int opened = 0;
         session.RescueOpened += () => opened++;   // the game takes the keys held then
-        session.ShowBattleNotice(new BattleNotice(BattleNoticeKind.RescueOffer, Other: "w1"));
-        Assert.Equal(1, opened);
+        session.ShowBattleNotice(new BattleNotice(BattleNoticeKind.RescueOffer, Other: "w1",
+            Things: new[] { PlaceThing.OfWreck("w1"), PlaceThing.OfWreck("w2") }));
+        Assert.Equal((1, null), (opened, session.Rescue));
+        session.PressMenu(MenuKey.Select);   // the first of the two, of the choice there (PlaceTests)
         var rescue = Assert.IsType<RescueScreen>(session.Rescue);
         Assert.Equal(new[] { "w1", "w2" }, RescueScreen.WrecksHere(world, "me").Select(s => s.Id));   // not the one in a system
 

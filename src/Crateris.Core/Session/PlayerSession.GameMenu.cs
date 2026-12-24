@@ -246,7 +246,7 @@ public sealed partial class PlayerSession
     {
         if (GameMenu is not { } menu)
             return;
-        bool still = !GameOver && Me is not null && Screen == _gameMenuOver && Rescue is null && menu.From switch
+        bool still = !GameOver && Me is not null && Screen == _gameMenuOver && !AtWreck && menu.From switch
         {
             GameMenuFrom.Hyperspace or GameMenuFrom.System => FlightMenu is not null,
             GameMenuFrom.Orbit => OrbitMenu is not null && Me.Activity == Activity.Orbit,

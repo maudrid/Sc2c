@@ -44,6 +44,9 @@ public enum RescueRefusal : byte
 
     /// <summary>The host has paused the game (<see cref="GameWorld.HostPaused"/>).</summary>
     HostPaused,
+
+    /// <summary>What was chosen at a wreck's place isn't there any more, or the ship isn't (<see cref="GameWorld.ChoosePlace"/>).</summary>
+    Moved,
 }
 
 /// <summary>A wreck revived: who gave it how much crew (<see cref="GameWorld.TakeRevivals"/>).</summary>
@@ -52,7 +55,6 @@ public sealed record Revival(string Rescuer, string Wreck, int Crew);
 // Wrecks, revival and game over (stage 4a item 7).
 public sealed partial class GameWorld
 {
-    private readonly List<(string Rescuer, string Wreck)> _rescueOffers = new();
     private readonly List<Revival> _revivals = new();
     // (rescuer, wreck): the rescuer was last seen flying in the wreck's place out of its reach.
     private readonly HashSet<(string Rescuer, string Wreck)> _seenOutOfWreck = new();
@@ -81,21 +83,16 @@ public sealed partial class GameWorld
     {
         if (GameOver || StoryPaused || Find(id) is not { } rescuer || !Flying(rescuer) || rescuer.Ship.Hold.Crew < 2)
             return Array.Empty<Player>();
-        return _players.Where(w => w != rescuer && IsWreck(w) && AtWreck(rescuer.Ship, w.Ship)).ToList();
+        return _players.Where(w => w != rescuer && IsWreck(w) && AtWreck(rescuer, w)).ToList();
     }
 
     /// <summary>
     /// The rescuers who flew into a wreck since the last call (from outside
     /// its reach to inside, as a battle's marker is joined), each stopped
-    /// there: item 11 tells them, and item 12 opens the rescue screen, from
-    /// which the rescuer chooses how much crew to give (<see cref="Revive"/>).
+    /// there, with the first wreck there (<see cref="TakePlaceOffers"/> says
+    /// all there is, and takes the same offers).
     /// </summary>
-    public List<(string Rescuer, string Wreck)> TakeRescueOffers()
-    {
-        var all = _rescueOffers.ToList();
-        _rescueOffers.Clear();
-        return all;
-    }
+    internal List<(string Rescuer, string Wreck)> TakeRescueOffers() => TakePlaceOffers().Select(o => (o.Player, o.Wreck)).ToList();
 
     /// <summary>The wrecks revived since the last call, to tell the rescuer and the wreck's player.</summary>
     public List<Revival> TakeRevivals()
@@ -131,7 +128,7 @@ public sealed partial class GameWorld
             return RescueRefusal.NotAWreck;
         if (!Flying(rescuer))
             return RescueRefusal.Busy;
-        if (!AtWreck(rescuer.Ship, wreck.Ship))
+        if (!AtWreck(rescuer, wreck))
             return RescueRefusal.NotHere;
         if (crew < 1)
             return RescueRefusal.Nothing;
@@ -147,6 +144,9 @@ public sealed partial class GameWorld
         ship.Ip?.Stop();
         BackInFlight(ship);
         _seenOutOfWreck.RemoveWhere(t => t.Wreck == wreckId);
+        // Nothing else there to choose: the rescuer flies on.
+        if (rescuer.Ship.Place is { Things.Count: 1 } done)
+            done.FlyingOn = true;
         _revivals.Add(new Revival(rescuerId, wreckId, crew));
         return RescueRefusal.None;
     }
@@ -156,31 +156,31 @@ public sealed partial class GameWorld
         ? new BattlePlace(wreck.SystemStar, ip.InnerPlanet, ip.Location.X, ip.Location.Y)
         : new BattlePlace(null, null, wreck.Flight.LogX, wreck.Flight.LogY, wreck.InQuasiSpace);
 
-    private bool AtWreck(PlayerShip rescuer, PlayerShip wreck)
+    // Within its reach, or stopped at its place and offered it (a little further off: GameWorld.Places.cs).
+    private bool AtWreck(Player rescuer, Player wreck)
     {
-        var place = PlaceOf(wreck);
-        return InPlace(place, rescuer) && InReach(place, rescuer);
+        var place = PlaceOf(wreck.Ship);
+        return InPlace(place, rescuer.Ship) && (InReach(place, rescuer.Ship)
+            || StopOf(rescuer)?.Things.Contains(PlaceThing.OfWreck(wreck.Id)) == true);
     }
 
     /// <summary>
     /// After every ship's flight and the battles' joining: a ship that may
     /// rescue (flying free, with more than 1 crew) flying into a wreck, from
-    /// outside its reach to inside, stops there and is offered the rescue
-    /// (<see cref="TakeRescueOffers"/>). As with a battle's marker, a ship
-    /// first seen inside its reach (one back in flight there from a battle,
-    /// or the wreck put by it) must fly out of it and back.
+    /// outside its reach to inside, stops there and is offered the rescue,
+    /// with whatever else is there (<see cref="TakePlaceOffers"/>); so does
+    /// one kept from what it touched by a wreck there (KeptFrom). As with a
+    /// battle's marker, a ship first seen inside its reach (one back in
+    /// flight there from a battle, or the wreck put by it) must fly out of
+    /// it and back; one offered it, well clear of the place.
     /// </summary>
     private void FlyIntoWrecks()
     {
+        FollowPlaces();
         var wrecks = _players.Where(IsWreck).ToList();
-        if (wrecks.Count == 0)
-        {
-            _seenOutOfWreck.Clear();
-            return;
-        }
         foreach (var player in _players)
         {
-            bool flying = Flying(player), offered = false;
+            bool flying = Flying(player), into = false;
             foreach (var wreck in wrecks)
             {
                 if (wreck == player)
@@ -194,18 +194,18 @@ public sealed partial class GameWorld
                 }
                 if (!InReach(place, player.Ship))
                 {
-                    _seenOutOfWreck.Add(key);
+                    if (player.Ship.Place?.Things.Contains(PlaceThing.OfWreck(wreck.Id)) != true)
+                        _seenOutOfWreck.Add(key);
                     continue;
                 }
-                // Into several at once (a battle's wrecks lie together): offered the first only.
-                if (!_seenOutOfWreck.Remove(key) || offered || player.Ship.Hold.Crew < 2)
-                    continue;
-                player.Ship.Flight.Stop();
-                player.Ship.Ip?.Stop();
-                _rescueOffers.Add(key);
-                offered = true;
+                if (_seenOutOfWreck.Remove(key) && player.Ship.Hold.Crew >= 2)
+                    into = true;
             }
+            var touched = _keptFrom.Where(k => k.Player == player).ToList();
+            if (flying && (into || touched.Count > 0))
+                StopAtPlace(player, touched.Select(k => k.Thing).ToList(), touched.SelectMany(k => k.Wrecks));
         }
+        _keptFrom.Clear();
         _seenOutOfWreck.RemoveWhere(t => !wrecks.Any(w => w.Id == t.Wreck));
     }
 

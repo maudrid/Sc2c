@@ -364,6 +364,31 @@ public sealed class OrbitScreenText
         return new DrawnMenu(rects, texts);
     }
 
+    /// <summary>How far the menu of what's at a wreck (<see cref="PlaceBox"/>) is from the space window's foot, clear of the port's messages there.</summary>
+    public const int PlaceBoxFoot = 34;
+
+    /// <summary>The widest a row of the menu of what's at a wreck is drawn.</summary>
+    public const int PlaceRowWidth = 190;
+
+    /// <summary>
+    /// The menu of what's where a ship stopped at a wreck (the port's:
+    /// <see cref="PlaceMenu"/>), as DrawConfirmationWindow draws "Really
+    /// Quit?": the shadowed box, as wide as its widest row and 16 more, over
+    /// the space window (in its coordinates), in its middle across and low
+    /// in it, off the ship and what's by it; the title in StarConFont 8
+    /// below its top, a row every 10 below that, the one the cursor is on in
+    /// the highlight colour.
+    /// </summary>
+    public DrawnMenu PlaceBox(string title, IReadOnlyList<string> rows, int selected)
+    {
+        var words = rows.Prepend(title).Select(t => GivingScreen.Cut(t, PlaceRowWidth, StarCon.Width)).ToList();
+        int w = Math.Max(ConfirmWidth, words.Max(StarCon.Width) + 16), h = 2 + 10 * words.Count;
+        int x = (UqmCanvas.SpaceWidth - w) >> 1, y = Math.Max(4, UqmCanvas.SpaceHeight - PlaceBoxFoot - h);
+        var texts = words.Select((text, i) => new DrawnText(StarCon,
+            StarCon.Layout(text, x + (w >> 1), y + 8 + 10 * i, TextAlign.Center), i - 1 == selected ? ConfirmHighlight : ConfirmText)).ToList();
+        return new DrawnMenu(ShadowedBox(x, y, w, h, ShadowBoxBackground, ShadowBoxDark, ShadowBoxMedium), texts);
+    }
+
     /// <summary>
     /// DrawShadowedBox (widgets.c) round the box at (<paramref name="x"/>,
     /// <paramref name="y"/>): the dark box 2 out, the medium one from the

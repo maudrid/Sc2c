@@ -762,7 +762,7 @@ public class MeetingWireTests
         // elements' numbers and its last frames' sounds, the lander's, a talk's song and clips (stage 6c item 4), 56 how a talk's
         // lines were put together, each part with its clips (stage 6c item 8), 57 guests in Super Melee: the welcome's
         // mode and a melee's own messages (stage 6d item 8), 58 two players at a guest's keyboard there (item 9).
-        Assert.Equal(60, Protocol.Version);
+        Assert.Equal(61, Protocol.Version);
         var game = NewGame(guests: 0);
         var refused = game.Host.Hello(9, "old", "Old", 45);
         Assert.False(Protocol.Accepted(refused.Result));

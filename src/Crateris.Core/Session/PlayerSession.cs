@@ -843,7 +843,7 @@ public sealed partial class PlayerSession
                 AskQuit();   // F10
             if (press is MenuKey key)
                 PressMenu(key);
-            if (Trade is not null || Rescue is not null || FlightMenu is not null || GameMenu is not null || QuitBox is not null
+            if (Trade is not null || AtWreck || FlightMenu is not null || GameMenu is not null || QuitBox is not null
                     || StarMapOpen)
                 input = ShipInput.None;   // the ship waits while the giving or rescue screen, a menu or the map is open, as with keys
         }
@@ -855,7 +855,7 @@ public sealed partial class PlayerSession
                 _waitForRelease = false;
             input = Me?.Activity is Activity.Orbit or Activity.Talk or Activity.Starbase || StoryPaused || Trade is not null
                     || Screen == PlayerScreen.BattleWon || FlightMenu is not null || GameMenu is not null || QuitBox is not null
-                    || Rescue is not null || _waitForRelease || StarMapOpen
+                    || AtWreck || _waitForRelease || StarMapOpen
                 ? ShipInput.None : keys;   // on the surface, the lander's keys
         }
         if (Entering || JourneyShown is not null || IntroPlaying)
@@ -915,8 +915,8 @@ public sealed partial class PlayerSession
             // The ship is out of the world: the giving and rescue screens close, as the keys are no longer the ship's.
             if (Trade is not null)
                 CloseTrade();
-            if (Rescue is not null)
-                CloseRescue();
+            if (AtWreck)
+                LeaveWreck();
         }
         Journey = entries;
     }
@@ -1486,6 +1486,8 @@ public sealed partial class PlayerSession
             Refused("Close the roster first.");
         else if (Rescue is not null)
             Refused("Close the rescue first.");
+        else if (Place is not null)
+            Refused("Close the menu first.");
         else if (Me?.Wrecked == true)
             Refused(Gift.Why(TradeRefusal.Wrecked));
         else if (TradeScreen.Others(Snapshot, PlayerId).Count == 0)
@@ -1689,7 +1691,9 @@ public sealed partial class PlayerSession
                 RescueOffer = notice.Other;
                 if (Trade is not null)
                     CloseTrade();   // the rescue's keys now
-                Rescue = new RescueScreen(notice.Other);
+                // With something else there, a menu of it all first; alone, the rescue screen at once.
+                Place = notice.Things is { Count: > 1 } things ? new PlaceMenu(things) : null;
+                Rescue = Place is null ? new RescueScreen(notice.Other, new[] { notice.Other }) : null;
                 UpdateGameMenu();   // the rescue's keys now, not the game menu's (stage 6a item 3)
                 _rescueOfferedAt = Snapshot?.Frame;
                 RescueOpened?.Invoke();
@@ -1717,8 +1721,9 @@ public sealed partial class PlayerSession
             // The game's end ends the player's battle (its sounds stop, stage 6c item 4) and their lander's sounds.
             HearTheGameEnd();
         }
-        // The other player by name, as the snapshot has it.
-        string name = Snapshot?.Ships.FirstOrDefault(s => s.Id == notice.Other)?.Name ?? notice.Other;
+        // The other player by name, as the snapshot has it (an away player's ship, revived, isn't in it any more).
+        string name = Snapshot?.Ships.FirstOrDefault(s => s.Id == notice.Other)?.Name
+            ?? (_revived.Wreck == notice.Other ? _revived.Name : null) ?? notice.Other;
         string text = (notice with { Other = name }).Describe();
         Notify(text);
         Log($"Battle notice: {notice.Kind} {text}");
@@ -1755,14 +1760,67 @@ public sealed partial class PlayerSession
 
     /// <summary>
     /// The rescue screen (item 12), while it's open: opened as the player
-    /// flies into a wreck (a rescue offered), closed by Esc, by giving, or
-    /// once nothing is left to rescue here (the wreck offered revived and no
-    /// other wreck in the same place), the ship busy (no longer flying), a
+    /// flies into a wreck (a rescue offered) with nothing else there, or
+    /// chooses a wreck from the menu of what's there (<see cref="Place"/>, to
+    /// which it goes back), closed by Esc, by giving, or
+    /// once nothing is left to rescue here (the wrecks offered revived), the
+    /// ship busy (no longer flying), a
     /// talk shown, a story pause or the game over; the host's pause leaves it
     /// open (a revival given meanwhile is refused, and said why). The ship
     /// waits meanwhile.
     /// </summary>
     public RescueScreen? Rescue { get; private set; }
+
+    /// <summary>
+    /// The menu of what's there, while the ship is stopped at a wreck with
+    /// something else in the same place (a world, another wreck...): under
+    /// the rescue screen while a wreck chosen from it is given crew, then
+    /// up again with what's left; closed as the rescue screen is, or by
+    /// choosing something else there, or flying on.
+    /// </summary>
+    public PlaceMenu? Place { get; private set; }
+
+    /// <summary>Whether the ship is stopped at a wreck, its keys the rescue screen's or the menu's.</summary>
+    private bool AtWreck => Rescue is not null || Place is not null;
+
+    // What to tell the host the ship does at the wreck: goes to something there, or flies on (null).
+    private readonly Queue<PlaceThing?> _placeChoices = new();
+
+    /// <summary>The menu of what's there: its title, and its keys (the message strip's).</summary>
+    public const string PlaceTitle = "What now?", PlaceKeys = "Up, down: choose. Enter: do it. Esc, Backspace: fly on";
+
+    /// <summary>The choices at a wreck to send the host, in order (null: flies on), once each. After <see cref="TakeRevive"/>'s.</summary>
+    public List<PlaceThing?> TakePlaceChoices()
+    {
+        var all = _placeChoices.ToList();
+        _placeChoices.Clear();
+        return all;
+    }
+
+    /// <summary>One of the rows of the menu of what's there (<see cref="PlaceMenu.Rows"/>), in words.</summary>
+    public string PlaceWords(PlaceThing? row)
+    {
+        if (row is not { } thing)
+            return "Fly on";
+        switch (thing.Kind)
+        {
+            case PlaceKind.Wreck:
+                return $"Rescue {Snapshot?.Ships.FirstOrDefault(s => s.Id == thing.Wreck)?.Name ?? thing.Wreck}";
+            case PlaceKind.World when Me?.SystemStar is int star:
+                var system = _systems.Map.Stars[star];
+                if (system.Special == "SOL_DEFINED" && (thing.Number, thing.Moon) == (2, 0))
+                    return "Go to the starbase";
+                return $"Go to {_names?.PlanetOrMoon(system, thing.Number, thing.Moon) ?? (thing.Moon is null ? "the planet" : "the moon")}";
+            case PlaceKind.World:
+                return thing.Moon is null ? "Go to the planet" : "Go to the moon";
+            case PlaceKind.Star:
+                return $"Go to {_names?.Cluster(_systems.Map.Stars[thing.Number]) ?? "the star"}";
+            case PlaceKind.Portal:
+                return "Go into the portal";
+            default:
+                return "Join the battle";
+        }
+    }
 
     /// <summary>
     /// The rescue screen opened, as the ship flew into a wreck: the keys
@@ -1776,26 +1834,47 @@ public sealed partial class PlayerSession
 
     private void FollowRescue()
     {
-        if (Rescue is null)
+        if (!AtWreck)
             return;
         // (A wreck in the old snapshot's place says nothing: the ship may be shown in orbit of its world.) A
         // snapshot newer than the one held but older than the offer, reordered past its reliable notice, can still
         // be taken for the place (the client has no frame for the notice): accepted, as rare as it is narrow.
         bool placeKnown = Snapshot is { } now && (_rescueOfferedAt is not long at || now.Frame > at);
         if (GameOver || StoryPaused || TalkShown || Me?.Wrecked == true
-            || placeKnown && (Me is not { Activity: Activity.Hyperspace or Activity.OuterSystem or Activity.InnerSystem }
-                || RescueScreen.WrecksHere(Snapshot, PlayerId).Count == 0))
+            || placeKnown && Me is not { Activity: Activity.Hyperspace or Activity.OuterSystem or Activity.InnerSystem })
+            LeaveWreck();
+        else if (placeKnown && Rescue?.Choices(Snapshot, PlayerId).Count == 0)
             CloseRescue();
+        else if (Place?.StillThere(Snapshot).Count == 0)
+            LeaveWreck();
     }
 
+    // The rescue screen closed: the menu it was opened from again, if anything's left there, or the ship flies on.
     private void CloseRescue()
     {
         Rescue = null;
+        if (Place is null || Place.StillThere(Snapshot).Count == 0)
+            LeaveWreck();
+    }
+
+    // Done at the wreck: the ship goes to what was chosen there, or flies on.
+    private void LeaveWreck(PlaceThing? to = null)
+    {
+        Rescue = null;
+        Place = null;
+        _placeChoices.Enqueue(to);
         _waitForRelease = true;
     }
 
     /// <summary>Gives a wreck crew (item 12's rescue screen): sent to the host once.</summary>
-    public void Revive(string wreck, int crew) => _revive = (wreck, crew);
+    public void Revive(string wreck, int crew)
+    {
+        _revive = (wreck, crew);
+        _revived = (wreck, Snapshot?.Ships.FirstOrDefault(s => s.Id == wreck)?.Name);
+    }
+
+    // The last wreck given crew, and its player's name.
+    private (string? Wreck, string? Name) _revived;
 
     /// <summary>The revival to send the host, once; null if none is waiting.</summary>
     public (string Wreck, int Crew)? TakeRevive()
@@ -1805,10 +1884,14 @@ public sealed partial class PlayerSession
         return r;
     }
 
-    /// <summary>The host refused a revival.</summary>
-    public void RescueRefused(RescueRefusal refusal) => Refused(RescueWhy(refusal));
+    /// <summary>The host refused a revival, or a choice at a wreck (<see cref="TakePlaceChoices"/>).</summary>
+    public void RescueRefused(RescueRefusal refusal)
+    {
+        Place?.Refused();
+        Refused(RescueWhy(refusal));
+    }
 
-    /// <summary>Why a revival was refused, in words.</summary>
+    /// <summary>Why a revival, or a choice at a wreck, was refused, in words.</summary>
     public static string RescueWhy(RescueRefusal refusal) => refusal switch
     {
         RescueRefusal.NoOne => "There's no one to rescue.",
@@ -1821,6 +1904,7 @@ public sealed partial class PlayerSession
         RescueRefusal.Paused => "The game waits while the story's talk goes on.",
         RescueRefusal.GameOver => "The game is over.",
         RescueRefusal.HostPaused => "The host has paused the game.",
+        RescueRefusal.Moved => "That isn't here any more.",
         _ => "",
     };
 
@@ -1880,7 +1964,7 @@ public sealed partial class PlayerSession
             PressGameMenu(gameMenu, key, repeat);
             return;
         }
-        if (JourneyShown is not null && Rescue is null && Trade is null && !TalkShown)
+        if (JourneyShown is not null && !AtWreck && Trade is null && !TalkShown)
             return;   // on the hypnosis's journey: the log takes no keys, nor does the ship (a story talk over it does)
         if (Rescue is { } rescue)
         {
@@ -1890,8 +1974,22 @@ public sealed partial class PlayerSession
             else if (rescue.Press(key, Snapshot, PlayerId) is { } revival)
             {
                 Revive(revival.Wreck, revival.Crew);
+                Place?.Gave(revival.Wreck);
                 CloseRescue();
             }
+            return;
+        }
+        if (Place is { } place)
+        {
+            Sound(MenuPair.List.Of(key));   // as the rescue screen's
+            if (!place.Press(key, Snapshot, out var chosen))
+                return;
+            if (chosen is { Kind: PlaceKind.Wreck } wreck)
+                Rescue = new RescueScreen(wreck.Wreck, place.Wrecks);
+            else if (chosen is not null && HostPaused)
+                Refused(RescueWhy(RescueRefusal.HostPaused));   // the menu stays, for when the pause lifts
+            else
+                LeaveWreck(chosen);
             return;
         }
         if (Trade is { } trade)
@@ -2513,6 +2611,12 @@ public sealed partial class PlayerSession
             if (Chooser is { } chooser)
                 lines.Add($"{chooser} is choosing their next ship.");
             lines.Add("Arrows: turn and thrust; Space: fire; Shift: special; Esc: retreat, where allowed");
+        }
+        else if (Place is { } place && Rescue is null)
+        {
+            var rows = place.Rows(Snapshot);
+            lines.Add(PlaceTitle + " " + string.Join("   ", rows.Select((r, i) => i == place.Selected ? $"> {PlaceWords(r)} <" : PlaceWords(r))));
+            lines.Add(PlaceKeys);
         }
         else if (FlightMenu is not null)
             lines.Add((FlightMenu.InSystem ? "The system menu" : "The hyperspace menu") + ": arrows choose, Enter selects, "

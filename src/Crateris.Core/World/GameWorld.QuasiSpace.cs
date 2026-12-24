@@ -177,6 +177,11 @@ public sealed partial class GameWorld
                 ship.ArilouSpaceSide = side ^ 1;
                 continue;
             }
+            if (!quasi && KeptFrom(player, PlaceThing.OfPortal))
+            {
+                ship.ArilouSpaceSide = side ^ 1;   // on it, as a ship appearing there
+                continue;
+            }
             StartCrossing(player, quasi ? EntryKind.OutOfQuasiSpace : EntryKind.IntoQuasiSpace, -1, e.X, e.Y);
             return true;
         }

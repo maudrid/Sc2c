@@ -6,6 +6,7 @@
 // the Free Software Foundation; either version 2 of the License, or
 // (at your option) any later version.
 
+using System.Linq;
 using Crateris.Core.Session;
 using Crateris.Core.Systems;
 using Crateris.Presentation;
@@ -25,11 +26,13 @@ namespace Crateris.Game;
 /// (<see cref="OrbitScreenText.NameEntry"/>), with what the Settings say
 /// (DrawStatusMessage: "Sound ON", "Enter name") in its message box. And
 /// the encounter screen's menu (<see cref="OrbitScreenText.EncounterMenu"/>)
-/// in the same place while it's offered.
+/// in the same place while it's offered. And the menu of what's where the
+/// ship stopped at a wreck (<see cref="OrbitScreenText.PlaceBox"/>) over the
+/// space window.
 /// </summary>
 public partial class GameMenuView : Control
 {
-    private DrawnMenu? _menu, _quit, _name, _said;
+    private DrawnMenu? _menu, _quit, _name, _said, _place;
 
     public GameMenuView()
     {
@@ -54,12 +57,16 @@ public partial class GameMenuView : Control
             ? Text.NameEntry(player.NamingCaptain, entry.Text, entry.Cursor, entry.JoystickMode) : null;
         _quit = Text is not null && player.QuitBox is { } box ? Text.ConfirmQuit(box.Yes) : null;
         _said = _menu is not null && player.Settings is not null && player.SettingsFeedback is { } said ? Text!.StatusMessage(said) : null;
+        _place = Text is not null && player.Place is { } place && player.Rescue is null
+            ? Text.PlaceBox(PlayerSession.PlaceTitle, place.Rows(player.Snapshot).Select(player.PlaceWords).ToList(), place.Selected) : null;
         QueueRedraw();
-        return _menu is not null || _quit is not null;
+        return _menu is not null || _quit is not null || _place is not null;
     }
 
     public override void _Draw()
     {
+        if (_place is { } place)
+            UqmText.Draw(this, place, SisScreen.SpaceAt, SisScreen.Scale);
         if (_menu is { } menu)
             UqmText.Draw(this, menu, SisScreen.StatusAt, SisScreen.Scale);
         if (_said is { } said)

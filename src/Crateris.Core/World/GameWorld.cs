@@ -816,6 +816,7 @@ public sealed partial class GameWorld
                 continue;   // on the Talking Pet's journey, or aboard its flagship: its input dropped, out of the world (stage 3c item 10)
             if (BombShipHeld(p))
                 continue;   // the bomb ship in the Chmmr's hands until its 14 days begin (stage 3c item 11): its input dropped
+            input = KeysAtPlace(p.Ship, input);
             switch (p.Ship.Activity)
             {
                 case Activity.Hyperspace:
@@ -1013,10 +1014,24 @@ public sealed partial class GameWorld
         if (Systems is null)
             return;
         bool quasi = ship.InQuasiSpace;
+        // Its player's choice at a wreck's place (GameWorld.Places.cs): the portal there, or the star, as if just touched.
+        if (Entering(ship, PlaceKind.Portal) is not null && PortalBy(ship) is { } portal)
+        {
+            ship.ArilouSpaceSide = 0;
+            StartCrossing(player, EntryKind.IntoQuasiSpace, -1, portal.X, portal.Y);
+            return;
+        }
         // A spawner's user can't enter a star while its portal is open (hyper_collision's PORTAL_COUNTER test); a
         // ship appearing as a loaded game's is on a star it touches, not into it (hyper_collision's APPEARING test).
         var touched = KeptFromStars(ship) ? null
             : StarContact.Check(ship.Flight, Systems.Map.Of(quasi), Shapes!, before, appearing);
+        if (Entering(ship, PlaceKind.Star) is { } chosen)
+            touched = Systems.Map.Stars[chosen.Number];
+        else if (!quasi && touched is not null && KeptFrom(player, PlaceThing.OfStar(touched.Number)))
+        {
+            ship.Flight.StarJustLeft = touched.Number;   // on it, as one just left, until it's clear of it
+            touched = null;
+        }
         if (touched is { } quasiStar && quasi)
         {
             TouchQuasiStar(player, quasiStar);
@@ -1065,7 +1080,12 @@ public sealed partial class GameWorld
     {
         // The ship's autopilot flies it straight ahead, through the worlds, until a key leaves it (stage 6b item 1).
         bool autopilot = ship.Flight.Autopilot is not null;
-        var ev = ship.Ip!.Step(input & ~ShipInput.Action, ref autopilot);
+        var player = _players.First(p => p.Ship == ship);
+        var chosen = Entering(ship, PlaceKind.World);   // its player's choice at a wreck's place (GameWorld.Places.cs)
+        var ev = ship.Ip!.Step(input & ~ShipInput.Action, ref autopilot, world => KeptFrom(player, PlaceThing.OfWorld(world)),
+            chosen is { } w ? (w.Number, w.Moon) : null);
+        if (ev is IpEvent.EnteredOrbit or IpEvent.EnteredInnerSystem)
+            ship.Place = null;
         if (!autopilot)
             ship.Flight.ClearAutopilot();
         switch (ev)

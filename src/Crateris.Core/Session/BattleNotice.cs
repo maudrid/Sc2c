@@ -79,8 +79,11 @@ public enum BattleNoticeKind : byte
 /// </summary>
 public sealed record BattleNotice(BattleNoticeKind Kind, int Battle = 0, string Enemy = "", BattleOutcome? Outcome = null,
     BattleExit? Exit = null, uint Salvage = 0, int Crew = 0, string Other = "", string Text = "", int Destroyed = 0, uint Bounty = 0,
-    ModulesState? Flagship = null)
+    ModulesState? Flagship = null, IReadOnlyList<PlaceThing>? Things = null)
 {
+    /// <summary>The most things a rescue's offer names (<see cref="Things"/>).</summary>
+    public const int MostThings = 64;
+
     /// <summary>
     /// The victory's notice (<see cref="BattleNoticeKind.Victory"/>), with
     /// the host's flagship's slots as the victory came (<see cref="GameWorld.VictoryFlagship"/>).
@@ -140,6 +143,18 @@ public sealed record BattleNotice(BattleNoticeKind Kind, int Battle = 0, string 
         // The victory's notice alone carries the host's flagship's slots (protocol 45).
         if (Kind == BattleNoticeKind.Victory)
             SnapshotCodec.WriteModules(w, Flagship ?? throw new InvalidOperationException("the victory's notice carries the flagship's slots"));
+        // A rescue's offer alone, what there is to choose from there (protocol 61).
+        if (Kind == BattleNoticeKind.RescueOffer)
+        {
+            w.UInt((ulong)(Things?.Count ?? 0));
+            foreach (var t in Things ?? Array.Empty<PlaceThing>())
+            {
+                w.Byte((byte)t.Kind);
+                w.String(t.Wreck);
+                w.UInt((ulong)t.Number);
+                w.UInt(t.Moon is int m ? (ulong)m + 1 : 0);
+            }
+        }
         return w.Written.ToArray();
     }
 
@@ -160,11 +175,27 @@ public sealed record BattleNotice(BattleNoticeKind Kind, int Battle = 0, string 
         var flagship = kind == BattleNoticeKind.Victory
             ? SnapshotCodec.ReadModules(ref r) ?? throw new InvalidDataException("A victory without the flagship's slots.")
             : null;
+        List<PlaceThing>? things = null;
+        if (kind == BattleNoticeKind.RescueOffer && r.UInt() is var count and > 0)
+        {
+            if (count > MostThings)
+                throw new InvalidDataException("Too many things at a wreck.");
+            things = new List<PlaceThing>();
+            for (ulong i = 0; i < count; ++i)
+            {
+                var what = (PlaceKind)r.Byte();
+                string wreck = r.String() ?? "";
+                ulong number = r.UInt(), moon = r.UInt();
+                if (!Enum.IsDefined(what) || number > int.MaxValue || moon > int.MaxValue)
+                    throw new InvalidDataException("Bad thing at a wreck.");
+                things.Add(new PlaceThing(what, wreck, (int)number, moon == 0 ? null : (int)moon - 1));
+            }
+        }
         if (battle > int.MaxValue || salvage > uint.MaxValue || crew > int.MaxValue || destroyed > MostDestroyed
                 || bounty > uint.MaxValue || !r.AtEnd)
             throw new InvalidDataException("Bad battle notice.");
         return new BattleNotice(kind, (int)battle, enemy, outcome == 0 ? null : (BattleOutcome)(outcome - 1),
-            exit == 0 ? null : (BattleExit)(exit - 1), (uint)salvage, (int)crew, other, text, (int)destroyed, (uint)bounty, flagship);
+            exit == 0 ? null : (BattleExit)(exit - 1), (uint)salvage, (int)crew, other, text, (int)destroyed, (uint)bounty, flagship, things);
     }
 
     /// <summary>In words, for the player it's for.</summary>

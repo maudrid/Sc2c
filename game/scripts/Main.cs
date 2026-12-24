@@ -1248,6 +1248,18 @@ public partial class Main : Node2D
     [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void RescueRefused(int refusal) => _player?.RescueRefused((RescueRefusal)refusal);
 
+    // A guest, its ship stopped at a wreck, chooses what to go to there (kind -1: to fly on).
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void ChoosePlace(int kind, int number, int moon)
+    {
+        if (_host == null)
+            return;
+        long peer = Multiplayer.GetRemoteSenderId();
+        var refusal = _host.GuestChoosePlace(peer, kind, number, moon);
+        if (refusal != RescueRefusal.None && _host.InGame(peer))
+            RpcId(peer, MethodName.RescueRefused, (int)refusal);
+    }
+
     [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void ShowGift(byte[] gift)
     {
@@ -1614,6 +1626,9 @@ public partial class Main : Node2D
                     if (_player.TakeRevive() is var (wreck, crew) && _host.Revive(_host.HostId, wreck, crew) is var no
                             && no != RescueRefusal.None)
                         _player.RescueRefused(no);
+                    foreach (var thing in _player.TakePlaceChoices())
+                        if (_host.ChoosePlace(_host.HostId, thing) is var notThere && notThere != RescueRefusal.None)
+                            _player.RescueRefused(notThere);
                 }
                 // A solo host's world is held while their game menu (with the save/load screen it opened) or "Really
                 // Quit?" is up (stage 6a item 3); not under a --save-screen testing screen, the world running on. So
@@ -1704,6 +1719,8 @@ public partial class Main : Node2D
                     RpcId(1, MethodName.StarMap, _player.Game, message.Encode());
                 if (_player.TakeRevive() is var (wreck, crew))
                     RpcId(1, MethodName.Revive, wreck, crew);
+                foreach (var thing in _player.TakePlaceChoices())
+                    RpcId(1, MethodName.ChoosePlace, thing is { } t ? (int)t.Kind : -1, thing?.Number ?? 0, thing?.Moon ?? -1);
                 RpcId(1, MethodName.SendInput, snap.Frame + _inputDelay, (int)input, snap.Frame, _player.Game);
                 if (_player.UndockTick())
                     RpcId(1, MethodName.UndockShown);
@@ -2439,7 +2456,7 @@ public partial class Main : Node2D
         _strip.Show(alone || (_menu is not null && _menu.Phase != MainMenuPhase.Load) ? Array.Empty<string>()
             : _menu is not null ? new[] { MenuStatus() }
             : _player is null ? new[] { _status }
-            : (_rescueView.Visible ? RescueView.Words : _givingView.Visible ? _givingView.Words : Array.Empty<string>())
+            : (_rescueView.Visible ? RescueView.Words : _player.Place is not null ? new[] { PlayerSession.PlaceKeys } : _givingView.Visible ? _givingView.Words : Array.Empty<string>())
                 .Concat(_player.MessageLines(holdStatus: _host is null && !_connected))
                 .Append(Undrawn(_player.Screen) ? "This screen couldn't be drawn. F3: what's on it, in words." : "").ToList());
     }

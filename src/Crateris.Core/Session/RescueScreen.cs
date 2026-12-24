@@ -18,8 +18,9 @@ public sealed record RescueShown(int Row, string? Wreck, string WreckName, strin
 
 /// <summary>
 /// The rescue screen (stage 4a item 12, decision 8): opened as the player
-/// flies into a wreck (<see cref="PlayerSession.RescueOffer"/>), it chooses
-/// the wreck among those in the same place (the one offered first; the
+/// flies into a wreck (<see cref="PlayerSession.RescueOffer"/>), or chooses
+/// one from the menu of what's there (<see cref="PlaceMenu"/>), it chooses
+/// the wreck among those the host offered (the
 /// host checks it's in reach, <see cref="GameWorld.RescuesFor"/>) and the
 /// crew to give, from 1 to the rescuer's less 1, up to what the wreck
 /// holds (its crew capacity: its crew pods or kit; a wreck has no crew).
@@ -30,7 +31,20 @@ public sealed class RescueScreen
     /// <summary>The rows: the wreck, the crew.</summary>
     public const int WreckRow = 0, CrewRow = 1, Rows = 2;
 
-    public RescueScreen(string wreck) => Wreck = wreck;
+    private readonly IReadOnlyCollection<string>? _offered;
+
+    /// <param name="wreck">The wreck to begin on.</param>
+    /// <param name="offered">The wrecks to choose among (null: every one in the same part of the world).</param>
+    public RescueScreen(string wreck, IReadOnlyCollection<string>? offered = null) => (Wreck, _offered) = (wreck, offered);
+
+    /// <summary>The wrecks it chooses among as they stand.</summary>
+    public List<ShipSnapshot> Choices(WorldSnapshot? snapshot, string me)
+    {
+        var here = WrecksHere(snapshot, me);
+        if (_offered is not null)
+            here.RemoveAll(w => !_offered.Contains(w.Id));
+        return here;
+    }
 
     public int Row { get; private set; } = CrewRow;
 
@@ -58,7 +72,7 @@ public sealed class RescueScreen
     /// <summary>The screen as it stands for <paramref name="me"/>, the crew kept within what may be given.</summary>
     public RescueShown Follow(WorldSnapshot? snapshot, string me)
     {
-        var wrecks = WrecksHere(snapshot, me);
+        var wrecks = Choices(snapshot, me);
         var wreck = wrecks.FirstOrDefault(w => w.Id == Wreck);
         if (wreck is null && wrecks.Count > 0 && snapshot?.Ships.FirstOrDefault(s => s.Id == Wreck) is not { Wrecked: true })
         {   // the wreck chosen revived (another player's) or gone, another still here: that one (audit finding F49);
@@ -85,7 +99,7 @@ public sealed class RescueScreen
                 Row = (Row + 1) % Rows;
                 break;
             case MenuKey.Left or MenuKey.Right when Row == WreckRow:
-                var wrecks = WrecksHere(snapshot, me);
+                var wrecks = Choices(snapshot, me);
                 if (wrecks.Count > 0)
                 {
                     int i = wrecks.FindIndex(w => w.Id == Wreck);

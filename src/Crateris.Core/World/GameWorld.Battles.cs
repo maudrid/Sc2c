@@ -396,16 +396,22 @@ public sealed partial class GameWorld
                     wb.SeenOutOfReach.Remove(player.Id);
                     continue;
                 }
-                if (!InReach(wb.Place, ship))
+                // Its player's choice at a wreck's place (GameWorld.Places.cs): in from where the ship stopped.
+                bool chosen = Entering(ship, PlaceKind.Battle)?.Number == wb.Id;
+                if (!chosen && !InReach(wb.Place, ship))
                 {
                     wb.SeenOutOfReach.Add(player.Id);
                     continue;
                 }
                 var battle = wb.Battle;
                 // Not while it waits for the host's pick (stage 4b decision 2): it joins once the host has chosen.
-                if (!wb.SeenOutOfReach.Contains(player.Id) || wb.Left.Contains(player.Id) || !battle.InBattle
-                    || battle.BattleCounter[1] == 0 || battle.BattleCounter[0] == byte.MaxValue || WaitsForPick(wb))
+                if (!chosen && !wb.SeenOutOfReach.Contains(player.Id) || !MayJoin(wb, player) || WaitsForPick(wb))
                     continue;
+                if (!chosen && KeptFrom(player, PlaceThing.OfBattle(wb.Id)))
+                {
+                    wb.SeenOutOfReach.Remove(player.Id);
+                    continue;
+                }
                 var fighter = NewFighter(player);
                 if (fighter.Armada is { } armada)
                 {
@@ -430,6 +436,10 @@ public sealed partial class GameWorld
             }
         }
     }
+
+    // Whether a battle can take a player's ship (it may have to wait for the host's pick: WaitsForPick).
+    private static bool MayJoin(WorldBattle wb, Player player) => !wb.Left.Contains(player.Id) && wb.Battle.InBattle
+        && wb.Battle.BattleCounter[1] != 0 && wb.Battle.BattleCounter[0] != byte.MaxValue;
 
     /// <summary>
     /// Testing (--guests-in-battle): a player's ship by a battle's marker
@@ -462,25 +472,20 @@ public sealed partial class GameWorld
     // in hyperspace a pixel is 4 logical units (WORLD_TO_DISPLAY, at 1x);
     // in a system, the view's own at its zoom. The ship must be in the
     // battle's place (InPlace).
-    internal bool InReach(BattlePlace place, PlayerShip ship)
+    internal bool InReach(BattlePlace place, PlayerShip ship) => Within(OffsetOf(place, ship), Settings.BattleMarkerReach);
+
+    // How far a place is from a ship, in those pixels.
+    private static (long X, long Y) OffsetOf(BattlePlace place, PlayerShip ship)
     {
-        long reach = Settings.BattleMarkerReach;
-        long dx, dy;
         if (place.InHyperspace)
         {
             var (x, y) = StarContact.SpritePosition(ship.Flight);
-            dx = (x - place.X) >> Units.OneShift;
-            dy = (y - place.Y) >> Units.OneShift;
+            return (-((x - place.X) >> Units.OneShift), -((y - place.Y) >> Units.OneShift));
         }
-        else
-        {
-            var ip = ship.Ip!;
-            int radius = ip.InnerPlanet is null ? ip.ZoomRadius : IpGeometry.MaxZoomRadius;
-            var at = IpGeometry.LocationToDisplay(new IpPoint((short)place.X, (short)place.Y), radius);
-            dx = ip.Screen.X - at.X;
-            dy = ip.Screen.Y - at.Y;
-        }
-        return dx * dx + dy * dy <= reach * reach;
+        var ip = ship.Ip!;
+        int radius = ip.InnerPlanet is null ? ip.ZoomRadius : IpGeometry.MaxZoomRadius;
+        var at = IpGeometry.LocationToDisplay(new IpPoint((short)place.X, (short)place.Y), radius);
+        return (at.X - ip.Screen.X, at.Y - ip.Screen.Y);
     }
 
     /// <summary>

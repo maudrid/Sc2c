@@ -317,8 +317,11 @@ public class WreckTests
         Assert.Empty(world.MarkersFor("g1"));
         FlyIn(world, "g1", "g2");
         Assert.Null(next.FighterOf("g1"));
-        Assert.NotNull(next.FighterOf("g2"));   // joined the battle, not offered the wreck
-        Assert.Empty(world.TakeRescueOffers());
+        // g2 is asked which, the battle or the wreck (PlaceTests), and joins the battle.
+        Assert.Equal(new[] { ("g2", "g1") }, world.TakeRescueOffers());
+        Assert.Equal(RescueRefusal.None, world.ChoosePlace("g2", PlaceThing.OfBattle(next.Id)));
+        Run(world, 1);
+        Assert.NotNull(next.FighterOf("g2"));
         Assert.Equal(RescueRefusal.Busy, world.Revive("g2", "g1", 1));
         for (int i = 0; i < 60 && !Warped(next.Battle); ++i)
             Run(world, 1);
@@ -1124,14 +1127,15 @@ public class WreckTests
         }
         var g2 = world.Find("g2")!.Ship;
         // (Back just out of the wreck's reach, flying off it is flying into it.)
-        for (int i = 0; i < 12 && !log.Contains("g2 is at g1's wreck"); ++i)
+        bool Offered() => log.Any(l => l.StartsWith("g2 is at g1's wreck"));
+        for (int i = 0; i < 12 && !Offered(); ++i)
             Fly(ShipInput.Thrust);
         int back = (g2.Ip!.Facing + 8) % 16;
-        for (int i = 0; i < 300 && g2.Ip!.Facing != back && !log.Contains("g2 is at g1's wreck"); ++i)
+        for (int i = 0; i < 300 && g2.Ip!.Facing != back && !Offered(); ++i)
             Fly(ShipInput.Left);
-        for (int i = 0; i < 400 && !log.Contains("g2 is at g1's wreck"); ++i)
+        for (int i = 0; i < 400 && !Offered(); ++i)
             Fly(ShipInput.Thrust);
-        Assert.Contains("g2 is at g1's wreck", log);
+        Assert.True(Offered());
         Assert.Empty(world.TakeRescueOffers());
         Assert.Equal(RescueRefusal.NoOne, host.GuestRevive(9, "g1", 1));
         Assert.Equal(RescueRefusal.None, host.GuestRevive(2, "g1", 2));

@@ -68,7 +68,7 @@ public sealed partial class PlayerSession
     /// or rescue screen, or a talk shown.
     /// </summary>
     public bool StarMapHasKeys => StarMapOpen && !HostPaused && !StoryPaused && !TalkShown && QuitBox is null && Trade is null
-        && Rescue is null && GameMenu is null;
+        && !AtWreck && GameMenu is null;
 
     /// <summary>
     /// The map's readout for the SIS boxes each frame it's open (stage 6b
@@ -120,7 +120,7 @@ public sealed partial class PlayerSession
             return StarMapKey.Game;
         if (StarMapHasKeys)
             return StarMapKey.Map;
-        if (HostPaused && !StoryPaused && !TalkShown && Rescue is null && Trade is null)
+        if (HostPaused && !StoryPaused && !TalkShown && !AtWreck && Trade is null)
             return StarMapKey.Nowhere;
         return StarMapKey.Game;
     }

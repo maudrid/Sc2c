@@ -291,6 +291,13 @@ public sealed class PlayerShip
     private bool _destroyed;
 
     /// <summary>
+    /// Where the ship stopped at a wreck, for its player to choose what to
+    /// do there, until it's well clear of the place (GameWorld.Places.cs;
+    /// not saved), or null.
+    /// </summary>
+    internal PlaceStop? Place { get; set; }
+
+    /// <summary>
     /// A wreck (stage 4a item 7): destroyed in a battle that's over. Never
     /// the flagship, whose loss is the game over.
     /// </summary>

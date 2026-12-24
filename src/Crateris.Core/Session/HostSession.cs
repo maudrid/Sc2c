@@ -1056,6 +1056,27 @@ public sealed class HostSession : IHosted
     }
 
     /// <summary>
+    /// A guest chooses what its ship, stopped at a wreck, goes to there
+    /// (<see cref="PlaceThing"/>; <paramref name="kind"/> -1 to fly on,
+    /// <paramref name="moon"/> -1 for none): refused with a reason, or None.
+    /// </summary>
+    public RescueRefusal GuestChoosePlace(long peer, int kind, int number, int moon) =>
+        !_peers.TryGetValue(peer, out var id) ? RescueRefusal.NoOne
+        : kind < 0 ? ChoosePlace(id, null)
+        : kind > byte.MaxValue ? RescueRefusal.Moved
+        : ChoosePlace(id, new PlaceThing((PlaceKind)kind, "", number, moon < 0 ? null : moon));
+
+    /// <summary>A player chooses what their ship, stopped at a wreck, goes to there, null to fly on (the host's own through here too), logged.</summary>
+    public RescueRefusal ChoosePlace(string player, PlaceThing? thing)
+    {
+        var refusal = World.ChoosePlace(player, thing);
+        string what = thing is { } t ? $"goes to the {t.Kind.ToString().ToLowerInvariant()}" : "flies on";
+        if (thing is not null || refusal != RescueRefusal.None)
+            Logged?.Invoke($"{player} {what} at a wreck{(refusal == RescueRefusal.None ? "" : $": refused ({refusal})")}");
+        return refusal;
+    }
+
+    /// <summary>
     /// A guest uses a device from its Devices list (stage 3c item 8): what
     /// came of it, for its client (the list closes on a use, stays open
     /// otherwise). A peer not in the game gets <see cref="DeviceOutcome.NotNow"/>.
@@ -1834,10 +1855,12 @@ public sealed class HostSession : IHosted
             if (World.Find(notice.PlayerId) is { Present: true })
                 _notices.Add((notice.PlayerId, new BattleNotice(BattleNoticeKind.Told, Text: notice.Text)));
         }
-        foreach (var (rescuer, wreck) in World.TakeRescueOffers())
+        foreach (var offer in World.TakePlaceOffers())
         {
-            Logged?.Invoke($"{rescuer} is at {wreck}'s wreck");
-            Tell(rescuer, new BattleNotice(BattleNoticeKind.RescueOffer, Other: wreck));
+            Logged?.Invoke($"{offer.Player} is at {offer.Wreck}'s wreck"
+                + (offer.Things.Count > 1 ? $" ({offer.Things.Count} things there to choose from)" : ""));
+            Tell(offer.Player, new BattleNotice(BattleNoticeKind.RescueOffer, Other: offer.Wreck,
+                Things: offer.Things.Count > 1 ? offer.Things.Take(BattleNotice.MostThings).ToList() : null));
         }
         foreach (var revival in World.TakeRevivals())   // Revive logs each
         {
