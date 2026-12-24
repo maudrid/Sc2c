@@ -103,10 +103,7 @@ public sealed class SaveScreen
         _autosaves = saving ? Array.Empty<SaveSummary>() : autosaves ?? Array.Empty<SaveSummary>();
         Joystick = joystick;
         if (lastUsed is { Autosave: true } && lastUsedGame is not null)
-        {
-            int entry = _autosaves.TakeWhile(a => a.GameId != lastUsedGame).Count();
-            lastUsed = entry < _autosaves.Count ? SavePick.AutosaveEntry(entry) : null;
-        }
+            lastUsed = EntryOf(lastUsedGame) is int entry ? SavePick.AutosaveEntry(entry) : null;
         LastUsed = lastUsed is { } last && Valid(last) ? last : null;
         LastUsedGame = LastUsed is { Autosave: true } auto ? _autosaves[auto.Index].GameId : null;
         Cursor = LastUsed ?? SaveCursor.At(0, _autosaves.Count);
@@ -115,6 +112,13 @@ public sealed class SaveScreen
     private static IReadOnlyList<SaveSummary?> Check(IReadOnlyList<SaveSummary?> slots) =>
         slots.Count == SaveSlots.SlotCount ? slots
         : throw new ArgumentException($"{slots.Count} slots, not {SaveSlots.SlotCount}", nameof(slots));
+
+    // Where a game's autosave is in the list, or null.
+    private int? EntryOf(string game)
+    {
+        int entry = _autosaves.TakeWhile(a => a.GameId != game).Count();
+        return entry < _autosaves.Count ? entry : null;
+    }
 
     private bool Valid(SavePick p) =>
         p.Autosave ? p.Index >= 0 && p.Index < _autosaves.Count : p.Index is >= 0 and < SaveSlots.SlotCount;
@@ -325,14 +329,18 @@ public sealed class SaveScreen
 
     /// <summary>
     /// LoadGameDescriptions: the slots (and the autosaves) read afresh. The
-    /// cursor stays (among the autosaves, on the last of them at most; with
-    /// none left, on slot 0).
+    /// cursor stays on its slot, or on its game's autosave wherever that is
+    /// now; that gone, where it was among the autosaves (on the last of them
+    /// at most; with none left, on slot 0).
     /// </summary>
     public void Reload(IReadOnlyList<SaveSummary?> slots, IReadOnlyList<SaveSummary>? autosaves)
     {
+        string? game = Cursor.Autosave ? Selected!.GameId : null;
         _slots = Check(slots);
         _autosaves = Saving ? Array.Empty<SaveSummary>() : autosaves ?? Array.Empty<SaveSummary>();
-        if (Cursor.Autosave && !Valid(Cursor))
+        if (game is not null && EntryOf(game) is int entry)
+            Cursor = SavePick.AutosaveEntry(entry);
+        else if (Cursor.Autosave && !Valid(Cursor))
             Cursor = _autosaves.Count > 0 ? SavePick.AutosaveEntry(_autosaves.Count - 1) : SavePick.Slot(0);
     }
 }

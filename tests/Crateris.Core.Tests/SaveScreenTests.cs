@@ -76,6 +76,15 @@ public class SaveScreenTests
         Assert.Equal((SavePick.AutosaveEntry(0), null, null), (gone.Cursor, gone.LastUsed, gone.LastUsedGame));
         var save = new SaveScreen(true, first.LastUsed, Slots(), new[] { Of("b") }, Joy, "b");
         Assert.Equal((SavePick.Slot(0), null, null), (save.Cursor, save.LastUsed, save.LastUsedGame));
+        // The list read afresh, a third game's autosave made meanwhile: the cursor goes with its game's.
+        var reread = new SaveScreen(false, null, Slots(), new[] { Of("a"), Of("b") }, Joy);
+        reread.Press(SaveKey.Down);
+        reread.Press(SaveKey.Select);
+        reread.Loaded(false);
+        reread.Reload(Slots(), new[] { Of("c"), Of("a"), Of("b") });
+        Assert.Equal(SavePick.AutosaveEntry(2), reread.Cursor);
+        reread.Reload(Slots(), new[] { Of("d"), Of("c"), Of("a") });   // gone: where it was
+        Assert.Equal(SavePick.AutosaveEntry(2), reread.Cursor);
         // A slot has no game to find it by.
         first.Loaded(false);
         for (int i = 0; i < 5; ++i)
