@@ -342,8 +342,16 @@ public class FlightPanelTests
     private static void Meet(PlayerSession me)
     {
         var flown = me.Snapshot!;
+        var screen = me.Screen;
         for (int i = 1; i <= 2; ++i)
-            me.Observe(flown with { Frame = flown.Frame + i, Ships = flown.Ships.Select(s => s with { Activity = Activity.Talk }).ToArray(), Groups = null });
+        {
+            me.Observe(flown with
+            {
+                Frame = flown.Frame + i, Groups = null,
+                Ships = flown.Ships.Select(s => s.Id == me.PlayerId ? s with { Activity = Activity.Talk } : s with { Entry = null }).ToArray(),
+            });
+            Assert.Equal(screen, me.Screen);   // the meeting not told of yet: where it is
+        }
         me.ShowMeeting(new MeetingView(3, MeetingStep.Encounter, "SPATHI_SHIP", new[] { new EnemyFleetShip("spathi", 30) }));
         Assert.Equal(PlayerScreen.Encounter, me.Screen);
         me.EncounterHeld = true;
@@ -370,6 +378,22 @@ public class FlightPanelTests
         Assert.False(me.FlightEntries.Playing("ann"));
         me.EncounterHeld = false;
         Assert.Equal((PlayerScreen.Encounter, false), (me.ShownScreen, me.RadarShown));
+
+        // One spinning into a star as the next meeting begins stays on its picture, and isn't on the one after's.
+        void Fly(StarEntryState? friends)
+        {
+            me.ShowMeeting(null);   // the last one over
+            var last = me.Snapshot!;
+            me.Observe(last with { Frame = last.Frame + 1, Ships = last.Ships.Select(s => s with { Activity = Activity.Hyperspace, Entry = s.Id == "ann" ? friends : null }).ToArray() });
+        }
+        Fly(entry with { ContactFrame = me.Snapshot!.Frame + 1 });
+        Assert.True(me.Entries.Playing("ann"));
+        Meet(me);
+        Assert.False(me.Entries.Playing("ann"));
+        Assert.True(me.FlightEntries.Playing("ann"));
+        Fly(null);
+        Meet(me);
+        Assert.False(me.FlightEntries.Playing("ann"));
 
         // Flying again, the newest; in orbit, no flight's to go back to.
         void Now(Activity activity, int? star)

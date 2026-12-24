@@ -2305,9 +2305,9 @@ public sealed partial class PlayerSession
                 return PlayerScreen.Battle;
             if (Tally is not null && me is not null && !Entering && me.Activity is not (Activity.Talk or Activity.Starbase or Activity.Battle))
                 return PlayerScreen.BattleWon;
-            // In a battle not yet sent (its first frame on its way): the place it's in, its marker's.
+            // In a battle not yet sent (its first frame on its way), or a talk or meeting not yet told of: the place it's in.
             if (me == null || me.Activity == Activity.Hyperspace || Entering
-                || me.Activity == Activity.Battle && me.SystemStar is null)
+                || me.Activity is Activity.Battle or Activity.Talk && me.SystemStar is null)
                 return PlayerScreen.Hyperspace;
             if (me.Activity == Activity.Starbase && Starbase is { Screen: not StarbaseScreen.Talk })
                 return PlayerScreen.Starbase;
