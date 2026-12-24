@@ -23,10 +23,10 @@ public class SaveCursorTests
 
     private static SavePick Auto(int n) => SavePick.AutosaveEntry(n);
 
-    /// <summary>gameopt.c:1063-1095 as written, for every slot and key.</summary>
-    private static int Uqm(int state, MenuKey key)
+    /// <summary>gameopt.c:1063-1095 as written, for every slot and key; <paramref name="max"/> is MAX_SAVED_GAMES.</summary>
+    private static int Uqm(int state, MenuKey key, int max = 50)
     {
-        const int max = 50, perPage = 5;
+        const int perPage = 5;
         int next = state;
         if (key is MenuKey.Left or MenuKey.PageUp)
         {
@@ -105,9 +105,16 @@ public class SaveCursorTests
             Assert.Equal(Auto(0), SaveCursor.Move(Slot(49), on, 3));
         }
         Assert.Equal(Auto(1), SaveCursor.Move(Auto(1), MenuKey.Select, 3));
-        // A list of one more: every move is UQM's rule over its 51 rows.
-        Assert.Equal(Auto(0), SaveCursor.Move(Slot(0), MenuKey.Up, 1));
-        Assert.Equal(Slot(4), SaveCursor.Move(Auto(0), MenuKey.Right, 1));
+    }
+
+    [Fact]
+    public void WithAutosavesEveryMoveIsUqmsOverTheWholeList()
+    {
+        for (int autosaves = 1; autosaves <= 3; ++autosaves)
+            for (int row = 0; row < 50 + autosaves; ++row)
+                foreach (var key in Moves)
+                    Assert.Equal(SaveCursor.At(Uqm(row, key, 50 + autosaves), autosaves),
+                        SaveCursor.Move(SaveCursor.At(row, autosaves), key, autosaves));
     }
 
     [Fact]

@@ -57,6 +57,33 @@ public class SaveScreenTests
         Assert.Throws<ArgumentException>(() => new SaveScreen(false, SavePick.Slot(0), new SaveSummary?[3], null, Joy));
     }
 
+    /// <summary>The autosaves are listed newest first, so the one last loaded moves as its game, or another, is saved.</summary>
+    [Fact]
+    public void TheLastAutosaveUsedIsFoundByItsGame()
+    {
+        SaveSummary Of(string game) => Save() with { GameId = game };
+        var first = new SaveScreen(false, null, Slots((4, Of("slot"))), new[] { Of("a"), Of("b") }, Joy);
+        first.Press(SaveKey.Down);
+        first.Press(SaveKey.Select);
+        Assert.Equal((SavePick.AutosaveEntry(1), "b"), (first.LastUsed, first.LastUsedGame));
+        // Its game quit, so saved: it's the newest now.
+        var next = new SaveScreen(false, first.LastUsed, Slots(), new[] { Of("b"), Of("a") }, Joy, first.LastUsedGame);
+        Assert.Equal((SavePick.AutosaveEntry(0), "b"), (next.Cursor, next.LastUsedGame));
+        // Two others saved since: further down. Gone from the list, or on the Save screen: none, the top.
+        var later = new SaveScreen(false, first.LastUsed, Slots(), new[] { Of("c"), Of("a"), Of("b") }, Joy, "b");
+        Assert.Equal(SavePick.AutosaveEntry(2), later.Cursor);
+        var gone = new SaveScreen(false, first.LastUsed, Slots(), new[] { Of("c"), Of("a") }, Joy, "b");
+        Assert.Equal((SavePick.AutosaveEntry(0), null, null), (gone.Cursor, gone.LastUsed, gone.LastUsedGame));
+        var save = new SaveScreen(true, first.LastUsed, Slots(), new[] { Of("b") }, Joy, "b");
+        Assert.Equal((SavePick.Slot(0), null, null), (save.Cursor, save.LastUsed, save.LastUsedGame));
+        // A slot has no game to find it by.
+        first.Loaded(false);
+        for (int i = 0; i < 5; ++i)
+            first.Press(SaveKey.Down);
+        first.Press(SaveKey.Select);
+        Assert.Equal((SavePick.Slot(4), null), (first.LastUsed, first.LastUsedGame));
+    }
+
     [Fact]
     public void TheCursorMovesAsDoPickGamesAndTheSelectRefusesAnEmptySlotToLoad()
     {

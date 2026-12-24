@@ -94,14 +94,21 @@ public sealed class SaveScreen
     /// <param name="slots">The 50 slots' summaries (null an empty slot).</param>
     /// <param name="autosaves">The autosaves, newest first: the top of the Load screen's list (none on the Save screen).</param>
     /// <param name="joystick">The joystick alphabet for naming.</param>
+    /// <param name="lastUsedGame">The game of the autosave last used (<see cref="LastUsedGame"/>), which finds it in a list it has moved in since; null goes by its place.</param>
     public SaveScreen(bool saving, SavePick? lastUsed, IReadOnlyList<SaveSummary?> slots, IReadOnlyList<SaveSummary>? autosaves,
-        JoystickAlphabet? joystick)
+        JoystickAlphabet? joystick, string? lastUsedGame = null)
     {
         Saving = saving;
         _slots = Check(slots);
         _autosaves = saving ? Array.Empty<SaveSummary>() : autosaves ?? Array.Empty<SaveSummary>();
         Joystick = joystick;
+        if (lastUsed is { Autosave: true } && lastUsedGame is not null)
+        {
+            int entry = _autosaves.TakeWhile(a => a.GameId != lastUsedGame).Count();
+            lastUsed = entry < _autosaves.Count ? SavePick.AutosaveEntry(entry) : null;
+        }
         LastUsed = lastUsed is { } last && Valid(last) ? last : null;
+        LastUsedGame = LastUsed is { Autosave: true } auto ? _autosaves[auto.Index].GameId : null;
         Cursor = LastUsed ?? SaveCursor.At(0, _autosaves.Count);
     }
 
@@ -123,6 +130,9 @@ public sealed class SaveScreen
 
     /// <summary>lastUsedSlot: the slot last picked (to save in or load), where the next screen opens; null for none.</summary>
     public SavePick? LastUsed { get; private set; }
+
+    /// <summary>The game of the autosave last used, null for a slot: the autosaves are listed newest first, so an autosave's place changes as games are saved.</summary>
+    public string? LastUsedGame { get; private set; }
 
     /// <summary>The slots' summaries as last read (null an empty slot).</summary>
     public IReadOnlyList<SaveSummary?> Slots => _slots;
@@ -206,6 +216,7 @@ public sealed class SaveScreen
                 }
                 _sounds.Add(MenuSound.Success);
                 LastUsed = Cursor;
+                LastUsedGame = Cursor.Autosave ? Selected?.GameId : null;
                 if (!Saving)
                 {
                     State = SaveScreenState.Loading;

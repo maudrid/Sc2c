@@ -38,7 +38,8 @@ map holds it, and a changed test file the topics its classes are in now
 and were before. A shared file (tests/topics.json "all") runs every
 topic, and so does any file the map doesn't know (new, or run by no
 test) outside docs/, game/, tools/ and the read-me, licence and git
-files (NO_TESTS); those run none. The map keeps a fingerprint of every
+files (NO_TESTS); those run none, but for the game's scripts, which a
+test in the audio topic reads (READ_BY_TESTS). The map keeps a fingerprint of every
 source, test and recording file, and one changed since, or new, counts
 as changed: an old map runs more topics, never too few, and
 --map brings it back to the fewest. TopicTests always runs. Every topic

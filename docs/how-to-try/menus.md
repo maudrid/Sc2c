@@ -93,11 +93,11 @@ Fly A a little, save to a slot from the host's game menu and quit both (each goe
 - Every screen of the old game is gone on everyone's side: a talk, a battle, a menu, the giving screen, a report; ships in a system move on smoothly from the loaded game's frames.
 - A guest joining after the load (`--name C --id guest-c`) joins the loaded game, as any join.
 
-Once the game is over (lost or won) Load loads nothing: the game ends back at the main menu, whose Load Game loads one (item 5, below). Headless, the game menu's Load is the testing entry: a host's `--script` opening the game menu and choosing Load, `--save-screen-keys` picking the slot, as the network test does:
+Once the game is over (lost or won) Load loads nothing: the game ends back at the main menu, whose Load Game loads one (item 5, below). Headless, the game menu's Load is the testing entry: a host's `--script` opening the game menu and choosing Load, `--save-screen-keys` picking what to load. The Load screen opens on the newest autosave when the folder has any, so these keys reach slot 0 from the list's end, however many are above it (slot 49, nine times five back, four up):
 
 ```
 godot --headless --path game -- --host --skip-intro --start-orbit 82:3 --saves /tmp/crateris-saves \
-  --script "guests:2,none:24,down:2,down:2,down:2,select:2,down:2,select:2" --save-screen-keys select --quit-after-join 720
+  --script "guests:2,none:24,down:2,down:2,down:2,select:2,down:2,select:2" --save-screen-keys up,left,left,left,left,left,left,left,left,left,up,up,up,up,select --quit-after-join 720
 ```
 
 A guest's `intro:N` step holds nothing for N frames and then waits until the intro plays on its screen (`none:120,cancel:1,intro:24,none:48,cancel:1` ends whichever intro it's shown, its first or the one the load brings).

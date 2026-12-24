@@ -201,7 +201,6 @@ public class SaveScreenDrawingTests
         Assert.Equal(SavePick.Slot(5), model.Cursor);
         Assert.Equal(new[] { "03", "04", "05", "06", "07" }, Texts(from).Where((_, i) => i % 2 == 0).Select(t => t.Item1));
         // The last page has what's left: 52 rows, two on it.
-        from = canvas.Drawn.Count;
         screen.Press(SaveKey.Left);
         screen.Press(SaveKey.Left);
         from = canvas.Drawn.Count;

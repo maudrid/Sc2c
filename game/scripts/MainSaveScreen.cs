@@ -43,6 +43,7 @@ public partial class Main
 
     // lastUsedSlot: where the next screen opens, kept while the program runs (as UQM's static).
     private SavePick? _lastSaveSlot;
+    private string? _lastSaveGame;   // an autosave's game: its place in the list changes
 
     // A load picked: "Loading . . ." is up, the load made the next frame (stage 6a item 4).
     private bool _loadPending;
@@ -80,7 +81,7 @@ public partial class Main
                 || _saveView.Strings is not { } strings)
             return false;
         var autosaves = saving ? Array.Empty<SaveSummary>() : _saves.ListAutosaves().Select(a => a.Summary).ToArray();
-        var model = new SaveScreen(saving, _lastSaveSlot, _saves.ListSlots(), autosaves, _saveView.Joystick);
+        var model = new SaveScreen(saving, _lastSaveSlot, _saves.ListSlots(), autosaves, _saveView.Joystick, _lastSaveGame);
         _saveScreen = new SaveScreenDrawing(canvas, model, SaveScreenGameNow(strings), i => strings[i], _saveView.Font, SummaryPlace, YardRace,
             race => _systems.StoryRules?.RaceIndex(race) ?? -1,
             () => (_saves.ListSlots(), saving ? Array.Empty<SaveSummary>() : _saves.ListAutosaves().Select(a => a.Summary).ToArray()));
@@ -199,7 +200,8 @@ public partial class Main
     {
         if (_saveScreen is not { } screen)
             return;
-        _lastSaveSlot = screen.Screen.LastUsed;
+        if (screen.Screen.LastUsed is { } used)   // (none: the Save screen, which has no autosaves, left with an autosave the last used)
+            (_lastSaveSlot, _lastSaveGame) = (used, screen.Screen.LastUsedGame);
         Log($"The {(screen.Screen.Saving ? "Save" : "Load")} screen closed{(!screen.Screen.Success ? "" : screen.Screen.Saving ? ", the game saved" : ", the game loaded")}");
         _saveScreen = null;
         _saveView.Close();
