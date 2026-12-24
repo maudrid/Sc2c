@@ -80,10 +80,13 @@ CHECK_CLASS = "TopicTests"   # always run with --changed
 TRX = "{http://microsoft.com/schemas/VisualStudio/TeamTest/2010}"
 SOURCE_ROOTS = ("src/", "tests/Crateris.Core.Tests/", "tests/golden/")
 # Files whose change can't affect a test (the tests read none of them but
-# those listed in tests/topics.json "all"). A changed file anywhere else
-# that the map doesn't know runs every topic.
+# those listed in tests/topics.json "all" and in READ_BY_TESTS). A changed
+# file anywhere else that the map doesn't know runs every topic.
 NO_TESTS = ("docs/", "game/", "tools/", "tests/topic-map.json", "README.md", "COPYING", ".gitignore",
             ".gitattributes", "CLAUDE.md")
+# Those of them a test reads as text, and that test's topic
+# (ClientAudioTests: where the game makes its AudioStreamGenerators).
+READ_BY_TESTS = {"game/scripts/**/*.cs": "audio"}
 SUMMARY = re.compile(r"(Passed|Failed)!\s+-\s+Failed:\s+(\d+), Passed:\s+(\d+), Skipped:\s+(\d+), Total:\s+(\d+)")
 
 
@@ -307,6 +310,7 @@ def topics_for(files, topics, everything, topic_map, since="HEAD"):
         if f.startswith(PROJECT_DIR) and f.endswith(".cs"):
             # A class moved to another topic, or a new one, is run there.
             chosen |= trait_topics(f, since) & set(topics)
+        chosen |= {t for g, t in READ_BY_TESTS.items() if glob_regex(g).match(f)}
         if f in known:
             chosen |= known[f]
         elif not f.startswith(NO_TESTS):
