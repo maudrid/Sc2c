@@ -94,7 +94,7 @@ internal sealed class SpeechVoice
         while (_piece < speech.Pieces.Count && speech.Pieces[_piece].End <= at)
             ++_piece;
         _pushed.Clear();
-        Player.Stream = new AudioStreamGenerator { MixRate = _rate, BufferLength = AudioBackend.BufferSeconds };
+        Player.Stream = AudioBackend.Generator(_rate);
         Player.StreamPaused = false;
         Player.Play();
         _playback = Player.GetStreamPlayback() as AudioStreamGeneratorPlayback;

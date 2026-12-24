@@ -69,6 +69,32 @@ public partial class AudioBackend : Node, IAudioOutput
         return FillFrames + (long)(2 * seconds * rate);
     }
 
+    /// <summary>
+    /// The generator a pushed sound plays through, at <paramref name="rate"/>:
+    /// one for each rate, made once and never freed while Godot mixes. Godot's
+    /// playback of a generator points at the generator without holding it
+    /// (4.7.2: a plain <c>AudioStreamGenerator *generator</c>, where the other
+    /// streams' playbacks hold a reference), and the audio thread goes on
+    /// mixing a stopped playback till its next step, some ten milliseconds
+    /// later. A generator let go of in between, as one of its own for each
+    /// track was when the next took its place, leaves the thread reading its rate from
+    /// memory that's someone else's: with a rate below zero it never comes
+    /// out of its loop, and the game hangs at its next call that waits for
+    /// the mixer. So the audio server itself keeps them (its metadata), which
+    /// goes only after its thread has ended, later than C#'s objects do. Each
+    /// playing has a playback, and so a buffer, of its own.
+    /// </summary>
+    internal static AudioStreamGenerator Generator(int rate)
+    {
+        var server = AudioServer.Singleton;
+        string key = $"crateris_generator_{rate}";
+        if (server.HasMeta(key))
+            return (AudioStreamGenerator)server.GetMeta(key);
+        var generator = new AudioStreamGenerator { MixRate = rate, BufferLength = BufferSeconds };
+        server.SetMeta(key, generator);
+        return generator;
+    }
+
     private readonly ContentPackage _content;
     private readonly SoundBanks _banks;
     private readonly Voice[] _voices = new Voice[2];
@@ -345,7 +371,7 @@ public partial class AudioBackend : Node, IAudioOutput
             _decoder = decoder;
             _ended = false;
             _filled = 0;
-            Player.Stream = new AudioStreamGenerator { MixRate = ModDecoder.Frequency, BufferLength = BufferSeconds };
+            Player.Stream = Generator(ModDecoder.Frequency);
             Player.StreamPaused = false;
             Player.Play();
             _playback = Player.GetStreamPlayback() as AudioStreamGeneratorPlayback;

@@ -516,4 +516,23 @@ public class ClientAudioTests
             return true;
         });
     }
+
+    // ------------------------------------------------------------ the generators
+
+    /// <summary>
+    /// Godot's playback of a generator doesn't hold the generator, so one let go of while the audio thread still
+    /// mixes it hangs the game (AudioBackend.Generator's summary): every one is made there, where it's kept.
+    /// </summary>
+    [Fact]
+    public void AGeneratorIsMadeOnlyWhereItsKept()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "tests", "topics.json")))
+            root = root.Parent;
+        string game = Path.Combine(root!.FullName, "game");
+        var made = Directory.EnumerateFiles(Path.Combine(game, "scripts"), "*.cs", SearchOption.AllDirectories)
+            .SelectMany(f => File.ReadLines(f).Where(l => System.Text.RegularExpressions.Regex.IsMatch(l, @"new\s+AudioStreamGenerator\b|AudioStreamGenerator\s+\w+\s*=\s*new\s*\("))
+                .Select(l => (File: Path.GetFileName(f), Line: l.Trim()))).ToList();
+        Assert.Equal(("AudioBackend.cs", "var generator = new AudioStreamGenerator { MixRate = rate, BufferLength = BufferSeconds };"), Assert.Single(made));
+    }
 }

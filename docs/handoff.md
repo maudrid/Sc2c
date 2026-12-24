@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-12-24. Stage 6 is finished. The owner plays the game; what they report is fixed as it comes. Last: their second notes from playing beside UQM (the window filled, the standing system menu, "Entering planetary orbit", the mouse's message, a new game's Sound and Music on: `differences.md`'s change log, 2026-12-24). Nothing waits on the owner.
+**Last updated:** 2026-12-24. Stage 6 is finished. The owner plays the game; what they report is fixed as it comes. Last: a host that froze in their first game with two copies (2026-12-24: a music or speech stream freed while Godot's audio thread still mixed it; `AudioBackend.Generator` keeps them now); before it, their second notes from playing beside UQM (the window filled, the standing system menu, "Entering planetary orbit", the mouse's message, a new game's Sound and Music on: `differences.md`'s change log, 2026-12-24). Nothing waits on the owner.
 
 ## Where things are
 
@@ -12,6 +12,7 @@ Where the work stands, so the next session (on any computer) can pick it up. Kee
 - **Debugging aid:** a UQM run of one recorded battle with every frame whole can be had with a small script on `tools/extract/golden_uqm.py`'s `BattleProgram` (build `battle`, `strings` and `images` with its `build`, then `run_race_battles` on the recorded input).
 - **Last checks** (2026-12-24, the owner's second notes and their five review rounds, the last with nothing to fix): `run_tests.py` (every topic, all three content variables) 4,809 tests, 4,808 passed and one failed by its own mistake, fixed and passing since; none skipped. The network test's scenarios the changes touch passed as they were made (`menu-guests`, `menu-orbit`, `menu-system`, `menu-encounter`, `main-menu`, `orbit`, `melee-guests`, `talk`, `battle`, `pause`, `full-game`, `version`); the whole of it last ran on 2026-12-23, 202 checks. Left as it is: a pause that starts or ends within lost snapshots puts a guest's drawn lander flight out by the gap at most, till its end (`FlightClock`).
 - **Sound in runs:** headless runs play nothing (the logging backend; the report's `audio` says what would play); a windowed run under Xvfb takes `--audio-driver Dummy` so nothing sounds on the laptop.
+- **A hung game's stack:** `dotnet-stack report -p PID` (a dotnet tool) gives the C# side; `dotnet-dump collect --type Full` a core `gdb` opens for Godot's own threads (no `ptrace` rights needed). Main waiting in a call that takes the audio server's lock while another thread spins: the audio thread is stuck in its mixing.
 - **Headless runs:** always give the host a `--save` file or a `--saves` folder in a scratch folder. `--load` without `--save` saves to the loaded game's autosave in the saves folder (`user://saves/auto-<id>.json` unless `--saves DIR`) (a `--load` file that's missing or won't load quits with code 5, saving nothing), and `--start-fleet`, `--start-allied`, `--start-units` and the like without a `--start-*` place change the game the host loads (the newest autosave in the saves folder, `user://saves` or `--saves DIR`, or a new game if it has none, autosaved there).
 
 ## Open items
