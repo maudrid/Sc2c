@@ -322,6 +322,16 @@ public class FlightPanelTests
         Assert.Null(me.FlightMenu);
         Assert.True(me.SystemMenuIdle);
 
+        // A meeting: the flight's screen stays, its menu too, till the red alert is over.
+        var met = me.Snapshot!;
+        me.Observe(met with { Frame = met.Frame + 1, Ships = met.Ships.Select(s => s with { Activity = Activity.Talk }).ToArray() });
+        me.ShowMeeting(new MeetingView(3, MeetingStep.Encounter, "SPATHI_SHIP", new[] { new EnemyFleetShip("spathi", 30) }));
+        Assert.Equal(PlayerScreen.Encounter, me.Screen);
+        me.EncounterHeld = true;
+        Assert.Equal((PlayerScreen.System, true, false), (me.ShownScreen, me.SystemMenuIdle, me.RadarShown));
+        me.EncounterHeld = false;
+        Assert.Equal((PlayerScreen.Encounter, false, false), (me.ShownScreen, me.SystemMenuIdle, me.RadarShown));
+
         // Drawn as the menu is, without the bar behind the entry lit.
         var text = TestContent.With(OrbitScreenText.Load);
         var (idle, lit) = (text.Menu(FlightMenu.FirstPage, 0, highlight: false), text.Menu(FlightMenu.FirstPage, 0));

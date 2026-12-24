@@ -8,6 +8,7 @@
 
 using Crateris.Core.Content;
 using Crateris.Core.Systems;
+using Crateris.Core.World;
 using Crateris.Presentation;
 
 namespace Crateris.Core.Tests;
@@ -40,6 +41,22 @@ public class OrbitScreenTextTests
         Assert.Equal("navigate", text.MenuEntry(OrbitMenuItem.Navigate));
         foreach (OrbitMenuItem item in Enum.GetValues<OrbitMenuItem>())
             Assert.False(string.IsNullOrEmpty(text.MenuEntry(item)), $"{item} has no words");
+    }
+
+    [ContentFact]
+    public void AScansNameStandsOverTheBarAboveTheMapInUqmsWords()
+    {
+        var text = TestContent.With(OrbitScreenText.Load);
+        string Name(ScanType scan) => string.Concat(text.ScanName(scan).Layout.Glyphs.Select(g => char.ConvertFromUtf32(g.Glyph.Char)));
+        Assert.Equal(new[] { "MINERAL SCAN", "ENERGY SCAN", "BIOLOGICAL SCAN" }, Enum.GetValues<ScanType>().Select(Name));
+        foreach (var scan in Enum.GetValues<ScanType>())
+        {
+            var name = text.ScanName(scan);
+            Assert.Equal(OrbitScan.TextColors[(int)scan], name.Color);
+            // ScanPlanet's t.baseline.y, above the bar.
+            Assert.All(name.Layout.Glyphs, g => Assert.Equal(IpGeometry.ScreenHeight - SurfaceMap.Height - 7, g.Y));
+            Assert.True(name.Layout.Glyphs[0].Y < OrbitScreenText.MapBorder[0].Y);
+        }
     }
 
     [ContentFact]

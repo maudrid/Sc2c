@@ -1567,6 +1567,16 @@ def scenario_main_menu(t):
     # (--save-screen-keys), the game quit; then Quit.
     menu_saves = os.path.join(out, "main-menu-saves")
     menu_env = dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-main-menu"))
+    # Both start with Sound and Music off, as an earlier game left them: a new game sets them on, a loaded one doesn't.
+    for name in ("menu-new", "menu-load"):
+        with open(os.path.join(out, name + "-settings.json"), "w") as f:
+            json.dump({"sound_on": False, "music_on": False}, f)
+
+    def switches(name):
+        with open(os.path.join(out, name + "-settings.json")) as f:
+            kept = json.load(f)
+        return kept["sound_on"], kept["music_on"]
+
     menu_new = start(out, "menu-new", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host", "--saves", menu_saves,
                      "--menu-script", "key,select,select,select,select,select,select,up,select", "--script", QUIT_GAME,
                      "--quit-after", "2400", env=menu_env, intro=True)
@@ -1602,6 +1612,8 @@ def scenario_main_menu(t):
     # host screen's and the intro's have no sound).
     check(audio.get("menu_sounds") == {"Success": 6, "Move": 2},
           f"menu-new: the menus' keys sounded, by each menu's own ({audio.get('menu_sounds')})")
+    check(nl.count("A new game: Sound and Music on") == 1 and switches("menu-new") == (True, True) and audio.get("sound_on") is True,
+          f"menu-new: the first new game set Sound and Music on again, kept in the settings {switches('menu-new')}")
     menu_load = start(out, "menu-load", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host", "--saves", menu_saves,
                       "--menu-script", "key,down,select,down,select,select,up,select", "--save-screen-keys", "cancel,up,select",
                       "--script", QUIT_GAME, "--quit-after", "2400", env=menu_env)
@@ -1621,6 +1633,9 @@ def scenario_main_menu(t):
           and "The host screen closed: the game goes on" in ll,
           f"menu-load: the Load screen cancelled back to the menu on New Game, then an autosave loaded "
           f"(game {loaded_id}) and hosted, quit back to the menu, then Quit")
+    check("A new game: Sound and Music on" not in ll and switches("menu-load") == (False, False)
+          and (rl.get("audio") or {}).get("sound_on") is False,
+          f"menu-load: the loaded game kept Sound and Music off, as they were left {switches('menu-load')}")
 
 
 @scenario("menu-quit", procs=1, seconds=3)

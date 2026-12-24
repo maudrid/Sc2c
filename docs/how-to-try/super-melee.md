@@ -71,7 +71,7 @@ Set both sides to **Human Control** and choose Battle!. The **bottom** side is t
 - Either Shift, either Ctrl and Space are the first player's, so the second's little finger is best kept off the left ones, or give the first player other keys in Setup.
 - How many keys at once a keyboard can report is its own affair. If one is lost with several held, give a player other keys.
 
-With friends in the melee too, two at one computer count as one of its four players, with a side each: the line under the picture says "Player 2", or the name given in Setup, for the top side. A friend's computer can have two as well: Enter on both sides' controls takes both.
+With friends in the melee too, two at one computer count as one of its four players, with a side each: the line at the picture's foot says "Player 2", or the name given in Setup, for the top side. A friend's computer can have two as well: Enter on both sides' controls takes both.
 
 ## With friends
 
@@ -84,7 +84,7 @@ One player opens Super Melee and gives the others the address and port on the fi
 - **Taking a side.** Everyone comes in watching. Go to a side's control (the top right or bottom right button) and press Enter: the side is yours, "Human Control" to you and "Network Control" to the others. Enter again leaves it. To change sides, take the one and leave the other. If the computer had the side, it gets your own last team. The host's Enter goes round Human, the three computers and a friend who's watching, and so can put someone off a side. Two or more on a side take turns, ship by ship.
 - **The teams.** You change, name and load only your own side's; a computer's are the host's. Load has your own team files. Save works for either side, so you can keep a copy of a friend's team. Your settings keep only your own teams, never one a friend brought or changed.
 - **Battle!** starts once everyone on the sides has chosen it. The green line under the teams says who's still waited for. Any change takes the confirmations back, and each battle is confirmed anew.
-- **The battle.** You see each other's cursors in the picks, and everyone sees the same battle. The line under the picture (over its top, in a window without room below) says who has each side and whose turn it is. At the end each player on a side presses a key; ten seconds after the first it goes on without the rest.
+- **The battle.** You see each other's cursors in the picks, and everyone sees the same battle. The line at the picture's foot, beside the status area, says who has each side and whose turn it is. At the end each player on a side presses a key; ten seconds after the first it goes on without the rest.
 - **The pause** is the host's alone.
 - **Leaving: F10.** In a battle, its Yes from the host or anyone on a side ends the battle for everyone, back to the setup screen. A friend who's watching, or anyone but the host at the game over or on the setup screen, goes alone to their main menu. If a friend drops out in a battle, the next player on their side flies on, or the computer (Good). The host leaving ends it for all.
 
@@ -172,4 +172,4 @@ The network test plays whole melees headless: `melee` (a host alone, two at one 
 - **By ear:** nobody has listened to it (`docs/how-to-try/audio.md`).
 - **By two people** at one keyboard, or on a keyboard that loses keys when many are held.
 - **Over the internet:** friends were tried on one computer, and with packets lost and delayed by the tests.
-- With four computers, two people at each and very long names, the line of names can wrap over the setup screen's title and top ships.
+- With four computers, two people at each and very long names, the line of names can wrap to several lines at the picture's foot.

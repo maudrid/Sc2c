@@ -159,7 +159,7 @@ public partial class Main : Node2D
         var backdrop = new ColorRect { Color = Colors.Black, MouseFilter = Control.MouseFilterEnum.Ignore };
         backdrop.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         backdropLayer.AddChild(backdrop);
-        // UQM's screen in the window's middle: its frame and status area, and over it the space window's views.
+        // UQM's screen, filling the window: its frame and status area, and over it the space window's views.
         SisScreen.DebugText = _options.DebugText;
         var systemScreenAt = SisScreen.SpaceAt;
         var statusOrigin = SisScreen.StatusAt;
@@ -1352,7 +1352,6 @@ public partial class Main : Node2D
 
     private void StartClient()
     {
-        UseGameSounds(newGame: false);
         var peer = new ENetMultiplayerPeer();
         var target = _joinTarget!;
         var err = peer.CreateClient(target.Address, target.Port);
@@ -1459,6 +1458,7 @@ public partial class Main : Node2D
             JoinMelee(welcome);
             return;
         }
+        UseGameSounds(newGame: false);   // in the game now; till here, or refused, the menus are heard as they were
         // The host's game, as its loads in the session number it (stage 6a item 4): a client joining after a load
         // takes it up; one that has shown another game (none should) is reset for it as for a load.
         if (_player is not null && !_player.TakeUpGame(welcome.Game))
@@ -2167,8 +2167,7 @@ public partial class Main : Node2D
         // draws the screen, the flight's screen still up meanwhile (here going on, as the world does). The music told
         // of a meeting shown since the last frame's sound first, so its screen isn't drawn for a frame before the hold.
         HoldEncounter(player);
-        bool alertHeld = screen == PlayerScreen.Encounter && player.EncounterHeld;
-        var shown = alertHeld ? (player.Me?.SystemStar is not null ? PlayerScreen.System : PlayerScreen.Hyperspace) : screen;
+        var shown = player.ShownScreen;
         _view.Show(player.Snapshot, player.PlayerId, player.Entries);
         _view.Visible = shown == PlayerScreen.Hyperspace;
         _systemView.Visible = shown == PlayerScreen.System;
@@ -2238,7 +2237,7 @@ public partial class Main : Node2D
         // tally closed at its end (headless, at once: nothing to show it on).
         if (screen == PlayerScreen.BattleWon && Headless)
             player.CloseTally();
-        bool encounterUp = screen == PlayerScreen.Encounter && player.Meeting is not null && !alertHeld;
+        bool encounterUp = screen == PlayerScreen.Encounter && player.Meeting is not null && !player.EncounterHeld;
         if (encounterUp != _encounterUp)
         {
             _encounterUp = encounterUp;
@@ -2246,7 +2245,7 @@ public partial class Main : Node2D
                 Log($"The encounter screen is up: meeting {player.Meeting!.Id}");
         }
         _encounterView.Visible = !Headless && (screen == PlayerScreen.Encounter && player.Meeting is { } met
-            ? !alertHeld && _encounterView.ShowEncounter(met)
+            ? !player.EncounterHeld && _encounterView.ShowEncounter(met)
             : screen == PlayerScreen.BattleWon && _encounterView.ShowTally(player,
                 !player.Scripted && !_about.Visible && _down.Count > 0, !player.Scripted && Held(Key.Escape)));
         // The tally closed into the talk waiting behind it: a key held mustn't skip that talk's lines by its repeats,
@@ -2359,7 +2358,7 @@ public partial class Main : Node2D
         // The hyperspace and system menus, while one is open (stage 3c item 8).
         bool flight = screen is PlayerScreen.Hyperspace or PlayerScreen.System && player.FlightMenu is not null;
         _flightMenuView.MenuCovered = _givingView.Visible || _rescueView.Visible || player.GameMenu is not null;
-        _flightMenuView.Visible = !Headless && _flightMenuView.Show(player, _systems.StoryRules) && (flight || player.SystemMenuIdle && shown == PlayerScreen.System);
+        _flightMenuView.Visible = !Headless && _flightMenuView.Show(player, _systems.StoryRules) && (flight || player.SystemMenuIdle);
         // The star map over the space window while it's open (stage 6b item 7), in flight and orbit.
         _starMapView.Visible = !Headless && player.StarMapOpen && screen is PlayerScreen.Hyperspace or PlayerScreen.System or PlayerScreen.Orbit;
         // The Manifest's Devices list, while it's open in orbit or from those menus. One that can't be drawn is closed.

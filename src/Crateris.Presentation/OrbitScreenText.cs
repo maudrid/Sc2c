@@ -17,6 +17,7 @@ using Crateris.Core.Data;
 using Crateris.Core.Hyperspace;
 using Crateris.Core.Systems;
 using Crateris.Core.Uqm;
+using Crateris.Core.World;
 
 namespace Crateris.Presentation;
 
@@ -119,7 +120,7 @@ public sealed class OrbitScreenText
     public const int PmConverse = 18;
 
     /// <summary>The encounter screen's menu (DoSelectAction's DrawMenuStateStrings (PM_CONVERSE, ...)), its entries as the player has them.</summary>
-    public DrawnMenu EncounterMenu(IReadOnlyList<Core.World.EncounterEntry> entries, int selected) =>
+    public DrawnMenu EncounterMenu(IReadOnlyList<EncounterEntry> entries, int selected) =>
         Menu(entries.Select(e => _strings[GameStrings.MainMenuBase + PmConverse + (int)e]).ToList(), selected);
 
     /// <summary>The landing's fuel in the status message box while its site is picked (drawLandingFuelUsage: "Fuel Use:0.5"), <paramref name="fuel"/> in hundredths of a unit.</summary>
@@ -166,6 +167,11 @@ public sealed class OrbitScreenText
     /// <summary>The title, centred at the top of the space screen in MicroFont (PrintCoarseScanPC).</summary>
     public DrawnText Title(string title) =>
         new(Micro, Micro.Layout(title, IpGeometry.ScreenWidth >> 1, 13, TextAlign.Center), TitleColor);
+
+    /// <summary>The name of the scan being drawn, over the bar above the map (ScanPlanet: MicroFont, in the scan's colour).</summary>
+    public DrawnText ScanName(ScanType scan) =>
+        new(Micro, Micro.Layout(_strings[GameStrings.ScanBase + (int)scan], IpGeometry.ScreenWidth >> 1, MapTop - 7, TextAlign.Center),
+            OrbitScan.TextColors[(int)scan]);
 
     /// <summary>
     /// The coarse scan report as PrintCoarseScanPC draws it: each label in

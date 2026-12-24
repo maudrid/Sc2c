@@ -757,14 +757,9 @@ public partial class OrbitView : Control
             }
             if (scan.Sweeping && scan.Line >= 0 && scan.Line < Surface.MapHeight)
                 DrawLine(new Vector2(0, mapTop + lineY), new Vector2(Size.X, mapTop + lineY), c, 2);
-            // Which scan is drawn, in the scan menu's words (UQM shows only the tint).
-            var label = Text!.StarCon.Layout(Text.MenuEntry(tint switch
-            {
-                ScanType.Mineral => OrbitMenuItem.MineralScan,
-                ScanType.Energy => OrbitMenuItem.EnergyScan,
-                _ => OrbitMenuItem.BiologicalScan,
-            }), IpGeometry.ScreenWidth >> 1, IpGeometry.ScreenHeight - Surface.MapHeight - 3, TextAlign.Center);
-            UqmText.Draw(this, new DrawnText(Text.StarCon, label, OrbitScan.TextColors[(int)tint]), Vector2.Zero, SisScreen.Scale);
+            // Which scan is being drawn, till it's done (ScanPlanet).
+            if (scan.Sweeping)
+                UqmText.Draw(this, Text!.ScanName(tint), Vector2.Zero, SisScreen.Scale);
         }
 
         foreach (var dot in scan.Dots(_taken))

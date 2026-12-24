@@ -264,13 +264,22 @@ public sealed partial class PlayerSession
     }
 
     /// <summary>
+    /// The screen in view: <see cref="Screen"/>, but the flight's still
+    /// while the red alert holds the encounter screen
+    /// (<see cref="EncounterHeld"/>: InitEncounter draws nothing till the
+    /// sting is over, all of the flight's screen staying up).
+    /// </summary>
+    public PlayerScreen ShownScreen => Screen != PlayerScreen.Encounter || !EncounterHeld ? Screen
+        : Me?.SystemStar is not null ? PlayerScreen.System : PlayerScreen.Hyperspace;
+
+    /// <summary>
     /// Whether this player's radar is drawn (stage 6b item 8, co-op rule
     /// 13): on the hyperspace screen, QuasiSpace's too (SeedUniverse draws
     /// it every hyperspace frame, through a meeting's and a star's spin),
     /// while their flight menu is closed: its box is drawn where the radar
     /// is (question 23), and the star map and the game menu open from it.
     /// </summary>
-    public bool RadarShown => Me is not null && Screen == PlayerScreen.Hyperspace && FlightMenu is null && !StarMapOpen
+    public bool RadarShown => Me is not null && ShownScreen == PlayerScreen.Hyperspace && FlightMenu is null && !StarMapOpen
         && GameMenu is null;
 
     /// <summary>
@@ -279,7 +288,7 @@ public sealed partial class PlayerSession
     /// system's flight, till Esc opens it (<see cref="FlightMenu"/>). In
     /// hyperspace the radar is there instead (<see cref="RadarShown"/>).
     /// </summary>
-    public bool SystemMenuIdle => Me is { Wrecked: false } && Screen == PlayerScreen.System && FlightMenu is null && GameMenu is null;
+    public bool SystemMenuIdle => Me is { Wrecked: false } && ShownScreen == PlayerScreen.System && FlightMenu is null && GameMenu is null;
 
     /// <summary>
     /// Whether the player's ship is still coming into orbit on their screen

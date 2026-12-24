@@ -53,7 +53,7 @@ public partial class Main
     /// <summary>The main menu's popup as it first shows when the settings file wasn't taken (Setup says why).</summary>
     private const string SettingsNotTaken = "The settings couldn't be read: the defaults are used. Setup says why.";
 
-    /// <summary>The window's size at 100% (the project's), which the window's scale multiplies; the views fit themselves to the window, as when it's maximised.</summary>
+    /// <summary>The window's size at 100% (the project's), which the window's scale multiplies; the game is scaled to fill it, as when it's maximised.</summary>
     private static readonly Vector2I BaseWindow = new((int)SisScreen.Window.X, (int)SisScreen.Window.Y);
 
     /// <summary>The system's user name (the name an empty setting stands for), without control characters, cut to a player name's length.</summary>

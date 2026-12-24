@@ -135,21 +135,20 @@ public partial class MeleeView : Node2D
             if (text is null)
                 return;
             _line = new Label { HorizontalAlignment = HorizontalAlignment.Center, AutowrapMode = TextServer.AutowrapMode.WordSmart };
-            _line.AddThemeStyleboxOverride("normal", new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0.7f), ContentMarginLeft = 8, ContentMarginRight = 8 });
+            // Outlined, on nothing: the battle is seen behind it.
+            _line.AddThemeStyleboxOverride("normal", new StyleBoxEmpty { ContentMarginLeft = 8, ContentMarginRight = 8 });
+            _line.AddThemeColorOverride("font_outline_color", Colors.Black);
+            _line.AddThemeConstantOverride("outline_size", 6);
             AddChild(_line);
         }
         _line.Visible = text is not null;
         _line.Text = text ?? "";
         if (text is null)
             return;
-        var size = GetViewportRect().Size;
-        var picture = Picture(size, out float px);
-        float height = LineHeight(_line, size.X);
-        _line.Position = new Vector2(0, size.Y - height);
-        if (height <= size.Y - picture.End.Y)
-            return;
-        LineHeight(_line, Core.Uqm.Units.SpaceWidth * px);
-        _line.Position = picture.Position;
+        // At the foot, beside the status area: the setup screen has nothing there, a battle only space.
+        var picture = Picture(GetViewportRect().Size, out float px);
+        float height = LineHeight(_line, Core.Uqm.Units.SpaceWidth * px);
+        _line.Position = new Vector2(picture.Position.X, picture.End.Y - height);
     }
 
     // The line made a width and as high as its text is then: the label's own least height is its last width's until its lines are counted again.

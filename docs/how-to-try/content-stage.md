@@ -128,7 +128,7 @@ The orbit screen shows UQM's own words in UQM's own fonts, where UQM's PC versio
 - the title ("Luna", "Opalescent World") centred at the top while the scan menu is up, in UQM's small title font;
 - the planet report in UQM's tiny font, labels in dark blue and values in purple, at UQM's positions: "Orbit: 1.00 a.u.", "Atmo: Vacuum", "Temp: -18° c", "Weather: None", "Tectonics: Class 1" on the left, "Mass:", "Radius:", "Gravity:", "Day:", "Tilt:" on the right;
 - the menus as UQM's PC menu box, in its font and colours: "scan, starmap, manifest, game, navigate" and "mineral, energy, biological, autoscan, dispatch, exit menu" (the font has only capitals, so they show in capitals, as in UQM). Entries that come later are marked "(later)" beside the box;
-- while a scan is drawn, its name above the scan map, in the menu's words (UQM shows only the colour).
+- while a scan is drawn, its name above the scan map in its colour ("MINERAL SCAN"), in UQM's small title font, gone when it's done.
 
 Our own text stays in the engine's font: the status on the left, the world and star above the screen, messages and key hints.
 
